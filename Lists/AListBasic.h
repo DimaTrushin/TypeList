@@ -10,40 +10,58 @@ namespace AL {
 namespace Logic = ext::Logic;
 
 using Logic::IfElse;
+using Logic::IfElse_t;
 using Logic::IfElse_u;
+using Logic::IfElse_w;
 
+using Logic::And;
+using Logic::And_t;
 using Logic::And_u;
 using Logic::And_w;
 
+using Logic::Or;
+using Logic::Or_t;
 using Logic::Or_u;
 using Logic::Or_w;
 
+using Logic::Not;
+using Logic::Not_t;
 using Logic::Not_u;
 using Logic::Not_w;
 
+using Logic::Imply;
+using Logic::Imply_t;
 using Logic::Imply_u;
 using Logic::Imply_w;
-
-using Logic::Bool_t;
 
 namespace detail {
 using Logic::False;
 }
 
+using Logic::areSame2;
+using Logic::areSame2_t;
 using Logic::areSame2_u;
 using Logic::areSame2_w;
 
+using Logic::areSame;
+using Logic::areSame_t;
 using Logic::areSame_u;
 using Logic::areSame_w;
 
+using Logic::Bool_t;
 using Logic::Type_t;
-
 using Logic::Value_t;
+using Values::Int_t;
 
+using Logic::isEqual_u;
 using Logic::isEqual_w;
+using Logic::isGreater_u;
 using Logic::isGreater_w;
+using Logic::isLess_u;
 using Logic::isLess_w;
+using Logic::isNotGreater_u;
 using Logic::isNotGreater_w;
+using Logic::isNotLess_u;
 using Logic::isNotLess_w;
 //--------------------------------------------------------------------------------
 // Equal
@@ -54,8 +72,8 @@ namespace detail {
 template<auto x, auto y>
 struct EqualImpl {
 private:
-  using T = std::remove_cv_t<decltype(x)>;
-  using U = std::remove_cv_t<decltype(y)>;
+  using T = decltype(x);
+  using U = decltype(y);
 
 public:
   static constexpr bool value = std::is_same_v<T, U> && (x == y);
@@ -481,10 +499,10 @@ using PopFront1 = typename detail::PopFront1Impl<TList>::type;
 namespace detail {
 
 template<class TList, int size>
-struct PopCheckImpl
-    : And_w<isList_t<TList>,
-            And_w<Bool_t<(size >= 0)>,
-                  isNotGreater_w<Value_t<int, size>, Size_t<TList>>>> {};
+struct PopCheckImpl : And_w<isList_t<TList>,
+                            And_w<Bool_t<(size >= 0)>,
+                                  isNotGreater_w<Int_t<size>, Size_t<TList>>>> {
+};
 
 template<class TList, int size>
 constexpr bool PopCheck = PopCheckImpl<TList, size>::value;
@@ -504,10 +522,10 @@ struct PopFrontImpl {
                 "The first argument of PopFront MUST be an element list!");
   static_assert(size >= 0,
                 "The second argument of PopFront MUST be non-negative!");
-  static_assert(Imply_u<isList_t<TList>,
-                        isNotGreater_w<Value_t<int, size>, Size_t<TList>>>,
-                "The second argument of PopFront MUST be not greater "
-                "than the size of the element list!");
+  static_assert(
+      Imply_u<isList_t<TList>, isNotGreater_w<Int_t<size>, Size_t<TList>>>,
+      "The second argument of PopFront MUST be not greater "
+      "than the size of the element list!");
 };
 
 template<class TList, int size>
@@ -575,10 +593,10 @@ struct PopBackImpl {
                 "The first argument of PopBack MUST be an element list!");
   static_assert(size >= 0,
                 "The second argument of PopBack MUST be non-negative!");
-  static_assert(Imply_u<isList_t<TList>,
-                        isNotGreater_w<Value_t<int, size>, Size_t<TList>>>,
-                "The second argument of PopBack MUST be non-greater than the "
-                "size of the element list!");
+  static_assert(
+      Imply_u<isList_t<TList>, isNotGreater_w<Int_t<size>, Size_t<TList>>>,
+      "The second argument of PopBack MUST be non-greater than the "
+      "size of the element list!");
 };
 
 template<class TList, int size>
@@ -598,7 +616,7 @@ namespace detail {
 template<class TList, int begin, int end>
 struct SliceCheckImpl
     : And_w<isList_t<TList>, Bool_t<(begin >= 0 && end >= 0)>,
-            isNotGreater_w<Value_t<int, begin + end>, Size_t<TList>>> {};
+            isNotGreater_w<Int_t<begin + end>, Size_t<TList>>> {};
 
 template<class TList, int begin, int end>
 constexpr bool SliceCheck = SliceCheckImpl<TList, begin, end>::value;
@@ -611,11 +629,10 @@ struct SliceImpl {
   static_assert(begin >= 0,
                 "The second argument of Slice MUST be non-negative!");
   static_assert(end >= 0, "The third argument of Slice MUST be non-negative!");
-  static_assert(
-      Imply_u<isList_t<TList>,
-              isNotGreater_w<Value_t<int, begin + end>, Size_t<TList>>>,
-      "The amount of deleted elements in Slice MUST be not greater "
-      "than the size of the element list!");
+  static_assert(Imply_u<isList_t<TList>,
+                        isNotGreater_w<Int_t<begin + end>, Size_t<TList>>>,
+                "The amount of deleted elements in Slice MUST be not greater "
+                "than the size of the element list!");
 };
 
 template<class TList, int begin, int end>
@@ -634,7 +651,7 @@ namespace detail {
 
 template<class TList, int index>
 struct AtCheckImpl : And_w<isList_t<TList>, Bool_t<index >= 0>,
-                           isLess_w<Value_t<int, index>, Size_t<TList>>> {};
+                           isLess_w<Int_t<index>, Size_t<TList>>> {};
 
 template<class TList, int index>
 constexpr bool AtCheck = AtCheckImpl<TList, index>::value;
@@ -644,10 +661,9 @@ struct AtImpl {
   static_assert(isList<TList>,
                 "The first argument of At MUST be an element list!");
   static_assert(index >= 0, "The second argument of At MUST be non-negative!");
-  static_assert(
-      Imply_u<isList_t<TList>, isLess_w<Value_t<int, index>, Size_t<TList>>>,
-      "The second argument of At MUST be strictly smaller than the "
-      "size of the element list!");
+  static_assert(Imply_u<isList_t<TList>, isLess_w<Int_t<index>, Size_t<TList>>>,
+                "The second argument of At MUST be strictly smaller than the "
+                "size of the element list!");
 };
 
 template<class TList, int index>
@@ -670,7 +686,7 @@ struct TypeAtImpl {
                 "The first argument of TypeAt MUST be an element list!");
   static_assert(index >= 0, "The second argument of At MUST be non-negative!");
   static_assert(
-      Imply_u<isList_t<TList>, isLess_w<Value_t<int, index>, Size_t<TList>>>,
+      Imply_u<isList_t<TList>, isLess_w<Int_t<index>, Size_t<TList>>>,
       "The second argument of TypeAt MUST be strictly smaller than the "
       "size of the element list!");
 };
@@ -1041,7 +1057,7 @@ struct CountImpl {
 template<class TList, auto E>
 struct CountImpl<TList, E, true> {
   template<auto x>
-  using CharT = std::integral_constant<int, int(Equal<x, E>)>;
+  using CharT = Int_t<int(Equal<x, E>)>;
 
   using CountList = MapT<CharT, TList>;
 

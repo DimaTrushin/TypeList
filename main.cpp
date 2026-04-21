@@ -1317,7 +1317,7 @@ using T2 =
 
 using T3 = Logic::And_w<Bool_t<true>>;
 
-using T4 = Logic::detail::AndImpl<Bool_t<true>>;
+// using T4 = Logic::detail::AndImpl<void, Bool_t<true>>;
 // TD<T4::value> x;
 
 void test() {

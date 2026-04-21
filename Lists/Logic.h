@@ -1,8 +1,6 @@
 #pragma once
 #include "Values.h"
 
-#include <type_traits>
-
 namespace ext {
 namespace Logic {
 //--------------------------------------------------------------------------------
@@ -20,7 +18,7 @@ using Values::Value_t;
 namespace detail {
 
 template<class T>
-struct FalseImpl : std::false_type {};
+struct FalseImpl : Bool_t<false> {};
 } // namespace detail
 
 template<class T>
@@ -57,13 +55,20 @@ using IfElse = typename IfElse_t<condition, T1, T2>::type;
 //--------------------------------------------------------------------------------
 
 namespace detail {
-template<class... Ws>
-struct AndImpl : std::conjunction<Ws...> {};
 
+template<class /*void*/, class W1, class... Ws>
+struct AndImpl : W1 {};
+
+template<class W1, class W2, class... Ws>
+struct AndImpl<std::enable_if_t<bool(W1::value)>, W1, W2, Ws...>
+    : AndImpl<void, W2, Ws...> {};
 } // namespace detail
 
 template<class... Ws>
-struct And_w : detail::AndImpl<Ws...> {};
+struct And_w : detail::AndImpl<void, Ws...> {};
+
+template<>
+struct And_w<> : Bool_t<true> {};
 
 template<class... Ws>
 constexpr bool And_u = And_w<Ws...>::value;
@@ -78,13 +83,20 @@ constexpr bool And = And_t<Cs...>::value;
 //--------------------------------------------------------------------------------
 
 namespace detail {
-template<class... Ws>
-struct OrImpl : std::disjunction<Ws...> {};
 
+template<class /*void*/, class W1, class... Ws>
+struct OrImpl : W1 {};
+
+template<class W1, class W2, class... Ws>
+struct OrImpl<std::enable_if_t<!bool(W1::value)>, W1, W2, Ws...>
+    : OrImpl<void, W2, Ws...> {};
 } // namespace detail
 
 template<class... Ws>
-struct Or_w : detail::OrImpl<Ws...> {};
+struct Or_w : detail::OrImpl<void, Ws...> {};
+
+template<>
+struct Or_w<> : Bool_t<false> {};
 
 template<class... Ws>
 constexpr bool Or_u = Or_w<Ws...>::value;
