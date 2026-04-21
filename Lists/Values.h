@@ -107,7 +107,10 @@ struct TypeOfImpl : Type_t<decltype(E)> {};
 } // namespace detail
 
 template<auto E>
-using TypeOf = typename detail::TypeOfImpl<E>::type;
+struct TypeOf_t : detail::TypeOfImpl<E> {};
+
+template<auto E>
+using TypeOf = typename TypeOf_t<E>::type;
 //--------------------------------------------------------------------------------
 // Operators +a, -a, a+b, a-b, a*b, a/b, a%b, ~a, a&b, a|b, a^b, a<<b, a>>b
 //--------------------------------------------------------------------------------
