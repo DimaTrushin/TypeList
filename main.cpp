@@ -1,0 +1,1344 @@
+// #include <algorithm>
+#include <functional>
+#include <iostream>
+
+#include "Lists/Lists.h"
+#include "Lists/Loop.h"
+#include "Lists/Print.h"
+#include "Lists/Values.h"
+
+namespace NSLibrary {
+
+namespace TL {
+using namespace ext::TL;
+using F = std::function<void()>;
+} // namespace TL
+
+namespace EL {
+using namespace ext::EL;
+//--------------------------------------------------------------------------------
+// TypeOf
+//--------------------------------------------------------------------------------
+
+template<class TList>
+using TypeOf_t = ext::EL::detail::TypeOfImpl<TList>;
+
+} // namespace EL
+
+namespace AL {
+using namespace ext::AL;
+
+//--------------------------------------------------------------------------------
+// Find  /// This is not a good thing
+//--------------------------------------------------------------------------------
+
+//--------------------------------------------------------------------------------
+// Sort  /// This is not a good thing
+//--------------------------------------------------------------------------------
+
+} // namespace AL
+
+namespace Loop {
+using namespace ext::Loop;
+} // namespace Loop
+
+} // namespace NSLibrary
+
+namespace experiments {
+//--------------------------------------------------------------------------------
+// Wrappers
+//--------------------------------------------------------------------------------
+
+template<class T>
+struct Type_t {
+  using type = T;
+};
+
+template<class T, T x>
+struct Value_t {
+  using value_type = T;
+  static constexpr T value = x;
+};
+
+template<char x>
+struct Char_t : Value_t<char, x> {};
+
+template<bool x>
+struct Bool_t : Value_t<bool, x> {};
+
+template<int x>
+struct Int_t : Value_t<int, x> {};
+
+template<unsigned int x>
+struct UInt_t : Value_t<unsigned int, x> {};
+
+template<float x>
+struct Float_t : Value_t<float, x> {};
+
+template<double x>
+struct Double_t : Value_t<double, x> {};
+//--------------------------------------------------------------------------------
+// Checks
+//--------------------------------------------------------------------------------
+
+template<class T>
+struct isValue_t;
+
+template<class T>
+struct isType_t;
+
+template<class T>
+struct isVorT_t;
+//--------------------------------------------------------------------------------
+// TypeOf
+//--------------------------------------------------------------------------------
+
+namespace detail {
+
+// checks
+template<class T>
+struct TypeOf_t;
+} // namespace detail
+
+template<class T>
+struct TypeOf_t;
+//--------------------------------------------------------------------------------
+// Extraction
+//--------------------------------------------------------------------------------
+
+namespace detail {
+
+// checks
+template<class T>
+struct value_t;
+
+// checks
+template<class T>
+struct type_t;
+} // namespace detail
+
+template<class T>
+constexpr T::value_type value = T::value;
+
+template<class T>
+using type = typename T::type;
+//--------------------------------------------------------------------------------
+// Logic
+//--------------------------------------------------------------------------------
+
+namespace detail {
+
+// checks
+template<class T>
+struct isBool_t;
+} // namespace detail
+
+template<class... Ts>
+struct And_t;
+
+template<class... Ts>
+struct Or_t;
+
+template<class... Ts>
+struct Not_t;
+
+template<class... Ts>
+struct Imply_t;
+//--------------------------------------------------------------------------------
+// Comparison
+//--------------------------------------------------------------------------------
+
+template<class T, class U>
+struct isEqual_t;
+
+template<class T, class U>
+struct isLess_t;
+
+template<class T, class U>
+struct isNotLess_t;
+
+template<class T, class U>
+struct isGreater_t;
+
+template<class T, class U>
+struct isNotGreater_t;
+} // namespace experiments
+
+namespace ExpTest {
+namespace exp = experiments;
+
+template<class T>
+struct ClearT : std::remove_cv<T> {};
+
+template<class T>
+using Clear = typename ClearT<T>::type;
+
+template<class T>
+struct ForgetT {
+  using type = void;
+};
+
+template<class T>
+using Forget = ForgetT<T>::type;
+
+template<class T>
+constexpr bool isBool = std::is_same_v<Clear<T>, bool>;
+
+template<auto V>
+constexpr bool hasTypeBool = isBool<decltype(V)>;
+
+template<class T, class U>
+constexpr bool isOfType = std::is_same_v<Clear<T>, Clear<U>>;
+
+template<auto V, class U>
+constexpr bool hasTypeOf = isOfType<decltype(V), U>;
+
+template<class T, class Flag = exp::Bool_t<true>>
+struct hasBoolValueT : std::false_type {};
+
+template<class T>
+struct hasBoolValueT<T, exp::Bool_t<hasTypeBool<T::value>>> : std::true_type {};
+
+template<class T>
+constexpr bool hasBoolValue = hasBoolValueT<T>::value;
+
+template<class T, class Flag = exp::Bool_t<true>>
+struct hasValueT : std::false_type {};
+
+template<class T>
+struct hasValueT<T, exp::Bool_t<T::value == T::value>> : std::true_type {};
+
+template<class T>
+constexpr bool hasValue = hasValueT<T>::value;
+
+template<class T, class U>
+struct areSame2T : std::is_same<std::remove_cv<T>, std::remove_cv<U>> {};
+
+template<class T, class U>
+constexpr bool areSame2 = areSame2T<T, U>::value;
+
+template<class T, class U, class Flag = exp::Bool_t<true>>
+struct hasValueOfTypeT : std::false_type {};
+
+template<class T, class U>
+struct hasValueOfTypeT<T, U, exp::Bool_t<hasTypeOf<T::value, U>>>
+    : std::true_type {};
+
+template<class T, class U>
+constexpr bool hasValueOfType = hasValueOfTypeT<T, U>::value;
+
+template<class T, class Flag = void>
+struct hasTypeT : std::false_type {};
+
+template<class T>
+struct hasTypeT<T, Forget<typename T::type>> : std::true_type {};
+
+template<class T>
+constexpr bool hasType = hasTypeT<T>::value;
+
+template<class T, class Flag = void>
+struct hasValueTypeT : std::false_type {};
+
+template<class T>
+struct hasValueTypeT<T, Forget<typename T::value_type>> : std::true_type {};
+
+template<class T>
+constexpr bool hasValueType = hasValueTypeT<T>::value;
+
+template<class T>
+struct isValue_t : std::false_type {};
+
+template<template<class U, U> class V, class T, T x>
+struct isValue_t<V<T, x>> : std::true_type {};
+
+template<template<auto> class V, auto x>
+struct isValue_t<V<x>> : std::true_type {};
+
+template<auto V>
+struct A {};
+
+void f(auto x) {
+  TD<decltype(x)> y;
+}
+
+template<class T>
+void g(T x) {
+  TD<decltype(x)> y;
+}
+
+template<auto V, class T = decltype(V)>
+struct B {
+  TD<T> x;
+};
+
+struct C {};
+// void h(C&& c) {
+//   g(std::move(c));
+// }
+
+void test() {
+
+  // h(C());
+  A<true> x;
+  // f(1);
+  const int z = 1;
+  C c;
+  // g(std::move(c));
+  // B<1> y;
+  using Value0 = exp::Value_t<bool, true>;
+  std::cout
+      << "check = "
+      << std::is_same_v<Value0::value_type, decltype(Value0::value)> << '\n';
+  std::cout << "check = " << hasTypeBool<Value0::value> << '\n';
+  std::cout << "check = " << isBool<decltype(Value0::value)> << '\n';
+
+  std::cout << "check = " << hasValueType<Value0> << '\n';
+  std::cout << "check = " << hasValueOfType<Value0, Value0::value_type> << '\n';
+
+  // using Value1 = exp::Bool_t<true>;
+  // using Value2 = exp::Int_t<1>;
+  // using Type1 = exp::Type_t<bool>;
+  // std::cout << "isValue_t = " << isValue_t<Value1>::value << '\n';
+  // std::cout << "isValue_t = " << isValue_t<exp::Value_t<int, 1>>::value <<
+  // '\n'; std::cout << "hasBoolValue = " << hasBoolValue<Value1> << '\n';
+  // std::cout << "hasType = " << hasType<Type1> << '\n';
+  // std::cout << "hasValue = " << hasValue<Type1> << '\n';
+  // std::cout << "hasValueOfType = "
+  //           << hasValueOfType<exp::Value_t<const int, 1>, const int> << '\n';
+  // std::cout << "hasValueType = " << hasValueType<Value1> << '\n';
+}
+} // namespace ExpTest
+
+namespace ext0 = NSLibrary::EL;
+namespace ext1 = NSLibrary::TL;
+namespace ext2 = NSLibrary::Loop;
+namespace ext3 = NSLibrary::AL;
+
+namespace MapTest {
+template<class T, T...>
+struct List {};
+
+template<class T, T...>
+struct Seq {};
+
+constexpr int quad(int x) {
+  return x * x;
+}
+
+struct Function_t {
+  static constexpr auto value = [](int x) { return x * x; };
+};
+
+constexpr auto Function = Function_t::value;
+
+template<int x>
+struct F1 {
+  using type = float;
+  static constexpr type value = x + x;
+};
+
+constexpr int add(int x, int y) {
+  return x + y;
+}
+
+template<int x, int y>
+struct Op1 {
+  using type = int;
+  static constexpr type value = x + y;
+};
+
+struct A {
+  constexpr int operator()(int x) const {
+    return x + 2;
+  }
+};
+struct B {
+  constexpr int operator()(int x, int y) const {
+    return x + y;
+  }
+};
+
+constexpr bool odd(int x) {
+  return x % 2;
+}
+
+constexpr bool even(int x) {
+  return !odd(x);
+}
+
+using ext0::Bool_t;
+
+template<bool, class T1, class T2>
+struct ChooseImpl {
+  using type = T1;
+};
+
+template<class T1, class T2>
+struct ChooseImpl<false, T1, T2> {
+  using type = T2;
+};
+
+template<class P, class T1, class T2>
+struct Choose : ChooseImpl<P::value, T1, T2>::type {};
+
+template<class P, class T1, class T2>
+using ChooseMe = typename Choose<P, T1, T2>::type;
+
+constexpr bool less(int x, int y) {
+  return x < y;
+}
+
+template<int x, int y>
+struct LessT {
+  static constexpr bool value = x < y;
+};
+
+struct Less {
+  constexpr bool operator()(int x, int y) const {
+    return x < y;
+  }
+};
+
+template<class TList1, class TList2>
+struct CImpl {};
+
+namespace impl_tl = ext::TL;
+
+template<class T1, class T2, template<class U, U...> class TList, T1... E1s,
+         T2... E2s>
+struct CImpl<TList<T1, E1s...>, TList<T2, E2s...>> {
+  using type = impl_tl::List<ext0::Pair<E1s, E2s>...>;
+};
+
+template<class TList1, class TList2>
+using C = typename CImpl<TList1, TList2>::type;
+
+void test() {
+  std::cout << "MapTest\n";
+  struct Void {
+    using type = void*;
+  };
+  using TT = int; // List<int, 1, 2>;
+  using RR = ChooseMe<ext0::isList_t<TT>, ext0::TypeOf_t<TT>, Void>;
+  std::cout << "sizeof(RR) = " << sizeof(RR) << '\n';
+  // ext::Print<RR>;
+
+  using List1 = List<int, 1, 2, 3, 4, 5>;
+  using List2 = ext0::MapF<quad, List1>;
+  std::cout << "List2.size = " << ext0::Size<List2> << '\n';
+  // ext::Print<List2>;
+  using List3 = ext0::MapF<Function, List1>;
+  std::cout << "List3.size = " << ext0::Size<List3> << '\n';
+  // ext::Print<List3>;
+  using List4 = ext0::MapT<F1, List1>;
+  // TD<List4> x;
+  // std::cout << "List4.size = " << ext0::Size<List4> << '\n';
+  // ext::Print<List4>;
+  std::cout << "FoldL = " << ext0::FoldLF<add, 0, List<int>> << '\n';
+  std::cout << "FoldL0 = " << ext0::FoldL0F<add, List<int, 1, 2, 3>> << '\n';
+  std::cout << "FoldL0 = "
+            << ext0::FoldL0F<[](int x, int y) { return x * y; },
+                             List<int, 1, 2, 3>> << '\n';
+  std::cout << "FoldL = " << ext0::FoldLT<Op1, 0, List<int, 1, 2, 3>> << '\n';
+  std::cout << "FoldL0 = " << ext0::FoldL0T<Op1, List<int, 1, 2, 3>> << '\n';
+  std::cout << "FoldL = " << ext0::FoldLC<B, 0, List<int, 1, 2, 3>> << '\n';
+  std::cout << "FoldL0 = " << ext0::FoldL0C<B, List<int, 1, 2, 3>> << '\n';
+  using List5 = ext0::MapC<A, List<int, 1, 2, 3>>;
+  std::cout << "List5.size = " << ext0::Size<List5> << '\n';
+
+  using List6 = List<int, 1, 2, 3, 1, 2, 1, 1, 4, 6>;
+  using Inds = ext0::IndicesOf<List6, 1>;
+  std::cout << "Inds.size = " << ext0::Size<Inds> << '\n';
+  std::cout << "IndexOfFirst = " << ext0::IndexOfFirst<List6, 2> << '\n';
+  std::cout << "IndexOfLast = " << ext0::IndexOfLast<List6, 2> << '\n';
+
+  using List7 = ext0::EraseAll<List6, 2>;
+  std::cout << "List7.size = " << ext0::Size<List7> << '\n';
+  // ext::Print<List7>;
+  using List8 = List<int, 0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10>;
+  using List9 = List<int, 2, 3, 6, 9>;
+  using List10 = ext0::Diff<List8, List9>;
+  std::cout << "List10.size = " << ext0::Size<List10> << '\n';
+  using List11 = ext0::NoDuplicates<List6>;
+  std::cout << "List11.size = " << ext0::Size<List11> << '\n';
+  using List12 = ext0::ReplaceAll<List6, 2, 99>;
+  // std::cout << "List12.size = " << ext0::Size<List12> << '\n';
+  // ext::Print<List12>;
+  using List13 = ext0::PowerSet<List<int, 1, 2>>;
+  std::cout << "List13.size = " << ext1::Size<List13> << '\n';
+  // ext::Print<List13>;
+  using List14 = ext0::PairSet<List<int, 1, 2>>;
+  std::cout << "List14.size = " << ext1::Size<List14> << '\n';
+  // ext::Print<List14>;
+  using List15 = ext0::SymPairSet<List<int, 1, 2, 3>>;
+  std::cout << "List15.size = " << ext1::Size<List15> << '\n';
+  // ext::Print<List15>;
+  using List16 = List<int, 1, 2, 3, 4>;
+  std::cout << "max = " << ext0::Max<List16> << '\n';
+  std::cout << "min = " << ext0::Min<List16> << '\n';
+  std::cout << "sum = " << ext0::Sum<List16> << '\n';
+  std::cout << "prod = " << ext0::Prod<List16> << '\n';
+
+  using List17 = ext0::SortF<less, List6>;
+  std::cout << "List17.size = " << ext0::Size<List17> << '\n';
+  // ext::Print<List17>;
+  using List18 = ext0::SortT<LessT, List6>;
+  std::cout << "List18.size = " << ext0::Size<List18> << '\n';
+  // ext::Print<List18>;
+  using List19 = ext0::SortC<Less, List6>;
+  std::cout << "List19.size = " << ext0::Size<List19> << '\n';
+  // ext::Print<List19>;
+
+  using List20 = ext0::Zip<List<int, 1, 2, 3>, List<float, 1.f, 2.f>>;
+  std::cout << "List20.size = " << ext1::Size<List20> << '\n';
+  // ext::Print<List20>;
+  using List21 = ext0::Enum<List<char, 'a', 'b', 'c'>>;
+  std::cout << "List21.size = " << ext1::Size<List21> << '\n';
+  // ext::Print<List21>;
+}
+} // namespace MapTest
+
+namespace GeneralTest {
+template<class T, T...>
+struct List {};
+
+template<class T, T...>
+struct Seq {};
+
+void test() {
+  std::cout << "General Test\n";
+  using List1 = List<int, 1, 2>;
+  std::cout << "isEC = " << ext0::isList<List1> << '\n';
+  using List2 = List<int, 3, 4>;
+  std::cout << "areSame2 = " << ext0::areSame2Lists<List1, List2> << '\n';
+  using List3 = List<int, 5, 6>;
+  std::cout << "areSame = " << ext0::areSameLists<List1, List2, List3> << '\n';
+  using Type = ext0::TypeOf<List<int>>;
+  std::cout << "sizeof(Type) = " << sizeof(Type) << '\n';
+
+  using Seq1 = ext0::Convert<List3, Seq>;
+  std::cout << "isEC = " << ext0::isList<Seq1> << '\n';
+  // ext::Print<Seq1>;
+
+  using List4 = ext0::Append<List3, 7, 8>;
+  std::cout << "isEC = " << ext0::isList<List4> << '\n';
+  // ext::Print<List4>;
+  using List4a = ext0::PushBack<List3, 7, 8>;
+  std::cout << "isEC = " << ext0::isList<List4a> << '\n';
+  // ext::Print<List4a>;
+
+  using List5 = ext0::Prepend1<9, List4>;
+  std::cout << "isEC = " << ext0::isList<List5> << '\n';
+  // ext::Print<List5>;
+  using List5a = ext0::PushFront1<9, List4>;
+  std::cout << "isEC = " << ext0::isList<List5a> << '\n';
+  // ext::Print<List5a>;
+
+  using List6 = ext0::Prepend<List5, 0, 1>;
+  std::cout << "isEC = " << ext0::isList<List6> << '\n';
+  // ext::Print<List6>;
+
+  using List7 = ext0::Merge2<List1, List2>;
+  std::cout << "isEC = " << ext0::isList<List7> << '\n';
+  // ext::Print<List7>;
+  // ext::Print<List7>;
+
+  using List8 = ext0::Merge<List1, List2, List3>;
+  std::cout << "isEC = " << ext0::isList<List8> << '\n';
+  // ext::Print<List8>;
+
+  std::cout << "size(List8) = " << ext0::Size<List8> << '\n';
+  std::cout << "isEmpty(List8) = " << ext0::isEmpty<List8> << '\n';
+
+  std::cout << "ElementAt = " << ext0::At<List8, 5> << '\n';
+  // ext::Print<List8>;
+  constexpr int value = ext0::At<List<int, 1, 2>, 1>;
+  std::cout << "value = " << value << '\n';
+  using List9 = ext0::PopFront1<List8>;
+  std::cout << "isEC = " << ext0::isList<List9> << '\n';
+  std::cout << "front = " << ext0::Front<List9> << '\n';
+  std::cout << "back = " << ext0::Back<List9> << '\n';
+  std::cout << "At = " << ext0::At<List1, 1> << '\n';
+
+  using List10 = ext0::Reverse<List<int, 1, 2, 3, 4, 5>>;
+  std::cout << "isEC = " << ext0::isList<List10> << '\n';
+  // ext::Print<List10>;
+  using List11 = ext0::PopBack1<List<int, 1, 2, 3, 4, 5>>;
+  std::cout << "isEC = " << ext0::isList<List11> << '\n';
+  // ext::Print<List11>;
+  using List12 = ext0::PopFront<List<int, 1, 2, 3, 4, 5>, 3>;
+  std::cout << "isEC = " << ext0::isList<List12> << '\n';
+  // ext::Print<List12>;
+  using List13 = ext0::PopBack<List<int, 1, 2, 3, 4, 5>, 3>;
+  std::cout << "isEC = " << ext0::isList<List13> << '\n';
+  // ext::Print<List13>;
+  using List14 = ext0::Slice<List<int, 1, 2, 3, 4, 5>, 2, 2>;
+  std::cout << "isEC = " << ext0::isList<List14> << '\n';
+  // ext::Print<List14>;
+  std::cout << "element = " << ext0::At<List<int, 1, 2, 3, 4, 5>, 2> << '\n';
+
+  using List15 = ext0::PopFront1<List<int, 1>>;
+  std::cout << "isEC = " << ext0::isList<List15> << '\n';
+
+  std::cout << "areSameType = " << ext0::areSameType<1, 2, 3, 4u, 5, 6> << '\n';
+
+  std::cout << "check = " << ext0::isNonEmptyList<List<int, 1>> << '\n';
+
+  using List16 = List<int, 1, 2, 3>;
+  // using List17 = ext0::Prepend<List<int, 1>, 'c', 's'>;
+  using List18 = ext0::Prepend1<1, List16>;
+  std::cout << "List18.size = " << ext0::Size<List18> << '\n';
+  // using List19 = ext0::Merge2<List<int, 1>, List18>;
+
+  using List20 = ext0::PopFront<List16, 2>;
+  std::cout << "List20.size = " << ext0::Size<List20> << '\n';
+  using List21 = ext0::Slice<List16, 1, 1>;
+  std::cout << "List21.size = " << ext0::Size<List21> << '\n';
+  std::cout << "element = " << ext0::At<List16, 2> << '\n';
+}
+} // namespace GeneralTest
+
+namespace TypeTest {
+
+template<class... Ts>
+struct List {};
+
+template<class T>
+struct ToRef_t {
+  using type = T&;
+};
+template<class T>
+using ToRef = typename ToRef_t<T>::type;
+
+void test() {
+  std::cout << "TypeTest\n";
+  using List1 = List<int, char, const float&, unsigned int*, char, int>;
+  std::cout << "List1.size = " << ext1::Size<List1> << '\n';
+  using List2 = ext1::Map<ToRef, List1>;
+  std::cout << "List2.size = " << ext1::Size<List2> << '\n';
+  // ext::Print<List2>;
+  using List3 = ext1::IndicesOf<List1, int>;
+  std::cout << "List3.size = " << ext0::Size<List3> << '\n';
+  // ext::Print<List3>;
+  std::cout << "index = " << ext1::IndexOfFirst<List1, int> << '\n';
+  // ext::Print<List3>;
+}
+} // namespace TypeTest
+
+namespace DiffTest {
+
+template<class T, T... Es>
+struct List {};
+
+void test() {
+  using List1 = List<int, 1, 2, 1, 4, 2, 5>;
+  using List2 = List<int, 1, 3, 4, 4>;
+  using List3 = ext0::Diff<List1, List2>;
+  std::cout << "List3.size = " << ext0::Size<List3> << '\n';
+  // ext::Print<List3>;
+}
+} // namespace DiffTest
+
+namespace LoopTest {
+
+template<int i>
+struct Function {
+  void operator()(const char* name) const {
+    std::cout << name << "[" << i << "]= " << i << '\n';
+  }
+};
+
+template<char x>
+struct Print {
+  void operator()(const char* name) const {
+    std::cout << name << " = " << x << '\n';
+  }
+};
+
+template<class U>
+struct PrintT {
+  void operator()() const {
+    std::cout << "sizeof(type) = " << sizeof(U) << '\n';
+  }
+};
+
+void test() {
+  using ext2::From;
+  using ext2::Step;
+  using ext2::To;
+  ext2::For<From{0}, To{3}>::Do<Function>("value");
+
+  using List1 = ext0::List<char, 'a', 'b', 'c'>;
+  using List2 = ext1::List<int, float, char>;
+  ext2::ForEach<List1>::Do<Print>("List1");
+  ext2::ForEach<List2>::Do<PrintT>();
+}
+} // namespace LoopTest
+
+namespace AnyListTest {
+
+template<auto...>
+struct List {};
+
+template<int x>
+struct A {};
+
+void f() {
+}
+
+struct Apply {
+  constexpr int operator()(int x) const {
+    return x * x;
+  }
+  template<int i>
+  constexpr A<i + 1> operator()(const A<i>&) const {
+    return A<i + 1>{};
+  }
+  constexpr auto operator()(decltype(f) x) const {
+    return x;
+  }
+};
+
+template<class T, T U>
+struct ApplyTImpl;
+
+template<int x>
+struct ApplyTImpl<int, x> {
+  static constexpr int value = x * x;
+};
+
+template<int i, A<i> x>
+struct ApplyTImpl<A<i>, x> {
+  static constexpr A<i + 1> value = A<i + 1>{};
+};
+
+template<decltype(f)* x>
+struct ApplyTImpl<decltype(f)*, x> {
+  static constexpr auto value = x;
+};
+
+template<auto U>
+struct ApplyT {
+  static constexpr auto value = ApplyTImpl<decltype(U), U>::value;
+};
+
+void test() {
+
+  using List1 = List<2, A<0>{}, f>;
+  using List2 = ext3::MapF<Apply{}, List1>;
+  std::cout << "List2.size = " << ext3::Size<List2> << '\n';
+  using List3 = ext3::MapC<Apply, List1>;
+  std::cout << "List3.size = " << ext3::Size<List3> << '\n';
+  using List4 = ext3::MapT<ApplyT, List1>;
+  std::cout << "List4.size = " << ext3::Size<List4> << '\n';
+  // ext::Print<List4>;
+}
+} // namespace AnyListTest
+
+namespace AnyListTest2 {
+
+template<auto...>
+struct List {};
+
+template<auto...>
+struct Seq {};
+
+struct A {
+  double x{};
+};
+
+void test() {
+  std::cout << "AnyListTest2\n";
+  using List1 = List<1, 'c', A{}>;
+  std::cout << "isEC = " << ext3::isList<List1> << '\n';
+  using List2 = List<3, 4>;
+  std::cout << "areSame2 = " << ext3::areSame2Lists<List1, List2> << '\n';
+  using List3 = List<5, 6>;
+  std::cout << "areSame = " << ext3::areSameLists<List1, List2, List3> << '\n';
+  std::cout << "sizeof(Type) = " << sizeof(ext3::TypeAt<List1, 2>) << '\n';
+
+  using Seq1 = ext3::Convert<List3, Seq>;
+  std::cout << "isEC = " << ext3::isList<Seq1> << '\n';
+  // ext::Print<Seq1>;
+
+  using List4 = ext3::Append<List3, 'c', nullptr>;
+  std::cout << "isEC = " << ext3::isList<List4> << '\n';
+  // ext::Print<List4>;
+  using List4a = ext3::PushBack<List3, 'a', nullptr>;
+  std::cout << "isEC = " << ext3::isList<List4a> << '\n';
+  // ext::Print<List4a>;
+
+  using List5 = ext3::Prepend1<'x', List4>;
+  std::cout << "isEC = " << ext3::isList<List5> << '\n';
+  // ext::Print<List5>;
+  using List5a = ext3::PushFront1<9.f, List4>;
+  std::cout << "isEC = " << ext3::isList<List5a> << '\n';
+  // ext::Print<List5a>;
+
+  using List6 = ext3::Prepend<List5, 0., 'z'>;
+  std::cout << "isEC = " << ext3::isList<List6> << '\n';
+  // ext::Print<List6>;
+
+  using List7 = ext3::Merge2<List1, List2>;
+  std::cout << "isEC = " << ext3::isList<List7> << '\n';
+  // ext::Print<List7>;
+
+  using List8 = ext3::Merge<List1, List2, List3>;
+  std::cout << "isEC = " << ext3::isList<List8> << '\n';
+  // ext::Print<List8>;
+
+  std::cout << "size(List8) = " << ext3::Size<List8> << '\n';
+  std::cout << "isEmpty(List8) = " << ext3::isEmpty<List8> << '\n';
+
+  std::cout << "ElementAt = " << ext3::At<List8, 5> << '\n';
+  constexpr int value = ext3::At<List<1, 2>, 1>;
+  std::cout << "value = " << value << '\n';
+  using List9 = ext3::PopFront1<List8>;
+  std::cout << "isEC = " << ext3::isList<List9> << '\n';
+  std::cout << "front = " << ext3::Front<List9> << '\n';
+  std::cout << "back = " << ext3::Back<List9> << '\n';
+  std::cout << "At = " << ext3::At<List1, 1> << '\n';
+
+  using List10 = ext3::Reverse<List<1, 2, 3, 4, 5>>;
+  std::cout << "isEC = " << ext3::isList<List10> << '\n';
+  // ext::Print<List10>;
+  using List11 = ext3::PopBack1<List<1, 2, 3, 4, 5>>;
+  std::cout << "isEC = " << ext3::isList<List11> << '\n';
+  // // ext::Print<List11>;
+  using List12 = ext3::PopFront<List<1, 2, 3, 4, 5>, 3>;
+  std::cout << "isEC = " << ext3::isList<List12> << '\n';
+  // // ext::Print<List12>;
+  using List13 = ext3::PopBack<List<1, 2, 3, 4, 5>, 3>;
+  std::cout << "isEC = " << ext3::isList<List13> << '\n';
+  // // ext::Print<List13>;
+  using List14 = ext3::Slice<List<1, 2, 3, 4, 5>, 2, 2>;
+  std::cout << "isEC = " << ext3::isList<List14> << '\n';
+  // // ext::Print<List14>;
+  std::cout << "element = " << ext3::At<List<1, 2, 3, 4, 5>, 2> << '\n';
+
+  using List15 = ext3::PopFront1<List<1>>;
+  std::cout << "isEC = " << ext3::isList<List15> << '\n';
+
+  std::cout << "areSameType = " << ext0::areSameType<1, 2, 3, 4u, 5, 6> << '\n';
+
+  std::cout << "check = " << ext3::isNonEmptyList<List<1>> << '\n';
+}
+} // namespace AnyListTest2
+
+namespace AnyListTest3 {
+template<auto...>
+struct List {};
+
+template<auto...>
+struct Seq {};
+
+struct A {
+  double x{};
+};
+
+struct Quad {
+  constexpr auto operator()(auto x) const {
+    return x * x;
+  }
+};
+
+constexpr int add(int x, int y) {
+  return x + y;
+}
+
+void test() {
+  std::cout << "AnyListTest3\n";
+  // struct Void {
+  //   using type = void*;
+  // };
+  // using TT = int; // List<1, 2>;
+  // using RR = ext3::IfElseExt<ext3::isList<TT>, ext3::TypeAt_t<TT, 0>, Void>;
+  // std::cout << "sizeof(RR) = " << sizeof(RR) << '\n';
+  // // ext::Print<RR>;
+
+  using List1 = List<1, 2, 3, 4, 5>;
+  using List2 = ext3::MapC<Quad, List1>;
+  std::cout << "List2.size = " << ext3::Size<List2> << '\n';
+  // ext::Print<List2>;
+  // using List3 = ext3::MapF<Function, List1>;
+  // std::cout << "List3.size = " << ext3::Size<List3> << '\n';
+  // // ext::Print<List3>;
+  // using List4 = ext3::MapT<F1, List1>;
+  // std::cout << "List4.size = " << ext3::Size<List4> << '\n';
+  // // ext::Print<List4>;
+  std::cout << "FoldL = " << ext3::FoldLF<add, 0, List<>> << '\n';
+  std::cout << "FoldL0 = " << ext3::FoldL0F<add, List<1, 2, 3>> << '\n';
+  std::cout << "FoldL0 = "
+            << ext3::FoldL0F<[](int x, int y) { return x * y; },
+                             List<1, 2, 3>> << '\n';
+  // std::cout << "FoldL = " << ext3::FoldLT<Op1, 0, List< 1, 2, 3>> <<
+  // '\n'; std::cout << "FoldL0 = " << ext3::FoldL0T<Op1, List< 1, 2, 3>> <<
+  // '\n'; std::cout << "FoldL = " << ext3::FoldLC<B, 0, List< 1, 2, 3>> <<
+  // '\n'; std::cout << "FoldL0 = " << ext3::FoldL0C<B, List< 1, 2, 3>> <<
+  // '\n'; using List5 = ext3::MapC<A, List< 1, 2, 3>>; std::cout <<
+  // "List5.size = " << ext3::Size<List5> << '\n';
+
+  using List6 = List<1, 2, 3, 1, 2, 1, 1, 4, 6>;
+  using Inds = ext3::IndicesOf<List6, 1>;
+  std::cout << "Inds.size = " << ext0::Size<Inds> << '\n';
+  std::cout << "IndexOfFirst = " << ext3::IndexOfFirst<List6, 2> << '\n';
+  std::cout << "IndexOfLast = " << ext3::IndexOfLast<List6, 2> << '\n';
+
+  using List7 = ext3::EraseAll<List6, 2>;
+  std::cout << "List7.size = " << ext3::Size<List7> << '\n';
+  // ext::Print<List7>;
+  using List8 = List<0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10>;
+  using List9 = List<2, 3, 6, 9>;
+  using List10 = ext3::Diff<List8, List9>;
+  std::cout << "List10.size = " << ext3::Size<List10> << '\n';
+  using List11 = ext3::NoDuplicates<List6>;
+  std::cout << "List11.size = " << ext3::Size<List11> << '\n';
+  using List12 = ext3::ReplaceAll<List6, 2, 99>;
+  std::cout << "List12.size = " << ext3::Size<List12> << '\n';
+  // ext::Print<List12>;
+  using List13 = ext3::PowerSet<List<1, 2>>;
+  std::cout << "List13.size = " << ext1::Size<List13> << '\n';
+  // ext::Print<List13>;
+  using List14 = ext3::PairSet<List<1, 2>>;
+  std::cout << "List14.size = " << ext1::Size<List14> << '\n';
+  // ext::Print<List14>;
+  using List15 = ext3::SymPairSet<List<1, 2, 3>>;
+  std::cout << "List15.size = " << ext1::Size<List15> << '\n';
+  // ext::Print<List15>;
+  // using List16 = List<1, 2, 3, 4>;
+  // std::cout << "max = " << ext3::Max<List16> << '\n';
+  // std::cout << "min = " << ext3::Min<List16> << '\n';
+  // std::cout << "sum = " << ext3::Sum<List16> << '\n';
+  // std::cout << "prod = " << ext3::Prod<List16> << '\n';
+
+  // using List17 = ext3::SortF<less, List6>;
+  // std::cout << "List17.size = " << ext3::Size<List17> << '\n';
+  // // ext::Print<List17>;
+  // using List18 = ext3::SortT<LessT, List6>;
+  // std::cout << "List18.size = " << ext3::Size<List18> << '\n';
+  // // ext::Print<List18>;
+  // using List19 = ext3::SortC<Less, List6>;
+  // std::cout << "List19.size = " << ext3::Size<List19> << '\n';
+  // // ext::Print<List19>;
+
+  using List20 = ext3::Zip<List<1, 2, 3>, List<1.f, 2.f>>;
+  std::cout << "List20.size = " << ext1::Size<List20> << '\n';
+  // ext::Print<List20>;
+  using List21 = ext3::Enum<List<'a', 'b', 'c'>>;
+  std::cout << "List21.size = " << ext1::Size<List21> << '\n';
+  // ext::Print<List21>;
+
+  // TO DO
+  // Does not work as intended with errors
+  // using List22 = ext3::PopBack<int>;
+}
+} // namespace AnyListTest3
+
+namespace MetaTest {
+namespace exp = experiments;
+using namespace ext;
+
+template<class T, T value>
+constexpr exp::Value_t<T, value> Value{};
+
+template<auto x>
+struct Type_t {
+  using type = std::remove_cv_t<decltype(x)>;
+};
+
+template<auto x>
+using Type = typename Type_t<x>::type;
+
+template<class T, T value>
+std::ostream& operator<<(std::ostream& out, exp::Value_t<T, value> x) {
+  out << value;
+  return out;
+}
+
+template<auto x>
+struct TypeOf_t {};
+
+void test() {
+  std::cout << "MetaTest\n";
+  std::cout << Value<int, 2> << '\n';
+  std::cout << "123" << '\n';
+  // TD<Type<Value<int, 1>>> x;
+}
+} // namespace MetaTest
+
+namespace ALTest {
+using namespace ext;
+
+struct A {
+  void f(const int x) const {
+    std::cout << "a.f(" << x << ") const\n";
+  }
+  void f(const int x) {
+    std::cout << "a.f(" << x << ")\n";
+  }
+  void f(int x, int y) const {
+    std::cout << "f(" << x << ", " << y << ") const\n";
+  }
+  void g(char c, int x) {
+    std::cout << "a.g(" << c << ", " << x << ")\n";
+  }
+};
+
+struct B {
+  void f(int x) {
+    std::cout << "b.f(" << x << ")\n";
+  }
+  void f(int x, int y) const {
+    std::cout << "f(" << x << ", " << y << ") const\n";
+  }
+  void g(char c, int x) {
+    std::cout << "b.g(" << c << ", " << x << ")\n";
+  }
+  void g(char c, int x) const {
+    std::cout << "b.g(" << c << ", " << x << ") const\n";
+  }
+};
+
+template<class T>
+struct sig_t {};
+
+template<class R, class... Args>
+struct sig_t<R(Args...)> {
+  template<class T>
+  using member = R (T::*)(Args...);
+  template<class T>
+  using const_member = R (T::*)(Args...) const;
+};
+
+template<class T, class Sig>
+using sig_m = typename sig_t<Sig>::template member<T>;
+
+template<class T, class Sig>
+using sig_cm = typename sig_t<Sig>::template const_member<T>;
+
+template<class signature, class T>
+struct D {
+  template<class U>
+  static constexpr bool check(sig_m<U, signature> f) {
+    return false;
+  }
+  static constexpr bool check(sig_cm<T, signature> f) {
+    return true;
+  }
+};
+
+template<class signature>
+struct Sig {
+  template<class U>
+  static constexpr auto Of(sig_cm<U, signature> f) {
+    return static_cast<sig_cm<U, signature>>(f);
+  }
+  template<class U>
+  static constexpr auto Of(sig_m<U, signature> f) {
+    return static_cast<sig_m<U, signature>>(f);
+  }
+};
+
+template<class T, class signature>
+struct Sig2 {
+
+  template<sig_m<T, signature> f, sig_cm<T, signature> g>
+  struct HasBoth_t : std::true_type {};
+
+  template<sig_m<T, signature> f, sig_cm<T, signature> g>
+  static constexpr bool HasBoth = HasBoth_t<f, g>::value;
+
+  template<sig_cm<T, signature> f>
+  struct HasConst_t : std::true_type {};
+
+  template<sig_cm<T, signature> f>
+  static constexpr bool HasConst = HasConst_t<f>::value;
+
+  template<sig_m<T, signature> f>
+  struct HasNonConst_t : std::true_type {};
+
+  template<sig_m<T, signature> f>
+  static constexpr bool HasNonConst = HasNonConst_t<f>::value;
+
+  template<bool flag, auto f>
+  struct Check : std::false_type {};
+
+  template<sig_cm<T, signature> f>
+  struct Check<true, f> : std::false_type {};
+
+  template<sig_m<T, signature> f>
+  struct Check<true, f> : std::true_type {};
+};
+
+void function() {
+
+  // std::cout << "has both = "
+  //           << Sig2<A, void(int)>::HasBoth<&A::f, &A::f> << '\n';
+  // std::cout << Sig2<A, void(int)>::Check<true, &A::f>::value << '\n';
+}
+
+template<class signature>
+struct SigC {
+  template<class U>
+  static constexpr auto Of(sig_cm<U, signature> f) {
+    return static_cast<sig_cm<U, signature>>(f);
+  }
+};
+
+template<class T, class signature>
+struct E {
+
+  template<class U, U f>
+  struct Check : std::false_type {};
+
+  template<sig_cm<T, signature> f>
+  struct Check<sig_cm<T, signature>, f> : std::true_type {};
+
+  template<class U, U f>
+  static constexpr bool value = Check<U, f>::value;
+};
+
+// Надо понять про auto this как работает.
+
+template<class T, class signature>
+struct Sig1 {
+  static constexpr auto Of(sig_cm<T, signature> f) {
+    return static_cast<sig_cm<T, signature>>(f);
+  }
+  template<class U>
+  static constexpr auto Of(sig_m<U, signature> f) {
+    return static_cast<sig_m<U, signature>>(f);
+  }
+};
+
+template<class T>
+using Functions = AL::List<Sig1<T, void(int)>::Of(&T::f),
+                           Sig1<T, void(char, int)>::Of(&T::g)>;
+
+template<class signature>
+struct Z {
+  template<class U>
+  static void f(signature U::*x) {
+    std::cout << "f(U::*)\n";
+  }
+};
+
+void test() {
+  Z<void(int)>::f(&A::f);
+  function();
+  std::cout << "ALTest\n";
+  A a;
+  a.f(1);
+  a.g('x', 2);
+  std::cout << "templates A\n";
+  ((a).*(AL::At<Functions<A>, 0>))(1);
+  ((a).*(AL::At<Functions<A>, 1>))('a', 3);
+  std::cout << "templates B\n";
+  B b;
+  ((b).*(AL::At<Functions<B>, 0>))(1);
+  ((b).*(AL::At<Functions<B>, 1>))('a', 3);
+
+  // Print<std::remove_cv_t<AL::TypeAt<Functions<A>, 0>>>;
+  // Print<sig_cm<A, void(const int&)>>;
+  // Print<ClassOf<A::g>>;
+  // Print<FuncAndSig_t<void(int), A::f>>;
+  // std::cout << "check = " << D<void(int)>::check(&B::f) << '\n';
+  // SigC<void(int)>::Of(&B::f);
+  std::cout << "check = " << D<void(int), A>::check(&A::f) << '\n';
+}
+} // namespace ALTest
+
+namespace Change1 {
+using namespace ext;
+
+template<auto x>
+struct Cout {
+  void operator()() const {
+    std::cout << "x = " << x << '\n';
+  }
+};
+
+void test() {
+  std::cout << "Change1\n";
+  using List0 = EL::List<int>;
+  using List1 = EL::List<int, 1, 2, 3>;
+  std::cout << static_cast<int>(EL::detail::ListAndElementStatus<List1, 1>)
+            << '\n';
+  std::cout << "List1\n";
+  Loop::ForEach<List1>::Do<Cout>();
+}
+} // namespace Change1
+
+namespace Overload {
+
+using ALTest::sig_cm;
+using ALTest::sig_m;
+
+template<int P>
+struct priority : priority<P + 1> {};
+
+template<>
+struct priority<10> {};
+
+// Priority 1: Const version
+template<typename Ret, typename... Args, typename Class>
+auto auto_resolve(Ret (Class::*mem)(Args...) const, priority<1>) {
+  return mem;
+}
+
+// Priority 2: Non-const version
+template<typename Ret, typename... Args, typename Class>
+auto auto_resolve(Ret (Class::*mem)(Args...), priority<0>) {
+  return mem;
+}
+
+// A const-qualified function type means the user is trying to disambiguate
+// a member function pointer.
+template<class Fun> // Fun = R(As...) const
+struct Sig {
+  template<class T>
+  constexpr Fun T::*operator()(Fun T::*t) const
+      /* nolint */ volatile noexcept {
+    return t;
+  }
+  // template<class F, class T>
+  // constexpr F T::*operator()(F T::*t) const /* nolint */ volatile noexcept {
+  //   return t;
+  // }
+};
+
+// // A function type with no arguments means the user is trying to disambiguate
+// // a member function pointer.
+// template <class R>
+// struct Sig<R()> : Sig<R() const> {
+//     using Fun = R();
+//     using Sig<R() const>::operator();
+
+//     template <class T>
+//     constexpr Fun T::* operator()(Fun T::* t) const noexcept {
+//         return t;
+//     }
+// };
+
+template<class R, class... As>
+struct SigImpl : Sig<R(As...) const> {
+  using Fun = R(As...);
+  using Sig<R(As...) const>::operator();
+
+  template<class T>
+  constexpr Fun T::*operator()(Fun T::*t) const noexcept {
+    return t;
+  }
+  // constexpr Fun* operator()(Fun* t) const noexcept {
+  //   return t;
+  // }
+  // template<class F>
+  // constexpr F* operator()(F* t) const noexcept {
+  //   return t;
+  // }
+};
+
+template<class R, class... As>
+struct Sig<R(As...)> : SigImpl<R, As...> {};
+
+template<class sign>
+inline constexpr Sig<sign> const sig = {};
+
+template<class signature, class T>
+struct Sig4 {
+
+  template<class U>
+  static constexpr auto Of(sig_cm<U, signature> f) {
+    return static_cast<sig_cm<U, signature>>(f);
+  }
+
+  static constexpr auto Of(sig_m<T, signature> f) {
+    return static_cast<sig_m<T, signature>>(f);
+  }
+};
+
+struct A {
+  void f(int) const {
+    std::cout << "A::f(int) const\n";
+  }
+  void f(int) {
+    std::cout << "A::f(int)\n";
+  }
+  void f(int, double) {
+    std::cout << "A::f(int, double)\n";
+  }
+};
+
+void test() {
+  // auto f1 = sig<void(int)>(&A::f);
+  // auto f2 = sig<void(int) const>(&A::f);
+  auto f3 = Sig4<void(int), A>::Of(&A::f);
+  auto f4 = Sig4<void(int), A>::Of(&A::f);
+
+  auto f = auto_resolve<void, int>(&A::f, priority<1>{});
+  A a;
+  (a.*f)(1);
+  // Sig4<void(int)
+}
+} // namespace Overload
+
+namespace StaticConst {
+
+using namespace ext;
+using namespace ext::Values;
+
+template<bool condition, class T1, class T2>
+struct IfElseImpl {
+  using type = T2;
+};
+
+template<class T1, class T2>
+struct IfElseImpl<true, T1, T2> {
+  using type = T1;
+};
+
+template<bool condition, class T1, class T2>
+struct IfElse_w : IfElseImpl<condition, T1, T2> {};
+
+template<bool condition, class T1, class T2>
+using IfElse_u = typename IfElse_w<condition, T1, T2>::type;
+
+template<bool condition, class T1, class T2>
+struct IfElse_t : IfElse_w<condition, Type_t<T1>, Type_t<T2>> {};
+
+template<bool condition, class T1, class T2>
+using IfElse = typename IfElse_t<condition, T1, T2>::type;
+
+using List1 = EL::List<int, 1, 2, 3>;
+using T1 =
+    Logic::IfElseExt<EL::isList<List1>, EL::TypeOf_t<List1>, Type_t<double>>;
+using T2 =
+    Logic::IfElseExt<EL::isList<float>, EL::TypeOf_t<float>, Type_t<double>>;
+
+// TD<T2> x;
+
+void test() {
+  auto x = int_v<1> + (int_v<2> << int_v<2>);
+  std::cout << x() << '\n';
+  int y = int_v<1>() + 2; // int_v<1> -> 1
+  std::cout << y << '\n';
+}
+} // namespace StaticConst
+
+int main() {
+  // GeneralTest::test();
+  // MapTest::test();
+  // TypeTest::test();
+  // DiffTest::test();
+  // LoopTest::test();
+  // AnyListTest::test();
+  // AnyListTest2::test();
+  // AnyListTest3::test();
+  // ExpTest::test();
+  // MetaTest::test();
+  // ALTest::test();
+  // Change1::test();
+  // Overload::test();
+  StaticConst::test();
+  return 0;
+}
