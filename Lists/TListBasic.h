@@ -9,19 +9,19 @@ namespace TL {
 //--------------------------------------------------------------------------------
 
 using Logic::IfElse;
-using Logic::IfElseExt;
+using Logic::IfElse_u;
 
-using Logic::And;
-using Logic::And_t;
+using Logic::And_u;
+using Logic::And_w;
 
-using Logic::Or;
-using Logic::Or_t;
+using Logic::Or_u;
+using Logic::Or_w;
 
-using Logic::Not;
-using Logic::Not_t;
+using Logic::Not_u;
+using Logic::Not_w;
 
-using Logic::Imply;
-using Logic::Imply_t;
+using Logic::Imply_u;
+using Logic::Imply_w;
 
 using Logic::Bool_t;
 
@@ -29,22 +29,21 @@ namespace detail {
 using Logic::False;
 }
 
-using Logic::areSame2;
-using Logic::areSame2_t;
+using Logic::areSame2_u;
+using Logic::areSame2_w;
 
-using Logic::areSame;
-using Logic::areSame_t;
+using Logic::areSame_u;
+using Logic::areSame_w;
 
-using Logic::Type;
 using Logic::Type_t;
 
 using Logic::Value_t;
 
-using Logic::isEqual_t;
-using Logic::isGreater_t;
-using Logic::isLess_t;
-using Logic::isNotGreater_t;
-using Logic::isNotLess_t;
+using Logic::isEqual_w;
+using Logic::isGreater_w;
+using Logic::isLess_w;
+using Logic::isNotGreater_w;
+using Logic::isNotLess_w;
 //--------------------------------------------------------------------------------
 // Pair, List
 //--------------------------------------------------------------------------------
@@ -127,7 +126,7 @@ template<class TList1, class... TLists>
 struct areSameListsImpl<TList1, TLists...> {
   template<class T>
   using isAsFirstOne = areSame2Lists_t<TList1, T>;
-  using areAllSame = And_t<isAsFirstOne<TLists>...>;
+  using areAllSame = And_w<isAsFirstOne<TLists>...>;
   static constexpr bool value = areAllSame::value;
 };
 
@@ -284,8 +283,8 @@ struct Merge2Impl {
                 "The first argument of Merge Must be a type list!");
   static_assert(isList<TList2>,
                 "The second argument of Merge Must be a type list!");
-  static_assert(Imply<And_t<isList_t<TList1>, isList_t<TList2>>,
-                      areSame2Lists_t<TList1, TList2>>,
+  static_assert(Imply_u<And_w<isList_t<TList1>, isList_t<TList2>>,
+                        areSame2Lists_t<TList1, TList2>>,
                 "The arguments of Merge MUST be the same type lists!");
 };
 
@@ -321,9 +320,9 @@ namespace detail {
 
 template<bool isCorrect, class... TLists>
 struct MergeImpl {
-  static_assert(And<isList_t<TLists>...>,
+  static_assert(And_u<isList_t<TLists>...>,
                 "All arguments of Merge MUST be type lists!");
-  static_assert(Imply<And_t<isList_t<TLists>...>, areSameLists_t<TLists...>>,
+  static_assert(Imply_u<And_w<isList_t<TLists>...>, areSameLists_t<TLists...>>,
                 "All areguments of Merge MUST be the same type lists!");
 };
 
@@ -385,13 +384,13 @@ template<class TList>
 constexpr bool isEmpty = isEmpty_t<TList>::value;
 
 template<class TList>
-using isEmptyList_t = And_t<isList_t<TList>, isEmpty_t<TList>>;
+using isEmptyList_t = And_w<isList_t<TList>, isEmpty_t<TList>>;
 
 template<class TList>
 constexpr bool isEmptyList = isEmptyList_t<TList>::value;
 
 template<class TList>
-using isNonEmptyList_t = And_t<isList_t<TList>, Not_t<isEmpty_t<TList>>>;
+using isNonEmptyList_t = And_w<isList_t<TList>, Not_w<isEmpty_t<TList>>>;
 
 template<class TList>
 constexpr bool isNonEmptyList = isNonEmptyList_t<TList>::value;
@@ -410,7 +409,7 @@ constexpr bool Access1Check = Access1CheckImpl<TList>::value;
 template<class TList, bool isCorrect = Access1Check<TList>>
 struct FrontImpl {
   static_assert(isList<TList>, "The argument of Front MUST be a type list!");
-  static_assert(Imply<isList_t<TList>, isNonEmptyList_t<TList>>,
+  static_assert(Imply_u<isList_t<TList>, isNonEmptyList_t<TList>>,
                 "The argument of Front MUST be non-empty!");
 };
 
@@ -438,7 +437,7 @@ template<class TList, bool isCorrect = Pop1Check<TList>>
 struct PopFront1Impl {
   static_assert(isList<TList>,
                 "The argument of PopFront1 MUST be a type list!");
-  static_assert(Imply<isList_t<TList>, isNonEmptyList_t<TList>>,
+  static_assert(Imply_u<isList_t<TList>, isNonEmptyList_t<TList>>,
                 "The argument of PopFront1 MUST be non-empty!");
 };
 
@@ -458,9 +457,9 @@ namespace detail {
 
 template<class TList, int size>
 struct PopCheckImpl
-    : And_t<isList_t<TList>,
-            And_t<Bool_t<(size >= 0)>,
-                  isNotGreater_t<Value_t<int, size>, Size_t<TList>>>> {};
+    : And_w<isList_t<TList>,
+            And_w<Bool_t<(size >= 0)>,
+                  isNotGreater_w<Value_t<int, size>, Size_t<TList>>>> {};
 
 template<class TList, int size>
 constexpr bool PopCheck = PopCheckImpl<TList, size>::value;
@@ -480,10 +479,10 @@ struct PopFrontImpl {
                 "The first argument of PopFront MUST be a type list!");
   static_assert(size >= 0,
                 "The second argument of PopFront MUST be non-negative!");
-  static_assert(
-      Imply<isList_t<TList>, isNotGreater_t<Value_t<int, size>, Size_t<TList>>>,
-      "The second argument of PopFront MUST be not greater "
-      "than the size of the type list!");
+  static_assert(Imply_u<isList_t<TList>,
+                        isNotGreater_w<Value_t<int, size>, Size_t<TList>>>,
+                "The second argument of PopFront MUST be not greater "
+                "than the size of the type list!");
 };
 
 template<class TList, int size>
@@ -505,7 +504,7 @@ namespace detail {
 template<class TList, bool isCorrect = Access1Check<TList>>
 struct BackImpl {
   static_assert(isList<TList>, "The argument of Back MUST be a type list!");
-  static_assert(Imply<isList_t<TList>, isNonEmptyList_t<TList>>,
+  static_assert(Imply_u<isList_t<TList>, isNonEmptyList_t<TList>>,
                 "The argument of Back MUST be non-empty!");
 };
 
@@ -526,7 +525,7 @@ namespace detail {
 template<class TList, bool isCorrect = Pop1Check<TList>>
 struct PopBack1Impl {
   static_assert(isList<TList>, "The argument of PopBack1 MUST be a type list!");
-  static_assert(Imply<isList_t<TList>, isNonEmptyList_t<TList>>,
+  static_assert(Imply_u<isList_t<TList>, isNonEmptyList_t<TList>>,
                 "The argument of PopBack1 MUST be non-empty!");
 };
 
@@ -550,10 +549,10 @@ struct PopBackImpl {
                 "The first argument of PopBack MUST be a type list!");
   static_assert(size >= 0,
                 "The second argument of PopBack MUST be non-negative!");
-  static_assert(
-      Imply<isList_t<TList>, isNotGreater_t<Value_t<int, size>, Size_t<TList>>>,
-      "The second argument of PopBack MUST be non-greater than the "
-      "size of the type list!");
+  static_assert(Imply_u<isList_t<TList>,
+                        isNotGreater_w<Value_t<int, size>, Size_t<TList>>>,
+                "The second argument of PopBack MUST be non-greater than the "
+                "size of the type list!");
 };
 
 template<class TList, int size>
@@ -572,8 +571,8 @@ namespace detail {
 
 template<class TList, int begin, int end>
 struct SliceCheckImpl
-    : And_t<isList_t<TList>, Bool_t<(begin >= 0 && end >= 0)>,
-            isNotGreater_t<Value_t<int, begin + end>, Size_t<TList>>> {};
+    : And_w<isList_t<TList>, Bool_t<(begin >= 0 && end >= 0)>,
+            isNotGreater_w<Value_t<int, begin + end>, Size_t<TList>>> {};
 
 template<class TList, int begin, int end>
 constexpr bool SliceCheck = SliceCheckImpl<TList, begin, end>::value;
@@ -586,10 +585,11 @@ struct SliceImpl {
   static_assert(begin >= 0,
                 "The second argument of Slice MUST be non-negative!");
   static_assert(end >= 0, "The third argument of Slice MUST be non-negative!");
-  static_assert(Imply<isList_t<TList>,
-                      isNotGreater_t<Value_t<int, begin + end>, Size_t<TList>>>,
-                "The amount of deleted types in Slice MUST be not greater "
-                "than the size of the type list!");
+  static_assert(
+      Imply_u<isList_t<TList>,
+              isNotGreater_w<Value_t<int, begin + end>, Size_t<TList>>>,
+      "The amount of deleted types in Slice MUST be not greater "
+      "than the size of the type list!");
 };
 
 template<class TList, int begin, int end>
@@ -607,8 +607,8 @@ using Slice = typename detail::SliceImpl<TList, begin, end>::type;
 namespace detail {
 
 template<class TList, int index>
-struct AtCheckImpl : And_t<isList_t<TList>, Bool_t<index >= 0>,
-                           isLess_t<Value_t<int, index>, Size_t<TList>>> {};
+struct AtCheckImpl : And_w<isList_t<TList>, Bool_t<index >= 0>,
+                           isLess_w<Value_t<int, index>, Size_t<TList>>> {};
 
 template<class TList, int index>
 constexpr bool AtCheck = AtCheckImpl<TList, index>::value;
@@ -618,7 +618,7 @@ struct AtImpl {
   static_assert(isList<TList>, "The first argument of At MUST be a type list!");
   static_assert(index >= 0, "The second argument of At MUST be non-negative!");
   static_assert(
-      Imply<isList_t<TList>, isLess_t<Value_t<int, index>, Size_t<TList>>>,
+      Imply_u<isList_t<TList>, isLess_w<Value_t<int, index>, Size_t<TList>>>,
       "The second argument of At MUST be strictly smaller than the "
       "size of the type list!");
 };
@@ -695,7 +695,7 @@ template<template<class, class> class Op, class TList, bool isCorrect>
 struct FoldL0Impl {
   static_assert(isList<TList>,
                 "The second argument of FoldL0 MUST be a type list!");
-  static_assert(Imply<isList_t<TList>, isNonEmptyList_t<TList>>,
+  static_assert(Imply_u<isList_t<TList>, isNonEmptyList_t<TList>>,
                 "The second argument of FoldL0 MUST be non-empty!");
 };
 
@@ -755,7 +755,7 @@ template<template<class, class> class Op, class TList, bool isCorrect>
 struct FoldR0Impl {
   static_assert(isList<TList>,
                 "The second argument of FoldR0 MUST be a type list!");
-  static_assert(Imply<isList_t<TList>, isNonEmptyList_t<TList>>,
+  static_assert(Imply_u<isList_t<TList>, isNonEmptyList_t<TList>>,
                 "The second argument of FoldR0 MUST be non-empty!");
 };
 
@@ -981,7 +981,7 @@ template<class TList, class T>
 struct EraseAllImpl<TList, T, true> {
 private:
   template<class U>
-  using IsNotT_t = Not_t<std::is_same<U, T>>;
+  using IsNotT_t = Not_w<std::is_same<U, T>>;
 
 public:
   using type = Filter<IsNotT_t, TList>;
@@ -1020,8 +1020,8 @@ struct DiffImpl {
                 "The first argument of Diff MUST be a type list!");
   static_assert(isList<RList>,
                 "The second argument of Diff MUST be a type list!");
-  static_assert(Imply<And_t<isList_t<TList>, isList_t<RList>>,
-                      areSame2Lists_t<TList, RList>>,
+  static_assert(Imply_u<And_w<isList_t<TList>, isList_t<RList>>,
+                        areSame2Lists_t<TList, RList>>,
                 "The arguments of Diff MUST be the same type lists!");
 };
 
@@ -1035,7 +1035,7 @@ private:
 
 public:
   using type =
-      IfElseExt<isEmpty<RList>, Type_t<TList>, DiffNonEmpty<TList, RList>>;
+      IfElse_u<isEmpty<RList>, Type_t<TList>, DiffNonEmpty<TList, RList>>;
 };
 } // namespace detail
 //--------------------------------------------------------------------------------
@@ -1168,7 +1168,7 @@ template<template<class, class> class P, class TList,
 struct FindImpl {
   static_assert(isList<TList>,
                 "The second argument of Find MUST be a type list!");
-  static_assert(Imply<isList_t<TList>, isNonEmptyList_t<TList>>,
+  static_assert(Imply_u<isList_t<TList>, isNonEmptyList_t<TList>>,
                 "The second argument of Find MUST be non-empty!");
 };
 

@@ -60,7 +60,7 @@ namespace EL {
 namespace detail {
 
 template<class TList1, class TList2>
-struct ZipCheck_t : And_t<isList_t<TList1>, isList_t<TList2>,
+struct ZipCheck_t : And_w<isList_t<TList1>, isList_t<TList2>,
                           areSame2Lists_t<TList1, TList2>> {};
 
 template<class TList1, class TList2>
@@ -71,8 +71,8 @@ struct ZipSameImpl {
   static_assert(isList<TList1>, "Internal error of Zip!");
   static_assert(isList<TList2>, "Internal error of Zip!");
   static_assert(areSame2Lists<TList1, TList2>, "Internal error of Zip!");
-  static_assert(Imply<And_t<isList_t<TList1>, isList_t<TList2>>,
-                      isEqual_t<Size_t<TList1>, Size_t<TList2>>>,
+  static_assert(Imply_u<And_w<isList_t<TList1>, isList_t<TList2>>,
+                        isEqual_w<Size_t<TList1>, Size_t<TList2>>>,
                 "Internal error of Zip!");
 };
 
@@ -91,8 +91,8 @@ struct ZipImpl {
                 "The first argument of Zip MUST be an element list!");
   static_assert(isList<TList2>,
                 "The second argument of Zip MUST be an element list!");
-  static_assert(Imply<And_t<isList_t<TList1>, isList_t<TList2>>,
-                      areSame2Lists_t<TList1, TList2>>,
+  static_assert(Imply_u<And_w<isList_t<TList1>, isList_t<TList2>>,
+                        areSame2Lists_t<TList1, TList2>>,
                 "The first and second artuments of Zip MUST be element lists "
                 "of the same type!");
 };
@@ -326,7 +326,7 @@ using IndicesOf = typename detail::IndicesOfImpl<TList, E>::type;
 namespace detail {
 
 template<class TList1, class TList2>
-struct ZipCheck_t : Imply_t<And_t<isList_t<TList1>, isList_t<TList2>>,
+struct ZipCheck_t : Imply_w<And_w<isList_t<TList1>, isList_t<TList2>>,
                             areSame2Lists_t<TList1, TList2>> {};
 
 template<class TList1, class TList2>
@@ -336,8 +336,8 @@ template<class TList1, class TList2>
 struct ZipSameImpl {
   static_assert(isList<TList1>, "Internal error of Zip!");
   static_assert(isList<TList2>, "Internal error of Zip!");
-  static_assert(Imply<And_t<isList_t<TList1>, isList_t<TList2>>,
-                      isEqual_t<Size_t<TList1>, Size_t<TList2>>>,
+  static_assert(Imply_u<And_w<isList_t<TList1>, isList_t<TList2>>,
+                        isEqual_w<Size_t<TList1>, Size_t<TList2>>>,
                 "Internal error of Zip!");
 };
 
@@ -356,8 +356,8 @@ struct ZipImpl {
                 "The first argument of Zip MUST be an element list!");
   static_assert(isList<TList2>,
                 "The second argument of Zip MUST be an element list!");
-  static_assert(Imply<And_t<isList_t<TList1>, isList_t<TList2>>,
-                      areSame2Lists_t<TList1, TList2>>,
+  static_assert(Imply_u<And_w<isList_t<TList1>, isList_t<TList2>>,
+                        areSame2Lists_t<TList1, TList2>>,
                 "The first and second artuments of Zip MUST be element lists "
                 "of the same type!");
 };

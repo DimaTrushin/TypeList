@@ -1304,18 +1304,21 @@ template<bool condition, class T1, class T2>
 using IfElse_u = typename IfElse_w<condition, T1, T2>::type;
 
 template<bool condition, class T1, class T2>
-struct IfElse_t : IfElse_w<condition, Type_t<T1>, Type_t<T2>> {};
+struct IfElse_t : IfElse_w<condition, Type_t<T1>, Type_t<T2>>::type {};
 
 template<bool condition, class T1, class T2>
 using IfElse = typename IfElse_t<condition, T1, T2>::type;
 
 using List1 = EL::List<int, 1, 2, 3>;
 using T1 =
-    Logic::IfElseExt<EL::isList<List1>, EL::TypeOf_t<List1>, Type_t<double>>;
+    Logic::IfElse_u<EL::isList<List1>, EL::TypeOf_t<List1>, Type_t<double>>;
 using T2 =
-    Logic::IfElseExt<EL::isList<float>, EL::TypeOf_t<float>, Type_t<double>>;
+    Logic::IfElse_u<EL::isList<float>, EL::TypeOf_t<float>, Type_t<double>>;
 
-// TD<T2> x;
+using T3 = Logic::And_w<Bool_t<true>>;
+
+using T4 = Logic::detail::AndImpl<Bool_t<true>>;
+// TD<T4::value> x;
 
 void test() {
   auto x = int_v<1> + (int_v<2> << int_v<2>);
@@ -1326,19 +1329,19 @@ void test() {
 } // namespace StaticConst
 
 int main() {
-  // GeneralTest::test();
-  // MapTest::test();
-  // TypeTest::test();
-  // DiffTest::test();
-  // LoopTest::test();
-  // AnyListTest::test();
-  // AnyListTest2::test();
-  // AnyListTest3::test();
-  // ExpTest::test();
-  // MetaTest::test();
-  // ALTest::test();
-  // Change1::test();
-  // Overload::test();
+  GeneralTest::test();
+  MapTest::test();
+  TypeTest::test();
+  DiffTest::test();
+  LoopTest::test();
+  AnyListTest::test();
+  AnyListTest2::test();
+  AnyListTest3::test();
+  ExpTest::test();
+  MetaTest::test();
+  ALTest::test();
+  Change1::test();
+  Overload::test();
   StaticConst::test();
   return 0;
 }

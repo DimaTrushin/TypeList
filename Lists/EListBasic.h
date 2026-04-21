@@ -9,19 +9,19 @@ namespace EL {
 //--------------------------------------------------------------------------------
 
 using Logic::IfElse;
-using Logic::IfElseExt;
+using Logic::IfElse_u;
 
-using Logic::And;
-using Logic::And_t;
+using Logic::And_u;
+using Logic::And_w;
 
-using Logic::Or;
-using Logic::Or_t;
+using Logic::Or_u;
+using Logic::Or_w;
 
-using Logic::Not;
-using Logic::Not_t;
+using Logic::Not_u;
+using Logic::Not_w;
 
-using Logic::Imply;
-using Logic::Imply_t;
+using Logic::Imply_u;
+using Logic::Imply_w;
 
 using Logic::Bool_t;
 
@@ -29,22 +29,21 @@ namespace detail {
 using Logic::False;
 }
 
-using Logic::areSame2;
-using Logic::areSame2_t;
+using Logic::areSame2_u;
+using Logic::areSame2_w;
 
-using Logic::areSame;
-using Logic::areSame_t;
+using Logic::areSame_u;
+using Logic::areSame_w;
 
-using Logic::Type;
 using Logic::Type_t;
 
 using Logic::Value_t;
 
-using Logic::isEqual_t;
-using Logic::isGreater_t;
-using Logic::isLess_t;
-using Logic::isNotGreater_t;
-using Logic::isNotLess_t;
+using Logic::isEqual_w;
+using Logic::isGreater_w;
+using Logic::isLess_w;
+using Logic::isNotGreater_w;
+using Logic::isNotLess_w;
 //--------------------------------------------------------------------------------
 // Pair, List
 //--------------------------------------------------------------------------------
@@ -139,7 +138,7 @@ struct areSameListsImpl<TList, TLists...> {
 private:
   template<class T>
   using isAsFirstOne = areSame2Lists_t<TList, T>;
-  using areAllSame = And_t<isAsFirstOne<TLists>...>;
+  using areAllSame = And_w<isAsFirstOne<TLists>...>;
 
 public:
   static constexpr bool value = areAllSame::value;
@@ -172,7 +171,7 @@ struct areSameTypeImpl<E, Es...> {
 private:
   template<auto E1>
   using isAsFirstType = std::is_same<decltype(E), decltype(E1)>;
-  using areAllSame = And_t<isAsFirstType<Es>...>;
+  using areAllSame = And_w<isAsFirstType<Es>...>;
 
 public:
   static constexpr bool value = areAllSame::value;
@@ -269,10 +268,10 @@ struct AppendImpl {
       isList<TList>,
       "The first argument of Append/PushBack MUST be an element list!");
   static_assert(
-      Imply<isList_t<TList>, areSameType_t<Es...>>,
+      Imply_u<isList_t<TList>, areSameType_t<Es...>>,
       "The appended elements in Append/PushBack MUST be of the same type!");
-  static_assert(Imply<And_t<isList_t<TList>, areSameType_t<Es...>>,
-                      areSame2_t<TypeOf_t<TList>, TypeOfFirst_t<Es...>>>,
+  static_assert(Imply_u<And_w<isList_t<TList>, areSameType_t<Es...>>,
+                        areSame2_w<TypeOf_t<TList>, TypeOfFirst_t<Es...>>>,
                 "The appended elements in Append/PushBack MUST have the same "
                 "type as the elements of the element list!");
 };
@@ -338,7 +337,8 @@ struct Prepend1Impl {
   static_assert(isList<TList>, "The second argument of Prepend1/PushFront1 "
                                "MUST be an element list!");
   static_assert(
-      Imply<isList_t<TList>, areSame2_t<Type_t<decltype(E)>, TypeOf_t<TList>>>,
+      Imply_u<isList_t<TList>,
+              areSame2_w<Type_t<decltype(E)>, TypeOf_t<TList>>>,
       "Type of the first argument of Prepend1/PushBack1 MUST be the same as "
       "the type of the elements in the list!");
 };
@@ -376,11 +376,11 @@ struct PrependImpl {
       isList<TList>,
       "The first argument of Prepend/PushFront MUST be an element list!");
   static_assert(
-      Imply<isList_t<TList>, areSameType_t<Es...>>,
+      Imply_u<isList_t<TList>, areSameType_t<Es...>>,
       "The appended elements in Prepend/PushFront MUST be of the same type!");
 
-  static_assert(Imply<And_t<isList_t<TList>, areSameType_t<Es...>>,
-                      areSame2_t<TypeOf_t<TList>, TypeOfFirst_t<Es...>>>,
+  static_assert(Imply_u<And_w<isList_t<TList>, areSameType_t<Es...>>,
+                        areSame2_w<TypeOf_t<TList>, TypeOfFirst_t<Es...>>>,
                 "The appended elements in Prepend/PushFront MUST have the same "
                 "type as the elements of the element list!");
 };
@@ -409,13 +409,13 @@ struct Merge2Impl {
                 "The first argument of Merge MUST be an element list!");
   static_assert(isList<TList2>,
                 "The second argument of Merge MUST be an element list!");
-  static_assert(Imply<And_t<isList_t<TList1>, isList_t<TList2>>,
-                      areSame2Lists_t<TList1, TList2>>,
+  static_assert(Imply_u<And_w<isList_t<TList1>, isList_t<TList2>>,
+                        areSame2Lists_t<TList1, TList2>>,
                 "The first and fecond arguments of Merge MUST be "
                 "the same element lists!");
   static_assert(
-      Imply<And_t<isList_t<TList1>, isList_t<TList2>>,
-            areSame2_t<TypeOf_t<TList1>, TypeOf_t<TList2>>>,
+      Imply_u<And_w<isList_t<TList1>, isList_t<TList2>>,
+              areSame2_w<TypeOf_t<TList1>, TypeOf_t<TList2>>>,
       "The types of the elements in the lists in Merge MUST be the same!");
 };
 
@@ -435,7 +435,7 @@ namespace detail {
 
 template<class... TLists>
 struct MergeCheck_t
-    : And_t<areSameLists_t<TLists...>, areSame_t<TypeOf_t<TLists>...>> {};
+    : And_w<areSameLists_t<TLists...>, areSame_w<TypeOf_t<TLists>...>> {};
 
 template<class... TLists>
 constexpr bool MergeCheck = MergeCheck_t<TLists...>::value;
@@ -452,12 +452,13 @@ namespace detail {
 
 template<bool isCorrect, class... TList>
 struct MergeImpl {
-  static_assert(And<isList_t<TList>...>,
+  static_assert(And_u<isList_t<TList>...>,
                 "All arguments of Merge MUST be element lists!");
-  static_assert(Imply<And_t<isList_t<TList>...>, areSameLists_t<TList...>>,
+  static_assert(Imply_u<And_w<isList_t<TList>...>, areSameLists_t<TList...>>,
                 "All arguments of Merge MUST be the same element lists!");
-  static_assert(Imply<And_t<isList_t<TList>...>, areSame_t<TypeOf_t<TList>...>>,
-                "Types of all lists in Merge MUST be the same!");
+  static_assert(
+      Imply_u<And_w<isList_t<TList>...>, areSame_w<TypeOf_t<TList>...>>,
+      "Types of all lists in Merge MUST be the same!");
   static_assert(sizeof...(TList) > 0,
                 "You MUST provide at least one list to Merge!");
 };
@@ -519,13 +520,13 @@ template<class TList>
 constexpr bool isEmpty = isEmpty_t<TList>::value;
 
 template<class TList>
-using isEmptyList_t = And_t<isList_t<TList>, isEmpty_t<TList>>;
+using isEmptyList_t = And_w<isList_t<TList>, isEmpty_t<TList>>;
 
 template<class TList>
 constexpr bool isEmptyList = isEmptyList_t<TList>::value;
 
 template<class TList>
-using isNonEmptyList_t = And_t<isList_t<TList>, Not_t<isEmpty_t<TList>>>;
+using isNonEmptyList_t = And_w<isList_t<TList>, Not_w<isEmpty_t<TList>>>;
 
 template<class TList>
 constexpr bool isNonEmptyList = isNonEmptyList_t<TList>::value;
@@ -545,7 +546,7 @@ template<class TList, bool isCorrect = Access1Check<TList>>
 struct FrontImpl {
   static_assert(isList<TList>,
                 "The argument of Front MUST be an element list!");
-  static_assert(Imply<isList_t<TList>, isNonEmptyList_t<TList>>,
+  static_assert(Imply_u<isList_t<TList>, isNonEmptyList_t<TList>>,
                 "The argument of Front MUST be non-empty!");
 };
 
@@ -573,7 +574,7 @@ template<class TList, bool isCorrect = Pop1Check<TList>>
 struct PopFront1Impl {
   static_assert(isList<TList>,
                 "The argument of PopFront1 MUST be an element list!");
-  static_assert(Imply<isList_t<TList>, isNonEmptyList_t<TList>>,
+  static_assert(Imply_u<isList_t<TList>, isNonEmptyList_t<TList>>,
                 "The argument of PopFront1 MUST be non-empty!");
 };
 
@@ -593,9 +594,9 @@ namespace detail {
 
 template<class TList, int size>
 struct PopCheckImpl
-    : And_t<isList_t<TList>,
-            And_t<Bool_t<(size >= 0)>,
-                  isNotGreater_t<Value_t<int, size>, Size_t<TList>>>> {};
+    : And_w<isList_t<TList>,
+            And_w<Bool_t<(size >= 0)>,
+                  isNotGreater_w<Value_t<int, size>, Size_t<TList>>>> {};
 
 template<class TList, int size>
 constexpr bool PopCheck = PopCheckImpl<TList, size>::value;
@@ -615,10 +616,10 @@ struct PopFrontImpl {
                 "The first argument of PopFront MUST be an element list!");
   static_assert(size >= 0,
                 "The second argument of PopFront MUST be non-negative!");
-  static_assert(
-      Imply<isList_t<TList>, isNotGreater_t<Value_t<int, size>, Size_t<TList>>>,
-      "The second argument of PopFront MUST be not greater "
-      "than the size of the element list!");
+  static_assert(Imply_u<isList_t<TList>,
+                        isNotGreater_w<Value_t<int, size>, Size_t<TList>>>,
+                "The second argument of PopFront MUST be not greater "
+                "than the size of the element list!");
 };
 
 template<class TList, int size>
@@ -640,7 +641,7 @@ namespace detail {
 template<class TList, bool isCorrect = Access1Check<TList>>
 struct BackImpl {
   static_assert(isList<TList>, "The argument of Back MUST be an element list!");
-  static_assert(Imply<isList_t<TList>, isNonEmptyList_t<TList>>,
+  static_assert(Imply_u<isList_t<TList>, isNonEmptyList_t<TList>>,
                 "The argument of Back MUST be non-empty!");
 };
 
@@ -662,7 +663,7 @@ template<class TList, bool isCorrect = Pop1Check<TList>>
 struct PopBack1Impl {
   static_assert(isList<TList>,
                 "The argument of PopBack1 MUST be an element list!");
-  static_assert(Imply<isList_t<TList>, isNonEmptyList_t<TList>>,
+  static_assert(Imply_u<isList_t<TList>, isNonEmptyList_t<TList>>,
                 "The argument of PopBack1 MUST be non-empty!");
 };
 
@@ -686,10 +687,10 @@ struct PopBackImpl {
                 "The first argument of PopBack MUST be an element list!");
   static_assert(size >= 0,
                 "The second argument of PopBack MUST be non-negative!");
-  static_assert(
-      Imply<isList_t<TList>, isNotGreater_t<Value_t<int, size>, Size_t<TList>>>,
-      "The second argument of PopBack MUST be non-greater than the "
-      "size of the element list!");
+  static_assert(Imply_u<isList_t<TList>,
+                        isNotGreater_w<Value_t<int, size>, Size_t<TList>>>,
+                "The second argument of PopBack MUST be non-greater than the "
+                "size of the element list!");
 };
 
 template<class TList, int size>
@@ -708,8 +709,8 @@ namespace detail {
 
 template<class TList, int begin, int end>
 struct SliceCheckImpl
-    : And_t<isList_t<TList>, Bool_t<(begin >= 0 && end >= 0)>,
-            isNotGreater_t<Value_t<int, begin + end>, Size_t<TList>>> {};
+    : And_w<isList_t<TList>, Bool_t<(begin >= 0 && end >= 0)>,
+            isNotGreater_w<Value_t<int, begin + end>, Size_t<TList>>> {};
 
 template<class TList, int begin, int end>
 constexpr bool SliceCheck = SliceCheckImpl<TList, begin, end>::value;
@@ -722,10 +723,11 @@ struct SliceImpl {
   static_assert(begin >= 0,
                 "The second argument of Slice MUST be non-negative!");
   static_assert(end >= 0, "The third argument of Slice MUST be non-negative!");
-  static_assert(Imply<isList_t<TList>,
-                      isNotGreater_t<Value_t<int, begin + end>, Size_t<TList>>>,
-                "The amount of deleted elements in Slice MUST be not greater "
-                "than the size of the element list!");
+  static_assert(
+      Imply_u<isList_t<TList>,
+              isNotGreater_w<Value_t<int, begin + end>, Size_t<TList>>>,
+      "The amount of deleted elements in Slice MUST be not greater "
+      "than the size of the element list!");
 };
 
 template<class TList, int begin, int end>
@@ -743,8 +745,8 @@ using Slice = typename detail::SliceImpl<TList, begin, end>::type;
 namespace detail {
 
 template<class TList, int index>
-struct AtCheckImpl : And_t<isList_t<TList>, Bool_t<index >= 0>,
-                           isLess_t<Value_t<int, index>, Size_t<TList>>> {};
+struct AtCheckImpl : And_w<isList_t<TList>, Bool_t<index >= 0>,
+                           isLess_w<Value_t<int, index>, Size_t<TList>>> {};
 
 template<class TList, int index>
 constexpr bool AtCheck = AtCheckImpl<TList, index>::value;
@@ -755,7 +757,7 @@ struct AtImpl {
                 "The first argument of At MUST be an element list!");
   static_assert(index >= 0, "The second argument of At MUST be non-negative!");
   static_assert(
-      Imply<isList_t<TList>, isLess_t<Value_t<int, index>, Size_t<TList>>>,
+      Imply_u<isList_t<TList>, isLess_w<Value_t<int, index>, Size_t<TList>>>,
       "The second argument of At MUST be strictly smaller than the "
       "size of the element list!");
 };
@@ -898,7 +900,7 @@ struct FoldLFImpl {
   static_assert(isList<TList>,
                 "The third argument of FoldL MUST be an element list!");
   static_assert(
-      Imply<isList_t<TList>, std::is_same<decltype(E0), TypeOf<TList>>>,
+      Imply_u<isList_t<TList>, std::is_same<decltype(E0), TypeOf<TList>>>,
       "The type of the second element of FoldL MUST the same as the "
       "type of elements of the element list!");
 };
@@ -921,7 +923,7 @@ struct FoldLTImpl {
   static_assert(isList<TList>,
                 "The third argument of FoldL MUST be an element list!");
   static_assert(
-      Imply<isList_t<TList>, std::is_same<decltype(E0), TypeOf<TList>>>,
+      Imply_u<isList_t<TList>, std::is_same<decltype(E0), TypeOf<TList>>>,
       "The type of the second element of FoldL MUST the same as the "
       "type of elements of the element list!");
 };
@@ -945,7 +947,7 @@ struct FoldLCImpl {
   static_assert(isList<TList>,
                 "The third argument of FoldL MUST be an element list!");
   static_assert(
-      Imply<isList_t<TList>, std::is_same<decltype(E0), TypeOf<TList>>>,
+      Imply_u<isList_t<TList>, std::is_same<decltype(E0), TypeOf<TList>>>,
       "The type of the second element of FoldL MUST the same as the "
       "type of elements of the element list!");
 };
@@ -967,7 +969,7 @@ template<auto Op, class TList, bool isCorrect>
 struct FoldL0FImpl {
   static_assert(isList<TList>,
                 "The second argument of FoldL0 MUST be an element list!");
-  static_assert(Imply<isList_t<TList>, isNonEmptyList_t<TList>>,
+  static_assert(Imply_u<isList_t<TList>, isNonEmptyList_t<TList>>,
                 "The second argument of FoldL0 MUST be non-empty!");
 };
 
@@ -981,7 +983,7 @@ template<template<auto, auto> class Op, class TList, bool isCorrect>
 struct FoldL0TImpl {
   static_assert(isList<TList>,
                 "The second argument of FoldL0 MUST be an element list!");
-  static_assert(Imply<isList_t<TList>, isNonEmptyList_t<TList>>,
+  static_assert(Imply_u<isList_t<TList>, isNonEmptyList_t<TList>>,
                 "The second argument of FoldL0 MUST be non-empty!");
 };
 
@@ -995,7 +997,7 @@ template<class Op, class TList, bool isCorrect>
 struct FoldL0CImpl {
   static_assert(isList<TList>,
                 "The second argument of FoldL0 MUST be an element list!");
-  static_assert(Imply<isList_t<TList>, isNonEmptyList_t<TList>>,
+  static_assert(Imply_u<isList_t<TList>, isNonEmptyList_t<TList>>,
                 "The second argument of FoldL0 MUST be non-empty!");
 };
 
@@ -1065,7 +1067,7 @@ struct FoldRFImpl {
   static_assert(isList<TList>,
                 "The second argument of FoldR MUST be an element list!");
   static_assert(
-      Imply<isList_t<TList>, std::is_same<decltype(En), TypeOf<TList>>>,
+      Imply_u<isList_t<TList>, std::is_same<decltype(En), TypeOf<TList>>>,
       "The type of the third element of FoldR MUST the same as the "
       "type of elements of the element list!");
 };
@@ -1092,7 +1094,7 @@ struct FoldRTImpl {
   static_assert(isList<TList>,
                 "The third argument of FoldR MUST be an element list!");
   static_assert(
-      Imply<isList_t<TList>, std::is_same<decltype(En), TypeOf<TList>>>,
+      Imply_u<isList_t<TList>, std::is_same<decltype(En), TypeOf<TList>>>,
       "The type of the second element of FoldR MUST the same as the "
       "type of elements of the element list!");
 };
@@ -1121,7 +1123,7 @@ struct FoldRCImpl {
   static_assert(isList<TList>,
                 "The third argument of FoldR MUST be an element list!");
   static_assert(
-      Imply<isList_t<TList>, std::is_same<decltype(En), TypeOf<TList>>>,
+      Imply_u<isList_t<TList>, std::is_same<decltype(En), TypeOf<TList>>>,
       "The type of the second element of FoldR MUST the same as the "
       "type of elements of the element list!");
 };
@@ -1147,7 +1149,7 @@ template<auto Op, class TList, bool isCorrect>
 struct FoldR0FImpl {
   static_assert(isList<TList>,
                 "The second argument of FoldR0 MUST be an element list!");
-  static_assert(Imply<isList_t<TList>, isNonEmptyList_t<TList>>,
+  static_assert(Imply_u<isList_t<TList>, isNonEmptyList_t<TList>>,
                 "The second argument of FoldR0 MUST be non-empty!");
 };
 
@@ -1161,7 +1163,7 @@ template<template<auto, auto> class Op, class TList, bool isCorrect>
 struct FoldR0TImpl {
   static_assert(isList<TList>,
                 "The second argument of FoldR0 MUST be an element list!");
-  static_assert(Imply<isList_t<TList>, isNonEmptyList_t<TList>>,
+  static_assert(Imply_u<isList_t<TList>, isNonEmptyList_t<TList>>,
                 "The second argument of FoldR0 MUST be non-empty!");
 };
 
@@ -1175,7 +1177,7 @@ template<class Op, class TList, bool isCorrect>
 struct FoldR0CImpl {
   static_assert(isList<TList>,
                 "The second argument of FoldR0 MUST be an element list!");
-  static_assert(Imply<isList_t<TList>, isNonEmptyList_t<TList>>,
+  static_assert(Imply_u<isList_t<TList>, isNonEmptyList_t<TList>>,
                 "The second argument of FoldR0 MUST be non-empty!");
 };
 
@@ -1201,7 +1203,7 @@ template<class TList, auto E>
 constexpr bool ListAndElementCheck = ListAndElementCheckImpl<TList, E>::value;
 
 template<class TList, auto... Es>
-struct ListAndElementsCheckImpl : And_t<ListAndElementCheckImpl<TList, Es>...> {
+struct ListAndElementsCheckImpl : And_w<ListAndElementCheckImpl<TList, Es>...> {
 };
 
 template<class TList, auto... Es>
@@ -1213,7 +1215,8 @@ struct CountImpl {
   static_assert(isList<TList>,
                 "The first argument of Count MUST be an element list!");
   static_assert(
-      Imply<isList_t<TList>, areSame2_t<Type_t<decltype(E)>, TypeOf_t<TList>>>,
+      Imply_u<isList_t<TList>,
+              areSame2_w<Type_t<decltype(E)>, TypeOf_t<TList>>>,
       "The second argument of Count MUST be of the same type as the elements "
       "of the list!");
 };
@@ -1252,7 +1255,8 @@ struct ContainsImpl {
   static_assert(isList<TList>,
                 "The first argument of Contains MUST be an element list!");
   static_assert(
-      Imply<isList_t<TList>, areSame2_t<Type_t<decltype(E)>, TypeOf_t<TList>>>,
+      Imply_u<isList_t<TList>,
+              areSame2_w<Type_t<decltype(E)>, TypeOf_t<TList>>>,
       "The second argument of Contains MUST be of the same type as the "
       "elements of the list!");
 };
@@ -1280,8 +1284,8 @@ private:
   static constexpr ListStatus status() {
     if constexpr (!isList<TList>)
       return ListStatus::NotList;
-    if constexpr (!Imply<isList_t<TList>,
-                         areSame2_t<Type_t<decltype(E)>, TypeOf_t<TList>>>)
+    if constexpr (!Imply_u<isList_t<TList>,
+                           areSame2_w<Type_t<decltype(E)>, TypeOf_t<TList>>>)
       return ListStatus::Incorrect;
     return (isEmptyList<TList> ? ListStatus::Empty : ListStatus::NonEmpty);
   }
@@ -1300,8 +1304,8 @@ private:
   static constexpr ListStatus status() {
     if constexpr (!isList<TList>)
       return ListStatus::NotList;
-    if constexpr (!Imply<isList_t<TList>,
-                         areSame_t<Type_t<decltype(Es)>..., TypeOf_t<TList>>>)
+    if constexpr (!Imply_u<isList_t<TList>,
+                           areSame_w<Type_t<decltype(Es)>..., TypeOf_t<TList>>>)
       return ListStatus::Incorrect;
     return (isEmptyList<TList> ? ListStatus::Empty : ListStatus::NonEmpty);
   }
@@ -1332,7 +1336,8 @@ struct IndexOfFirstImpl {
   static_assert(isList<TList>,
                 "First argument of IndexOfFirst MUST be an element list!");
   static_assert(
-      Imply<isList_t<TList>, areSame2_t<Type_t<decltype(E)>, TypeOf_t<TList>>>,
+      Imply_u<isList_t<TList>,
+              areSame2_w<Type_t<decltype(E)>, TypeOf_t<TList>>>,
       "The type of the second argument of IndexOfFirst MUST be the same as the "
       "type of the elements in the list in the first argument!");
 };
@@ -1363,7 +1368,8 @@ struct IndexOfLastImpl {
   static_assert(isList<TList>,
                 "First argument of IndexOfLast MUST be an element list!");
   static_assert(
-      Imply<isList_t<TList>, areSame2_t<Type_t<decltype(E)>, TypeOf_t<TList>>>,
+      Imply_u<isList_t<TList>,
+              areSame2_w<Type_t<decltype(E)>, TypeOf_t<TList>>>,
       "The type of the second argument of IndexOfLast MUST be the same as the "
       "type of the elements in the list in the first argument!");
 };
@@ -1395,7 +1401,8 @@ struct IndicesOfImpl {
   static_assert(isList<TList>,
                 "The first argument of IndicesOf MUST be an element list!");
   static_assert(
-      Imply<isList_t<TList>, areSame2_t<Type_t<decltype(E)>, TypeOf_t<TList>>>,
+      Imply_u<isList_t<TList>,
+              areSame2_w<Type_t<decltype(E)>, TypeOf_t<TList>>>,
       "The type of the second argument of IndecesOf MUST be the same as the "
       "type of the elements in the list in the first argument!");
 };
@@ -1493,7 +1500,8 @@ struct EraseFirstImpl {
   static_assert(isList<TList>,
                 "First argument of EraseFirst MUST be an element list!");
   static_assert(
-      Imply<isList_t<TList>, areSame2_t<Type_t<decltype(E)>, TypeOf_t<TList>>>,
+      Imply_u<isList_t<TList>,
+              areSame2_w<Type_t<decltype(E)>, TypeOf_t<TList>>>,
       "The type of the second argument of EraseFirst MUST be the same as the "
       "type of the elements in the list in the first argument!");
 };
@@ -1520,7 +1528,8 @@ struct EraseLastImpl {
   static_assert(isList<TList>,
                 "First argument of EraseLast MUST be an element list!");
   static_assert(
-      Imply<isList_t<TList>, areSame2_t<Type_t<decltype(E)>, TypeOf_t<TList>>>,
+      Imply_u<isList_t<TList>,
+              areSame2_w<Type_t<decltype(E)>, TypeOf_t<TList>>>,
       "The type of the second argument of EraseLast MUST be the same as the "
       "type of the elements in the list in the first argument!");
 };
@@ -1544,7 +1553,8 @@ struct EraseAllImpl {
   static_assert(isList<TList>,
                 "First argument of EraseAll MUST be an element list!");
   static_assert(
-      Imply<isList_t<TList>, areSame2_t<Type_t<decltype(E)>, TypeOf_t<TList>>>,
+      Imply_u<isList_t<TList>,
+              areSame2_w<Type_t<decltype(E)>, TypeOf_t<TList>>>,
       "The type of the second argument of EraseAll MUST be the same as the "
       "type of the elements in the list in the first argument!");
 };
@@ -1593,12 +1603,12 @@ struct DiffImpl {
                 "The first argument of Diff MUST be an element list!");
   static_assert(isList<RList>,
                 "The second argument of Diff MUST be an element list!");
-  static_assert(Imply<And_t<isList_t<TList>, isList_t<RList>>,
-                      areSame2Lists_t<TList, RList>>,
+  static_assert(Imply_u<And_w<isList_t<TList>, isList_t<RList>>,
+                        areSame2Lists_t<TList, RList>>,
                 "The arguments in Diff MUST be the same element lists!");
   static_assert(
-      Imply<And_t<isList_t<TList>, isList_t<RList>>,
-            std::is_same<TypeOf<TList>, TypeOf<RList>>>,
+      Imply_u<And_w<isList_t<TList>, isList_t<RList>>,
+              std::is_same<TypeOf<TList>, TypeOf<RList>>>,
       "The types of elements in both arguments in Diff MUST be the same!");
 };
 
@@ -1614,7 +1624,7 @@ private:
 
 public:
   using type =
-      IfElseExt<isEmpty<RList>, Type_t<TList>, DiffNonEmpty<TList, RList>>;
+      IfElse_u<isEmpty<RList>, Type_t<TList>, DiffNonEmpty<TList, RList>>;
 };
 } // namespace detail
 //--------------------------------------------------------------------------------
@@ -1689,13 +1699,14 @@ struct ReplaceFirstImpl {
   static_assert(isList<TList>,
                 "The first argument of ReplaceFirst MUST be an element list!");
   static_assert(
-      Imply<isList_t<TList>, areSame2_t<Type_t<decltype(E)>, TypeOf_t<TList>>>,
+      Imply_u<isList_t<TList>,
+              areSame2_w<Type_t<decltype(E)>, TypeOf_t<TList>>>,
       "The type of the second argument of ReplaceFirst MUST be of the "
       "same type as the elements of the list!");
-  static_assert(
-      Imply<isList_t<TList>, areSame2_t<Type_t<decltype(N)>, TypeOf_t<TList>>>,
-      "The type of the third argument of ReplaceFirst MUST be of the "
-      "same type as the elements of the list!");
+  static_assert(Imply_u<isList_t<TList>,
+                        areSame2_w<Type_t<decltype(N)>, TypeOf_t<TList>>>,
+                "The type of the third argument of ReplaceFirst MUST be of the "
+                "same type as the elements of the list!");
 };
 
 template<class TList, auto E, auto N>
@@ -1721,14 +1732,14 @@ template<class TList, auto E, auto N,
 struct ReplaceLastImpl {
   static_assert(isList<TList>,
                 "The first argument of ReplaceLast MUST be an element list!");
-  static_assert(
-      Imply<isList_t<TList>, areSame2_t<Type_t<decltype(E)>, TypeOf_t<TList>>>,
-      "The type of the second argument of ReplaceLast MUST be of the "
-      "same type as the elements of the list!");
-  static_assert(
-      Imply<isList_t<TList>, areSame2_t<Type_t<decltype(N)>, TypeOf_t<TList>>>,
-      "The type of the third argument of ReplaceLast MUST be of the "
-      "same type as the elements of the list!");
+  static_assert(Imply_u<isList_t<TList>,
+                        areSame2_w<Type_t<decltype(E)>, TypeOf_t<TList>>>,
+                "The type of the second argument of ReplaceLast MUST be of the "
+                "same type as the elements of the list!");
+  static_assert(Imply_u<isList_t<TList>,
+                        areSame2_w<Type_t<decltype(N)>, TypeOf_t<TList>>>,
+                "The type of the third argument of ReplaceLast MUST be of the "
+                "same type as the elements of the list!");
 };
 
 template<class TList, auto E, auto N>
@@ -1751,14 +1762,14 @@ template<class TList, auto E, auto N,
 struct ReplaceAllImpl {
   static_assert(isList<TList>,
                 "The first argument of ReplaceAll MUST be an element list!");
-  static_assert(
-      Imply<isList_t<TList>, areSame2_t<Type_t<decltype(E)>, TypeOf_t<TList>>>,
-      "The type of the second argument of ReplaceAll MUST be of the "
-      "same type as the elements of the list!");
-  static_assert(
-      Imply<isList_t<TList>, areSame2_t<Type_t<decltype(N)>, TypeOf_t<TList>>>,
-      "The type of the third argument of ReplaceAll MUST be of the "
-      "same type as the elements of the list!");
+  static_assert(Imply_u<isList_t<TList>,
+                        areSame2_w<Type_t<decltype(E)>, TypeOf_t<TList>>>,
+                "The type of the second argument of ReplaceAll MUST be of the "
+                "same type as the elements of the list!");
+  static_assert(Imply_u<isList_t<TList>,
+                        areSame2_w<Type_t<decltype(N)>, TypeOf_t<TList>>>,
+                "The type of the third argument of ReplaceAll MUST be of the "
+                "same type as the elements of the list!");
 };
 
 template<class TList, auto E, auto N>
@@ -1788,7 +1799,7 @@ template<auto P, class TList, bool isCorrect = isNonEmptyList<TList>>
 struct FindFImpl {
   static_assert(isList<TList>,
                 "The second argument of Find MUST be an element list!");
-  static_assert(Imply<isList_t<TList>, isNonEmptyList_t<TList>>,
+  static_assert(Imply_u<isList_t<TList>, isNonEmptyList_t<TList>>,
                 "The second argument of Find MUST be non-empty!");
 };
 
@@ -1802,7 +1813,7 @@ template<template<auto, auto> class P, class TList,
 struct FindTImpl {
   static_assert(isList<TList>,
                 "The second argument of Find MUST be an element list!");
-  static_assert(Imply<isList_t<TList>, isNonEmptyList_t<TList>>,
+  static_assert(Imply_u<isList_t<TList>, isNonEmptyList_t<TList>>,
                 "The second argument of Find MUST be non-empty!");
 };
 
@@ -1815,7 +1826,7 @@ template<class P, class TList, bool isCorrect = isNonEmptyList<TList>>
 struct FindCImpl {
   static_assert(isList<TList>,
                 "The second argument of Find MUST be an element list!");
-  static_assert(Imply<isList_t<TList>, isNonEmptyList_t<TList>>,
+  static_assert(Imply_u<isList_t<TList>, isNonEmptyList_t<TList>>,
                 "The second argument of Find MUST be non-empty!");
 };
 
@@ -1852,7 +1863,7 @@ template<class TList, bool isCorrect = isNonEmptyList<TList>>
 struct MaxImpl {
   static_assert(isList<TList>,
                 "The second argument of Max MUST be an element list!");
-  static_assert(Imply<isList_t<TList>, isNonEmptyList_t<TList>>,
+  static_assert(Imply_u<isList_t<TList>, isNonEmptyList_t<TList>>,
                 "The second argument of Max MUST be non-empty!");
 };
 
@@ -1873,7 +1884,7 @@ template<class TList, bool isCorrect = isNonEmptyList<TList>>
 struct MinImpl {
   static_assert(isList<TList>,
                 "The second argument of Min MUST be an element list!");
-  static_assert(Imply<isList_t<TList>, isNonEmptyList_t<TList>>,
+  static_assert(Imply_u<isList_t<TList>, isNonEmptyList_t<TList>>,
                 "The second argument of Min MUST be non-empty!");
 };
 
