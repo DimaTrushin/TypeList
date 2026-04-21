@@ -82,10 +82,10 @@ struct List {};
 namespace detail {
 
 template<class TList>
-struct isListImpl : std::false_type {};
+struct isListImpl : Bool_t<false> {};
 
 template<template<class...> class TList, class... Ts>
-struct isListImpl<TList<Ts...>> : std::true_type {};
+struct isListImpl<TList<Ts...>> : Bool_t<true> {};
 } // namespace detail
 
 template<class TList>
@@ -120,10 +120,10 @@ using EmptyLike = typename detail::EmptyLikeImpl<TList>::type;
 namespace detail {
 
 template<class TList1, class TList2>
-struct areSame2ListsImpl : std::false_type {};
+struct areSame2ListsImpl : Bool_t<false> {};
 
 template<template<class...> class TList, class... T1s, class... T2s>
-struct areSame2ListsImpl<TList<T1s...>, TList<T2s...>> : std::true_type {};
+struct areSame2ListsImpl<TList<T1s...>, TList<T2s...>> : Bool_t<true> {};
 
 } // namespace detail
 
@@ -139,7 +139,7 @@ constexpr bool areSame2Lists = areSame2Lists_t<TList1, TList2>::value;
 namespace detail {
 
 template<class... TTypes>
-struct areSameListsImpl : std::false_type {};
+struct areSameListsImpl : Bool_t<false> {};
 
 template<class TList1, class... TLists>
 struct areSameListsImpl<TList1, TLists...> {
@@ -150,10 +150,10 @@ struct areSameListsImpl<TList1, TLists...> {
 };
 
 template<template<class...> class TList, class... Ts>
-struct areSameListsImpl<TList<Ts...>> : std::true_type {};
+struct areSameListsImpl<TList<Ts...>> : Bool_t<true> {};
 
 template<>
-struct areSameListsImpl<> : std::true_type {};
+struct areSameListsImpl<> : Bool_t<true> {};
 } // namespace detail
 
 template<class... Ts>
@@ -1014,10 +1014,10 @@ using EraseAll = typename detail::EraseAllImpl<TList, T>::type;
 namespace detail {
 
 template<class TList, class RList>
-struct DiffCheckImpl : std::false_type {};
+struct DiffCheckImpl : Bool_t<false> {};
 
 template<template<class...> class TList, class... T1s, class... T2s>
-struct DiffCheckImpl<TList<T1s...>, TList<T2s...>> : std::true_type {};
+struct DiffCheckImpl<TList<T1s...>, TList<T2s...>> : Bool_t<true> {};
 
 template<class TList, class RList>
 constexpr bool DiffCheck = DiffCheckImpl<TList, RList>::value;

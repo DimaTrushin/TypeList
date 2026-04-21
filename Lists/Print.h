@@ -46,9 +46,14 @@ struct ReNameImpl<TList<Es...>> {
 
 template<class T>
 struct PrintImpl : ::Out<detail::ReName<T>> {};
+
+template<class T>
+struct PrintTImpl : ::Out<T> {};
 } // namespace detail
 
 template<class T>
 constexpr detail::PrintImpl<T> Print;
 
+template<class T>
+constexpr detail::PrintTImpl<T> PrintT;
 } // namespace ext

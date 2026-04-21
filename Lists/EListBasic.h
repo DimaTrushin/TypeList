@@ -92,10 +92,10 @@ enum class ListStatus { NotList, Incorrect = NotList, Empty, NonEmpty };
 namespace detail {
 
 template<class TList>
-struct isListImpl : std::false_type {};
+struct isListImpl : Bool_t<false> {};
 
 template<class T, template<class U, U...> class TList, T... Es>
-struct isListImpl<TList<T, Es...>> : std::true_type {};
+struct isListImpl<TList<T, Es...>> : Bool_t<true> {};
 } // namespace detail
 
 template<class TList>
@@ -130,12 +130,12 @@ using EmptyLike = typename detail::EmptyLikeImpl<TList, T>::type;
 namespace detail {
 
 template<class TList1, class TList2>
-struct areSame2ListsImpl : std::false_type {};
+struct areSame2ListsImpl : Bool_t<false> {};
 
 template<template<class U, U...> class TList, class T1, T1... E1s, class T2,
          T2... E2s>
-struct areSame2ListsImpl<TList<T1, E1s...>, TList<T2, E2s...>>
-    : std::true_type {};
+struct areSame2ListsImpl<TList<T1, E1s...>, TList<T2, E2s...>> : Bool_t<true> {
+};
 } // namespace detail
 
 template<class TList1, class TList2>
@@ -150,7 +150,7 @@ constexpr bool areSame2Lists = areSame2Lists_t<TList1, TList2>::value;
 namespace detail {
 
 template<class... TLists>
-struct areSameListsImpl : std::false_type {};
+struct areSameListsImpl : Bool_t<false> {};
 
 template<class TList, class... TLists>
 struct areSameListsImpl<TList, TLists...> {
@@ -164,10 +164,10 @@ public:
 };
 
 template<class T, template<class U, U...> class TList, T... Es>
-struct areSameListsImpl<TList<T, Es...>> : std::true_type {};
+struct areSameListsImpl<TList<T, Es...>> : Bool_t<true> {};
 
 template<>
-struct areSameListsImpl<> : std::true_type {};
+struct areSameListsImpl<> : Bool_t<true> {};
 
 } // namespace detail
 
@@ -183,7 +183,7 @@ constexpr bool areSameLists = areSameLists_t<TLists...>::value;
 namespace detail {
 
 template<auto... Es>
-struct areSameTypeImpl : std::false_type {};
+struct areSameTypeImpl : Bool_t<false> {};
 
 template<auto E, auto... Es>
 struct areSameTypeImpl<E, Es...> {
@@ -197,10 +197,10 @@ public:
 };
 
 template<auto E>
-struct areSameTypeImpl<E> : std::true_type {};
+struct areSameTypeImpl<E> : Bool_t<true> {};
 
 template<>
-struct areSameTypeImpl<> : std::true_type {};
+struct areSameTypeImpl<> : Bool_t<true> {};
 
 } // namespace detail
 
@@ -343,10 +343,10 @@ struct ReverseImpl<TList<T>> {
 namespace detail {
 
 template<auto E, class TList>
-struct Prepend1Check_t : std::false_type {};
+struct Prepend1Check_t : Bool_t<false> {};
 
 template<class T, template<class U, U...> class TList, T E, T... Es>
-struct Prepend1Check_t<E, TList<T, Es...>> : std::true_type {};
+struct Prepend1Check_t<E, TList<T, Es...>> : Bool_t<true> {};
 
 template<auto E, class TList>
 constexpr bool Prepend1Check = Prepend1Check_t<E, TList>::value;
@@ -381,10 +381,10 @@ using PushFront1 = Prepend1<E, TList>;
 namespace detail {
 
 template<class TList, auto... Es>
-struct PrependCheck_t : std::false_type {};
+struct PrependCheck_t : Bool_t<false> {};
 
 template<class T, template<class U, U...> class TList, T... E1s, T... E2s>
-struct PrependCheck_t<TList<T, E1s...>, E2s...> : std::true_type {};
+struct PrependCheck_t<TList<T, E1s...>, E2s...> : Bool_t<true> {};
 
 template<class TList, auto... Es>
 constexpr bool PrependCheck = PrependCheck_t<TList, Es...>::value;
@@ -1211,10 +1211,10 @@ struct FoldR0CImpl<Op, TList, true> {
 namespace detail {
 
 template<class TList, auto E>
-struct ListAndElementCheckImpl : std::false_type {};
+struct ListAndElementCheckImpl : Bool_t<false> {};
 
 template<class T, template<class U, U...> class TList, T E, T... Es>
-struct ListAndElementCheckImpl<TList<T, Es...>, E> : std::true_type {};
+struct ListAndElementCheckImpl<TList<T, Es...>, E> : Bool_t<true> {};
 
 template<class TList, auto E>
 constexpr bool ListAndElementCheck = ListAndElementCheckImpl<TList, E>::value;
@@ -1597,10 +1597,10 @@ using EraseAll = typename detail::EraseAllImpl<TList, E>::type;
 namespace detail {
 
 template<class TList, class RList>
-struct DiffCheckImpl : std::false_type {};
+struct DiffCheckImpl : Bool_t<false> {};
 
 template<class T, template<class U, U...> class TList, T... E1s, T... E2s>
-struct DiffCheckImpl<TList<T, E1s...>, TList<T, E2s...>> : std::true_type {};
+struct DiffCheckImpl<TList<T, E1s...>, TList<T, E2s...>> : Bool_t<true> {};
 
 template<class TList, class RList>
 constexpr bool DiffCheck = DiffCheckImpl<TList, RList>::value;
