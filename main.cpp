@@ -1277,7 +1277,6 @@ void test() {
   auto f = auto_resolve<void, int>(&A::f, priority<1>{});
   A a;
   (a.*f)(1);
-  // Sig4<void(int)
 }
 } // namespace Overload
 
@@ -1353,7 +1352,8 @@ void test() {
   using Pairs0 = EL::SymPairSet<List0>;
   using TList3 = TL::List<int, char>;
   using Power1 = TL::SymPairSet<TList3>;
-  // Print<Power1>;
+  using Head0 = EL::Tail<List0, 3>;
+  // Print<Head0>;
 
   // Print<TList2>;
   // Print<List2>;

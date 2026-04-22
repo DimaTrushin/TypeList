@@ -860,6 +860,78 @@ struct Slice_w : Slice_t<typename WList::type, WBegin::value, WEnd::value> {};
 template<class WList, class WBegin, class WEnd>
 using Slice_u = typename Slice_w<WList, WBegin, WEnd>::type;
 //--------------------------------------------------------------------------------
+// Head
+//--------------------------------------------------------------------------------
+
+namespace detail {
+
+template<class TList, int size>
+struct HeadCheckImpl {
+  static constexpr bool value = isList<TList> && size >= 0;
+};
+
+template<class TList, int size>
+constexpr bool HeadCheck = HeadCheckImpl<TList, size>::value;
+
+template<class TList, int size, bool isCorrect = HeadCheck<TList, size>>
+struct HeadImpl {
+  static_assert(isList<TList>,
+                "The first argument of Head MUST be an element list!");
+  static_assert(size >= 0, "The second argument of Head MUST be non-negative!");
+};
+
+template<class TList, int size>
+struct HeadImpl<TList, size, true> {
+private:
+  static constexpr int cut = (size <= Size<TList> ? Size<TList> - size : 0);
+
+public:
+  using type = Slice<TList, 0, cut>;
+};
+} // namespace detail
+
+template<class TList, int size>
+struct Head_t : detail::HeadImpl<TList, size> {};
+
+template<class TList, int size>
+using Head = typename Head_t<TList, size>::type;
+
+template<class WList, class WSize>
+struct Head_w : Head_t<typename WList::type, WSize::value> {};
+
+template<class WList, class WSize>
+using Head_u = typename Head_w<WList, WSize>::type;
+//--------------------------------------------------------------------------------
+// Tail
+//--------------------------------------------------------------------------------
+
+namespace detail {
+
+template<class TList, int size, bool isCorrect = HeadCheck<TList, size>>
+struct TailImpl {
+  static_assert(isList<TList>,
+                "The first argument of Tail MUST be an element list!");
+  static_assert(size >= 0, "The second argument of Tail MUST be non-negative!");
+};
+
+template<class TList, int size>
+struct TailImpl<TList, size, true> {
+  using type = Reverse<Head<Reverse<TList>, size>>;
+};
+} // namespace detail
+
+template<class TList, int size>
+struct Tail_t : detail::TailImpl<TList, size> {};
+
+template<class TList, int size>
+using Tail = typename Tail_t<TList, size>::type;
+
+template<class WList, class WSize>
+struct Tail_w : Tail_t<typename WList::type, WSize::value> {};
+
+template<class WList, class WSize>
+using Tail_u = typename Tail_w<WList, WSize>::type;
+//--------------------------------------------------------------------------------
 // At
 //--------------------------------------------------------------------------------
 
