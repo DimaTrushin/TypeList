@@ -1343,7 +1343,9 @@ void test() {
   using List3 = EL::NoDuplicates<List1>;
   using List4 = EL::ReplaceFirst<List1, 4, 3>;
   using List5 = EL::SortF<[](int x, int y) { return x < y; }, List1>;
-  // Print<List5>;
+  using List6 = EL::Reverse<List1>;
+
+  // Print<List6>;
   // Print<List2>;
   // Print<Inds>;
 }

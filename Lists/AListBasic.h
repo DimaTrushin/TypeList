@@ -271,6 +271,210 @@ struct ConvertToList_w : Convert_w<WList, detail::ListConverter> {};
 template<class WList>
 using ConvertToList_u = typename ConvertToList_w<WList>::type;
 //--------------------------------------------------------------------------------
+// Size
+//--------------------------------------------------------------------------------
+
+namespace detail {
+
+template<class TList>
+struct SizeImpl {
+  static_assert(isList<TList>, "The argument of Size MUST be an element list!");
+};
+
+template<template<auto...> class TList, auto... Es>
+struct SizeImpl<TList<Es...>> {
+  static constexpr int value = sizeof...(Es);
+};
+} // namespace detail
+
+template<class TList>
+struct Size_t : detail::SizeImpl<TList> {};
+
+template<class TList>
+constexpr int Size = Size_t<TList>::value;
+
+template<class WList>
+struct Size_w : Size_t<typename WList::type> {};
+
+template<class WList>
+constexpr int Size_u = Size_w<WList>::value;
+//--------------------------------------------------------------------------------
+// isEmpty
+//--------------------------------------------------------------------------------
+
+namespace detail {
+
+template<class TList, bool isCorrect = isList<TList>>
+struct isEmptyImpl {
+  static_assert(isList<TList>,
+                "The first argument of isEmpty MUST be an element list!");
+};
+
+template<class TList>
+struct isEmptyImpl<TList, true> {
+  static constexpr bool value = Size<TList> == 0;
+};
+} // namespace detail
+
+template<class TList>
+struct isEmpty_t : detail::isEmptyImpl<TList> {};
+
+template<class TList>
+constexpr bool isEmpty = isEmpty_t<TList>::value;
+
+template<class WList>
+struct isEmpty_w : isEmpty_t<typename WList::type> {};
+
+template<class WList>
+constexpr bool isEmpty_u = isEmpty_w<WList>::value;
+
+template<class TList>
+struct isEmptyList_t : And_w<isList_t<TList>, isEmpty_t<TList>> {};
+
+template<class TList>
+constexpr bool isEmptyList = isEmptyList_t<TList>::value;
+
+template<class WList>
+struct isEmptyList_w : isEmptyList_t<typename WList::type> {};
+
+template<class WList>
+constexpr bool isEmptyList_u = isEmptyList_w<WList>::value;
+
+template<class TList>
+struct isNonEmptyList_t : And_w<isList_t<TList>, Not_w<isEmpty_t<TList>>> {};
+
+template<class TList>
+constexpr bool isNonEmptyList = isNonEmptyList_t<TList>::value;
+
+template<class WList>
+struct isNonEmptyList_w : isNonEmptyList_t<typename WList::type> {};
+
+template<class WList>
+constexpr bool isNonEmptyList_u = isNonEmptyList_w<WList>::value;
+//--------------------------------------------------------------------------------
+// Front
+//--------------------------------------------------------------------------------
+
+namespace detail {
+
+template<class TList, bool isCorrect = isNonEmptyList<TList>>
+struct FrontImpl {
+  static_assert(isList<TList>,
+                "The argument of Front MUST be an element list!");
+  static_assert(Imply_u<isList_t<TList>, isNonEmptyList_t<TList>>,
+                "The argument of Front MUST be non-empty!");
+};
+
+template<template<auto...> class TList, auto E1, auto... Es>
+struct FrontImpl<TList<E1, Es...>, true> {
+  static constexpr auto value = E1;
+};
+} // namespace detail
+
+template<class TList>
+struct Front_t : detail::FrontImpl<TList> {};
+
+template<class TList>
+constexpr auto Front = Front_t<TList>::value;
+
+template<class WList>
+struct Front_w : Front_t<typename WList::type> {};
+
+template<class WList>
+constexpr auto Front_u = Front_w<WList>::value;
+//--------------------------------------------------------------------------------
+// PopFront1
+//--------------------------------------------------------------------------------
+
+namespace detail {
+
+template<class TList>
+struct Pop1CheckImpl : isNonEmptyList_t<TList> {};
+
+template<class TList>
+constexpr bool Pop1Check = Pop1CheckImpl<TList>::value;
+
+template<class TList, bool isCorrect = Pop1Check<TList>>
+struct PopFront1Impl {
+  static_assert(isList<TList>,
+                "The argument of PopFront1 MUST be an element list!");
+  static_assert(Imply_u<isList_t<TList>, isNonEmptyList_t<TList>>,
+                "The argument of PopFront1 MUST be non-empty!");
+};
+
+template<template<auto...> class TList, auto E1, auto... Es>
+struct PopFront1Impl<TList<E1, Es...>, true> {
+  using type = TList<Es...>;
+};
+} // namespace detail
+
+template<class TList>
+struct PopFront1_t : detail::PopFront1Impl<TList> {};
+
+template<class TList>
+using PopFront1 = typename PopFront1_t<TList>::type;
+
+template<class WList>
+struct PopFront1_w : PopFront1_t<typename WList::type> {};
+
+template<class WList>
+using PopFront1_u = typename PopFront1_w<WList>::type;
+//--------------------------------------------------------------------------------
+// PopFront
+//--------------------------------------------------------------------------------
+
+namespace detail {
+
+template<class TList, int size>
+struct PopCheckImpl : And_w<isList_t<TList>,
+                            And_w<Bool_t<(size >= 0)>,
+                                  isNotGreater_w<Int_t<size>, Size_t<TList>>>> {
+};
+
+template<class TList, int size>
+constexpr bool PopCheck = PopCheckImpl<TList, size>::value;
+
+template<class TList, int size, bool isCorrect = PopCheck<TList, size>>
+struct PopFrontImpl;
+} // namespace detail
+
+template<class TList, int size = 1>
+struct PopFront_t : detail::PopFrontImpl<TList, size> {};
+
+template<class TList, int size = 1>
+using PopFront = typename PopFront_t<TList, size>::type;
+
+template<class WList, class WSize = Int_t<1>>
+struct PopFront_w : PopFront_t<typename WList::type, WSize::value> {};
+
+template<class WList, class WSize = Int_t<1>>
+using PopFront_u = typename PopFront_w<WList, WSize>::type;
+
+namespace detail {
+
+template<class TList, int size, bool isCorrect>
+struct PopFrontImpl {
+  static_assert(isList<TList>,
+                "The first argument of PopFront MUST be an element list!");
+  static_assert(size >= 0,
+                "The second argument of PopFront MUST be non-negative!");
+  static_assert(
+      Imply_u<isList_t<TList>, isNotGreater_w<Int_t<size>, Size_t<TList>>>,
+      "The second argument of PopFront MUST be not greater "
+      "than the size of the element list!");
+};
+
+template<class TList, int size>
+struct PopFrontImpl<TList, size, true> {
+  using type = PopFront<PopFront1<TList>, size - 1>;
+};
+
+template<class TList>
+struct PopFrontImpl<TList, 0, true> {
+  using type = TList;
+};
+} // namespace detail
+//--------------------------------------------------------------------------------
 // Append = PushBack
 //--------------------------------------------------------------------------------
 
@@ -317,7 +521,7 @@ using PushBack_u = Append_u<WList, Ws...>;
 
 namespace detail {
 
-template<class TList>
+template<class TList, bool isCorrect = isList<TList>>
 struct ReverseImpl;
 }
 
@@ -334,20 +538,16 @@ template<class WList>
 using Reverse_u = typename Reverse_w<WList>::type;
 
 namespace detail {
-template<class TList>
+template<class TList, bool isCorrect>
 struct ReverseImpl {
   static_assert(isList<TList>,
                 "The argument of Reverse MUST be an element list!");
 };
 
-template<template<auto...> class TList, auto E1, auto... Es>
-struct ReverseImpl<TList<E1, Es...>> {
-  using type = Append<Reverse<TList<Es...>>, E1>;
-};
-
-template<template<auto...> class TList>
-struct ReverseImpl<TList<>> {
-  using type = TList<>;
+template<class TList>
+struct ReverseImpl<TList, true> {
+  using type = IfElse_u<isEmpty<TList>, Type_t<TList>,
+                        Append_w<Reverse_w<PopFront_t<TList>>, Front_t<TList>>>;
 };
 } // namespace detail
 //--------------------------------------------------------------------------------
@@ -519,222 +719,12 @@ struct MergeImpl<true, TList> {
 };
 } // namespace detail
 //--------------------------------------------------------------------------------
-// Size
-//--------------------------------------------------------------------------------
-
-namespace detail {
-
-template<class TList>
-struct SizeImpl {
-  static_assert(isList<TList>, "The argument of Size MUST be an element list!");
-};
-
-template<template<auto...> class TList, auto... Es>
-struct SizeImpl<TList<Es...>> {
-  static constexpr int value = sizeof...(Es);
-};
-} // namespace detail
-
-template<class TList>
-struct Size_t : detail::SizeImpl<TList> {};
-
-template<class TList>
-constexpr int Size = Size_t<TList>::value;
-
-template<class WList>
-struct Size_w : Size_t<typename WList::type> {};
-
-template<class WList>
-constexpr int Size_u = Size_w<WList>::value;
-//--------------------------------------------------------------------------------
-// isEmpty
-//--------------------------------------------------------------------------------
-
-namespace detail {
-
-template<class TList, bool isCorrect = isList<TList>>
-struct isEmptyImpl {
-  static_assert(isList<TList>,
-                "The first argument of isEmpty MUST be an element list!");
-};
-
-template<class TList>
-struct isEmptyImpl<TList, true> {
-  static constexpr bool value = Size<TList> == 0;
-};
-} // namespace detail
-
-template<class TList>
-struct isEmpty_t : detail::isEmptyImpl<TList> {};
-
-template<class TList>
-constexpr bool isEmpty = isEmpty_t<TList>::value;
-
-template<class WList>
-struct isEmpty_w : isEmpty_t<typename WList::type> {};
-
-template<class WList>
-constexpr bool isEmpty_u = isEmpty_w<WList>::value;
-
-template<class TList>
-struct isEmptyList_t : And_w<isList_t<TList>, isEmpty_t<TList>> {};
-
-template<class TList>
-constexpr bool isEmptyList = isEmptyList_t<TList>::value;
-
-template<class WList>
-struct isEmptyList_w : isEmptyList_t<typename WList::type> {};
-
-template<class WList>
-constexpr bool isEmptyList_u = isEmptyList_w<WList>::value;
-
-template<class TList>
-struct isNonEmptyList_t : And_w<isList_t<TList>, Not_w<isEmpty_t<TList>>> {};
-
-template<class TList>
-constexpr bool isNonEmptyList = isNonEmptyList_t<TList>::value;
-
-template<class WList>
-struct isNonEmptyList_w : isNonEmptyList_t<typename WList::type> {};
-
-template<class WList>
-constexpr bool isNonEmptyList_u = isNonEmptyList_w<WList>::value;
-//--------------------------------------------------------------------------------
-// Front
-//--------------------------------------------------------------------------------
-
-namespace detail {
-
-template<class TList>
-struct Access1CheckImpl : isNonEmptyList_t<TList> {};
-
-template<class TList>
-constexpr bool Access1Check = Access1CheckImpl<TList>::value;
-
-template<class TList, bool isCorrect = Access1Check<TList>>
-struct FrontImpl {
-  static_assert(isList<TList>,
-                "The argument of Front MUST be an element list!");
-  static_assert(Imply_u<isList_t<TList>, isNonEmptyList_t<TList>>,
-                "The argument of Front MUST be non-empty!");
-};
-
-template<template<auto...> class TList, auto E1, auto... Es>
-struct FrontImpl<TList<E1, Es...>, true> {
-  static constexpr auto value = E1;
-};
-} // namespace detail
-
-template<class TList>
-struct Front_t : detail::FrontImpl<TList> {};
-
-template<class TList>
-constexpr auto Front = Front_t<TList>::value;
-
-template<class WList>
-struct Front_w : Front_t<typename WList::type> {};
-
-template<class WList>
-constexpr auto Front_u = Front_w<WList>::value;
-//--------------------------------------------------------------------------------
-// PopFront1
-//--------------------------------------------------------------------------------
-
-namespace detail {
-
-template<class TList>
-struct Pop1CheckImpl : isNonEmptyList_t<TList> {};
-
-template<class TList>
-constexpr bool Pop1Check = Pop1CheckImpl<TList>::value;
-
-template<class TList, bool isCorrect = Pop1Check<TList>>
-struct PopFront1Impl {
-  static_assert(isList<TList>,
-                "The argument of PopFront1 MUST be an element list!");
-  static_assert(Imply_u<isList_t<TList>, isNonEmptyList_t<TList>>,
-                "The argument of PopFront1 MUST be non-empty!");
-};
-
-template<template<auto...> class TList, auto E1, auto... Es>
-struct PopFront1Impl<TList<E1, Es...>, true> {
-  using type = TList<Es...>;
-};
-} // namespace detail
-
-template<class TList>
-struct PopFront1_t : detail::PopFront1Impl<TList> {};
-
-template<class TList>
-using PopFront1 = typename PopFront1_t<TList>::type;
-
-template<class WList>
-struct PopFront1_w : PopFront1_t<typename WList::type> {};
-
-template<class WList>
-using PopFront1_u = typename PopFront1_w<WList>::type;
-//--------------------------------------------------------------------------------
-// PopFront
-//--------------------------------------------------------------------------------
-
-namespace detail {
-
-template<class TList, int size>
-struct PopCheckImpl : And_w<isList_t<TList>,
-                            And_w<Bool_t<(size >= 0)>,
-                                  isNotGreater_w<Int_t<size>, Size_t<TList>>>> {
-};
-
-template<class TList, int size>
-constexpr bool PopCheck = PopCheckImpl<TList, size>::value;
-
-template<class TList, int size, bool isCorrect = PopCheck<TList, size>>
-struct PopFrontImpl;
-} // namespace detail
-
-template<class TList, int size = 1>
-struct PopFront_t : detail::PopFrontImpl<TList, size> {};
-
-template<class TList, int size = 1>
-using PopFront = typename PopFront_t<TList, size>::type;
-
-template<class WList, class WSize = Int_t<1>>
-struct PopFront_w : PopFront_t<typename WList::type, WSize::value> {};
-
-template<class WList, class WSize = Int_t<1>>
-using PopFront_u = typename PopFront_w<WList, WSize>::type;
-
-namespace detail {
-
-template<class TList, int size, bool isCorrect>
-struct PopFrontImpl {
-  static_assert(isList<TList>,
-                "The first argument of PopFront MUST be an element list!");
-  static_assert(size >= 0,
-                "The second argument of PopFront MUST be non-negative!");
-  static_assert(
-      Imply_u<isList_t<TList>, isNotGreater_w<Int_t<size>, Size_t<TList>>>,
-      "The second argument of PopFront MUST be not greater "
-      "than the size of the element list!");
-};
-
-template<class TList, int size>
-struct PopFrontImpl<TList, size, true> {
-  using type = PopFront<PopFront1<TList>, size - 1>;
-};
-
-template<class TList>
-struct PopFrontImpl<TList, 0, true> {
-  using type = TList;
-};
-} // namespace detail
-//--------------------------------------------------------------------------------
 // Back
 //--------------------------------------------------------------------------------
 
 namespace detail {
 
-template<class TList, bool isCorrect = Access1Check<TList>>
+template<class TList, bool isCorrect = isNonEmptyList<TList>>
 struct BackImpl {
   static_assert(isList<TList>, "The argument of Back MUST be an element list!");
   static_assert(Imply_u<isList_t<TList>, isNonEmptyList_t<TList>>,
@@ -928,7 +918,7 @@ struct TypeAtImpl {
 
 template<class TList, int index>
 struct TypeAtImpl<TList, index, true> {
-  using type = decltype(At<TList, index>);
+  using type = Values::TypeOf<At<TList, index>>;
 };
 } // namespace detail
 
@@ -1523,7 +1513,7 @@ constexpr bool Contains_u = Contains_w<WList, WE>::value;
 
 namespace detail {
 
-template<class TList, auto E>
+template<class TList, auto E, bool isCorrect = isList<TList>>
 struct IndexOfFirstImpl;
 }
 
@@ -1541,25 +1531,26 @@ constexpr int IndexOfFirst_u = IndexOfFirst_w<WList, WE>::value;
 
 namespace detail {
 
-template<class TList, auto E>
+template<class TList, auto E, bool isCorrect>
 struct IndexOfFirstImpl {
   static_assert(isList<TList>,
                 "First argument of IndexOfFirst MUST be an element list!");
 };
 
-template<template<auto...> class TList, auto E1, auto... Es, auto E>
-struct IndexOfFirstImpl<TList<E1, Es...>, E> {
+template<class TList, auto E>
+struct IndexOfFirstImpl<TList, E, true> {
 private:
-  static constexpr int temp = IndexOfFirst<TList<Es...>, E>;
+  template<class List, auto R>
+  struct IndexOfFirstNonEmpty_t {
+    static constexpr int temp = IndexOfFirst<PopFront<List>, R>;
+    static constexpr int value =
+        (Equal<Front<List>, R> ? 0 : (temp == -1 ? -1 : 1 + temp));
+  };
 
 public:
   static constexpr int value =
-      (Equal<E1, E> ? 0 : (temp == -1 ? -1 : 1 + temp));
-};
-
-template<template<auto...> class TList, auto E>
-struct IndexOfFirstImpl<TList<>, E> {
-  static constexpr int value = -1;
+      IfElse_w<isEmpty<TList>, Int_t<-1>,
+               IndexOfFirstNonEmpty_t<TList, E>>::value;
 };
 } // namespace detail
 //--------------------------------------------------------------------------------
@@ -1675,7 +1666,7 @@ using FilterC_u = typename FilterC_w<WP, WList>::type;
 
 namespace detail {
 
-template<class TList, auto E>
+template<class TList, auto E, bool isCorrect = isList<TList>>
 struct EraseFirstImpl;
 }
 
@@ -1693,21 +1684,23 @@ using EraseFirst_u = typename EraseFirst_w<WList, WE>::type;
 
 namespace detail {
 
-template<class TList, auto E>
+template<class TList, auto E, bool isCorrect>
 struct EraseFirstImpl {
   static_assert(isList<TList>,
                 "First argument of EraseFirst MUST be an element list!");
 };
 
-template<template<auto...> class TList, auto E1, auto... Es, auto E>
-struct EraseFirstImpl<TList<E1, Es...>, E> {
-  using type = IfElse<Equal<E1, E>, TList<Es...>,
-                      Prepend1<E1, EraseFirst<TList<Es...>, E>>>;
-};
+template<class TList, auto E>
+struct EraseFirstImpl<TList, E, true> {
+  template<class List, auto R>
+  struct EraseFirstFromNonEmpty_t {
+    using type = IfElse<(Equal<Front<List>, R>), PopFront<List>,
+                        Prepend1<Front<List>, EraseFirst<PopFront<List>, R>>>;
+  };
 
-template<template<auto...> class TList, auto E>
-struct EraseFirstImpl<TList<>, E> {
-  using type = TList<>;
+public:
+  using type = IfElse_u<isEmpty<TList>, Type_t<TList>,
+                        EraseFirstFromNonEmpty_t<TList, E>>;
 };
 } // namespace detail
 //--------------------------------------------------------------------------------
@@ -1842,7 +1835,7 @@ public:
 
 namespace detail {
 
-template<class TList>
+template<class TList, bool isCorrect = isList<TList>>
 struct NoDuplicatesImpl;
 }
 
@@ -1860,27 +1853,26 @@ using NoDuplicates_u = typename NoDuplicates_w<WList>::type;
 
 namespace detail {
 
-template<class TList>
+template<class TList, bool isCorrect>
 struct NoDuplicatesImpl {
   static_assert(isList<TList>,
                 "The argument of NoDuplicates MUST be an element list!");
 };
 
-template<template<auto...> class TList, auto E1, auto... Es>
-struct NoDuplicatesImpl<TList<E1, Es...>> {
+template<class TList>
+struct NoDuplicatesImpl<TList, true> {
 private:
-  using GoodTail = NoDuplicates<TList<Es...>>;
-  using TailWithoutHead = EraseFirst<GoodTail, E1>;
+  template<class List>
+  struct NoDuplicatesInNonEmpty_t {
+    using GoodTail = NoDuplicates<PopFront<List>>;
+    using TailWithoutHead = EraseFirst<GoodTail, Front<List>>;
+    using type = Prepend1<Front<List>, TailWithoutHead>;
+  };
 
 public:
-  using type = Prepend1<E1, TailWithoutHead>;
+  using type =
+      IfElse_u<isEmpty<TList>, Type_t<TList>, NoDuplicatesInNonEmpty_t<TList>>;
 };
-
-template<template<auto...> class TList>
-struct NoDuplicatesImpl<TList<>> {
-  using type = TList<>;
-};
-
 } // namespace detail
 //--------------------------------------------------------------------------------
 // ReplaceFirst
@@ -1888,7 +1880,7 @@ struct NoDuplicatesImpl<TList<>> {
 
 namespace detail {
 
-template<class TList, auto E, auto N>
+template<class TList, auto E, auto N, bool isCorrect = isList<TList>>
 struct ReplaceFirstImpl;
 }
 
@@ -1906,20 +1898,25 @@ template<class WList, class WE, class WN>
 using ReplaceFirst_u = typename ReplaceFirst_w<WList, WE, WN>::type;
 namespace detail {
 
-template<class TList, auto E, auto N>
+template<class TList, auto E, auto N, bool isCorrect>
 struct ReplaceFirstImpl {
   static_assert(isList<TList>,
                 "The first argument of ReplaceFirst MUST be an element list!");
 };
 
-template<template<auto...> class TList, auto E1, auto... Es, auto E, auto N>
-struct ReplaceFirstImpl<TList<E1, Es...>, E, N> {
-  using type = IfElse<Equal<E1, E>, TList<N, Es...>,
-                      Prepend1<E1, ReplaceFirst<TList<Es...>, E, N>>>;
-};
-template<template<auto...> class TList, auto E, auto N>
-struct ReplaceFirstImpl<TList<>, E, N> {
-  using type = TList<>;
+template<class TList, auto E, auto N>
+struct ReplaceFirstImpl<TList, E, N, true> {
+private:
+  template<class List, auto R, auto S>
+  struct ReplaceFromNonEmpty_t {
+    using type =
+        IfElse<(Front<List> == R), Prepend1<S, PopFront<List>>,
+               Prepend1<Front<List>, ReplaceFirst<PopFront<List>, R, S>>>;
+  };
+
+public:
+  using type = IfElse_u<isEmpty<TList>, Type_t<TList>,
+                        ReplaceFromNonEmpty_t<TList, E, N>>;
 };
 } // namespace detail
 //--------------------------------------------------------------------------------
