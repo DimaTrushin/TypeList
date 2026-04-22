@@ -1317,10 +1317,22 @@ using T2 =
 
 using T3 = Logic::And_w<Bool_t<true>>;
 
+using List2 = EL::PopFront<List1>;
+constexpr bool flag =
+    Logic::Imply_u<EL::isList_t<List2>,
+                   Logic::isLess_w<EL::Front_t<List2>, Values::Int_t<2>>>;
+
+constexpr bool flag1 = EL::isList<int>;
+
 // using T4 = Logic::detail::AndImpl<void, Bool_t<true>>;
 // TD<T4::value> x;
 
 void test() {
+  using List0 = EL::MakeList_u<Int_t<0>, Int_t<3>>;
+  // TD<List0> x;
+  // Print<List0>;
+
+  std::cout << "flag = " << flag << '\n';
   auto x = int_v<1> + (int_v<2> << int_v<2>);
   std::cout << x() << '\n';
   int y = int_v<1>() + 2; // int_v<1> -> 1
