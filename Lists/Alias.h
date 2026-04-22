@@ -20,10 +20,10 @@ struct Alias {
   static_assert(std::is_scalar_v<T>,
                 "The type of Alias MUST be a scalar type!");
 
-  constexpr explicit Alias(T value) : value_(value) {
+  constexpr explicit Alias(T value) noexcept : value_(value) {
   }
 
-  constexpr operator T() const {
+  constexpr operator T() const noexcept {
     return value_;
   }
 
