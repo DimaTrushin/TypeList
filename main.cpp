@@ -1345,7 +1345,17 @@ void test() {
   using List5 = EL::SortF<[](int x, int y) { return x < y; }, List1>;
   using List6 = EL::Reverse<List1>;
 
-  // Print<List6>;
+  using TList1 = TL::List<int, double, int, char, const int, int&>;
+  using TList2 = TL::IndicesOf<TList1, int>;
+
+  using Power0 = EL::PowerSet<List0>;
+  using List7 = EL::Split<EL::List<int>>;
+  using Pairs0 = EL::SymPairSet<List0>;
+  using TList3 = TL::List<int, char>;
+  using Power1 = TL::SymPairSet<TList3>;
+  // Print<Power1>;
+
+  // Print<TList2>;
   // Print<List2>;
   // Print<Inds>;
 }

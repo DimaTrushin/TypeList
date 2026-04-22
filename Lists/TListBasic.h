@@ -1645,13 +1645,39 @@ public:
 };
 } // namespace detail
 //--------------------------------------------------------------------------------
+// Split
+//--------------------------------------------------------------------------------
+
+namespace detail {
+template<class TList, bool isCorrect = isList<TList>>
+struct SplitImpl {
+  static_assert(isList<TList>, "The argument of Split MUST be a type list!");
+};
+
+template<template<class...> class TList, class... Ts>
+struct SplitImpl<TList<Ts...>, true> {
+  using type = TList<TList<Ts>...>;
+};
+} // namespace detail
+
+template<class TList>
+struct Split_t : detail::SplitImpl<TList> {};
+
+template<class TList>
+using Split = typename Split_t<TList>::type;
+
+template<class WList>
+struct Split_w : Split_t<typename WList::type> {};
+
+template<class WList>
+using Split_u = typename Split_w<WList>::type;
+//--------------------------------------------------------------------------------
 // PowerSet
 //--------------------------------------------------------------------------------
 
-// TO DO
 namespace detail {
 
-template<class TList>
+template<class TList, bool isCorrect = isList<TList>>
 struct PowerSetImpl;
 }
 
@@ -1669,28 +1695,32 @@ using PowerSet_u = typename PowerSet_w<WList>::type;
 
 namespace detail {
 
-template<class TList>
+template<class TList, bool isCorrect>
 struct PowerSetImpl {
   static_assert(isList<TList>, "The argument of PowerSet MUST be a type list!");
 };
 
-template<template<class...> class TList, class T, class... Ts>
-struct PowerSetImpl<TList<T, Ts...>> {
+template<class TList>
+struct PowerSetImpl<TList, true> {
 private:
-  using TailPowerSet = PowerSet<TList<Ts...>>;
+  template<class List>
+  struct PowerSetNonEmpty_t {
+  private:
+    using TailPowerSet = PowerSet<PopFront<List>>;
 
-  template<class U>
-  using AddHeader = Prepend1<T, U>;
+    template<class U>
+    using AddHeader = Prepend1<Front<List>, U>;
 
-  using HeadWithOthers = Map<AddHeader, TailPowerSet>;
+    using HeadWithOthers = Map<AddHeader, TailPowerSet>;
+
+  public:
+    using type = Merge2<HeadWithOthers, TailPowerSet>;
+  };
 
 public:
-  using type = Merge2<HeadWithOthers, TailPowerSet>;
-};
-
-template<template<class...> class TList>
-struct PowerSetImpl<TList<>> {
-  using type = TList<TList<>>;
+  using type = IfElse_u<isEmpty<TList>,
+                        PushFront_w<EmptyLike_t<TList>, EmptyLike_t<TList>>,
+                        PowerSetNonEmpty_t<TList>>;
 };
 } // namespace detail
 //--------------------------------------------------------------------------------
@@ -1699,7 +1729,7 @@ struct PowerSetImpl<TList<>> {
 
 namespace detail {
 
-template<class TList>
+template<class TList, bool isCorrect = isList<TList>>
 struct PairSetImpl;
 }
 
@@ -1717,33 +1747,36 @@ using PairSet_u = typename PairSet_w<WList>::type;
 
 namespace detail {
 
-template<class TList>
+template<class TList, bool isCorrect>
 struct PairSetImpl {
   static_assert(isList<TList>, "The argument of PairSet MUST be a type list!");
 };
 
-template<template<class...> class TList, class T, class... Ts>
-struct PairSetImpl<TList<T, Ts...>> {
+template<class TList>
+struct PairSetImpl<TList, true> {
 private:
-  using TailPairs = PairSet<TList<Ts...>>;
+  template<class List>
+  struct PairSetNonEmpty_t {
+  private:
+    using TailPairs = PairSet<PopFront<List>>;
 
-  template<class U>
-  using AddHeadFront = TList<T, U>;
+    template<class U>
+    using AddHeadFront = Prepend1<Front<List>, U>;
 
-  using HeadListPairs = Map<AddHeadFront, TList<T, Ts...>>;
+    using HeadListPairs = Map<AddHeadFront, Split<List>>;
 
-  template<class U>
-  using AddHeadBack = TList<T, U>;
+    template<class U>
+    using AddHeadBack = Append<U, Front<List>>;
 
-  using TailHeadPairs = Map<AddHeadBack, TList<Ts...>>;
+    using TailHeadPairs = Map<AddHeadBack, Split<PopFront<List>>>;
+
+  public:
+    using type = Merge2<Merge2<HeadListPairs, TailHeadPairs>, TailPairs>;
+  };
 
 public:
-  using type = Merge<HeadListPairs, TailHeadPairs, TailPairs>;
-};
-
-template<template<class...> class TList>
-struct PairSetImpl<TList<>> {
-  using type = TList<>;
+  using type =
+      IfElse_u<isEmpty<TList>, EmptyLike_t<TList>, PairSetNonEmpty_t<TList>>;
 };
 } // namespace detail
 //--------------------------------------------------------------------------------
@@ -1752,7 +1785,7 @@ struct PairSetImpl<TList<>> {
 
 namespace detail {
 
-template<class TList>
+template<class TList, bool isCorrect = isList<TList>>
 struct SymPairSetImpl;
 }
 
@@ -1770,29 +1803,32 @@ using SymPairSet_u = typename SymPairSet_w<WList>::type;
 
 namespace detail {
 
-template<class TList>
+template<class TList, bool isCorrect>
 struct SymPairSetImpl {
   static_assert(isList<TList>,
                 "The argument of SymPairSet MUST be a type list!");
 };
 
-template<template<class...> class TList, class T, class... Ts>
-struct SymPairSetImpl<TList<T, Ts...>> {
+template<class TList>
+struct SymPairSetImpl<TList, true> {
 private:
-  using SymTailPairs = typename SymPairSetImpl<TList<Ts...>>::type;
+  template<class List>
+  struct SymPairSetNonEmpty_t {
+  private:
+    using SymTailPairs = SymPairSet<PopFront<List>>;
 
-  template<class U>
-  using AddHeadFront = TList<T, U>;
+    template<class U>
+    using AddHeadFront = Prepend1<Front<List>, U>;
 
-  using HeadWithTail = Map<AddHeadFront, TList<T, Ts...>>;
+    using HeadWithTail = Map<AddHeadFront, Split<List>>;
+
+  public:
+    using type = Merge2<HeadWithTail, SymTailPairs>;
+  };
 
 public:
-  using type = Merge2<HeadWithTail, SymTailPairs>;
-};
-
-template<template<class...> class TList>
-struct SymPairSetImpl<TList<>> {
-  using type = TList<>;
+  using type =
+      IfElse_u<isEmpty<TList>, EmptyLike_t<TList>, SymPairSetNonEmpty_t<TList>>;
 };
 } // namespace detail
 } // namespace TL
