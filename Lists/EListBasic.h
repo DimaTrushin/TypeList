@@ -78,14 +78,6 @@ struct List {
   using value_type = T;
 };
 //--------------------------------------------------------------------------------
-// ListStatus
-//--------------------------------------------------------------------------------
-
-namespace detail {
-
-enum class ListStatus { NotList, Incorrect = NotList, Empty, NonEmpty };
-}
-//--------------------------------------------------------------------------------
 // isList
 //--------------------------------------------------------------------------------
 
@@ -1714,48 +1706,7 @@ constexpr bool Contains_u = Contains_w<WList, WE>::value;
 
 namespace detail {
 
-template<class TList, auto E>
-struct ListAndElementStatusImpl {
-private:
-  static constexpr ListStatus status() {
-    if constexpr (!isList<TList>)
-      return ListStatus::NotList;
-    if constexpr (!Imply_u<isList_t<TList>,
-                           areSame2_w<Type_t<decltype(E)>, TypeOf_t<TList>>>)
-      return ListStatus::Incorrect;
-    return (isEmptyList<TList> ? ListStatus::Empty : ListStatus::NonEmpty);
-  }
-
-public:
-  static constexpr ListStatus value = status();
-};
-
-template<class TList, auto E>
-constexpr ListStatus ListAndElementStatus =
-    ListAndElementStatusImpl<TList, E>::value;
-
-template<class TList, auto... Es>
-struct ListAndElementsStatusImpl {
-private:
-  static constexpr ListStatus status() {
-    if constexpr (!isList<TList>)
-      return ListStatus::NotList;
-    if constexpr (!Imply_u<isList_t<TList>,
-                           areSame_w<Type_t<decltype(Es)>..., TypeOf_t<TList>>>)
-      return ListStatus::Incorrect;
-    return (isEmptyList<TList> ? ListStatus::Empty : ListStatus::NonEmpty);
-  }
-
-public:
-  static constexpr ListStatus value = status();
-};
-
-template<class TList, auto... Es>
-constexpr ListStatus ListAndElementsStatus =
-    ListAndElementsStatusImpl<TList, Es...>::value;
-
-template<class TList, auto E,
-         ListStatus status = ListAndElementStatus<TList, E>>
+template<class TList, auto E, bool isCorrect = ListAndElementCheck<TList, E>>
 struct IndexOfFirstImpl;
 } // namespace detail
 
@@ -1773,7 +1724,7 @@ constexpr int IndexOfFirst_u = IndexOfFirst_w<WList, WE>::value;
 
 namespace detail {
 
-template<class TList, auto E, ListStatus status>
+template<class TList, auto E, bool isCorrect>
 struct IndexOfFirstImpl {
   static_assert(isList<TList>,
                 "First argument of IndexOfFirst MUST be an element list!");
@@ -1785,18 +1736,19 @@ struct IndexOfFirstImpl {
 };
 
 template<class TList, auto E>
-struct IndexOfFirstImpl<TList, E, ListStatus::NonEmpty> {
+struct IndexOfFirstImpl<TList, E, true> {
 private:
-  static constexpr int temp = IndexOfFirst<PopFront<TList>, E>;
+  template<class List, auto R>
+  struct IndexOfFirstNonEmpty_t {
+    static constexpr int temp = IndexOfFirst<PopFront<List>, R>;
+    static constexpr int value =
+        (Front<List> == R ? 0 : (temp == -1 ? -1 : 1 + temp));
+  };
 
 public:
   static constexpr int value =
-      (Front<TList> == E ? 0 : (temp == -1 ? -1 : 1 + temp));
-};
-
-template<class TList, auto E>
-struct IndexOfFirstImpl<TList, E, ListStatus::Empty> {
-  static constexpr int value = -1;
+      IfElse_w<isEmpty<TList>, Int_t<-1>,
+               IndexOfFirstNonEmpty_t<TList, E>>::value;
 };
 } // namespace detail
 //--------------------------------------------------------------------------------
@@ -1844,7 +1796,7 @@ constexpr int IndexOfLast_u = IndexOfLast_w<WList, WE>::value;
 namespace detail {
 
 template<class TList, auto E, int start = 0,
-         ListStatus status = ListAndElementStatus<TList, E>>
+         bool isCorrect = ListAndElementCheck<TList, E>>
 struct IndicesOfImpl {
   static_assert(isList<TList>,
                 "The first argument of IndicesOf MUST be an element list!");
@@ -1856,17 +1808,17 @@ struct IndicesOfImpl {
 };
 
 template<class TList, auto E, int start>
-struct IndicesOfImpl<TList, E, start, ListStatus::NonEmpty> {
+struct IndicesOfImpl<TList, E, start, true> {
 private:
-  using TailList = typename IndicesOfImpl<PopFront<TList>, E, start + 1>::type;
+  template<class List, auto R, int s>
+  struct IndicesOfNonEmpty_t {
+    using TailList = typename IndicesOfImpl<PopFront<List>, R, s + 1>::type;
+    using type = IfElse<(Front<List> == R), Prepend1<s, TailList>, TailList>;
+  };
 
 public:
-  using type = IfElse<(Front<TList> == E), Prepend1<start, TailList>, TailList>;
-};
-
-template<class TList, auto E, int start>
-struct IndicesOfImpl<TList, E, start, ListStatus::Empty> {
-  using type = EmptyLike<TList, int>;
+  using type = IfElse_u<isEmpty<TList>, Type_t<TList>,
+                        IndicesOfNonEmpty_t<TList, E, start>>;
 };
 } // namespace detail
 
@@ -1969,8 +1921,7 @@ using FilterC_u = typename FilterC_w<WP, WList>::type;
 
 namespace detail {
 
-template<class TList, auto E,
-         ListStatus status = ListAndElementStatus<TList, E>>
+template<class TList, auto E, bool isCorrect = ListAndElementCheck<TList, E>>
 struct EraseFirstImpl;
 } // namespace detail
 
@@ -1988,7 +1939,7 @@ using EraseFirst_u = typename EraseFirst_w<WList, WE>::type;
 
 namespace detail {
 
-template<class TList, auto E, ListStatus status>
+template<class TList, auto E, bool isCorrect>
 struct EraseFirstImpl {
   static_assert(isList<TList>,
                 "First argument of EraseFirst MUST be an element list!");
@@ -2000,14 +1951,17 @@ struct EraseFirstImpl {
 };
 
 template<class TList, auto E>
-struct EraseFirstImpl<TList, E, ListStatus::NonEmpty> {
-  using type = IfElse<(Front<TList> == E), PopFront<TList>,
-                      Prepend1<Front<TList>, EraseFirst<PopFront<TList>, E>>>;
-};
+struct EraseFirstImpl<TList, E, true> {
+private:
+  template<class List, auto R>
+  struct EraseFirstFromNonEmpty_t {
+    using type = IfElse<(Front<List> == R), PopFront<List>,
+                        Prepend1<Front<List>, EraseFirst<PopFront<List>, R>>>;
+  };
 
-template<class TList, auto E>
-struct EraseFirstImpl<TList, E, ListStatus::Empty> {
-  using type = TList;
+public:
+  using type = IfElse_u<isEmpty<TList>, Type_t<TList>,
+                        EraseFirstFromNonEmpty_t<TList, E>>;
 };
 } // namespace detail
 //--------------------------------------------------------------------------------
@@ -2138,13 +2092,13 @@ template<class TList, class RList>
 struct DiffImpl<TList, RList, true> {
 private:
   template<class List1, class List2>
-  struct DiffNonEmpty {
+  struct DiffNonEmpty_t {
     using type = Diff<EraseLast<List1, Front<List2>>, PopFront<List2>>;
   };
 
 public:
   using type =
-      IfElse_u<isEmpty<RList>, Type_t<TList>, DiffNonEmpty<TList, RList>>;
+      IfElse_u<isEmpty<RList>, Type_t<TList>, DiffNonEmpty_t<TList, RList>>;
 };
 } // namespace detail
 //--------------------------------------------------------------------------------
@@ -2153,18 +2107,7 @@ public:
 
 namespace detail {
 
-template<class TList>
-struct ListStatusCheckImpl {
-  static constexpr ListStatus value =
-      (!isList<TList>
-           ? ListStatus::NotList
-           : (isEmptyList<TList> ? ListStatus::Empty : ListStatus::NonEmpty));
-};
-
-template<class TList>
-constexpr ListStatus ListStatusCheck = ListStatusCheckImpl<TList>::value;
-
-template<class TList, ListStatus status = ListStatusCheck<TList>>
+template<class TList, bool isCorrect = isList<TList>>
 struct NoDuplicatesImpl;
 } // namespace detail
 
@@ -2182,25 +2125,25 @@ using NoDuplicates_u = typename NoDuplicates_w<WList>::type;
 
 namespace detail {
 
-template<class TList, ListStatus status>
+template<class TList, bool isCorrect>
 struct NoDuplicatesImpl {
   static_assert(isList<TList>,
                 "The argument of NoDuplicates MUST be an element list!");
 };
 
 template<class TList>
-struct NoDuplicatesImpl<TList, ListStatus::NonEmpty> {
+struct NoDuplicatesImpl<TList, true> {
 private:
-  using GoodTail = NoDuplicates<PopFront<TList>>;
-  using TailWithoutHead = EraseFirst<GoodTail, Front<TList>>;
+  template<class List>
+  struct NoDuplicatesInNonEmpty_t {
+    using GoodTail = NoDuplicates<PopFront<List>>;
+    using TailWithoutHead = EraseFirst<GoodTail, Front<List>>;
+    using type = Prepend1<Front<List>, TailWithoutHead>;
+  };
 
 public:
-  using type = Prepend1<Front<TList>, TailWithoutHead>;
-};
-
-template<class TList>
-struct NoDuplicatesImpl<TList, ListStatus::Empty> {
-  using type = TList;
+  using type =
+      IfElse_u<isEmpty<TList>, Type_t<TList>, NoDuplicatesInNonEmpty_t<TList>>;
 };
 } // namespace detail
 //--------------------------------------------------------------------------------
@@ -2210,7 +2153,7 @@ struct NoDuplicatesImpl<TList, ListStatus::Empty> {
 namespace detail {
 
 template<class TList, auto E, auto N,
-         ListStatus status = ListAndElementsStatus<TList, E, N>>
+         bool isCorrect = ListAndElementsCheck<TList, E, N>>
 struct ReplaceFirstImpl;
 } // namespace detail
 
@@ -2229,7 +2172,7 @@ using ReplaceFirst_u = typename ReplaceFirst_w<WList, WE, WN>::type;
 
 namespace detail {
 
-template<class TList, auto E, auto N, ListStatus status>
+template<class TList, auto E, auto N, bool isCorrect>
 struct ReplaceFirstImpl {
   static_assert(isList<TList>,
                 "The first argument of ReplaceFirst MUST be an element list!");
@@ -2245,15 +2188,18 @@ struct ReplaceFirstImpl {
 };
 
 template<class TList, auto E, auto N>
-struct ReplaceFirstImpl<TList, E, N, ListStatus::NonEmpty> {
-  using type =
-      IfElse<(Front<TList> == E), Prepend1<N, PopFront<TList>>,
-             Prepend1<Front<TList>, ReplaceFirst<PopFront<TList>, E, N>>>;
-};
+struct ReplaceFirstImpl<TList, E, N, true> {
+private:
+  template<class List, auto R, auto S>
+  struct ReplaceFromNonEmpty_t {
+    using type =
+        IfElse<(Front<List> == R), Prepend1<S, PopFront<List>>,
+               Prepend1<Front<List>, ReplaceFirst<PopFront<List>, R, S>>>;
+  };
 
-template<class TList, auto E, auto N>
-struct ReplaceFirstImpl<TList, E, N, ListStatus::Empty> {
-  using type = TList;
+public:
+  using type = IfElse_u<isEmpty<TList>, Type_t<TList>,
+                        ReplaceFromNonEmpty_t<TList, E, N>>;
 };
 } // namespace detail
 //--------------------------------------------------------------------------------
@@ -2570,14 +2516,14 @@ constexpr auto Prod_u = Prod_w<WList>::value;
 
 namespace detail {
 
-template<auto P, class TList, ListStatus status = ListAndElementsStatus<TList>>
+template<auto P, class TList, bool isCorrect = isList<TList>>
 struct SortFImpl;
 
 template<template<auto, auto> class P, class TList,
-         ListStatus status = ListAndElementsStatus<TList>>
+         bool isCorrect = isList<TList>>
 struct SortTImpl;
 
-template<class P, class TList, ListStatus status = ListAndElementsStatus<TList>>
+template<class P, class TList, bool isCorrect = isList<TList>>
 struct SortCImpl;
 } // namespace detail
 
@@ -2619,86 +2565,92 @@ using SortC_u = typename SortC_w<WP, WList>::type;
 
 namespace detail {
 
-template<auto P, class TList, ListStatus status>
+template<auto P, class TList, bool isCorrect>
 struct SortFImpl {
   static_assert(isList<TList>,
                 "The second argument of Sort MUST be an element list!");
 };
 
 template<auto P, class TList>
-struct SortFImpl<P, TList, ListStatus::NonEmpty> {
+struct SortFImpl<P, TList, true> {
 private:
-  using T = TypeOf<TList>;
-  static constexpr T min_T(T x, T y) {
-    return (P(x, y) ? x : y);
-  }
-  static constexpr T min = FindF<min_T, TList>;
-  using Tail = EraseFirst<TList, min>;
-  using SortedTail = SortF<P, Tail>;
+  template<auto Pr, class List>
+  struct SortNonEmpty_t {
+    using T = TypeOf<List>;
+    static constexpr T min_T(T x, T y) {
+      return (Pr(x, y) ? x : y);
+    }
+    static constexpr T min = FindF<min_T, List>;
+    using Tail = EraseFirst<List, min>;
+    using SortedTail = SortF<Pr, Tail>;
+
+  public:
+    using type = Prepend1<min, SortedTail>;
+  };
 
 public:
-  using type = Prepend1<min, SortedTail>;
+  using type =
+      IfElse_u<isEmpty<TList>, Type_t<TList>, SortNonEmpty_t<P, TList>>;
 };
 
-template<auto P, class TList>
-struct SortFImpl<P, TList, ListStatus::Empty> {
-  using type = TList;
-};
-
-template<template<auto, auto> class P, class TList, ListStatus status>
+template<template<auto, auto> class P, class TList, bool isCorrect>
 struct SortTImpl {
   static_assert(isList<TList>,
                 "The second argument of Sort MUST be an element list!");
 };
 
 template<template<auto, auto> class P, class TList>
-struct SortTImpl<P, TList, ListStatus::NonEmpty> {
+struct SortTImpl<P, TList, true> {
 private:
-  using T = TypeOf<TList>;
-  template<T x, T y>
-  struct MinT {
-    using type = T;
-    static constexpr T value = (P<x, y>::value ? x : y);
+  template<template<auto, auto> class Pr, class List>
+  struct SortNonEmpty_t {
+    using T = TypeOf<List>;
+    template<T x, T y>
+    struct MinT {
+      using type = T;
+      static constexpr T value = (Pr<x, y>::value ? x : y);
+    };
+    static constexpr T min = FindT<MinT, List>;
+    using Tail = EraseFirst<List, min>;
+    using SortedTail = SortT<Pr, Tail>;
+
+  public:
+    using type = Prepend1<min, SortedTail>;
   };
-  static constexpr T min = FindT<MinT, TList>;
-  using Tail = EraseFirst<TList, min>;
-  using SortedTail = SortT<P, Tail>;
 
 public:
-  using type = Prepend1<min, SortedTail>;
+  using type =
+      IfElse_u<isEmpty<TList>, Type_t<TList>, SortNonEmpty_t<P, TList>>;
 };
 
-template<template<auto, auto> class P, class TList>
-struct SortTImpl<P, TList, ListStatus::Empty> {
-  using type = TList;
-};
-
-template<class P, class TList, ListStatus status>
+template<class P, class TList, bool isCorrect>
 struct SortCImpl {
   static_assert(isList<TList>,
                 "The second argument of Sort MUST be an element list!");
 };
 
 template<class P, class TList>
-struct SortCImpl<P, TList, ListStatus::NonEmpty> {
+struct SortCImpl<P, TList, true> {
 private:
-  using T = TypeOf<TList>;
-  struct MinT {
-    constexpr T operator()(T x, T y) const {
-      return (P()(x, y) ? x : y);
-    }
+  template<class Pr, class List>
+  struct SortNonEmpty_t {
+    using T = TypeOf<List>;
+    struct MinT {
+      constexpr T operator()(T x, T y) const {
+        return (Pr()(x, y) ? x : y);
+      }
+    };
+    static constexpr T min = FindC<MinT, List>;
+    using Tail = EraseFirst<List, min>;
+    using SortedTail = SortC<Pr, Tail>;
+
+  public:
+    using type = Prepend1<min, SortedTail>;
   };
-  static constexpr T min = FindC<MinT, TList>;
-  using Tail = EraseFirst<TList, min>;
-  using SortedTail = SortC<P, Tail>;
 
 public:
-  using type = Prepend1<min, SortedTail>;
-};
-
-template<class P, class TList>
-struct SortCImpl<P, TList, ListStatus::Empty> {
-  using type = TList;
+  using type =
+      IfElse_u<isEmpty<TList>, Type_t<TList>, SortNonEmpty_t<P, TList>>;
 };
 } // namespace detail
 //--------------------------------------------------------------------------------

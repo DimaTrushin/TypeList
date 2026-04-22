@@ -36,7 +36,10 @@ constexpr bool False = detail::FalseImpl<T>::value;
 namespace detail {
 
 template<bool condition, class W1, class W2>
-struct IfElseImpl : std::conditional<condition, W1, W2>::type {};
+struct IfElseImpl : W2 {};
+
+template<class W1, class W2>
+struct IfElseImpl<true, W1, W2> : W1 {};
 } // namespace detail
 
 template<bool condition, class W1, class W2>

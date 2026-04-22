@@ -1162,8 +1162,7 @@ void test() {
   std::cout << "Change1\n";
   using List0 = EL::List<int>;
   using List1 = EL::List<int, 1, 2, 3>;
-  std::cout << static_cast<int>(EL::detail::ListAndElementStatus<List1, 1>)
-            << '\n';
+
   std::cout << "List1\n";
   Loop::ForEach<List1>::Do<Cout>();
 }
@@ -1332,11 +1331,21 @@ void test() {
   // TD<List0> x;
   // Print<List0>;
 
+  using List1 = EL::List<int, 2, 1, 5, 1, 2, 1, 5>;
   std::cout << "flag = " << flag << '\n';
   auto x = int_v<1> + (int_v<2> << int_v<2>);
   std::cout << x() << '\n';
   int y = int_v<1>() + 2; // int_v<1> -> 1
   std::cout << y << '\n';
+  std::cout << "ind = " << EL::IndexOfFirst<List1, 3> << '\n';
+  using Inds = EL::IndicesOf<List1, 1>;
+  using List2 = EL::EraseFirst<List1, 1>;
+  using List3 = EL::NoDuplicates<List1>;
+  using List4 = EL::ReplaceFirst<List1, 4, 3>;
+  using List5 = EL::SortF<[](int x, int y) { return x < y; }, List1>;
+  // Print<List5>;
+  // Print<List2>;
+  // Print<Inds>;
 }
 } // namespace StaticConst
 
