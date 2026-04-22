@@ -170,6 +170,7 @@ using Enum_u = typename Enum_w<WList>::type;
 
 namespace detail {
 
+// TO DO
 template<class TList>
 struct PowerSetImpl;
 } // namespace detail

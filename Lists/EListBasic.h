@@ -431,13 +431,7 @@ constexpr auto Front_u = Front_w<WList>::value;
 
 namespace detail {
 
-template<class TList>
-struct Pop1CheckImpl : isNonEmptyList_t<TList> {};
-
-template<class TList>
-constexpr bool Pop1Check = Pop1CheckImpl<TList>::value;
-
-template<class TList, bool isCorrect = Pop1Check<TList>>
+template<class TList, bool isCorrect = isNonEmptyList<TList>>
 struct PopFront1Impl {
   static_assert(isList<TList>,
                 "The argument of PopFront1 MUST be an element list!");
@@ -883,7 +877,7 @@ constexpr auto Back_u = Back_w<WList>::value;
 
 namespace detail {
 
-template<class TList, bool isCorrect = Pop1Check<TList>>
+template<class TList, bool isCorrect = isNonEmptyList<TList>>
 struct PopBack1Impl {
   static_assert(isList<TList>,
                 "The argument of PopBack1 MUST be an element list!");
