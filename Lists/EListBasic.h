@@ -209,7 +209,7 @@ template<auto E, auto... Es>
 struct areSameTypeImpl<E, Es...> {
 private:
   template<auto E1>
-  using isAsFirstType = std::is_same<Values::TypeOf<E>, Values::TypeOf<E1>>;
+  using isAsFirstType = areSame2_t<Values::TypeOf<E>, Values::TypeOf<E1>>;
   using areAllSame = And_w<isAsFirstType<Es>...>;
 
 public:
@@ -1235,7 +1235,7 @@ struct FoldLFImpl {
   static_assert(isList<TList>,
                 "The third argument of FoldL MUST be an element list!");
   static_assert(
-      Imply_u<isList_t<TList>, std::is_same<Values::TypeOf<E0>, TypeOf<TList>>>,
+      Imply_u<isList_t<TList>, areSame2_t<Values::TypeOf<E0>, TypeOf<TList>>>,
       "The type of the second element of FoldL MUST the same as the "
       "type of elements of the element list!");
 };
@@ -1257,10 +1257,10 @@ template<template<auto, auto> class Op, auto E0, class TList>
 struct FoldLTImpl {
   static_assert(isList<TList>,
                 "The third argument of FoldL MUST be an element list!");
-  static_assert(
-      Imply_u<isList_t<TList>, std::is_same<Values::TypeOf<E0>, TypeOf<TList>>>,
-      "The type of the second element of FoldL MUST the same as the "
-      "type of elements of the element list!");
+  static_assert(Imply_u<isList_t<TList>,
+                        areSame_w<Values::TypeOf_t<E0>, TypeOf_t<TList>>>,
+                "The type of the second element of FoldL MUST the same as the "
+                "type of elements of the element list!");
 };
 
 // TO DO
@@ -1281,10 +1281,10 @@ template<class Op, auto E0, class TList>
 struct FoldLCImpl {
   static_assert(isList<TList>,
                 "The third argument of FoldL MUST be an element list!");
-  static_assert(
-      Imply_u<isList_t<TList>, std::is_same<Values::TypeOf<E0>, TypeOf<TList>>>,
-      "The type of the second element of FoldL MUST the same as the "
-      "type of elements of the element list!");
+  static_assert(Imply_u<isList_t<TList>,
+                        areSame2_w<Values::TypeOf_t<E0>, TypeOf_t<TList>>>,
+                "The type of the second element of FoldL MUST the same as the "
+                "type of elements of the element list!");
 };
 
 // TO DO
@@ -1484,10 +1484,10 @@ template<auto Op, class TList, auto En>
 struct FoldRFImpl {
   static_assert(isList<TList>,
                 "The second argument of FoldR MUST be an element list!");
-  static_assert(
-      Imply_u<isList_t<TList>, std::is_same<Values::TypeOf<En>, TypeOf<TList>>>,
-      "The type of the third element of FoldR MUST the same as the "
-      "type of elements of the element list!");
+  static_assert(Imply_u<isList_t<TList>,
+                        areSame2_w<Values::TypeOf_t<En>, TypeOf_t<TList>>>,
+                "The type of the third element of FoldR MUST the same as the "
+                "type of elements of the element list!");
 };
 
 // TO DO
@@ -1511,10 +1511,10 @@ template<template<auto, auto> class Op, class TList, auto En>
 struct FoldRTImpl {
   static_assert(isList<TList>,
                 "The third argument of FoldR MUST be an element list!");
-  static_assert(
-      Imply_u<isList_t<TList>, std::is_same<Values::TypeOf<En>, TypeOf<TList>>>,
-      "The type of the second element of FoldR MUST the same as the "
-      "type of elements of the element list!");
+  static_assert(Imply_u<isList_t<TList>,
+                        areSame2_w<Values::TypeOf_t<En>, TypeOf_t<TList>>>,
+                "The type of the second element of FoldR MUST the same as the "
+                "type of elements of the element list!");
 };
 
 // TO DO
@@ -1540,10 +1540,10 @@ template<class Op, class TList, auto En>
 struct FoldRCImpl {
   static_assert(isList<TList>,
                 "The third argument of FoldR MUST be an element list!");
-  static_assert(
-      Imply_u<isList_t<TList>, std::is_same<Values::TypeOf<En>, TypeOf<TList>>>,
-      "The type of the second element of FoldR MUST the same as the "
-      "type of elements of the element list!");
+  static_assert(Imply_u<isList_t<TList>,
+                        areSame2_w<Values::TypeOf_t<En>, TypeOf_t<TList>>>,
+                "The type of the second element of FoldR MUST the same as the "
+                "type of elements of the element list!");
 };
 
 // TO DO
@@ -2067,7 +2067,7 @@ struct DiffImpl {
                 "The arguments in Diff MUST be the same element lists!");
   static_assert(
       Imply_u<And_w<isList_t<TList>, isList_t<RList>>,
-              std::is_same<TypeOf<TList>, TypeOf<RList>>>,
+              areSame2_w<TypeOf_t<TList>, TypeOf_t<RList>>>,
       "The types of elements in both arguments in Diff MUST be the same!");
 };
 

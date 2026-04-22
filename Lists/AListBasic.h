@@ -76,7 +76,7 @@ private:
   using U = Values::TypeOf<y>;
 
 public:
-  static constexpr bool value = std::is_same_v<T, U> && (x == y);
+  static constexpr bool value = areSame2<T, U> && (x == y);
 };
 } // namespace detail
 
@@ -96,7 +96,7 @@ template<auto x>
 constexpr bool equal(auto y) {
   using T = Values::TypeOf<x>;
   using U = std::remove_cv_t<decltype(y)>;
-  return std::is_same_v<T, U> && (x == y);
+  return areSame2<T, U> && (x == y);
 }
 //--------------------------------------------------------------------------------
 // List

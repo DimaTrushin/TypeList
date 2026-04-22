@@ -675,8 +675,8 @@ private:
   template<class List, class R, int s>
   struct IndicesOfNonEmpty_t {
     using TailList = typename IndicesOfImpl<PopFront<List>, R, s + 1>::type;
-    using type = IfElse<std::is_same_v<Front<List>, R>,
-                        EL::Prepend1<s, TailList>, TailList>;
+    using type =
+        IfElse<areSame2<Front<List>, R>, EL::Prepend1<s, TailList>, TailList>;
   };
 
 public:
