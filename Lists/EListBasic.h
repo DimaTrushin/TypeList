@@ -459,7 +459,6 @@ template<auto E, class TList>
 struct Prepend1Impl<E, TList, true> {
   using type = Reverse<Append<Reverse<TList>, E>>;
 };
-
 } // namespace detail
 
 template<auto E, class TList>

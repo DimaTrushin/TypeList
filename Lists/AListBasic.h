@@ -81,10 +81,16 @@ public:
 } // namespace detail
 
 template<auto x, auto y>
-using Equal_t = detail::EqualImpl<x, y>;
+struct Equal_t : detail::EqualImpl<x, y> {};
 
 template<auto x, auto y>
 constexpr bool Equal = Equal_t<x, y>::value;
+
+template<class Wx, class Wy>
+struct Equal_w : Equal_t<Wx::value, Wy::value> {};
+
+template<class Wx, class Wy>
+constexpr bool Equal_u = Equal_w<Wx, Wy>::value;
 
 template<auto x>
 constexpr bool equal(auto y) {
@@ -116,6 +122,12 @@ struct isList_t : detail::isListImpl<TList> {};
 
 template<class TList>
 constexpr bool isList = isList_t<TList>::value;
+
+template<class WList>
+struct isList_w : isList_t<typename WList::type> {};
+
+template<class WList>
+constexpr bool isList_u = isList_w<WList>::value;
 //--------------------------------------------------------------------------------
 // EmptyLike
 //--------------------------------------------------------------------------------
@@ -135,7 +147,16 @@ struct EmptyLikeImpl<TList<Es...>> {
 } // namespace detail
 
 template<class TList>
-using EmptyLike = typename detail::EmptyLikeImpl<TList>::type;
+struct EmptyLike_t : detail::EmptyLikeImpl<TList> {};
+
+template<class TList>
+using EmptyLike = typename EmptyLike_t<TList>::type;
+
+template<class WList>
+struct EmptyLike_w : EmptyLike_t<typename WList::type> {};
+
+template<class WList>
+using EmptyLike_u = typename EmptyLike_w<WList>::type;
 //--------------------------------------------------------------------------------
 // areSame2Lists
 //--------------------------------------------------------------------------------
@@ -155,6 +176,13 @@ struct areSame2Lists_t : detail::areSame2ListsImpl<TList1, TList2> {};
 
 template<class TList1, class TList2>
 constexpr bool areSame2Lists = areSame2Lists_t<TList1, TList2>::value;
+
+template<class WList1, class WList2>
+struct areSame2Lists_w
+    : areSame2Lists_t<typename WList1::type, typename WList2::type> {};
+
+template<class WList1, class WList2>
+constexpr bool areSame2Lists_u = areSame2Lists_w<WList1, WList2>::value;
 //--------------------------------------------------------------------------------
 // areSameLists
 //--------------------------------------------------------------------------------
@@ -187,6 +215,12 @@ struct areSameLists_t : detail::areSameListsImpl<TLists...> {};
 
 template<class... TLists>
 constexpr bool areSameLists = areSameLists_t<TLists...>::value;
+
+template<class... WLists>
+struct areSameLists_w : areSameLists_t<typename WLists::type...> {};
+
+template<class... WLists>
+constexpr bool areSameLists_u = areSameLists_w<WLists...>::value;
 //--------------------------------------------------------------------------------
 // Convert
 //--------------------------------------------------------------------------------
@@ -207,10 +241,35 @@ struct ConvertImpl<TList<Es...>, TList1> {
 } // namespace detail
 
 template<class TList, template<auto...> class TList1>
-using Convert = typename detail::ConvertImpl<TList, TList1>::type;
+struct Convert_t : detail::ConvertImpl<TList, TList1> {};
+
+template<class TList, template<auto...> class TList1>
+using Convert = typename Convert_t<TList, TList1>::type;
+
+template<class WList, class WList1>
+struct Convert_w : Convert_t<typename WList::type, WList1::template type> {};
+
+template<class WList, class WList1>
+using Convert_u = typename Convert_w<WList, WList1>::type;
 
 template<class TList>
-using ConvertToList = Convert<TList, List>;
+struct ConvertToList_t : Convert_t<TList, List> {};
+
+template<class TList>
+using ConvertToList = typename ConvertToList_t<TList>::type;
+
+namespace detail {
+struct ListConverter {
+  template<auto... Es>
+  using type = List<Es...>;
+};
+} // namespace detail
+
+template<class WList>
+struct ConvertToList_w : Convert_w<WList, detail::ListConverter> {};
+
+template<class WList>
+using ConvertToList_u = typename ConvertToList_w<WList>::type;
 //--------------------------------------------------------------------------------
 // Append = PushBack
 //--------------------------------------------------------------------------------
@@ -230,10 +289,28 @@ struct AppendImpl<TList<E1s...>, E2s...> {
 } // namespace detail
 
 template<class TList, auto... Es>
-using Append = typename detail::AppendImpl<TList, Es...>::type;
+struct Append_t : detail::AppendImpl<TList, Es...> {};
+
+template<class TList, auto... Es>
+using Append = typename Append_t<TList, Es...>::type;
+
+template<class WList, class... Ws>
+struct Append_w : Append_t<typename WList::type, Ws::value...> {};
+
+template<class WList, class... Ws>
+using Append_u = typename Append_w<WList, Ws...>::type;
+
+template<class TList, auto... Es>
+using PushBack_t = Append_t<TList, Es...>;
 
 template<class TList, auto... Es>
 using PushBack = Append<TList, Es...>;
+
+template<class WList, class... Ws>
+using PushBack_w = Append_w<WList, Ws...>;
+
+template<class WList, class... Ws>
+using PushBack_u = Append_u<WList, Ws...>;
 //--------------------------------------------------------------------------------
 // Reverse
 //--------------------------------------------------------------------------------
@@ -245,7 +322,16 @@ struct ReverseImpl;
 }
 
 template<class TList>
-using Reverse = typename detail::ReverseImpl<TList>::type;
+struct Reverse_t : detail::ReverseImpl<TList> {};
+
+template<class TList>
+using Reverse = typename Reverse_t<TList>::type;
+
+template<class WList>
+struct Reverse_w : Reverse_t<typename WList::type> {};
+
+template<class WList>
+using Reverse_u = typename Reverse_w<WList>::type;
 
 namespace detail {
 template<class TList>
@@ -283,10 +369,28 @@ struct Prepend1Impl<E, TList, true> {
 } // namespace detail
 
 template<auto E, class TList>
-using Prepend1 = typename detail::Prepend1Impl<E, TList>::type;
+struct Prepend1_t : detail::Prepend1Impl<E, TList> {};
+
+template<auto E, class TList>
+using Prepend1 = typename Prepend1_t<E, TList>::type;
+
+template<class W, class WList>
+struct Prepend1_w : Prepend1_t<W::value, typename WList::type> {};
+
+template<class W, class WList>
+using Prepend1_u = typename Prepend1_w<W, WList>::type;
+
+template<auto E, class TList>
+using PushFront1_t = Prepend1_t<E, TList>;
 
 template<auto E, class TList>
 using PushFront1 = Prepend1<E, TList>;
+
+template<class W, class WList>
+using PushFront1_w = Prepend1_w<W, WList>;
+
+template<class W, class WList>
+using PushFront1_u = Prepend1_u<W, WList>;
 //--------------------------------------------------------------------------------
 // Prepend = PushFront
 //--------------------------------------------------------------------------------
@@ -306,10 +410,28 @@ struct PrependImpl<TList<E1s...>, E2s...> {
 } // namespace detail
 
 template<class TList, auto... Es>
-using Prepend = typename detail::PrependImpl<TList, Es...>::type;
+struct Prepend_t : detail::PrependImpl<TList, Es...> {};
+
+template<class TList, auto... Es>
+using Prepend = typename Prepend_t<TList, Es...>::type;
+
+template<class WList, class... Ws>
+struct Prepend_w : Prepend_t<typename WList::type, Ws::value...> {};
+
+template<class WList, class... Ws>
+using Prepend_u = typename Prepend_w<WList, Ws...>::type;
+
+template<class TList, auto... Es>
+using PushFront_t = Prepend_t<TList, Es...>;
 
 template<class TList, auto... Es>
 using PushFront = Prepend<TList, Es...>;
+
+template<class WList, class... Ws>
+using PushFront_w = Prepend_w<WList, Ws...>;
+
+template<class WList, class... Ws>
+using PushFront_u = Prepend_u<WList, Ws...>;
 //--------------------------------------------------------------------------------
 // Merge2
 //--------------------------------------------------------------------------------
@@ -335,7 +457,16 @@ struct Merge2Impl<TList<E1s...>, TList<E2s...>> {
 } // namespace detail
 
 template<class TList1, class TList2>
-using Merge2 = typename detail::Merge2Impl<TList1, TList2>::type;
+struct Merge2_t : detail::Merge2Impl<TList1, TList2> {};
+
+template<class TList1, class TList2>
+using Merge2 = typename Merge2_t<TList1, TList2>::type;
+
+template<class WList1, class WList2>
+struct Merge2_w : Merge2_t<typename WList1::type, typename WList2::type> {};
+
+template<class WList1, class WList2>
+using Merge2_u = typename Merge2_w<WList1, WList2>::type;
 //--------------------------------------------------------------------------------
 // Merge
 //--------------------------------------------------------------------------------
@@ -353,8 +484,16 @@ struct MergeImpl;
 } // namespace detail
 
 template<class... TLists>
-using Merge =
-    typename detail::MergeImpl<detail::MergeCheck<TLists...>, TLists...>::type;
+struct Merge_t : detail::MergeImpl<detail::MergeCheck<TLists...>, TLists...> {};
+
+template<class... TLists>
+using Merge = typename Merge_t<TLists...>::type;
+
+template<class... WLists>
+struct Merge_w : Merge_t<WLists...> {};
+
+template<class... WLists>
+using Merge_u = typename Merge_w<WLists...>::type;
 
 namespace detail {
 
@@ -397,10 +536,16 @@ struct SizeImpl<TList<Es...>> {
 } // namespace detail
 
 template<class TList>
-using Size_t = detail::SizeImpl<TList>;
+struct Size_t : detail::SizeImpl<TList> {};
 
 template<class TList>
 constexpr int Size = Size_t<TList>::value;
+
+template<class WList>
+struct Size_w : Size_t<typename WList::type> {};
+
+template<class WList>
+constexpr int Size_u = Size_w<WList>::value;
 //--------------------------------------------------------------------------------
 // isEmpty
 //--------------------------------------------------------------------------------
@@ -420,22 +565,40 @@ struct isEmptyImpl<TList, true> {
 } // namespace detail
 
 template<class TList>
-using isEmpty_t = detail::isEmptyImpl<TList>;
+struct isEmpty_t : detail::isEmptyImpl<TList> {};
 
 template<class TList>
 constexpr bool isEmpty = isEmpty_t<TList>::value;
 
+template<class WList>
+struct isEmpty_w : isEmpty_t<typename WList::type> {};
+
+template<class WList>
+constexpr bool isEmpty_u = isEmpty_w<WList>::value;
+
 template<class TList>
-using isEmptyList_t = And_w<isList_t<TList>, isEmpty_t<TList>>;
+struct isEmptyList_t : And_w<isList_t<TList>, isEmpty_t<TList>> {};
 
 template<class TList>
 constexpr bool isEmptyList = isEmptyList_t<TList>::value;
 
+template<class WList>
+struct isEmptyList_w : isEmptyList_t<typename WList::type> {};
+
+template<class WList>
+constexpr bool isEmptyList_u = isEmptyList_w<WList>::value;
+
 template<class TList>
-using isNonEmptyList_t = And_w<isList_t<TList>, Not_w<isEmpty_t<TList>>>;
+struct isNonEmptyList_t : And_w<isList_t<TList>, Not_w<isEmpty_t<TList>>> {};
 
 template<class TList>
 constexpr bool isNonEmptyList = isNonEmptyList_t<TList>::value;
+
+template<class WList>
+struct isNonEmptyList_w : isNonEmptyList_t<typename WList::type> {};
+
+template<class WList>
+constexpr bool isNonEmptyList_u = isNonEmptyList_w<WList>::value;
 //--------------------------------------------------------------------------------
 // Front
 //--------------------------------------------------------------------------------
@@ -463,7 +626,16 @@ struct FrontImpl<TList<E1, Es...>, true> {
 } // namespace detail
 
 template<class TList>
-constexpr auto Front = detail::FrontImpl<TList>::value;
+struct Front_t : detail::FrontImpl<TList> {};
+
+template<class TList>
+constexpr auto Front = Front_t<TList>::value;
+
+template<class WList>
+struct Front_w : Front_t<typename WList::type> {};
+
+template<class WList>
+constexpr auto Front_u = Front_w<WList>::value;
 //--------------------------------------------------------------------------------
 // PopFront1
 //--------------------------------------------------------------------------------
@@ -491,7 +663,16 @@ struct PopFront1Impl<TList<E1, Es...>, true> {
 } // namespace detail
 
 template<class TList>
-using PopFront1 = typename detail::PopFront1Impl<TList>::type;
+struct PopFront1_t : detail::PopFront1Impl<TList> {};
+
+template<class TList>
+using PopFront1 = typename PopFront1_t<TList>::type;
+
+template<class WList>
+struct PopFront1_w : PopFront1_t<typename WList::type> {};
+
+template<class WList>
+using PopFront1_u = typename PopFront1_w<WList>::type;
 //--------------------------------------------------------------------------------
 // PopFront
 //--------------------------------------------------------------------------------
@@ -512,7 +693,16 @@ struct PopFrontImpl;
 } // namespace detail
 
 template<class TList, int size = 1>
-using PopFront = typename detail::PopFrontImpl<TList, size>::type;
+struct PopFront_t : detail::PopFrontImpl<TList, size> {};
+
+template<class TList, int size = 1>
+using PopFront = typename PopFront_t<TList, size>::type;
+
+template<class WList, class WSize = Int_t<1>>
+struct PopFront_w : PopFront_t<typename WList::type, WSize::value> {};
+
+template<class WList, class WSize = Int_t<1>>
+using PopFront_u = typename PopFront_w<WList, WSize>::type;
 
 namespace detail {
 
@@ -558,7 +748,16 @@ struct BackImpl<TList, true> {
 } // namespace detail
 
 template<class TList>
-constexpr auto Back = detail::BackImpl<TList>::value;
+struct Back_t : detail::BackImpl<TList> {};
+
+template<class TList>
+constexpr auto Back = Back_t<TList>::value;
+
+template<class WList>
+struct Back_w : Back_t<typename WList::type> {};
+
+template<class WList>
+constexpr auto Back_u = Back_w<WList>::value;
 //--------------------------------------------------------------------------------
 // PopBack1
 //--------------------------------------------------------------------------------
@@ -580,7 +779,16 @@ struct PopBack1Impl<TList, true> {
 } // namespace detail
 
 template<class TList>
-using PopBack1 = typename detail::PopBack1Impl<TList>::type;
+struct PopBack1_t : detail::PopBack1Impl<TList> {};
+
+template<class TList>
+using PopBack1 = typename PopBack1_t<TList>::type;
+
+template<class WList>
+struct PopBack1_w : PopBack1_t<typename WList::type> {};
+
+template<class WList>
+using PopBack1_u = typename PopBack1_w<WList>::type;
 //--------------------------------------------------------------------------------
 // PopBack
 //--------------------------------------------------------------------------------
@@ -606,7 +814,16 @@ struct PopBackImpl<TList, size, true> {
 } // namespace detail
 
 template<class TList, int size = 1>
-using PopBack = typename detail::PopBackImpl<TList, size>::type;
+struct PopBack_t : detail::PopBackImpl<TList, size> {};
+
+template<class TList, int size = 1>
+using PopBack = typename PopBack_t<TList, size>::type;
+
+template<class WList, class WSize = Int_t<1>>
+struct PopBack_w : PopBack_t<typename WList::type, WSize::value> {};
+
+template<class WList, class WSize = Int_t<1>>
+using PopBack_u = typename PopBack_w<WList, WSize>::type;
 //--------------------------------------------------------------------------------
 // Slice
 //--------------------------------------------------------------------------------
@@ -642,7 +859,16 @@ struct SliceImpl<TList, begin, end, true> {
 } // namespace detail
 
 template<class TList, int begin, int end>
-using Slice = typename detail::SliceImpl<TList, begin, end>::type;
+struct Slice_t : detail::SliceImpl<TList, begin, end> {};
+
+template<class TList, int begin, int end>
+using Slice = typename Slice_t<TList, begin, end>::type;
+
+template<class WList, class WBegin, class WEnd>
+struct Slice_w : Slice_t<typename WList::type, WBegin::value, WEnd::value> {};
+
+template<class WList, class WBegin, class WEnd>
+using Slice_u = typename Slice_w<WList, WBegin, WEnd>::type;
 //--------------------------------------------------------------------------------
 // At
 //--------------------------------------------------------------------------------
@@ -673,7 +899,16 @@ struct AtImpl<TList, index, true> {
 } // namespace detail
 
 template<class TList, int index>
-constexpr auto At = detail::AtImpl<TList, index>::value;
+struct At_t : detail::AtImpl<TList, index> {};
+
+template<class TList, int index>
+constexpr auto At = At_t<TList, index>::value;
+
+template<class WList, class WIndex>
+struct At_w : At_t<typename WList::type, WIndex::value> {};
+
+template<class WList, class WIndex>
+constexpr auto At_u = At_w<WList, WIndex>::value;
 //--------------------------------------------------------------------------------
 // TypeAt
 //--------------------------------------------------------------------------------
@@ -702,6 +937,12 @@ using TypeAt_t = detail::TypeAtImpl<TList, index>;
 
 template<class TList, int index>
 using TypeAt = typename TypeAt_t<TList, index>::type;
+
+template<class WList, class WIndex>
+struct TypeAt_w : TypeAt_t<typename WList::type, WIndex::value> {};
+
+template<class WList, class WIndex>
+using TypeAt_u = typename TypeAt_w<WList, WIndex>::type;
 //--------------------------------------------------------------------------------
 // Map
 //--------------------------------------------------------------------------------
@@ -743,13 +984,40 @@ struct MapCImpl<F, TList<Es...>> {
 } // namespace detail
 
 template<auto TF, class TList>
-using MapF = typename detail::MapFImpl<TF, TList>::type;
+struct MapF_t : detail::MapFImpl<TF, TList> {};
+
+template<auto TF, class TList>
+using MapF = typename MapF_t<TF, TList>::type;
+
+template<class WF, class WList>
+struct MapF_w : MapF_t<WF::value, typename WList::type> {};
+
+template<class WF, class WList>
+using MapF_u = typename MapF_w<WF, WList>::type;
 
 template<template<auto> class TF, class TList>
-using MapT = typename detail::MapTImpl<TF, TList>::type;
+struct MapT_t : detail::MapTImpl<TF, TList> {};
 
-template<class F, class TList>
-using MapC = typename detail::MapCImpl<F, TList>::type;
+template<template<auto> class TF, class TList>
+using MapT = typename MapT_t<TF, TList>::type;
+
+template<class WF, class WList>
+struct MapT_w : MapT_t<WF::template type, typename WList::type> {};
+
+template<class WF, class WList>
+using MapT_u = typename MapT_w<WF, WList>::type;
+
+template<class TF, class TList>
+struct MapC_t : detail::MapCImpl<TF, TList> {};
+
+template<class TF, class TList>
+using MapC = typename MapC_t<TF, TList>::type;
+
+template<class WF, class WList>
+struct MapC_w : MapC_t<typename WF::type, typename WList::type> {};
+
+template<class WF, class WList>
+using MapC_u = typename MapC_w<WF, WList>::type;
 //--------------------------------------------------------------------------------
 // FoldL/FoldL0
 //--------------------------------------------------------------------------------
@@ -777,22 +1045,78 @@ struct FoldL0CImpl;
 } // namespace detail
 
 template<auto Op, auto E0, class TList>
-constexpr auto FoldLF = detail::FoldLFImpl<Op, E0, TList>::value;
+struct FoldLF_t : detail::FoldLFImpl<Op, E0, TList> {};
+
+template<auto Op, auto E0, class TList>
+constexpr auto FoldLF = FoldLF_t<Op, E0, TList>::value;
+
+template<class WOp, class WE0, class WList>
+struct FoldLF_w : FoldLF_t<WOp::value, WE0::value, typename WList::type> {};
+
+template<class WOp, class WE0, class WList>
+constexpr auto FoldLF_u = FoldLF_w<WOp, WE0, WList>::value;
 
 template<template<auto, auto> class Op, auto E0, class TList>
-constexpr auto FoldLT = detail::FoldLTImpl<Op, E0, TList>::value;
+struct FoldLT_t : detail::FoldLTImpl<Op, E0, TList> {};
+
+template<template<auto, auto> class Op, auto E0, class TList>
+constexpr auto FoldLT = FoldLT_t<Op, E0, TList>::value;
+
+template<class WOp, class WE0, class WList>
+struct FoldLT_w
+    : FoldLT_t<WOp::template type, WE0::value, typename WList::type> {};
+
+template<class WOp, class WE0, class WList>
+constexpr auto FoldLT_u = FoldLT_w<WOp, WE0, WList>::value;
 
 template<class Op, auto E0, class TList>
-constexpr auto FoldLC = detail::FoldLCImpl<Op, E0, TList>::value;
+struct FoldLC_t : detail::FoldLCImpl<Op, E0, TList> {};
+
+template<class Op, auto E0, class TList>
+constexpr auto FoldLC = FoldLC_t<Op, E0, TList>::value;
+
+template<class WOp, class WE0, class WList>
+struct FoldLC_w
+    : FoldLC_t<typename WOp::type, WE0::value, typename WList::type> {};
+
+template<class WOp, class WE0, class WList>
+constexpr auto FoldLC_u = FoldLC_w<WOp, WE0, WList>::value;
 
 template<auto Op, class TList>
-constexpr auto FoldL0F = detail::FoldL0FImpl<Op, TList>::value;
+struct FoldL0F_t : detail::FoldL0FImpl<Op, TList> {};
+
+template<auto Op, class TList>
+constexpr auto FoldL0F = FoldL0F_t<Op, TList>::value;
+
+template<class WOp, class WList>
+struct FoldL0F_w : FoldL0F_t<WOp::value, typename WList::type> {};
+
+template<class WOp, class WList>
+constexpr auto FoldL0F_u = FoldL0F_w<WOp, WList>::value;
 
 template<template<auto, auto> class Op, class TList>
-constexpr auto FoldL0T = detail::FoldL0TImpl<Op, TList>::value;
+struct FoldL0T_t : detail::FoldL0TImpl<Op, TList> {};
+
+template<template<auto, auto> class Op, class TList>
+constexpr auto FoldL0T = FoldL0T_t<Op, TList>::value;
+
+template<class WOp, class WList>
+struct FoldL0T_w : FoldL0T_t<WOp::template type, typename WList::type> {};
+
+template<class WOp, class WList>
+constexpr auto FoldL0T_u = FoldL0T_w<WOp, WList>::value;
 
 template<class Op, class TList>
-constexpr auto FoldL0C = detail::FoldL0CImpl<Op, TList>::value;
+struct FoldL0C_t : detail::FoldL0CImpl<Op, TList> {};
+
+template<class Op, class TList>
+constexpr auto FoldL0C = FoldL0C_t<Op, TList>::value;
+
+template<class WOp, class WList>
+struct FoldL0C_w : FoldL0C_t<typename WOp::type, typename WList::type> {};
+
+template<class WOp, class WList>
+constexpr auto FoldL0C_u = FoldL0C_w<WOp, WList>::value;
 
 namespace detail {
 
@@ -890,10 +1214,16 @@ template<auto Op, class TList>
 constexpr auto ReduceF = FoldL0F<Op, TList>;
 
 template<template<auto, auto> class Op, class TList>
-constexpr auto ReduceT = FoldL0T<Op, TList>;
+using ReduceT_t = FoldL0T_t<Op, TList>;
+
+template<template<auto, auto> class Op, class TList>
+constexpr auto ReduceT = ReduceT_t<Op, TList>::value;
 
 template<class Op, class TList>
-constexpr auto ReduceC = FoldL0C<Op, TList>;
+using ReduceC_t = FoldL0C_t<Op, TList>;
+
+template<class Op, class TList>
+constexpr auto ReduceC = ReduceC_t<Op, TList>::value;
 //--------------------------------------------------------------------------------
 // FoldR/FoldR0
 //--------------------------------------------------------------------------------
@@ -921,22 +1251,78 @@ struct FoldR0CImpl;
 } // namespace detail
 
 template<auto Op, class TList, auto En>
-constexpr auto FoldRF = detail::FoldRFImpl<Op, TList, En>::value;
+struct FoldRF_t : detail::FoldRFImpl<Op, TList, En> {};
+
+template<auto Op, class TList, auto En>
+constexpr auto FoldRF = FoldRF_t<Op, TList, En>::value;
+
+template<class WOp, class WList, class WEn>
+struct FoldRF_w : FoldRF_t<WOp::value, typename WList::type, WEn::value> {};
+
+template<class WOp, class WList, class WEn>
+constexpr auto FoldRF_u = FoldRF_w<WOp, WList, WEn>::value;
 
 template<template<auto, auto> class Op, class TList, auto En>
-constexpr auto FoldRT = detail::FoldRTImpl<Op, TList, En>::value;
+struct FoldRT_t : detail::FoldRTImpl<Op, TList, En> {};
+
+template<template<auto, auto> class Op, class TList, auto En>
+constexpr auto FoldRT = FoldRT_t<Op, TList, En>::value;
+
+template<class WOp, class WList, class WEn>
+struct FoldRT_w
+    : FoldRT_t<WOp::template type, typename WList::type, WEn::value> {};
+
+template<class WOp, class WList, class WEn>
+constexpr auto FoldRT_u = FoldRT_w<WOp, WList, WEn>::value;
 
 template<class Op, class TList, auto En>
-constexpr auto FoldRC = detail::FoldRCImpl<Op, TList, En>::value;
+struct FoldRC_t : detail::FoldRCImpl<Op, TList, En> {};
+
+template<class Op, class TList, auto En>
+constexpr auto FoldRC = FoldRC_t<Op, TList, En>::value;
+
+template<class WOp, class WList, class WEn>
+struct FoldRC_w
+    : FoldRC_t<typename WOp::type, typename WList::type, WEn::value> {};
+
+template<class WOp, class WList, class WEn>
+constexpr auto FoldRC_u = FoldRC_w<WOp, WList, WEn>::value;
 
 template<auto Op, class TList>
-constexpr auto FoldR0F = detail::FoldR0FImpl<Op, TList>::value;
+struct FoldR0F_t : detail::FoldR0FImpl<Op, TList> {};
+
+template<auto Op, class TList>
+constexpr auto FoldR0F = FoldR0F_t<Op, TList>::value;
+
+template<class WOp, class WList>
+struct FoldR0F_w : FoldR0F_t<WOp::value, typename WList::type> {};
+
+template<class WOp, class WList>
+constexpr auto FoldR0F_u = FoldR0F_w<WOp, WList>::value;
 
 template<template<auto, auto> class Op, class TList>
-constexpr auto FoldR0T = detail::FoldR0TImpl<Op, TList>::value;
+struct FoldR0T_t : detail::FoldR0TImpl<Op, TList> {};
+
+template<template<auto, auto> class Op, class TList>
+constexpr auto FoldR0T = FoldR0T_t<Op, TList>::value;
+
+template<class WOp, class WList>
+struct FoldR0T_w : FoldR0T_t<WOp::template type, typename WList::type> {};
+
+template<class WOp, class WList>
+constexpr auto FoldR0T_u = FoldR0T_w<WOp, WList>::value;
 
 template<class Op, class TList>
-constexpr auto FoldR0C = detail::FoldR0CImpl<Op, TList>::value;
+struct FoldR0C_t : detail::FoldR0CImpl<Op, TList> {};
+
+template<class Op, class TList>
+constexpr auto FoldR0C = FoldR0C_t<Op, TList>::value;
+
+template<class WOp, class WList>
+struct FoldR0C_w : FoldR0C_t<typename WOp::type, typename WList::type> {};
+
+template<class WOp, class WList>
+constexpr auto FoldR0C_u = FoldR0C_w<WOp, WList>::value;
 
 namespace detail {
 
@@ -1071,10 +1457,16 @@ public:
 } // namespace detail
 
 template<class TList, auto E>
-using Count_t = detail::CountImpl<TList, E>;
+struct Count_t : detail::CountImpl<TList, E> {};
 
 template<class TList, auto E>
 constexpr int Count = Count_t<TList, E>::value;
+
+template<class WList, class WE>
+struct Count_w : Count_t<typename WList::type, WE::value> {};
+
+template<class WList, class WE>
+constexpr int Count_u = Count_w<WList, WE>::value;
 //--------------------------------------------------------------------------------
 // Contains
 //--------------------------------------------------------------------------------
@@ -1094,10 +1486,16 @@ struct ContainsImpl<TList, E, true> {
 } // namespace detail
 
 template<class TList, auto E>
-using Contains_t = detail::ContainsImpl<TList, E>;
+struct Contains_t : detail::ContainsImpl<TList, E> {};
 
 template<class TList, auto E>
 constexpr bool Contains = Contains_t<TList, E>::value;
+
+template<class WList, class WE>
+struct Contains_w : Contains_t<typename WList::type, WE::value> {};
+
+template<class WList, class WE>
+constexpr bool Contains_u = Contains_w<WList, WE>::value;
 //--------------------------------------------------------------------------------
 // IndexOfFirst
 //--------------------------------------------------------------------------------
@@ -1109,10 +1507,16 @@ struct IndexOfFirstImpl;
 }
 
 template<class TList, auto E>
-using IndexOfFirst_t = detail::IndexOfFirstImpl<TList, E>;
+struct IndexOfFirst_t : detail::IndexOfFirstImpl<TList, E> {};
 
 template<class TList, auto E>
 constexpr int IndexOfFirst = IndexOfFirst_t<TList, E>::value;
+
+template<class WList, class WE>
+struct IndexOfFirst_w : IndexOfFirst_t<typename WList::type, WE::value> {};
+
+template<class WList, class WE>
+constexpr int IndexOfFirst_u = IndexOfFirst_w<WList, WE>::value;
 
 namespace detail {
 
@@ -1159,10 +1563,16 @@ public:
 } // namespace detail
 
 template<class TList, auto E>
-using IndexOfLast_t = detail::IndexOfLastImpl<TList, E>;
+struct IndexOfLast_t : detail::IndexOfLastImpl<TList, E> {};
 
 template<class TList, auto E>
 constexpr int IndexOfLast = IndexOfLast_t<TList, E>::value;
+
+template<class WList, class WE>
+struct IndexOfLast_w : IndexOfLast_t<typename WList::type, WE::value> {};
+
+template<class WList, class WE>
+constexpr int IndexOfLast_u = IndexOfLast_w<WList, WE>::value;
 //--------------------------------------------------------------------------------
 // Filter
 //--------------------------------------------------------------------------------
@@ -1204,13 +1614,40 @@ struct FilterCImpl<P, TList<Es...>> {
 } // namespace detail
 
 template<auto P, class TList>
-using FilterF = typename detail::FilterFImpl<P, TList>::type;
+struct FilterF_t : detail::FilterFImpl<P, TList> {};
+
+template<auto P, class TList>
+using FilterF = typename FilterF_t<P, TList>::type;
+
+template<class WP, class WList>
+struct FilterF_w : FilterF_t<WP::value, typename WList::type> {};
+
+template<class WP, class WList>
+using FilterF_u = typename FilterF_w<WP, WList>::type;
 
 template<template<auto> class P, class TList>
-using FilterT = typename detail::FilterTImpl<P, TList>::type;
+struct FilterT_t : detail::FilterTImpl<P, TList> {};
+
+template<template<auto> class P, class TList>
+using FilterT = typename FilterT_t<P, TList>::type;
+
+template<class WP, class WList>
+struct FilterT_w : FilterT_t<WP::template type, typename WList::type> {};
+
+template<class WP, class WList>
+using FilterT_u = typename FilterT_w<WP, WList>::type;
 
 template<class P, class TList>
-using FilterC = typename detail::FilterCImpl<P, TList>::type;
+struct FilterC_t : detail::FilterCImpl<P, TList> {};
+
+template<class P, class TList>
+using FilterC = typename FilterC_t<P, TList>::type;
+
+template<class WP, class WList>
+struct FilterC_w : FilterC_t<typename WP::type, typename WList::type> {};
+
+template<class WP, class WList>
+using FilterC_u = typename FilterC_w<WP, WList>::type;
 //--------------------------------------------------------------------------------
 // EraseFirst
 //--------------------------------------------------------------------------------
@@ -1222,7 +1659,16 @@ struct EraseFirstImpl;
 }
 
 template<class TList, auto E>
-using EraseFirst = typename detail::EraseFirstImpl<TList, E>::type;
+struct EraseFirst_t : detail::EraseFirstImpl<TList, E> {};
+
+template<class TList, auto E>
+using EraseFirst = typename EraseFirst_t<TList, E>::type;
+
+template<class WList, class WE>
+struct EraseFirst_w : EraseFirst_t<typename WList::type, WE::value> {};
+
+template<class WList, class WE>
+using EraseFirst_u = typename EraseFirst_w<WList, WE>::type;
 
 namespace detail {
 
@@ -1262,7 +1708,16 @@ struct EraseLastImpl<TList, E, true> {
 } // namespace detail
 
 template<class TList, auto E>
-using EraseLast = typename detail::EraseLastImpl<TList, E>::type;
+struct EraseLast_t : detail::EraseLastImpl<TList, E> {};
+
+template<class TList, auto E>
+using EraseLast = typename EraseLast_t<TList, E>::type;
+
+template<class WList, class WE>
+struct EraseLast_w : EraseLast_t<typename WList::type, WE::value> {};
+
+template<class WList, class WE>
+using EraseLast_u = typename EraseLast_w<WList, WE>::type;
 //--------------------------------------------------------------------------------
 // EraseAll
 //--------------------------------------------------------------------------------
@@ -1291,21 +1746,16 @@ public:
 } // namespace detail
 
 template<class TList, auto E>
-using EraseAll = typename detail::EraseAllImpl<TList, E>::type;
-//--------------------------------------------------------------------------------
-// Find  /// This is not a good thing
-//--------------------------------------------------------------------------------
+struct EraseAll_t : detail::EraseAllImpl<TList, E> {};
 
-// TO DO
-// ??
+template<class TList, auto E>
+using EraseAll = typename EraseAll_t<TList, E>::type;
 
-//--------------------------------------------------------------------------------
-// Sort  /// This is not a good thing
-//--------------------------------------------------------------------------------
+template<class WList, class WE>
+struct EraseAll_w : EraseAll_t<typename WList::type, WE::value> {};
 
-// TO DO
-// ??
-
+template<class WList, class WE>
+using EraseAll_u = typename EraseAll_w<WList, WE>::type;
 //--------------------------------------------------------------------------------
 // Diff
 //--------------------------------------------------------------------------------
@@ -1326,7 +1776,16 @@ struct DiffImpl;
 } // namespace detail
 
 template<class TList, class RList>
-using Diff = typename detail::DiffImpl<TList, RList>::type;
+struct Diff_t : detail::DiffImpl<TList, RList> {};
+
+template<class TList, class RList>
+using Diff = typename Diff_t<TList, RList>::type;
+
+template<class WList, class WRList>
+struct Diff_w : Diff_t<typename WList::type, typename WRList::type> {};
+
+template<class WList, class WRList>
+using Diff_u = typename Diff_w<WList, WRList>::type;
 
 namespace detail {
 
@@ -1367,7 +1826,16 @@ struct NoDuplicatesImpl;
 }
 
 template<class TList>
-using NoDuplicates = typename detail::NoDuplicatesImpl<TList>::type;
+struct NoDuplicates_t : detail::NoDuplicatesImpl<TList> {};
+
+template<class TList>
+using NoDuplicates = typename NoDuplicates_t<TList>::type;
+
+template<class WList>
+struct NoDuplicates_w : NoDuplicates_t<typename WList::type> {};
+
+template<class WList>
+using NoDuplicates_u = typename NoDuplicates_w<WList>::type;
 
 namespace detail {
 
@@ -1393,9 +1861,6 @@ struct NoDuplicatesImpl<TList<>> {
 };
 
 } // namespace detail
-
-template<class TList>
-using NoDuplicates = typename detail::NoDuplicatesImpl<TList>::type;
 //--------------------------------------------------------------------------------
 // ReplaceFirst
 //--------------------------------------------------------------------------------
@@ -1407,8 +1872,17 @@ struct ReplaceFirstImpl;
 }
 
 template<class TList, auto E, auto N>
-using ReplaceFirst = typename detail::ReplaceFirstImpl<TList, E, N>::type;
+struct ReplaceFirst_t : detail::ReplaceFirstImpl<TList, E, N> {};
 
+template<class TList, auto E, auto N>
+using ReplaceFirst = typename ReplaceFirst_t<TList, E, N>::type;
+
+template<class WList, class WE, class WN>
+struct ReplaceFirst_w
+    : ReplaceFirst_t<typename WList::type, WE::value, WN::value> {};
+
+template<class WList, class WE, class WN>
+using ReplaceFirst_u = typename ReplaceFirst_w<WList, WE, WN>::type;
 namespace detail {
 
 template<class TList, auto E, auto N>
@@ -1447,7 +1921,17 @@ struct ReplaceLastImpl<TList, E, N, true> {
 } // namespace detail
 
 template<class TList, auto E, auto N>
-using ReplaceLast = typename detail::ReplaceLastImpl<TList, E, N>::type;
+struct ReplaceLast_t : detail::ReplaceLastImpl<TList, E, N> {};
+
+template<class TList, auto E, auto N>
+using ReplaceLast = typename ReplaceLast_t<TList, E, N>::type;
+
+template<class WList, class WE, class WN>
+struct ReplaceLast_w
+    : ReplaceLast_t<typename WList::type, WE::value, WN::value> {};
+
+template<class WList, class WE, class WN>
+using ReplaceLast_u = typename ReplaceLast_w<WList, WE, WN>::type;
 //--------------------------------------------------------------------------------
 // ReplaceAll
 //--------------------------------------------------------------------------------
@@ -1474,6 +1958,30 @@ public:
 } // namespace detail
 
 template<class TList, auto E, auto N>
-using ReplaceAll = typename detail::ReplaceAllImpl<TList, E, N>::type;
+struct ReplaceAll_t : detail::ReplaceAllImpl<TList, E, N> {};
+
+template<class TList, auto E, auto N>
+using ReplaceAll = typename ReplaceAll_t<TList, E, N>::type;
+
+template<class WList, class WE, class WN>
+struct ReplaceAll_w : ReplaceAll_t<typename WList::type, WE::value, WN::value> {
+};
+
+template<class WList, class WE, class WN>
+using ReplaceAll_u = typename ReplaceAll_w<WList, WE, WN>::type;
+//--------------------------------------------------------------------------------
+// Find  /// This is not a good thing
+//--------------------------------------------------------------------------------
+
+// TO DO
+// ??
+
+//--------------------------------------------------------------------------------
+// Sort  /// This is not a good thing
+//--------------------------------------------------------------------------------
+
+// TO DO
+// ??
+
 } // namespace AL
 } // namespace ext
