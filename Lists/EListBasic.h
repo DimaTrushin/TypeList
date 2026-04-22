@@ -1350,19 +1350,40 @@ struct FoldL0CImpl<Op, TList, true> {
 } // namespace detail
 
 template<auto Op, class TList>
-constexpr auto ReduceF = FoldL0F<Op, TList>;
+struct ReduceF_t : FoldL0F_t<Op, TList> {};
+
+template<auto Op, class TList>
+constexpr auto ReduceF = ReduceF_t<Op, TList>::value;
+
+template<class WOp, class WList>
+struct ReduceF_w : FoldL0F_w<WOp, WList> {};
+
+template<class WOp, class WList>
+constexpr auto ReduceF_u = ReduceF_w<WOp, WList>::value;
 
 template<template<auto, auto> class Op, class TList>
-using ReduceT_t = FoldL0T_t<Op, TList>;
+struct ReduceT_t : FoldL0T_t<Op, TList> {};
 
 template<template<auto, auto> class Op, class TList>
 constexpr auto ReduceT = ReduceT_t<Op, TList>::value;
 
+template<class WOp, class WList>
+struct ReduceT_w : FoldL0T_w<WOp, WList> {};
+
+template<class WOp, class WList>
+constexpr auto ReduceT_u = ReduceT_w<WOp, WList>::value;
+
 template<class Op, class TList>
-using ReduceC_t = FoldL0C_t<Op, TList>;
+struct ReduceC_t : FoldL0C_t<Op, TList> {};
 
 template<class Op, class TList>
 constexpr auto ReduceC = ReduceC_t<Op, TList>::value;
+
+template<class WOp, class WList>
+struct ReduceC_w : FoldL0C_w<WOp, WList> {};
+
+template<class WOp, class WList>
+constexpr auto ReduceC_u = ReduceC_w<WOp, WList>::value;
 //--------------------------------------------------------------------------------
 // FoldR/FoldR0
 //--------------------------------------------------------------------------------

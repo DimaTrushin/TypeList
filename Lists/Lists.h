@@ -35,7 +35,16 @@ struct IndicesOfImpl<TList<>, T, start> {
 } // namespace detail
 
 template<class TList, class T>
-using IndicesOf = typename detail::IndicesOfImpl<TList, T>::type;
+struct IndicesOf_t : detail::IndicesOfImpl<TList, T> {};
+
+template<class TList, class T>
+using IndicesOf = typename IndicesOf_t<TList, T>::type;
+
+template<class WList, class WT>
+struct IndicesOf_w : IndicesOf_t<typename WList::type, typename WT::type> {};
+
+template<class WList, class WT>
+using IndicesOf_u = typename IndicesOf_w<WList, WT>::type;
 //--------------------------------------------------------------------------------
 // Zip
 //--------------------------------------------------------------------------------
@@ -112,7 +121,16 @@ public:
 } // namespace detail
 
 template<class TList1, class TList2>
-using Zip = typename detail::ZipImpl<TList1, TList2>::type;
+struct Zip_t : detail::ZipImpl<TList1, TList2> {};
+
+template<class TList1, class TList2>
+using Zip = typename Zip_t<TList1, TList2>::type;
+
+template<class WList1, class WList2>
+struct Zip_w : Zip_t<typename WList1::type, typename WList2::type> {};
+
+template<class WList1, class WList2>
+using Zip_u = typename Zip_w<WList1, WList2>::type;
 //--------------------------------------------------------------------------------
 // Enum
 //--------------------------------------------------------------------------------
@@ -136,7 +154,16 @@ public:
 } // namespace detail
 
 template<class TList>
-using Enum = typename detail::EnumImpl<TList>::type;
+struct Enum_t : detail::EnumImpl<TList> {};
+
+template<class TList>
+using Enum = typename Enum_t<TList>::type;
+
+template<class WList>
+struct Enum_w : Enum_t<typename WList::type> {};
+
+template<class WList>
+using Enum_u = typename Enum_w<WList>::type;
 //--------------------------------------------------------------------------------
 // PowerSet
 //--------------------------------------------------------------------------------
@@ -148,9 +175,19 @@ struct PowerSetImpl;
 } // namespace detail
 
 template<class TList>
-using PowerSet = typename detail::PowerSetImpl<TList>::type;
+struct PowerSet_t : detail::PowerSetImpl<TList> {};
+
+template<class TList>
+using PowerSet = typename PowerSet_t<TList>::type;
+
+template<class WList>
+struct PowerSet_w : PowerSet_t<typename WList::type> {};
+
+template<class WList>
+using PowerSet_u = typename PowerSet_w<WList>::type;
 
 namespace detail {
+
 template<class TList>
 struct PowerSetImpl {
   static_assert(isList<TList>,
@@ -187,7 +224,16 @@ struct PairSetImpl;
 }
 
 template<class TList>
-using PairSet = typename detail::PairSetImpl<TList>::type;
+struct PairSet_t : detail::PairSetImpl<TList> {};
+
+template<class TList>
+using PairSet = typename PairSet_t<TList>::type;
+
+template<class WList>
+struct PairSet_w : PairSet_t<typename WList::type> {};
+
+template<class WList>
+using PairSet_u = typename PairSet_w<WList>::type;
 
 namespace detail {
 
@@ -235,7 +281,16 @@ struct SymPairSetImpl;
 }
 
 template<class TList>
-using SymPairSet = typename detail::SymPairSetImpl<TList>::type;
+struct SymPairSet_t : detail::SymPairSetImpl<TList> {};
+
+template<class TList>
+using SymPairSet = typename SymPairSet_t<TList>::type;
+
+template<class WList>
+struct SymPairSet_w : SymPairSet_t<typename WList::type> {};
+
+template<class WList>
+using SymPairSet_u = typename SymPairSet_w<WList>::type;
 
 namespace detail {
 
@@ -288,7 +343,17 @@ struct FromEListImpl<TList<T, Es...>, TList1> {
 } // namespace detail
 
 template<class TList, template<auto...> class TList1>
-using FromEList = typename detail::FromEListImpl<TList, TList1>::type;
+struct FromEList_t : detail::FromEListImpl<TList, TList1> {};
+
+template<class TList, template<auto...> class TList1>
+using FromEList = typename FromEList_t<TList, TList1>::type;
+
+template<class WList, class WList1>
+struct FromEList_w : FromEList_t<typename WList::type, WList1::template type> {
+};
+
+template<class WList, class WList1>
+using FromEList_u = typename FromEList_w<WList, WList1>::type;
 //--------------------------------------------------------------------------------
 // IndicesOf
 //--------------------------------------------------------------------------------
@@ -318,7 +383,16 @@ struct IndicesOfImpl<TList<>, E, start> {
 } // namespace detail
 
 template<class TList, auto E>
-using IndicesOf = typename detail::IndicesOfImpl<TList, E>::type;
+struct IndicesOf_t : detail::IndicesOfImpl<TList, E> {};
+
+template<class TList, auto E>
+using IndicesOf = typename IndicesOf_t<TList, E>::type;
+
+template<class WList, class WE>
+struct IndicesOf_w : IndicesOf_t<typename WList::type, WE::value> {};
+
+template<class WList, class WE>
+using IndicesOf_u = typename IndicesOf_w<WList, WE>::type;
 //--------------------------------------------------------------------------------
 // Zip
 //--------------------------------------------------------------------------------
@@ -377,7 +451,16 @@ public:
 } // namespace detail
 
 template<class TList1, class TList2>
-using Zip = typename detail::ZipImpl<TList1, TList2>::type;
+struct Zip_t : detail::ZipImpl<TList1, TList2> {};
+
+template<class TList1, class TList2>
+using Zip = typename Zip_t<TList1, TList2>::type;
+
+template<class WList1, class WList2>
+struct Zip_w : Zip_t<typename WList1::type, typename WList2::type> {};
+
+template<class WList1, class WList2>
+using Zip_u = typename Zip_w<WList1, WList2>::type;
 //--------------------------------------------------------------------------------
 // Enum
 //--------------------------------------------------------------------------------
@@ -401,7 +484,16 @@ public:
 } // namespace detail
 
 template<class TList>
-using Enum = typename detail::EnumImpl<TList>::type;
+struct Enum_t : detail::EnumImpl<TList> {};
+
+template<class TList>
+using Enum = typename Enum_t<TList>::type;
+
+template<class WList>
+struct Enum_w : Enum_t<typename WList::type> {};
+
+template<class WList>
+using Enum_u = typename Enum_w<WList>::type;
 //--------------------------------------------------------------------------------
 // PowerSet
 //--------------------------------------------------------------------------------
@@ -413,7 +505,16 @@ struct PowerSetImpl;
 } // namespace detail
 
 template<class TList>
-using PowerSet = typename detail::PowerSetImpl<TList>::type;
+struct PowerSet_t : detail::PowerSetImpl<TList> {};
+
+template<class TList>
+using PowerSet = typename PowerSet_t<TList>::type;
+
+template<class WList>
+struct PowerSet_w : PowerSet_t<typename WList::type> {};
+
+template<class WList>
+using PowerSet_u = typename PowerSet_w<WList>::type;
 
 namespace detail {
 template<class TList>
@@ -452,7 +553,16 @@ struct PairSetImpl;
 }
 
 template<class TList>
-using PairSet = typename detail::PairSetImpl<TList>::type;
+struct PairSet_t : detail::PairSetImpl<TList> {};
+
+template<class TList>
+using PairSet = typename PairSet_t<TList>::type;
+
+template<class WList>
+struct PairSet_w : PairSet_t<typename WList::type> {};
+
+template<class WList>
+using PairSet_u = typename PairSet_w<WList>::type;
 
 namespace detail {
 
@@ -499,7 +609,16 @@ struct SymPairSetImpl;
 }
 
 template<class TList>
-using SymPairSet = typename detail::SymPairSetImpl<TList>::type;
+struct SymPairSet_t : detail::SymPairSetImpl<TList> {};
+
+template<class TList>
+using SymPairSet = typename SymPairSet_t<TList>::type;
+
+template<class WList>
+struct SymPairSet_w : SymPairSet_t<typename WList::type> {};
+
+template<class WList>
+using SymPairSet_u = typename SymPairSet_w<WList>::type;
 
 namespace detail {
 
