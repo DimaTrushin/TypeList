@@ -75,7 +75,7 @@ struct Pair {
 
 template<class T, T... Es>
 struct List {
-  using type = T;
+  using value_type = T;
 };
 //--------------------------------------------------------------------------------
 // ListStatus
