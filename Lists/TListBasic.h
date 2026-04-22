@@ -1072,7 +1072,7 @@ template<class TList, class T>
 struct CountImpl<TList, T, true> {
 private:
   template<class U>
-  using CharT = std::is_same<T, U>;
+  using CharT = areSame2_t<T, U>;
 
   using CountList = Map<CharT, TList>;
 
@@ -1167,7 +1167,7 @@ private:
   struct IndexOfFirstNonEmpty_t {
     static constexpr int temp = IndexOfFirst<PopFront<List>, R>;
     static constexpr int value =
-        (std::is_same_v<Front<List>, R> ? 0 : (temp == -1 ? -1 : 1 + temp));
+        (areSame2<Front<List>, R> ? 0 : (temp == -1 ? -1 : 1 + temp));
   };
 
 public:
@@ -1275,7 +1275,7 @@ struct EraseFirstImpl<TList, T, true> {
 private:
   template<class List, class R>
   struct EraseFirstFromNonEmpty_t {
-    using type = IfElse<std::is_same_v<Front<List>, R>, PopFront<List>,
+    using type = IfElse<areSame2<Front<List>, R>, PopFront<List>,
                         Prepend1<Front<List>, EraseFirst<PopFront<List>, R>>>;
   };
 
@@ -1329,7 +1329,7 @@ template<class TList, class T>
 struct EraseAllImpl<TList, T, true> {
 private:
   template<class U>
-  using IsNotT_t = Not_w<std::is_same<U, T>>;
+  using IsNotT_t = Not_w<areSame_t<U, T>>;
 
 public:
   using type = Filter<IsNotT_t, TList>;
@@ -1485,7 +1485,7 @@ private:
   template<class List, class R, class S>
   struct ReplaceFromNonEmpty_t {
     using type =
-        IfElse<std::is_same_v<Front<List>, R>, Prepend1<S, PopFront<List>>,
+        IfElse<areSame2<Front<List>, R>, Prepend1<S, PopFront<List>>,
                Prepend1<Front<List>, ReplaceFirst<PopFront<List>, R, S>>>;
   };
 
@@ -1542,7 +1542,7 @@ struct ReplaceAllImpl<TList, T, U, true> {
 private:
   template<class Y>
   struct ReplaceEToN {
-    using type = IfElse<std::is_same_v<Y, T>, U, Y>;
+    using type = IfElse<areSame2<Y, T>, U, Y>;
   };
 
 public:

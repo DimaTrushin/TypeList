@@ -116,7 +116,7 @@ constexpr bool Or = Or_t<Cs...>::value;
 namespace detail {
 
 template<class W>
-struct NotImpl : std::negation<W> {};
+struct NotImpl : Bool_t<!bool(W::value)> {};
 } // namespace detail
 
 template<class W>
@@ -157,20 +157,23 @@ constexpr bool Imply = Imply_t<A, B>::value;
 
 namespace detail {
 template<class W1, class W2>
-struct areSame2Impl : std::is_same<typename W1::type, typename W2::type> {};
+struct areSame2Impl : Bool_t<false> {};
+
+template<class W>
+struct areSame2Impl<W, W> : Bool_t<true> {};
 } // namespace detail
 
-template<class W1, class W2>
-struct areSame2_w : detail::areSame2Impl<W1, W2> {};
-
-template<class W1, class W2>
-constexpr bool areSame2_u = areSame2_w<W1, W2>::value;
-
 template<class T1, class T2>
-struct areSame2_t : areSame2_w<Type_t<T1>, Type_t<T2>> {};
+struct areSame2_t : detail::areSame2Impl<T1, T2> {};
 
 template<class T1, class T2>
 constexpr bool areSame2 = areSame2_t<T1, T2>::value;
+
+template<class W1, class W2>
+struct areSame2_w : areSame2_t<typename W1::type, typename W2::type> {};
+
+template<class W1, class W2>
+constexpr bool areSame2_u = areSame2_w<W1, W2>::value;
 //--------------------------------------------------------------------------------
 // areSame
 //--------------------------------------------------------------------------------
@@ -231,7 +234,8 @@ template<class W1, class W2>
 constexpr bool isLess_u = isLess_w<W1, W2>::value;
 
 template<auto A, auto B>
-struct isLess_t : isLess_w<Value_t<decltype(A), A>, Value_t<decltype(B), B>> {};
+struct isLess_t
+    : isLess_w<Value_t<Values::TypeOf<A>, A>, Value_t<Values::TypeOf<B>, B>> {};
 
 template<auto A, auto B>
 constexpr bool isLess = isLess_t<A, B>::value;
@@ -243,8 +247,8 @@ template<class W1, class W2>
 constexpr bool isNotLess_u = isNotLess_w<W1, W2>::value;
 
 template<auto A, auto B>
-struct isNotLess_t
-    : isNotLess_w<Value_t<decltype(A), A>, Value_t<decltype(B), B>> {};
+struct isNotLess_t : isNotLess_w<Value_t<Values::TypeOf<A>, A>,
+                                 Value_t<Values::TypeOf<B>, B>> {};
 
 template<auto A, auto B>
 constexpr bool isNotLess = isNotLess_t<A, B>::value;
@@ -256,8 +260,8 @@ template<class W1, class W2>
 constexpr bool isGreater_u = isGreater_w<W1, W2>::value;
 
 template<auto A, auto B>
-struct isGreater_t
-    : isGreater_w<Value_t<decltype(A), A>, Value_t<decltype(B), B>> {};
+struct isGreater_t : isGreater_w<Value_t<Values::TypeOf<A>, A>,
+                                 Value_t<Values::TypeOf<B>, B>> {};
 
 template<auto A, auto B>
 constexpr bool isGreater = isGreater_t<A, B>::value;
@@ -269,8 +273,8 @@ template<class W1, class W2>
 constexpr bool isNotGreater_u = isNotGreater_w<W1, W2>::value;
 
 template<auto A, auto B>
-struct isNotGreater_t
-    : isNotGreater_w<Value_t<decltype(A), A>, Value_t<decltype(B), B>> {};
+struct isNotGreater_t : isNotGreater_w<Value_t<Values::TypeOf<A>, A>,
+                                       Value_t<Values::TypeOf<B>, B>> {};
 
 template<auto A, auto B>
 constexpr bool isNotGreater = isNotGreater_t<A, B>::value;
@@ -282,7 +286,8 @@ template<class W1, class W2>
 constexpr bool isEqual_u = isEqual_w<W1, W2>::value;
 
 template<auto A, auto B>
-struct isEqual_t : isEqual_w<Value_t<decltype(A), A>, Value_t<decltype(B), B>> {
+struct isEqual_t
+    : isEqual_w<Value_t<Values::TypeOf<A>, A>, Value_t<Values::TypeOf<B>, B>> {
 };
 
 template<auto A, auto B>
