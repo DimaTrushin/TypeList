@@ -222,6 +222,30 @@ struct areSameLists_w : areSameLists_t<typename WLists::type...> {};
 template<class... WLists>
 constexpr bool areSameLists_u = areSameLists_w<WLists...>::value;
 //--------------------------------------------------------------------------------
+// ListTemplate
+//--------------------------------------------------------------------------------
+
+namespace detail {
+template<class TList>
+struct ListTemplateImpl {
+  static_assert(isList<TList>,
+                "The argument of ListTemplate MUST be an element list!");
+};
+
+template<template<auto...> class TList, auto... Es>
+struct ListTemplateImpl<TList<Es...>> {
+  template<auto... Ns>
+  using type = TList<Ns...>;
+};
+
+} // namespace detail
+
+template<class TList>
+struct ListTemplate_t : detail::ListTemplateImpl<TList> {};
+
+template<class WList>
+struct ListTemplate_w : ListTemplate_t<typename WList::type> {};
+//--------------------------------------------------------------------------------
 // Convert
 //--------------------------------------------------------------------------------
 
@@ -270,6 +294,30 @@ struct ConvertToList_w : Convert_w<WList, detail::ListConverter> {};
 
 template<class WList>
 using ConvertToList_u = typename ConvertToList_w<WList>::type;
+//--------------------------------------------------------------------------------
+// ConvertLike
+//--------------------------------------------------------------------------------
+
+namespace detail {
+
+template<class TList, class NList>
+struct ConvertLikeImpl {
+  using type = Convert<TList, ListTemplate_t<NList>::template type>;
+};
+} // namespace detail
+
+template<class TList, class NList>
+struct ConvertLike_t : detail::ConvertLikeImpl<TList, NList> {};
+
+template<class TList, class NList>
+using ConvertLike = typename ConvertLike_t<TList, NList>::type;
+
+template<class WList, class WNList>
+struct ConvertLike_w
+    : ConvertLike_t<typename WList::type, typename WNList::type> {};
+
+template<class WList, class WNList>
+using ConvertLike_u = typename ConvertLike_w<WList, WNList>::type;
 //--------------------------------------------------------------------------------
 // Size
 //--------------------------------------------------------------------------------
