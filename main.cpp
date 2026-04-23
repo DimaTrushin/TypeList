@@ -1361,6 +1361,38 @@ void test() {
 }
 } // namespace StaticConst
 
+namespace Conversion {
+
+using namespace ext;
+
+using Values::Bool_t;
+using Values::Char_t;
+using Values::Double_t;
+using Values::Float_t;
+using Values::Int_t;
+
+using TList0 = TL::List<Bool_t<true>, Char_t<'x'>, Int_t<1>>;
+using AList0 = AL::FromTList<TList0, AL::List>;
+using EList0 = EL::List<int, 1, 2, 3>;
+using AList1 = AL::FromEList<EList0, AL::List>;
+using TList1 = TL::List<Int_t<1>, Int_t<0>, Int_t<2>>;
+using EList1 = EL::FromTList<TList1, EL::List>;
+
+using TList2 = TL::FromEList<EList1, TL::List>;
+using TList3 = TL::FromAList<AList1, TL::List>;
+// Print<TList3>;
+
+using EList2 = EL::FromAList<AList1, EL::List>;
+using EList3 = EL::FromTList<TList1, EL::List>;
+// Print<EList3>;
+
+void test() {
+  std::cout << (EL::detail::HasSameTypeElems_t<TList0>::value) << '\n';
+
+  // Print<AList1>;
+}
+} // namespace Conversion
+
 int main() {
   GeneralTest::test();
   MapTest::test();
@@ -1376,5 +1408,6 @@ int main() {
   Change1::test();
   Overload::test();
   StaticConst::test();
+  Conversion::test();
   return 0;
 }

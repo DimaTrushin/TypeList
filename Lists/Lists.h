@@ -5,6 +5,9 @@
 #include "TListBasic.h"
 
 namespace ext {
+//--------------------------------------------------------------------------------
+// EL
+//--------------------------------------------------------------------------------
 namespace EL {
 //--------------------------------------------------------------------------------
 // Split
@@ -34,6 +37,144 @@ struct Split_w : Split_t<typename WList::type> {};
 
 template<class WList>
 using Split_u = typename Split_w<WList>::type;
+//--------------------------------------------------------------------------------
+// FromTList
+//--------------------------------------------------------------------------------
+
+namespace detail {
+
+template<class TList>
+struct ContainsElemsWrappers_t {
+private:
+  template<class T>
+  struct isClassValue_t {
+    static constexpr bool value = Values::detail::ClassValue<T>;
+  };
+  using CheckList = TL::Map<isClassValue_t, TList>;
+  using Check = TL::FoldL<And_w, Bool_t<true>, CheckList>;
+
+public:
+  static constexpr bool value = Check::value;
+};
+
+template<class TList>
+struct HasSameTypeElems_t {
+private:
+  template<class List>
+  struct HasSameTypeElemsNonEmpty_t {
+  private:
+    using ListOfTypes_t = TL::Map<Values::TypeOf_u, List>;
+    template<class T>
+    struct isAsFirst {
+      static constexpr bool value = areSame2<T, TL::Front<ListOfTypes_t>>;
+    };
+    using CheckList_t = TL::Map<isAsFirst, ListOfTypes_t>;
+    using Check = TL::FoldL<And_w, Bool_t<true>, CheckList_t>;
+
+  public:
+    static constexpr bool value = Check::value;
+  };
+
+public:
+  static constexpr bool value =
+      IfElse<TL::isEmpty<TList>, Bool_t<true>,
+             HasSameTypeElemsNonEmpty_t<TList>>::value;
+};
+
+template<class TList>
+struct FromTListCheckImpl
+    : And_w<TL::isNonEmptyList_t<TList>, ContainsElemsWrappers_t<TList>,
+            HasSameTypeElems_t<TList>> {};
+
+template<class TList>
+constexpr bool FromTListCheck = FromTListCheckImpl<TList>::value;
+
+template<class TList, template<class U, U...> class TList1,
+         bool isCorrect = FromTListCheck<TList>>
+struct FromTListImpl {
+  static_assert(
+      TL::isNonEmptyList<TList>,
+      "The first argument of FromTList MUST be a non-empty type list!");
+  static_assert(Imply_u<TL::isList_t<TList>, ContainsElemsWrappers_t<TList>>,
+                "The elements of the type list MUST be value wrappers!");
+  static_assert(
+      Imply_u<And_w<TL::isList_t<TList>, ContainsElemsWrappers_t<TList>>,
+              HasSameTypeElems_t<TList>>,
+      "The elements of the type list MUST be wrappers for elements of the same "
+      "type!");
+};
+
+template<template<class...> class TList, class... Ts,
+         template<class U, U...> class TList1>
+struct FromTListImpl<TList<Ts...>, TList1, true> {
+  using type = TList1<detail::TypeOfFirst<Ts::value...>, Ts::value...>;
+};
+
+} // namespace detail
+
+template<class TList, template<class U, U...> class TList1>
+struct FromTList_t : detail::FromTListImpl<TList, TList1> {};
+
+template<class TList, template<class U, U...> class TList1>
+using FromTList = typename FromTList_t<TList, TList1>::type;
+
+template<class WList, class WList1>
+struct FromTList_w : FromTList_t<typename WList::type, WList1::template type> {
+};
+
+template<class WList, class WList1>
+using FromTList_u = typename FromTList_w<WList, WList1>::type;
+//--------------------------------------------------------------------------------
+// FromAList
+//--------------------------------------------------------------------------------
+
+namespace detail {
+
+template<class TList>
+struct areSameTypeInList_t : Bool_t<false> {};
+
+template<template<auto...> class TList, auto... Es>
+struct areSameTypeInList_t<TList<Es...>> : areSameType_t<Es...> {};
+
+template<class TList>
+struct FromAListCheck_t
+    : And_w<AL::isNonEmptyList_t<TList>, areSameTypeInList_t<TList>> {};
+
+template<class TList>
+constexpr bool FromAListCheck = FromAListCheck_t<TList>::value;
+
+// TO DO
+// Non empty list is not convenient
+template<class TList, template<class U, U...> class TList1,
+         bool isCorrect = FromAListCheck<TList>>
+struct FromAListImpl {
+  static_assert(
+      AL::isNonEmptyList<TList>,
+      "The first argument of FromAList MUST be a non-empty element list!");
+  static_assert(
+      Imply_u<AL::isNonEmptyList_t<TList>, areSameTypeInList_t<TList>>,
+      "The elements of the list MUST be of the same type!");
+};
+
+template<template<auto...> class TList, auto... Es,
+         template<class U, U...> class TList1>
+struct FromAListImpl<TList<Es...>, TList1, true> {
+  using type = TList1<TypeOfFirst<Es...>, Es...>;
+};
+} // namespace detail
+
+template<class TList, template<class U, U...> class TList1>
+struct FromAList_t : detail::FromAListImpl<TList, TList1> {};
+
+template<class TList, template<class U, U...> class TList1>
+using FromAList = typename FromAList_t<TList, TList1>::type;
+
+template<class WList, class WList1>
+struct FromAList_w : FromAList_t<typename WList::type, WList1::template type> {
+};
+
+template<class WList, class WList1>
+using FromAList_u = typename FromAList_w<WList, WList1>::type;
 //--------------------------------------------------------------------------------
 // Zip
 //--------------------------------------------------------------------------------
@@ -144,7 +285,6 @@ using Enum_u = typename Enum_w<WList>::type;
 
 namespace detail {
 
-// TO DO
 template<class TList, bool isCorrect = isList<TList>>
 struct PowerSetImpl;
 } // namespace detail
@@ -303,6 +443,9 @@ public:
 } // namespace detail
 } // namespace EL
 
+//--------------------------------------------------------------------------------
+// AL
+//--------------------------------------------------------------------------------
 namespace AL {
 //--------------------------------------------------------------------------------
 // Split
@@ -363,6 +506,62 @@ struct FromEList_w : FromEList_t<typename WList::type, WList1::template type> {
 
 template<class WList, class WList1>
 using FromEList_u = typename FromEList_w<WList, WList1>::type;
+//--------------------------------------------------------------------------------
+// FromTList
+//--------------------------------------------------------------------------------
+
+namespace detail {
+
+template<class TList>
+struct HasElemWrappers_t {
+private:
+  template<class T>
+  struct isClassValue_t {
+    static constexpr bool value = Values::detail::ClassValue<T>;
+  };
+  using CheckList = TL::Map<isClassValue_t, TList>;
+  using Check = TL::FoldL<And_w, Bool_t<true>, CheckList>;
+
+public:
+  static constexpr bool value = Check::value;
+};
+
+template<class TList>
+struct FromTListCheckImpl
+    : And_w<TL::isList_t<TList>, HasElemWrappers_t<TList>> {};
+
+template<class TList>
+constexpr bool FromTListCheck = FromTListCheckImpl<TList>::value;
+
+template<class TList, template<auto...> class TList1,
+         bool isCorrect = FromTListCheck<TList>>
+struct FromTListImpl {
+  static_assert(TL::isList<TList>,
+                "The first argument of FromTList MUST be a type list!");
+  static_assert(Imply_u<TL::isList_t<TList>, FromTListCheckImpl<TList>>,
+                "The elements of the type list MUST be value wrappers!");
+};
+
+template<template<class...> class TList, class... Ts,
+         template<auto...> class TList1>
+struct FromTListImpl<TList<Ts...>, TList1, true> {
+  using type = TList1<Ts::value...>;
+};
+
+} // namespace detail
+
+template<class TList, template<auto...> class TList1>
+struct FromTList_t : detail::FromTListImpl<TList, TList1> {};
+
+template<class TList, template<auto...> class TList1>
+using FromTList = typename FromTList_t<TList, TList1>::type;
+
+template<class WList, class WList1>
+struct FromTList_w : FromTList_t<typename WList::type, WList1::template type> {
+};
+
+template<class WList, class WList1>
+using FromTList_u = typename FromTList_w<WList, WList1>::type;
 //--------------------------------------------------------------------------------
 // IndicesOf
 //--------------------------------------------------------------------------------
@@ -655,8 +854,74 @@ struct SymPairSetImpl<TList<>> {
 } // namespace detail
 } // namespace AL
 
+//--------------------------------------------------------------------------------
+// TL
+//--------------------------------------------------------------------------------
 namespace TL {
+//--------------------------------------------------------------------------------
+// FromEList
+//--------------------------------------------------------------------------------
 
+namespace detail {
+
+template<class TList, template<class...> class TList1>
+struct FromEListImpl {
+  static_assert(EL::isList<TList>,
+                "The first argument of FromEList MUST be an element list!");
+};
+
+template<template<class U, U...> class TList, class T, T... Es,
+         template<class...> class TList1>
+struct FromEListImpl<TList<T, Es...>, TList1> {
+  using type = TList1<Value_t<T, Es>...>;
+};
+
+} // namespace detail
+
+template<class TList, template<class...> class TList1>
+struct FromEList_t : detail::FromEListImpl<TList, TList1> {};
+
+template<class TList, template<class...> class TList1>
+using FromEList = typename FromEList_t<TList, TList1>::type;
+
+template<class WList, class WList1>
+struct FromEList_w : FromEList_t<typename WList::type, WList1::template type> {
+};
+
+template<class WList, class WList1>
+using FromEList_u = typename FromEList_w<WList, WList1>::type;
+//--------------------------------------------------------------------------------
+// FromAList
+//--------------------------------------------------------------------------------
+
+namespace detail {
+
+template<class TList, template<class...> class TList1>
+struct FromAListImpl {
+  static_assert(AL::isList<TList>,
+                "The first argument of FromEList MUST be an element list!");
+};
+
+template<template<auto...> class TList, auto... Es,
+         template<class...> class TList1>
+struct FromAListImpl<TList<Es...>, TList1> {
+  using type = TList1<Value_t<Values::TypeOf<Es>, Es>...>;
+};
+
+} // namespace detail
+
+template<class TList, template<class...> class TList1>
+struct FromAList_t : detail::FromAListImpl<TList, TList1> {};
+
+template<class TList, template<class...> class TList1>
+using FromAList = typename FromAList_t<TList, TList1>::type;
+
+template<class WList, class WList1>
+struct FromAList_w : FromAList_t<typename WList::type, WList1::template type> {
+};
+
+template<class WList, class WList1>
+using FromAList_u = typename FromAList_w<WList, WList1>::type;
 //--------------------------------------------------------------------------------
 // IndicesOf
 //--------------------------------------------------------------------------------

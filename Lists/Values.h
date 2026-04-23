@@ -111,8 +111,14 @@ struct TypeOf_t : detail::TypeOfImpl<E> {};
 
 template<auto E>
 using TypeOf = typename TypeOf_t<E>::type;
+
+template<class WE>
+struct TypeOf_w : TypeOf_t<WE::value> {};
+
+template<class WE>
+using TypeOf_u = typename TypeOf_w<WE>::type;
 //--------------------------------------------------------------------------------
-// Operators +a, -a, a+b, a-b, a*b, a/b, a%b, ~a, a&b, a|b, a^b, a<<b, a>>b
+// ClassValue ClassType
 //--------------------------------------------------------------------------------
 
 namespace detail {
@@ -126,6 +132,10 @@ concept ClassType = requires(T t) {
   typename T::type;
 };
 } // namespace detail
+
+//--------------------------------------------------------------------------------
+// Operators +a, -a, a+b, a-b, a*b, a/b, a%b, ~a, a&b, a|b, a^b, a<<b, a>>b
+//--------------------------------------------------------------------------------
 
 template<detail::ClassValue A>
 constexpr auto operator+(A) {
