@@ -735,6 +735,11 @@ template<class TList>
 struct MergeImpl<true, TList> {
   using type = TList;
 };
+
+template<>
+struct MergeImpl<true> {
+  using type = List<>;
+};
 } // namespace detail
 //--------------------------------------------------------------------------------
 // Back

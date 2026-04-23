@@ -1394,6 +1394,105 @@ void test() {
 }
 } // namespace Conversion
 
+namespace Arguments {
+
+using namespace ext;
+
+template<int x>
+struct From {};
+
+template<int x>
+struct To {};
+
+template<int x>
+struct Step {};
+
+template<int from, int to, int step>
+struct ForLoopImpl {
+  using type = EL::List<int, from, to, step>;
+};
+
+template<class T, template<int> class U>
+struct isOfKind_t : Logic::Bool_t<false> {};
+
+template<int x, template<int> class U>
+struct isOfKind_t<U<x>, U> : Logic::Bool_t<true> {};
+
+template<class T>
+struct ValueOf_t {};
+
+template<int x, template<int> class F>
+struct ValueOf_t<F<x>> {
+  static constexpr int value = x;
+};
+
+template<class T>
+constexpr int ValueOf = ValueOf_t<T>::value;
+
+template<class List, template<class> class isArg, class Val>
+struct Find_t {
+  using SList = TL::Filter<isArg, List>;
+  using type =
+      Logic::IfElse_u<TL::isEmpty<SList>, TL::Type_t<Val>, TL::Front_t<SList>>;
+};
+
+template<class List, template<class> class isArg, class Val>
+using Find = typename Find_t<List, isArg, Val>::type;
+
+template<class List, class isArg, class Val>
+struct FindC_t {
+  using SList = TL::Filter<isArg::template type, List>;
+  using type =
+      Logic::IfElse_u<TL::isEmpty<SList>, TL::Type_t<Val>, TL::Front_t<SList>>;
+};
+
+template<class List, class isArg, class Val>
+using FindC = typename FindC_t<List, isArg, Val>::type;
+
+template<class PList, class DList>
+struct Finder {};
+
+template<class... Ts>
+struct ForLoop_t {
+private:
+  using ArgList = TL::List<Ts...>;
+
+  struct isFromC {
+    template<class T>
+    using type = isOfKind_t<T, From>;
+  };
+
+  struct isToC {
+    template<class T>
+    using type = isOfKind_t<T, To>;
+  };
+
+  struct isStepC {
+    template<class T>
+    using type = isOfKind_t<T, Step>;
+  };
+  using ListPred = TL::List<isFromC, isToC, isStepC>;
+  using ListDef = TL::List<From<0>, To<0>, Step<1>>;
+
+  using From_ = FindC<ArgList, TL::At<ListPred, 0>, TL::At<ListDef, 0>>;
+  using To_ = FindC<ArgList, TL::At<ListPred, 1>, TL::At<ListDef, 1>>;
+  using Step_ = FindC<ArgList, TL::At<ListPred, 2>, TL::At<ListDef, 2>>;
+
+public:
+  using type =
+      typename ForLoopImpl<ValueOf<From_>, ValueOf<To_>, ValueOf<Step_>>::type;
+};
+
+template<class... Ts>
+using ForLoop = typename ForLoop_t<Ts...>::type;
+
+void test() {
+
+  using Result = ForLoop<To<10>>;
+  // Print<Result>;
+}
+} // namespace Arguments
+
 int main() {
   GeneralTest::test();
   MapTest::test();
@@ -1410,5 +1509,6 @@ int main() {
   Overload::test();
   StaticConst::test();
   Conversion::test();
+  Arguments::test();
   return 0;
 }
