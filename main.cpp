@@ -1376,20 +1376,21 @@ using AList0 = AL::FromTList<TList0, AL::List>;
 using EList0 = EL::List<int, 1, 2, 3>;
 using AList1 = AL::FromEList<EList0, AL::List>;
 using TList1 = TL::List<Int_t<1>, Int_t<0>, Int_t<2>>;
-using EList1 = EL::FromTList<TList1, EL::List>;
+using EList1 = EL::FromTList0<TList1, EL::List>;
 
 using TList2 = TL::FromEList<EList1, TL::List>;
 using TList3 = TL::FromAList<AList1, TL::List>;
 // Print<TList3>;
 
-using EList2 = EL::FromAList<AList1, EL::List>;
-using EList3 = EL::FromTList<TList1, EL::List>;
-// Print<EList3>;
+using EList2 = EL::FromAList0<AList1, EL::List>;
+using EList3 = EL::FromTList0<TList1, EL::List>;
+using EList4 = EL::FromAList<AList1, EL::List, int>;
+using EList5 = EL::FromTList<TList1, EL::List, int>;
+using EList6 = EL::FromAList<AL::List<>, EL::List, int>;
+using EList7 = EL::FromTList<TL::List<>, EL::List, int>;
+// Print<EList7>;
 
 void test() {
-  std::cout << (EL::detail::HasSameTypeElems_t<TList0>::value) << '\n';
-
-  // Print<AList1>;
 }
 } // namespace Conversion
 
