@@ -1452,44 +1452,81 @@ using FindC = typename FindC_t<List, isArg, Val>::type;
 template<class PList, class DList>
 struct Finder {};
 
+struct isFromC {
+  template<class T>
+  using type = isOfKind_t<T, From>;
+};
+
+struct isToC {
+  template<class T>
+  using type = isOfKind_t<T, To>;
+};
+
+struct isStepC {
+  template<class T>
+  using type = isOfKind_t<T, Step>;
+};
+
+template<class ArgList, class TListPDI, class RList>
+struct Substitute_t {};
+
+template<class ArgList, template<class...> class TList, class... Ts,
+         class RList>
+struct Substitute_t<ArgList, TList<Ts...>, RList> {
+  template<class TPair>
+  using PredOf = TL::At<TPair, 0>;
+
+  template<class TPair>
+  using DefOf = TL::At<TPair, 1>;
+
+  using type = typename RList::template type<
+      ValueOf<FindC<ArgList, PredOf<Ts>, DefOf<Ts>>>...>::type;
+};
+
+template<class ArgList, class TList, class RList>
+using Substitute = typename Substitute_t<ArgList, TList, RList>::type;
+
 template<class... Ts>
 struct ForLoop_t {
 private:
   using ArgList = TL::List<Ts...>;
-
-  struct isFromC {
-    template<class T>
-    using type = isOfKind_t<T, From>;
-  };
-
-  struct isToC {
-    template<class T>
-    using type = isOfKind_t<T, To>;
-  };
-
-  struct isStepC {
-    template<class T>
-    using type = isOfKind_t<T, Step>;
-  };
   using ListPred = TL::List<isFromC, isToC, isStepC>;
   using ListDef = TL::List<From<0>, To<0>, Step<1>>;
+  using ListPredDef = TL::Zip<ListPred, ListDef>;
 
-  using From_ = FindC<ArgList, TL::At<ListPred, 0>, TL::At<ListDef, 0>>;
-  using To_ = FindC<ArgList, TL::At<ListPred, 1>, TL::At<ListDef, 1>>;
-  using Step_ = FindC<ArgList, TL::At<ListPred, 2>, TL::At<ListDef, 2>>;
+  struct LoopImpl {
+    template<int from, int to, int step>
+    using type = ForLoopImpl<from, to, step>;
+  };
 
 public:
-  using type =
-      typename ForLoopImpl<ValueOf<From_>, ValueOf<To_>, ValueOf<Step_>>::type;
+  using type = Substitute<ArgList, ListPredDef, LoopImpl>;
 };
 
 template<class... Ts>
 using ForLoop = typename ForLoop_t<Ts...>::type;
 
+template<class TList, int ind>
+constexpr int IndexOf = TL::At<TL::At<TList, ind>, 0>::value;
+
+template<class TList, int ind>
+using PredOf = TL::At<TL::At<TL::At<TList, ind>, 1>, 0>;
+
+template<class TList, int ind>
+using DefOf = TL::At<TL::At<TL::At<TList, ind>, 1>, 1>;
+
 void test() {
 
   using Result = ForLoop<To<10>>;
   // Print<Result>;
+  using ListPred = TL::List<isFromC, isToC, isStepC>;
+  using ListDef = TL::List<From<0>, To<0>, Step<1>>;
+
+  using ListPredDef = TL::Zip<ListPred, ListDef>;
+  using ListPredDefInd = TL::Enum<ListPredDef>;
+  // Print<TL::At<TL::At<ListPredDefInd, 0>, 0>>;
+  std::cout << "value = " << IndexOf<ListPredDefInd, 1> << '\n';
+  // Print<DefOf<ListPredDefInd, 0>>;
 }
 } // namespace Arguments
 
