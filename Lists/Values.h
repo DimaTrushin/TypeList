@@ -1,4 +1,5 @@
 #pragma once
+#include <algorithm>
 #include <concepts>
 
 namespace ext {
@@ -89,6 +90,42 @@ struct Double_t : Value_t<double, v> {};
 template<double v>
 constexpr Double_t<v> double_v = {};
 //--------------------------------------------------------------------------------
+// Str_t
+//--------------------------------------------------------------------------------
+
+namespace detail {
+
+template<std::size_t N>
+struct StringLiteral {
+  constexpr StringLiteral(const char (&str)[N]) {
+    std::copy_n(str, N, data);
+  }
+  constexpr std::size_t size() const noexcept {
+    return N;
+  }
+  constexpr operator const char*() const noexcept {
+    return data;
+  }
+
+  char data[N]{};
+};
+
+template<std::size_t N, std::size_t M>
+constexpr StringLiteral<N + M - 1> operator+(StringLiteral<N> left,
+                                             StringLiteral<M> right) {
+  char buffer[N + M - 1]{};
+  std::copy_n(left.data, N - 1, buffer);
+  std::copy_n(right.data, M, buffer + (N - 1));
+  return buffer;
+}
+} // namespace detail
+
+template<detail::StringLiteral str>
+using Str_t = Value_t<detail::StringLiteral<str.size()>, str>;
+
+template<detail::StringLiteral str>
+constexpr Str_t<str> str_v = {};
+//--------------------------------------------------------------------------------
 // Type_t
 //--------------------------------------------------------------------------------
 
@@ -145,70 +182,70 @@ constexpr auto operator+(A) {
 
 template<detail::ClassValue A>
 constexpr auto operator-(A) {
-  using T = typename A::value_type;
+  using T = decltype(-A::value);
   return val_v<T, -A::value>;
 }
 
 template<detail::ClassValue A, detail::ClassValue B>
 constexpr auto operator+(A, B) {
-  using T = std::common_type_t<typename A::value_type, typename B::value_type>;
+  using T = decltype(A::value + B::value);
   return val_v<T, A::value + B::value>;
 }
 
 template<detail::ClassValue A, detail::ClassValue B>
 constexpr auto operator-(A, B) {
-  using T = std::common_type_t<typename A::value_type, typename B::value_type>;
+  using T = decltype(A::value - B::value);
   return val_v<T, A::value - B::value>;
 }
 
 template<detail::ClassValue A, detail::ClassValue B>
 constexpr auto operator*(A, B) {
-  using T = std::common_type_t<typename A::value_type, typename B::value_type>;
+  using T = decltype(A::value * B::value);
   return val_v<T, A::value * B::value>;
 }
 
 template<detail::ClassValue A, detail::ClassValue B>
 constexpr auto operator/(A, B) {
-  using T = std::common_type_t<typename A::value_type, typename B::value_type>;
+  using T = decltype(A::value / B::value);
   return val_v<T, A::value / B::value>;
 }
 
 template<detail::ClassValue A, detail::ClassValue B>
 constexpr auto operator%(A, B) {
-  using T = std::common_type_t<typename A::value_type, typename B::value_type>;
+  using T = decltype(A::value % B::value);
   return val_v<T, A::value % B::value>;
 }
 template<detail::ClassValue A>
 constexpr auto operator~(A) {
-  using T = typename A::value_type;
+  using T = decltype(~A::value);
   return val_v<T, ~A::value>;
 }
 
 template<detail::ClassValue A, detail::ClassValue B>
 constexpr auto operator&(A, B) {
-  using T = std::common_type_t<typename A::value_type, typename B::value_type>;
+  using T = decltype(A::value & B::value);
   return val_v<T, A::value & B::value>;
 }
 template<detail::ClassValue A, detail::ClassValue B>
 constexpr auto operator|(A, B) {
-  using T = std::common_type_t<typename A::value_type, typename B::value_type>;
+  using T = decltype(A::value | B::value);
   return val_v<T, A::value | B::value>;
 }
 template<detail::ClassValue A, detail::ClassValue B>
 constexpr auto operator^(A, B) {
-  using T = std::common_type_t<typename A::value_type, typename B::value_type>;
+  using T = decltype(A::value ^ B::value);
   return val_v<T, A::value ^ B::value>;
 }
 
 template<detail::ClassValue A, detail::ClassValue B>
 constexpr auto operator<<(A, B) {
-  using T = std::common_type_t<typename A::value_type, typename B::value_type>;
+  using T = decltype(A::value << B::value);
   return val_v<T, (A::value << B::value)>;
 }
 
 template<detail::ClassValue A, detail::ClassValue B>
 constexpr auto operator>>(A, B) {
-  using T = std::common_type_t<typename A::value_type, typename B::value_type>;
+  using T = decltype(A::value >> B::value);
   return val_v<T, (A::value >> B::value)>;
 }
 //--------------------------------------------------------------------------------

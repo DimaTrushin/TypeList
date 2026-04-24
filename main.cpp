@@ -1467,24 +1467,16 @@ struct isStepC {
   using type = isOfKind_t<T, Step>;
 };
 
-template<class ArgList, class TListPDI, class RList>
+template<class TList, class RList>
 struct Substitute_t {};
 
-template<class ArgList, template<class...> class TList, class... Ts,
-         class RList>
-struct Substitute_t<ArgList, TList<Ts...>, RList> {
-  template<class TPair>
-  using PredOf = TL::At<TPair, 0>;
-
-  template<class TPair>
-  using DefOf = TL::At<TPair, 1>;
-
-  using type = typename RList::template type<
-      ValueOf<FindC<ArgList, PredOf<Ts>, DefOf<Ts>>>...>::type;
+template<template<class...> class TList, class... Ts, class RList>
+struct Substitute_t<TList<Ts...>, RList> {
+  using type = typename RList::template type<Ts::value...>::type;
 };
 
-template<class ArgList, class TList, class RList>
-using Substitute = typename Substitute_t<ArgList, TList, RList>::type;
+template<class TList, class RList>
+using Substitute = typename Substitute_t<TList, RList>::type;
 
 template<class... Ts>
 struct ForLoop_t {
@@ -1494,41 +1486,63 @@ private:
   using ListDef = TL::List<From<0>, To<0>, Step<1>>;
   using ListPredDef = TL::Zip<ListPred, ListDef>;
 
+  template<class T, class AList>
+  struct Choose_t {
+    template<class TPair>
+    using PredOf = TL::At<TPair, 0>;
+
+    template<class TPair>
+    using DefOf = TL::At<TPair, 1>;
+
+    using type = ValueOf_t<FindC<AList, PredOf<T>, DefOf<T>>>;
+  };
+
+  template<class T>
+  using Choose = typename Choose_t<T, ArgList>::type;
+
+  using FinalArgList = TL::Map<Choose, ListPredDef>;
+
   struct LoopImpl {
     template<int from, int to, int step>
     using type = ForLoopImpl<from, to, step>;
   };
 
 public:
-  using type = Substitute<ArgList, ListPredDef, LoopImpl>;
+  using type = Substitute<FinalArgList, LoopImpl>;
 };
 
 template<class... Ts>
 using ForLoop = typename ForLoop_t<Ts...>::type;
 
-template<class TList, int ind>
-constexpr int IndexOf = TL::At<TL::At<TList, ind>, 0>::value;
-
-template<class TList, int ind>
-using PredOf = TL::At<TL::At<TL::At<TList, ind>, 1>, 0>;
-
-template<class TList, int ind>
-using DefOf = TL::At<TL::At<TL::At<TList, ind>, 1>, 1>;
-
 void test() {
 
   using Result = ForLoop<To<10>>;
   // Print<Result>;
-  using ListPred = TL::List<isFromC, isToC, isStepC>;
-  using ListDef = TL::List<From<0>, To<0>, Step<1>>;
-
-  using ListPredDef = TL::Zip<ListPred, ListDef>;
-  using ListPredDefInd = TL::Enum<ListPredDef>;
-  // Print<TL::At<TL::At<ListPredDefInd, 0>, 0>>;
-  std::cout << "value = " << IndexOf<ListPredDefInd, 1> << '\n';
-  // Print<DefOf<ListPredDefInd, 0>>;
 }
 } // namespace Arguments
+
+namespace String {
+
+using namespace ext;
+
+template<std::pair p>
+struct A {};
+
+using Values::Str_t;
+using Values::str_v;
+
+void test() {
+  using Str1 = Str_t<"abc">;
+  using Str2 = Str_t<"123">;
+  std::cout << Str1::value << '\n';
+  A<{1, 2.}> x;
+  std::cout << str_v<"123">() << '\n';
+  auto v = Str1::value + Str2::value;
+  std::cout << "v = " << v << '\n';
+  auto str = str_v<"abc"> + str_v<"123">;
+  std::cout << "str = " << str() << '\n';
+}
+} // namespace String
 
 int main() {
   GeneralTest::test();
@@ -1547,5 +1561,6 @@ int main() {
   StaticConst::test();
   Conversion::test();
   Arguments::test();
+  String::test();
   return 0;
 }
