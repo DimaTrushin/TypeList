@@ -1530,6 +1530,284 @@ struct A {};
 
 using Values::Str_t;
 using Values::str_v;
+using Values::detail::StringLiteral;
+
+// 1. Helper to calculate buffer size at compile-time
+template<typename T>
+consteval std::size_t count_digits(T val) {
+  if (val == 0)
+    return 1;
+  std::size_t count = 0;
+  if constexpr (std::is_signed_v<T>) {
+    if (val < 0)
+      ++count; // for the '-'
+  }
+
+  // Use unsigned to safely handle absolute values of MIN_INT
+  using UT = std::make_unsigned_t<T>;
+  UT v = (val < 0) ? static_cast<UT>(-(val + 1)) + 1u : static_cast<UT>(val);
+
+  while (v > 0) {
+    v /= 10;
+    ++count;
+  }
+  return count;
+}
+
+// 2. The conversion function
+template<auto Val>
+constexpr auto to_string_literal() {
+  using T = decltype(Val);
+  static_assert(std::is_integral_v<T>, "Only integral types are supported.");
+
+  constexpr std::size_t N = count_digits(Val);
+  char buf[N + 1]{}; // +1 for null terminator
+
+  using UT = std::make_unsigned_t<T>;
+  UT v = (Val < 0) ? static_cast<UT>(-(Val + 1)) + 1u : static_cast<UT>(Val);
+
+  std::size_t i = N;
+  // Standard digit extraction (works for 0 because of 'do-while')
+  do {
+    buf[--i] = '0' + static_cast<char>(v % 10);
+    v /= 10;
+  } while (v > 0);
+
+  if constexpr (std::is_signed_v<T>) {
+    if (Val < 0)
+      buf[0] = '-';
+  }
+
+  return StringLiteral<N + 1>(buf);
+}
+
+template<int Val>
+struct ToStringLiteral {
+  static constexpr auto value = to_string_literal<Val>();
+};
+
+template<StringLiteral left, StringLiteral right, StringLiteral delimiter>
+struct Join {
+  static constexpr auto value = left + delimiter + right;
+};
+
+template<StringLiteral left, StringLiteral right>
+struct JoinWithSpace : Join<left, right, ", "> {};
+
+template<std::size_t N>
+std::ostream& operator<<(std::ostream& out, StringLiteral<N> str) {
+  out << str.data;
+  return out;
+}
+
+template<class T>
+struct isAEList_t : Logic::Or_w<EL::isList_t<T>, AL::isList_t<T>> {};
+
+template<class T>
+constexpr bool isAEList = isAEList_t<T>::value;
+
+// TO DO
+// Need to restrict the operators to my own lists
+template<class TList, class = std::enable_if_t<isAEList<TList>>>
+std::ostream& operator<<(std::ostream& out, TList) {
+  using AList =
+      Logic::IfElse_u<EL::isList<TList>, AL::FromEList_t<TList, AL::List>,
+                      Values::Type_t<TList>>;
+  using SList = AL::MapT<ToStringLiteral, AList>;
+  static constexpr StringLiteral content = AL::FoldL0T<JoinWithSpace, SList>;
+  static constexpr StringLiteral txt = "[" + content + "]";
+  out << txt;
+  return out;
+}
+
+template<class T>
+struct Forget_t {
+  using type = void;
+};
+
+template<class T>
+using Forget = Forget_t<T>::type;
+
+template<template<auto> class T>
+struct ForgetT_t {
+  using type = void;
+};
+
+template<template<auto> class T>
+using ForgetT = ForgetT_t<T>::type;
+
+template<class T, class U>
+constexpr bool isOfType = Logic::areSame2<T, U>;
+
+template<auto V, class U>
+constexpr bool hasTypeOf = isOfType<Values::TypeOf<V>, U>;
+
+using Values::Bool_t;
+using Values::Int_t;
+using Values::detail::ClassType;
+using Values::detail::ClassValue;
+
+template<class T, class Flag = Bool_t<true>>
+struct hasValue_t : Bool_t<false> {};
+
+template<class T>
+struct hasValue_t<T, Bool_t<(T::value, true)>> : Bool_t<true> {};
+
+template<class T>
+constexpr bool hasValue = hasValue_t<T>::value;
+
+template<class T, class U, class Flag = Bool_t<true>>
+struct hasValueOfTypeT : Bool_t<false> {};
+
+template<class T, class U>
+struct hasValueOfTypeT<T, U, Bool_t<hasTypeOf<T::value, U>>> : Bool_t<true> {};
+
+template<class T, class U>
+constexpr bool hasValueOfType = hasValueOfTypeT<T, U>::value;
+
+template<class T, class Flag = void>
+struct hasType_t : Bool_t<false> {};
+
+template<class T>
+struct hasType_t<T, Forget<typename T::type>> : Bool_t<true> {};
+
+template<class T>
+constexpr bool hasType = hasType_t<T>::value;
+
+template<class T, class Flag = void>
+struct hasTType_t : Bool_t<false> {};
+
+template<class T>
+struct hasTType_t<T, ForgetT<T::template type>> : Bool_t<true> {};
+
+template<class T>
+constexpr bool hasTType = hasTType_t<T>::value;
+
+template<class T, class Flag = Bool_t<true>>
+struct hasOperator_t : Bool_t<false> {};
+
+template<class T>
+struct hasOperator_t<T, Bool_t<(&T::operator(), true)>> : Bool_t<true> {};
+
+template<class T>
+constexpr bool hasOperator = hasOperator_t<T>::value;
+
+template<class signature>
+struct RemoveConstThis_t {};
+
+template<class R, class... Args>
+struct RemoveConstThis_t<R(Args...) const> {
+  using type = R(Args...);
+};
+
+template<class R, class... Args>
+struct RemoveConstThis_t<R(Args...)> {
+  using type = R(Args...);
+};
+
+template<class signature>
+using RemoveConstThis = typename RemoveConstThis_t<signature>::type;
+
+template<class signature>
+struct AddConstThis_t {};
+
+template<class R, class... Args>
+struct AddConstThis_t<R(Args...) const> {
+  using type = R(Args...) const;
+};
+
+template<class R, class... Args>
+struct AddConstThis_t<R(Args...)> {
+  using type = R(Args...) const;
+};
+
+template<class signature>
+using AddConstThis = typename AddConstThis_t<signature>::type;
+
+template<class signature>
+struct Sig {
+  template<class T>
+  constexpr const AddConstThis<signature> T::*
+  operator()(AddConstThis<signature> T::*f) const volatile noexcept {
+    return static_cast<AddConstThis<signature> T::*>(f);
+  }
+  template<class T>
+  constexpr RemoveConstThis<signature> T::*
+  operator()(RemoveConstThis<signature> T::*f) const noexcept {
+    return static_cast<RemoveConstThis<signature> T::*>(f);
+  }
+};
+
+template<class signature>
+constexpr Sig<signature> sig = {};
+
+template<class signature, class F, class = void>
+struct hasSigAs_t : Bool_t<false> {};
+
+template<class signature, class F>
+struct hasSigAs_t<
+    signature, F,
+    std::enable_if_t<(sig<signature>(&F::operator()), !Logic::False<F>)>>
+    : Bool_t<true> {};
+
+template<class signature, class F>
+constexpr bool hasSigAs = hasSigAs_t<signature, F>::value;
+
+template<class F, class T, class = void, class = void>
+struct Applay_t {
+  static_assert(Logic::False<F>, "UPS");
+};
+
+template<class F, class T>
+struct Applay_t<F, T, std::enable_if_t<hasOperator<F>>,
+                std::enable_if_t<hasValue<T>>> {
+  using type = Values::Value_t<Values::TypeOf<F()(T::value)>, F()(T::value)>;
+};
+
+template<class F, class T>
+struct Applay_t<F, T, std::enable_if_t<hasValue<F>>,
+                std::enable_if_t<hasValue<T>>> {
+  using type =
+      Values::Value_t<Values::TypeOf<F::value(T::value)>, F::value(T::value)>;
+};
+
+template<class F, class T>
+struct Applay_t<F, T, std::enable_if_t<hasTType<F>>,
+                std::enable_if_t<hasValue<T>>> {
+  using type =
+      Values::Value_t<Values::TypeOf<F::template type<T::value>::value>,
+                      F::template type<T::value>::value>;
+};
+
+template<class F, class T>
+struct Applay_t<F, T, std::enable_if_t<hasType<F>>,
+                std::enable_if_t<hasType<T>>> {
+  using type = typename F::template type<T::type>::type;
+};
+
+template<class F, class T>
+using Applay = typename Applay_t<F, T>::type;
+
+struct D {
+  static constexpr int value = 42;
+};
+
+struct FuncF {
+  static constexpr int value(int v) {
+    return 2 * v;
+  }
+};
+
+struct FuncO {
+  constexpr int operator()(int v) const noexcept {
+    return FuncF::value(v);
+  }
+};
+
+struct FuncT {
+  template<int v>
+  using type = Int_t<FuncF::value(v)>;
+};
 
 void test() {
   using Str1 = Str_t<"abc">;
@@ -1541,6 +1819,30 @@ void test() {
   std::cout << "v = " << v << '\n';
   auto str = str_v<"abc"> + str_v<"123">;
   std::cout << "str = " << str() << '\n';
+  using List = AL::List<1, 2, 3>;
+  using List1 = AL::MapT<ToStringLiteral, List>;
+  StringLiteral txt = AL::FoldL0T<JoinWithSpace, List1>;
+  std::cout << "[" << txt << "]\n";
+
+  std::cout << List{} << '\n';
+  std::cout << EL::List<int, 1, 2, 3>{} << '\n';
+
+  std::cout << "hasValue = " << hasValue<Str1> << '\n';
+  std::cout << "hasValueOfType = "
+            << hasValueOfType<Str1, Str1::value_type> << '\n';
+  std::cout << "hasType = " << hasType<Str1> << '\n';
+  std::cout << Str1::value << '\n';
+
+  using R1 = Applay<FuncF, D>;
+  using R2 = Applay<FuncO, D>;
+  using R3 = Applay<FuncT, D>;
+  std::cout << "R1 = " << R1::value << '\n';
+  std::cout << "R2 = " << R2::value << '\n';
+  std::cout << "R3 = " << R3::value << '\n';
+  std::cout << "hasSigAs = " << hasSigAs<int(int), FuncO> << '\n';
+  // TD<decltype(sig<int(int) const>(&FuncO::operator()))> z;
+  // std::cout << std::to_string(1) << '\n';
+  // Print<List1>;
 }
 } // namespace String
 

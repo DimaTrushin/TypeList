@@ -103,9 +103,6 @@ struct StringLiteral {
   constexpr std::size_t size() const noexcept {
     return N;
   }
-  constexpr operator const char*() const noexcept {
-    return data;
-  }
 
   char data[N]{};
 };
@@ -117,6 +114,17 @@ constexpr StringLiteral<N + M - 1> operator+(StringLiteral<N> left,
   std::copy_n(left.data, N - 1, buffer);
   std::copy_n(right.data, M, buffer + (N - 1));
   return buffer;
+}
+
+template<std::size_t N, std::size_t M>
+constexpr StringLiteral<N + M - 1> operator+(StringLiteral<N> left,
+                                             const char (&right)[M]) {
+  return left + StringLiteral(right);
+}
+template<std::size_t N, std::size_t M>
+constexpr StringLiteral<N + M - 1> operator+(const char (&left)[N],
+                                             StringLiteral<M> right) {
+  return StringLiteral(left) + right;
 }
 } // namespace detail
 
