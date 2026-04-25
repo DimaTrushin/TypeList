@@ -100,7 +100,7 @@ struct StringLiteral {
   constexpr StringLiteral(const char (&str)[N]) {
     std::copy_n(str, N, data);
   }
-  constexpr std::size_t size() const noexcept {
+  static constexpr std::size_t size() noexcept {
     return N;
   }
 

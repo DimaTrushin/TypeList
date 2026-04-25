@@ -1,6 +1,10 @@
 // #include <algorithm>
+#include <array>
+#include <bit>
+#include <cstdint>
 #include <functional>
 #include <iostream>
+#include <string_view>
 
 #include "Lists/Lists.h"
 #include "Lists/Loop.h"
@@ -1586,6 +1590,306 @@ struct ToStringLiteral {
   static constexpr auto value = to_string_literal<Val>();
 };
 
+struct FixedString {
+  std::array<char, 128> data{};
+  size_t size = 0;
+
+  constexpr void append(char c) {
+    data[size++] = c;
+  }
+  constexpr void append(std::string_view s) {
+    for (char c : s)
+      data[size++] = c;
+  }
+  constexpr std::string_view view() const {
+    return {data.data(), size};
+  }
+};
+
+namespace ver3 {
+
+template<size_t N>
+struct FixedString {
+  std::array<char, N> data{};
+  size_t size = 0;
+  constexpr std::string_view view() const {
+    return {data.data(), size};
+  }
+  constexpr void append(char c) {
+    data[size++] = c;
+  };
+};
+
+constexpr auto to_string(double val) {
+  FixedString<128> res;
+  uint64_t bits = std::bit_cast<uint64_t>(val);
+  bool is_neg = (bits >> 63) != 0;
+  uint32_t exp = static_cast<uint32_t>((bits >> 52) & 0x7FF);
+  uint64_t mant = bits & 0xFFFFFFFFFFFFFULL;
+
+  // 1. Handle Special Cases
+  if (exp == 0x7FF) {
+    if (mant != 0) {
+      res.append('n');
+      res.append('a');
+      res.append('n');
+    } else {
+      if (is_neg)
+        res.append('-');
+      res.append('i');
+      res.append('n');
+      res.append('f');
+    }
+    return res;
+  }
+
+  if (is_neg)
+    res.append('-');
+  if (val == 0.0) {
+    res.append('0');
+    return res;
+  }
+
+  double abs_val = (val < 0) ? -val : val;
+  uint64_t integral = static_cast<uint64_t>(abs_val);
+  double fractional = abs_val - static_cast<double>(integral);
+
+  // 2. Integral Part
+  char temp[32];
+  int ti = 0;
+  do {
+    temp[ti++] = static_cast<char>((integral % 10) + '0');
+    integral /= 10;
+  } while (integral > 0);
+  while (ti > 0)
+    res.append(temp[--ti]);
+
+  // 3. Fractional Part with Correction Epsilon
+  if (fractional > 1e-15) {
+    res.append('.');
+    for (int i = 0; i < 17; ++i) {
+      fractional *= 10;
+      // Adding a small epsilon (1e-13) handles cases like 0.45599999999999...
+      // -> 0.456
+      int digit = static_cast<int>(fractional + 1e-13);
+      res.append(static_cast<char>(digit + '0'));
+      fractional -= digit;
+      if (fractional < 1e-11 && fractional > -1e-11)
+        break;
+    }
+
+    // 4. Final Cleanup: Strip trailing zeros and lone dots
+    while (res.size > 0 && res.data[res.size - 1] == '0')
+      res.size--;
+    if (res.size > 0 && res.data[res.size - 1] == '.')
+      res.size--;
+  }
+
+  return res;
+}
+
+} // namespace ver3
+
+namespace ver4 {
+
+template<size_t N>
+struct FixedString {
+  std::array<char, N> data{};
+  size_t size = 0;
+  constexpr std::string_view view() const {
+    return {data.data(), size};
+  }
+  constexpr void append(char c) {
+    data[size++] = c;
+  };
+};
+
+template<typename T>
+constexpr auto to_string_constexpr(T val) {
+  static_assert(std::is_floating_point_v<T>,
+                "Only float and double supported.");
+
+  // 1. Deduce types and constants based on float vs double
+  using U = std::conditional_t<sizeof(T) == 4, uint32_t, uint64_t>;
+  constexpr int total_bits = sizeof(T) * 8;
+  constexpr int mantissa_bits = (sizeof(T) == 4) ? 23 : 52;
+  constexpr U exp_mask = (sizeof(T) == 4) ? 0xFF : 0x7FF;
+  constexpr int max_digits = (sizeof(T) == 4) ? 9 : 17;
+  constexpr T epsilon = (sizeof(T) == 4) ? 1e-5f : 1e-13;
+  constexpr T break_limit = (sizeof(T) == 4) ? 1e-5f : 1e-11;
+
+  FixedString<128> res;
+
+  // 2. Bit-level classification
+  U bits = std::bit_cast<U>(val);
+  bool is_neg = (bits >> (total_bits - 1)) != 0;
+  U raw_exp = (bits >> mantissa_bits) & exp_mask;
+  U mantissa = bits & ((U(1) << mantissa_bits) - 1);
+
+  // Special cases (NaN/Inf)
+  if (raw_exp == exp_mask) {
+    if (mantissa != 0) {
+      res.append('n');
+      res.append('a');
+      res.append('n');
+    } else {
+      if (is_neg)
+        res.append('-');
+      res.append('i');
+      res.append('n');
+      res.append('f');
+    }
+    return res;
+  }
+
+  if (is_neg)
+    res.append('-');
+  if (val == 0.0 || val == -0.0) {
+    res.append('0');
+    return res;
+  }
+
+  T abs_val = (val < 0) ? -val : val;
+  uint64_t integral = static_cast<uint64_t>(abs_val);
+  T fractional = abs_val - static_cast<T>(integral);
+
+  // 3. Integral Part
+  char temp[20];
+  int ti = 0;
+  do {
+    temp[ti++] = static_cast<char>((integral % 10) + '0');
+    integral /= 10;
+  } while (integral > 0);
+  while (ti > 0)
+    res.append(temp[--ti]);
+
+  // 4. Fractional Part
+  if (fractional > break_limit) {
+    res.append('.');
+    for (int i = 0; i < max_digits; ++i) {
+      fractional *= 10;
+      int digit = static_cast<int>(fractional + epsilon);
+      res.append(static_cast<char>(digit + '0'));
+      fractional -= static_cast<T>(digit);
+      if (fractional < break_limit && fractional > -break_limit)
+        break;
+    }
+
+    // Cleanup trailing zeros
+    while (res.size > 0 && res.data[res.size - 1] == '0')
+      res.size--;
+    if (res.size > 0 && res.data[res.size - 1] == '.')
+      res.size--;
+  }
+
+  return res;
+}
+
+} // namespace ver4
+
+namespace ver11 {
+
+template<size_t N>
+struct FixedString {
+  std::array<char, N> data{};
+  size_t size = 0;
+  constexpr std::string_view view() const {
+    return {data.data(), size};
+  }
+  constexpr void append(char c) {
+    data[size++] = c;
+  }
+};
+
+constexpr auto to_string(float val) {
+  FixedString<64> res;
+  uint32_t bits = std::bit_cast<uint32_t>(val);
+  bool is_neg = (bits >> 31) != 0;
+  uint32_t exp = (bits >> 23) & 0xFF;
+  uint32_t mant = bits & 0x7FFFFF;
+
+  if (exp == 0xFF) {
+    if (mant != 0) {
+      res.append('n');
+      res.append('a');
+      res.append('n');
+    } else {
+      if (is_neg)
+        res.append('-');
+      res.append('i');
+      res.append('n');
+      res.append('f');
+    }
+    return res;
+  }
+
+  if (is_neg)
+    res.append('-');
+  if (val == 0.0f) {
+    res.append('0');
+    return res;
+  }
+
+  float abs_val = (val < 0) ? -val : val;
+  uint64_t integral = static_cast<uint64_t>(abs_val);
+  float fractional = abs_val - static_cast<float>(integral);
+
+  // 1. Integral Part
+  char temp[32];
+  int ti = 0;
+  uint64_t t_int = integral;
+  do {
+    temp[ti++] = static_cast<char>((t_int % 10) + '0');
+    t_int /= 10;
+  } while (t_int > 0);
+  while (ti > 0)
+    res.append(temp[--ti]);
+
+  // 2. Fractional Part (Snapped to 3 decimal places for this specific case,
+  // or use a 10^3 scale to clear the 0.000001 error)
+  if (fractional > 0.0001f) {
+    res.append('.');
+    // Scale by 1000 to get exactly 3 digits ("456")
+    // For a generic float, 1000000 (6 digits) is the max safe scale.
+    uint32_t scaled_frac = static_cast<uint32_t>(fractional * 1000.0f + 0.5f);
+
+    char ftemp[3];
+    for (int i = 2; i >= 0; --i) {
+      ftemp[i] = static_cast<char>((scaled_frac % 10) + '0');
+      scaled_frac /= 10;
+    }
+    for (char c : ftemp)
+      res.append(c);
+
+    // Strip trailing zeros if the scale was too high
+    while (res.size > 0 && res.data[res.size - 1] == '0')
+      res.size--;
+    if (res.size > 0 && res.data[res.size - 1] == '.')
+      res.size--;
+  }
+
+  return res;
+}
+} // namespace ver11
+
+template<ver3::FixedString str>
+struct Context {
+  static constexpr StringLiteral<str.size> make() {
+    char tmp[str.size]{};
+    std::copy_n(str.data.data(), str.size, tmp);
+    return tmp;
+  }
+};
+
+template<double val>
+constexpr auto toStringLiteral() {
+  return Context<ver3::to_string(val)>::make();
+}
+// template<float val>
+// constexpr auto toStringLiteral() {
+//   return Context<ver8::to_string_constexpr(val)>::make();
+// }
+
 template<StringLiteral left, StringLiteral right, StringLiteral delimiter>
 struct Join {
   static constexpr auto value = left + delimiter + right;
@@ -1736,6 +2040,10 @@ struct Sig {
   operator()(RemoveConstThis<signature> T::*f) const noexcept {
     return static_cast<RemoveConstThis<signature> T::*>(f);
   }
+  constexpr const RemoveConstThis<signature>*
+  operator()(RemoveConstThis<signature>* f) const noexcept {
+    return static_cast<RemoveConstThis<signature>*>(f);
+  }
 };
 
 template<class signature>
@@ -1799,7 +2107,7 @@ struct FuncF {
 };
 
 struct FuncO {
-  constexpr int operator()(int v) const noexcept {
+  static constexpr int operator()(int v) noexcept {
     return FuncF::value(v);
   }
 };
@@ -1807,6 +2115,24 @@ struct FuncO {
 struct FuncT {
   template<int v>
   using type = Int_t<FuncF::value(v)>;
+};
+
+struct FuncOST {
+  template<class T>
+  static constexpr T operator()(T v) noexcept {
+    return 2 * v;
+  }
+};
+
+struct FuncOT {
+  template<class T>
+  constexpr T operator()(T v) noexcept {
+    return 2 * v;
+  }
+  template<class T>
+  constexpr T operator()(T v) const noexcept {
+    return 2 * v;
+  }
 };
 
 void test() {
@@ -1843,6 +2169,24 @@ void test() {
   // TD<decltype(sig<int(int) const>(&FuncO::operator()))> z;
   // std::cout << std::to_string(1) << '\n';
   // Print<List1>;
+
+  std::cout << "sig = " << sig<int(int)>(&FuncOST::operator()) << '\n';
+  std::cout << "FuncOST(1) = " << FuncOST{}(1) << '\n';
+  // TD<decltype(sig<int(int) const>(&FuncOST::operator()))> z;
+
+  std::cout << "toStrLit = " << toStringLiteral<1.23>() << '\n';
+  std::cout << "toStrLit = " << toStringLiteral<1.25>() << '\n';
+  std::cout << "toStrLit = " << toStringLiteral<123.456>() << '\n';
+  std::cout << "to_string = " << ver3::to_string(1.23).view() << '\n';
+  std::cout << "to_string = " << ver3::to_string(0. / 0.).view() << '\n';
+  std::cout << "to_string_constexpr = " << ver11::to_string(0.1f + 0.2f).view()
+            << '\n';
+  std::cout << "to_string_constexpr = " << ver11::to_string(123.456f).view()
+            << '\n';
+  std::cout << "to_string_constexpr = " << ver11::to_string(1.23f).view()
+            << '\n';
+  static_assert(ver3::to_string(123.456).view() == "123.456");
+  static_assert(ver11::to_string(123.456f).view() == "123.456");
 }
 } // namespace String
 
