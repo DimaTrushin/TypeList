@@ -13,6 +13,7 @@ add_executable(CppPlayground4 main.cpp
     Lists/AListBasic.h
     Lists/Values.h
     Lists/StringLiteral.h
+    Lists/ListToStream.h
 )
 
 target_compile_features(CppPlayground4 PRIVATE cxx_std_23)

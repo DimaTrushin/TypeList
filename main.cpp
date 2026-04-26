@@ -1,12 +1,12 @@
 // #include <algorithm>
 #include <array>
 #include <bit>
-#include <cmath>
 #include <cstdint>
 #include <functional>
 #include <iostream>
 #include <string_view>
 
+#include "Lists/ListToStream.h"
 #include "Lists/Lists.h"
 #include "Lists/Loop.h"
 #include "Lists/Print.h"
@@ -1541,55 +1541,6 @@ using Values::toStringLiteral;
 using Values::detail::FixedString;
 using Values::detail::to_string;
 
-// 1. Helper to calculate buffer size at compile-time
-template<typename T>
-consteval std::size_t count_digits(T val) {
-  if (val == 0)
-    return 1;
-  std::size_t count = 0;
-  if constexpr (std::is_signed_v<T>) {
-    if (val < 0)
-      ++count; // for the '-'
-  }
-
-  // Use unsigned to safely handle absolute values of MIN_INT
-  using UT = std::make_unsigned_t<T>;
-  UT v = (val < 0) ? static_cast<UT>(-(val + 1)) + 1u : static_cast<UT>(val);
-
-  while (v > 0) {
-    v /= 10;
-    ++count;
-  }
-  return count;
-}
-
-// 2. The conversion function
-template<auto Val>
-constexpr auto to_string_literal() {
-  using T = decltype(Val);
-  static_assert(std::is_integral_v<T>, "Only integral types are supported.");
-
-  constexpr std::size_t N = count_digits(Val);
-  char buf[N + 1]{}; // +1 for null terminator
-
-  using UT = std::make_unsigned_t<T>;
-  UT v = (Val < 0) ? static_cast<UT>(-(Val + 1)) + 1u : static_cast<UT>(Val);
-
-  std::size_t i = N;
-  // Standard digit extraction (works for 0 because of 'do-while')
-  do {
-    buf[--i] = '0' + static_cast<char>(v % 10);
-    v /= 10;
-  } while (v > 0);
-
-  if constexpr (std::is_signed_v<T>) {
-    if (Val < 0)
-      buf[0] = '-';
-  }
-
-  return StringLiteral<N + 1>(buf);
-}
-
 namespace ver3 {
 constexpr FixedString<128> to_string(double val) {
   FixedString<128> res;
@@ -1765,34 +1716,6 @@ static_assert(to_string(0.00000000000001).view() == "0.00000000000001");
 
 static_assert(to_string(123.456f).view() == "123.456");
 static_assert(to_string(0.00001f).view() == "0.00001");
-
-template<StringLiteral left, StringLiteral right, StringLiteral delimiter>
-struct Join {
-  static constexpr auto value = left + delimiter + right;
-};
-
-template<StringLiteral left, StringLiteral right>
-struct JoinWithSpace : Join<left, right, ", "> {};
-
-template<class T>
-struct isAEList_t : Logic::Or_w<EL::isList_t<T>, AL::isList_t<T>> {};
-
-template<class T>
-constexpr bool isAEList = isAEList_t<T>::value;
-
-// TO DO
-// Need to restrict the operators to my own lists
-template<class TList, class = std::enable_if_t<isAEList<TList>>>
-std::ostream& operator<<(std::ostream& out, TList) {
-  using AList =
-      Logic::IfElse_u<EL::isList<TList>, AL::FromEList_t<TList, AL::List>,
-                      Values::Type_t<TList>>;
-  using SList = AL::MapT<Values::ToStringLiteral_t, AList>;
-  static constexpr StringLiteral content = AL::FoldL0T<JoinWithSpace, SList>;
-  static constexpr StringLiteral txt = "[" + content + "]";
-  out << txt;
-  return out;
-}
 
 template<class T>
 struct Forget_t {
@@ -2005,6 +1928,9 @@ struct FuncOT {
   }
 };
 
+template<auto...>
+struct MList {};
+
 void test() {
   using Str1 = Str_t<"abc">;
   using Str2 = Str_t<"123">;
@@ -2017,7 +1943,7 @@ void test() {
   std::cout << "str = " << str() << '\n';
   using List = AL::List<1, 2, 3>;
   using List1 = AL::MapT<Values::ToStringLiteral_t, List>;
-  StringLiteral txt = AL::FoldL0T<JoinWithSpace, List1>;
+  StringLiteral txt = AL::FoldL0T<AL::detail::JoinWithComma, List1>;
   std::cout << "[" << txt << "]\n";
 
   std::cout << List{} << '\n';
@@ -2036,13 +1962,10 @@ void test() {
   std::cout << "R2 = " << R2::value << '\n';
   std::cout << "R3 = " << R3::value << '\n';
   std::cout << "hasSigAs = " << hasSigAs<int(int), FuncO> << '\n';
-  // TD<decltype(sig<int(int) const>(&FuncO::operator()))> z;
-  // std::cout << std::to_string(1) << '\n';
   // Print<List1>;
 
   std::cout << "sig = " << sig<int(int)>(&FuncOST::operator()) << '\n';
   std::cout << "FuncOST(1) = " << FuncOST{}(1) << '\n';
-  // TD<decltype(sig<int(int) const>(&FuncOST::operator()))> z;
 
   std::cout << "toStrLit = " << toStringLiteral<1.23>() << '\n';
   std::cout << "toStrLit = " << toStringLiteral<1.25>() << '\n';
@@ -2065,6 +1988,9 @@ void test() {
 
   StringLiteral str1 = "123abc456";
   std::cout << "str = " << str1.map([](char c) { return c + 1; }) << '\n';
+
+  using MList1 = MList<1, 2, 3>;
+  std::cout << MList1{} << '\n';
 }
 } // namespace String
 
