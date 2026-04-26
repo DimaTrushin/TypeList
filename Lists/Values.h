@@ -90,50 +90,6 @@ struct Double_t : Value_t<double, v> {};
 template<double v>
 constexpr Double_t<v> double_v = {};
 //--------------------------------------------------------------------------------
-// Str_t
-//--------------------------------------------------------------------------------
-
-namespace detail {
-
-template<std::size_t N>
-struct StringLiteral {
-  constexpr StringLiteral(const char (&str)[N]) {
-    std::copy_n(str, N, data);
-  }
-  static constexpr std::size_t size() noexcept {
-    return N;
-  }
-
-  char data[N]{};
-};
-
-template<std::size_t N, std::size_t M>
-constexpr StringLiteral<N + M - 1> operator+(StringLiteral<N> left,
-                                             StringLiteral<M> right) {
-  char buffer[N + M - 1]{};
-  std::copy_n(left.data, N - 1, buffer);
-  std::copy_n(right.data, M, buffer + (N - 1));
-  return buffer;
-}
-
-template<std::size_t N, std::size_t M>
-constexpr StringLiteral<N + M - 1> operator+(StringLiteral<N> left,
-                                             const char (&right)[M]) {
-  return left + StringLiteral(right);
-}
-template<std::size_t N, std::size_t M>
-constexpr StringLiteral<N + M - 1> operator+(const char (&left)[N],
-                                             StringLiteral<M> right) {
-  return StringLiteral(left) + right;
-}
-} // namespace detail
-
-template<detail::StringLiteral str>
-using Str_t = Value_t<detail::StringLiteral<str.size()>, str>;
-
-template<detail::StringLiteral str>
-constexpr Str_t<str> str_v = {};
-//--------------------------------------------------------------------------------
 // Type_t
 //--------------------------------------------------------------------------------
 

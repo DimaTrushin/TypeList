@@ -11,7 +11,9 @@ add_executable(CppPlayground4 main.cpp
     Lists/Alias.h
     Lists/Loop.h
     Lists/AListBasic.h
-    Lists/Values.h)
+    Lists/Values.h
+    Lists/StringLiteral.h
+)
 
 target_compile_features(CppPlayground4 PRIVATE cxx_std_23)
 

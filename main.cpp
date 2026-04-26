@@ -1,6 +1,7 @@
 // #include <algorithm>
 #include <array>
 #include <bit>
+#include <cmath>
 #include <cstdint>
 #include <functional>
 #include <iostream>
@@ -9,7 +10,7 @@
 #include "Lists/Lists.h"
 #include "Lists/Loop.h"
 #include "Lists/Print.h"
-#include "Lists/Values.h"
+#include "Lists/StringLiteral.h"
 
 namespace NSLibrary {
 
@@ -1534,7 +1535,11 @@ struct A {};
 
 using Values::Str_t;
 using Values::str_v;
-using Values::detail::StringLiteral;
+using Values::StringLiteral;
+using Values::ToStringLiteral;
+using Values::toStringLiteral;
+using Values::detail::FixedString;
+using Values::detail::to_string;
 
 // 1. Helper to calculate buffer size at compile-time
 template<typename T>
@@ -1585,42 +1590,8 @@ constexpr auto to_string_literal() {
   return StringLiteral<N + 1>(buf);
 }
 
-template<int Val>
-struct ToStringLiteral {
-  static constexpr auto value = to_string_literal<Val>();
-};
-
-struct FixedString {
-  std::array<char, 128> data{};
-  size_t size = 0;
-
-  constexpr void append(char c) {
-    data[size++] = c;
-  }
-  constexpr void append(std::string_view s) {
-    for (char c : s)
-      data[size++] = c;
-  }
-  constexpr std::string_view view() const {
-    return {data.data(), size};
-  }
-};
-
 namespace ver3 {
-
-template<size_t N>
-struct FixedString {
-  std::array<char, N> data{};
-  size_t size = 0;
-  constexpr std::string_view view() const {
-    return {data.data(), size};
-  }
-  constexpr void append(char c) {
-    data[size++] = c;
-  };
-};
-
-constexpr auto to_string(double val) {
+constexpr FixedString<128> to_string(double val) {
   FixedString<128> res;
   uint64_t bits = std::bit_cast<uint64_t>(val);
   bool is_neg = (bits >> 63) != 0;
@@ -1687,9 +1658,7 @@ constexpr auto to_string(double val) {
 
   return res;
 }
-
 } // namespace ver3
-
 namespace ver4 {
 
 template<size_t N>
@@ -1787,108 +1756,15 @@ constexpr auto to_string_constexpr(T val) {
 
 } // namespace ver4
 
-namespace ver11 {
+static_assert(to_string(0.123456789).view() == "0.123456789");
+static_assert(to_string(123.456).view() == "123.456");
+static_assert(to_string(0.1234567891).view() == "0.1234567891");
+static_assert(to_string(123.456).view() == "123.456");
+static_assert(to_string(0.0001).view() == "0.0001");
+static_assert(to_string(0.00000000000001).view() == "0.00000000000001");
 
-template<size_t N>
-struct FixedString {
-  std::array<char, N> data{};
-  size_t size = 0;
-  constexpr std::string_view view() const {
-    return {data.data(), size};
-  }
-  constexpr void append(char c) {
-    data[size++] = c;
-  }
-};
-
-constexpr auto to_string(float val) {
-  FixedString<64> res;
-  uint32_t bits = std::bit_cast<uint32_t>(val);
-  bool is_neg = (bits >> 31) != 0;
-  uint32_t exp = (bits >> 23) & 0xFF;
-  uint32_t mant = bits & 0x7FFFFF;
-
-  if (exp == 0xFF) {
-    if (mant != 0) {
-      res.append('n');
-      res.append('a');
-      res.append('n');
-    } else {
-      if (is_neg)
-        res.append('-');
-      res.append('i');
-      res.append('n');
-      res.append('f');
-    }
-    return res;
-  }
-
-  if (is_neg)
-    res.append('-');
-  if (val == 0.0f) {
-    res.append('0');
-    return res;
-  }
-
-  float abs_val = (val < 0) ? -val : val;
-  uint64_t integral = static_cast<uint64_t>(abs_val);
-  float fractional = abs_val - static_cast<float>(integral);
-
-  // 1. Integral Part
-  char temp[32];
-  int ti = 0;
-  uint64_t t_int = integral;
-  do {
-    temp[ti++] = static_cast<char>((t_int % 10) + '0');
-    t_int /= 10;
-  } while (t_int > 0);
-  while (ti > 0)
-    res.append(temp[--ti]);
-
-  // 2. Fractional Part (Snapped to 3 decimal places for this specific case,
-  // or use a 10^3 scale to clear the 0.000001 error)
-  if (fractional > 0.0001f) {
-    res.append('.');
-    // Scale by 1000 to get exactly 3 digits ("456")
-    // For a generic float, 1000000 (6 digits) is the max safe scale.
-    uint32_t scaled_frac = static_cast<uint32_t>(fractional * 1000.0f + 0.5f);
-
-    char ftemp[3];
-    for (int i = 2; i >= 0; --i) {
-      ftemp[i] = static_cast<char>((scaled_frac % 10) + '0');
-      scaled_frac /= 10;
-    }
-    for (char c : ftemp)
-      res.append(c);
-
-    // Strip trailing zeros if the scale was too high
-    while (res.size > 0 && res.data[res.size - 1] == '0')
-      res.size--;
-    if (res.size > 0 && res.data[res.size - 1] == '.')
-      res.size--;
-  }
-
-  return res;
-}
-} // namespace ver11
-
-template<ver3::FixedString str>
-struct Context {
-  static constexpr StringLiteral<str.size> make() {
-    char tmp[str.size]{};
-    std::copy_n(str.data.data(), str.size, tmp);
-    return tmp;
-  }
-};
-
-template<double val>
-constexpr auto toStringLiteral() {
-  return Context<ver3::to_string(val)>::make();
-}
-// template<float val>
-// constexpr auto toStringLiteral() {
-//   return Context<ver8::to_string_constexpr(val)>::make();
-// }
+static_assert(to_string(123.456f).view() == "123.456");
+static_assert(to_string(0.00001f).view() == "0.00001");
 
 template<StringLiteral left, StringLiteral right, StringLiteral delimiter>
 struct Join {
@@ -1897,12 +1773,6 @@ struct Join {
 
 template<StringLiteral left, StringLiteral right>
 struct JoinWithSpace : Join<left, right, ", "> {};
-
-template<std::size_t N>
-std::ostream& operator<<(std::ostream& out, StringLiteral<N> str) {
-  out << str.data;
-  return out;
-}
 
 template<class T>
 struct isAEList_t : Logic::Or_w<EL::isList_t<T>, AL::isList_t<T>> {};
@@ -1917,7 +1787,7 @@ std::ostream& operator<<(std::ostream& out, TList) {
   using AList =
       Logic::IfElse_u<EL::isList<TList>, AL::FromEList_t<TList, AL::List>,
                       Values::Type_t<TList>>;
-  using SList = AL::MapT<ToStringLiteral, AList>;
+  using SList = AL::MapT<Values::ToStringLiteral_t, AList>;
   static constexpr StringLiteral content = AL::FoldL0T<JoinWithSpace, SList>;
   static constexpr StringLiteral txt = "[" + content + "]";
   out << txt;
@@ -2146,7 +2016,7 @@ void test() {
   auto str = str_v<"abc"> + str_v<"123">;
   std::cout << "str = " << str() << '\n';
   using List = AL::List<1, 2, 3>;
-  using List1 = AL::MapT<ToStringLiteral, List>;
+  using List1 = AL::MapT<Values::ToStringLiteral_t, List>;
   StringLiteral txt = AL::FoldL0T<JoinWithSpace, List1>;
   std::cout << "[" << txt << "]\n";
 
@@ -2177,16 +2047,24 @@ void test() {
   std::cout << "toStrLit = " << toStringLiteral<1.23>() << '\n';
   std::cout << "toStrLit = " << toStringLiteral<1.25>() << '\n';
   std::cout << "toStrLit = " << toStringLiteral<123.456>() << '\n';
-  std::cout << "to_string = " << ver3::to_string(1.23).view() << '\n';
-  std::cout << "to_string = " << ver3::to_string(0. / 0.).view() << '\n';
-  std::cout << "to_string_constexpr = " << ver11::to_string(0.1f + 0.2f).view()
+  std::cout << "to_string = " << to_string(1.23).view() << '\n';
+  std::cout << "to_string = " << to_string(0. / 0.).view() << '\n';
+  std::cout << "to_string_constexpr = " << to_string(0.1f + 0.2f).view()
             << '\n';
-  std::cout << "to_string_constexpr = " << ver11::to_string(123.456f).view()
-            << '\n';
-  std::cout << "to_string_constexpr = " << ver11::to_string(1.23f).view()
-            << '\n';
-  static_assert(ver3::to_string(123.456).view() == "123.456");
-  static_assert(ver11::to_string(123.456f).view() == "123.456");
+  std::cout << "to_string_constexpr = " << to_string(123.456f).view() << '\n';
+  std::cout << "to_string_constexpr = " << to_string(1.23f).view() << '\n';
+  static_assert(to_string(123.456).view() == "123.456");
+  static_assert(to_string(123.456f).view() == "123.456");
+  std::cout << to_string(0.00).view() << '\n';
+  std::cout << "int = "
+            << toStringLiteral<std::numeric_limits<int64_t>::min()>() << '\n';
+  std::cout << "int = " << std::numeric_limits<int64_t>::min() << '\n';
+  static_assert(to_string(123.4567f).view() == "123.4567");
+  static_assert(to_string(123.45678f).view() == "123.45678");
+  std::cout << "sizeof() = " << 8 * sizeof(uint64_t) << '\n';
+
+  StringLiteral str1 = "123abc456";
+  std::cout << "str = " << str1.map([](char c) { return c + 1; }) << '\n';
 }
 } // namespace String
 
