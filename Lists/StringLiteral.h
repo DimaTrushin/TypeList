@@ -2,6 +2,7 @@
 
 #include "Values.h"
 
+#include <algorithm>
 #include <array>
 #include <charconv>
 #include <cmath>
@@ -27,6 +28,10 @@ struct StringLiteral {
 
   static constexpr std::size_t size() noexcept {
     return N - 1;
+  }
+
+  constexpr std::string_view view() const {
+    return {data, N};
   }
 
   constexpr StringLiteral map(auto f) const noexcept {

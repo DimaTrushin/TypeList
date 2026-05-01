@@ -1541,172 +1541,6 @@ using Values::toStringLiteral;
 using Values::detail::FixedString;
 using Values::detail::to_string;
 
-namespace ver3 {
-constexpr FixedString<128> to_string(double val) {
-  FixedString<128> res;
-  uint64_t bits = std::bit_cast<uint64_t>(val);
-  bool is_neg = (bits >> 63) != 0;
-  uint32_t exp = static_cast<uint32_t>((bits >> 52) & 0x7FF);
-  uint64_t mant = bits & 0xFFFFFFFFFFFFFULL;
-
-  // 1. Handle Special Cases
-  if (exp == 0x7FF) {
-    if (mant != 0) {
-      res.append('n');
-      res.append('a');
-      res.append('n');
-    } else {
-      if (is_neg)
-        res.append('-');
-      res.append('i');
-      res.append('n');
-      res.append('f');
-    }
-    return res;
-  }
-
-  if (is_neg)
-    res.append('-');
-  if (val == 0.0) {
-    res.append('0');
-    return res;
-  }
-
-  double abs_val = (val < 0) ? -val : val;
-  uint64_t integral = static_cast<uint64_t>(abs_val);
-  double fractional = abs_val - static_cast<double>(integral);
-
-  // 2. Integral Part
-  char temp[32];
-  int ti = 0;
-  do {
-    temp[ti++] = static_cast<char>((integral % 10) + '0');
-    integral /= 10;
-  } while (integral > 0);
-  while (ti > 0)
-    res.append(temp[--ti]);
-
-  // 3. Fractional Part with Correction Epsilon
-  if (fractional > 1e-15) {
-    res.append('.');
-    for (int i = 0; i < 17; ++i) {
-      fractional *= 10;
-      // Adding a small epsilon (1e-13) handles cases like 0.45599999999999...
-      // -> 0.456
-      int digit = static_cast<int>(fractional + 1e-13);
-      res.append(static_cast<char>(digit + '0'));
-      fractional -= digit;
-      if (fractional < 1e-11 && fractional > -1e-11)
-        break;
-    }
-
-    // 4. Final Cleanup: Strip trailing zeros and lone dots
-    while (res.size > 0 && res.data[res.size - 1] == '0')
-      res.size--;
-    if (res.size > 0 && res.data[res.size - 1] == '.')
-      res.size--;
-  }
-
-  return res;
-}
-} // namespace ver3
-namespace ver4 {
-
-template<size_t N>
-struct FixedString {
-  std::array<char, N> data{};
-  size_t size = 0;
-  constexpr std::string_view view() const {
-    return {data.data(), size};
-  }
-  constexpr void append(char c) {
-    data[size++] = c;
-  };
-};
-
-template<typename T>
-constexpr auto to_string_constexpr(T val) {
-  static_assert(std::is_floating_point_v<T>,
-                "Only float and double supported.");
-
-  // 1. Deduce types and constants based on float vs double
-  using U = std::conditional_t<sizeof(T) == 4, uint32_t, uint64_t>;
-  constexpr int total_bits = sizeof(T) * 8;
-  constexpr int mantissa_bits = (sizeof(T) == 4) ? 23 : 52;
-  constexpr U exp_mask = (sizeof(T) == 4) ? 0xFF : 0x7FF;
-  constexpr int max_digits = (sizeof(T) == 4) ? 9 : 17;
-  constexpr T epsilon = (sizeof(T) == 4) ? 1e-5f : 1e-13;
-  constexpr T break_limit = (sizeof(T) == 4) ? 1e-5f : 1e-11;
-
-  FixedString<128> res;
-
-  // 2. Bit-level classification
-  U bits = std::bit_cast<U>(val);
-  bool is_neg = (bits >> (total_bits - 1)) != 0;
-  U raw_exp = (bits >> mantissa_bits) & exp_mask;
-  U mantissa = bits & ((U(1) << mantissa_bits) - 1);
-
-  // Special cases (NaN/Inf)
-  if (raw_exp == exp_mask) {
-    if (mantissa != 0) {
-      res.append('n');
-      res.append('a');
-      res.append('n');
-    } else {
-      if (is_neg)
-        res.append('-');
-      res.append('i');
-      res.append('n');
-      res.append('f');
-    }
-    return res;
-  }
-
-  if (is_neg)
-    res.append('-');
-  if (val == 0.0 || val == -0.0) {
-    res.append('0');
-    return res;
-  }
-
-  T abs_val = (val < 0) ? -val : val;
-  uint64_t integral = static_cast<uint64_t>(abs_val);
-  T fractional = abs_val - static_cast<T>(integral);
-
-  // 3. Integral Part
-  char temp[20];
-  int ti = 0;
-  do {
-    temp[ti++] = static_cast<char>((integral % 10) + '0');
-    integral /= 10;
-  } while (integral > 0);
-  while (ti > 0)
-    res.append(temp[--ti]);
-
-  // 4. Fractional Part
-  if (fractional > break_limit) {
-    res.append('.');
-    for (int i = 0; i < max_digits; ++i) {
-      fractional *= 10;
-      int digit = static_cast<int>(fractional + epsilon);
-      res.append(static_cast<char>(digit + '0'));
-      fractional -= static_cast<T>(digit);
-      if (fractional < break_limit && fractional > -break_limit)
-        break;
-    }
-
-    // Cleanup trailing zeros
-    while (res.size > 0 && res.data[res.size - 1] == '0')
-      res.size--;
-    if (res.size > 0 && res.data[res.size - 1] == '.')
-      res.size--;
-  }
-
-  return res;
-}
-
-} // namespace ver4
-
 static_assert(to_string(0.123456789).view() == "0.123456789");
 static_assert(to_string(123.456).view() == "123.456");
 static_assert(to_string(0.1234567891).view() == "0.1234567891");
@@ -1994,6 +1828,23 @@ void test() {
 }
 } // namespace String
 
+namespace Lists {
+
+using namespace ext;
+using Values::StringLiteral;
+
+template<StringLiteral str>
+struct A {};
+
+void test() {
+  StringLiteral str = "123";
+  std::cout << str.view() << '\n';
+  std::string str1{str.view()};
+  std::cout << str1 << '\n';
+}
+
+} // namespace Lists
+
 int main() {
   GeneralTest::test();
   MapTest::test();
@@ -2012,5 +1863,6 @@ int main() {
   Conversion::test();
   Arguments::test();
   String::test();
+  Lists::test();
   return 0;
 }
