@@ -174,7 +174,8 @@ private:
   using areAllSame = And_w<isAsFirstOne<TLists>...>;
 
 public:
-  static constexpr bool value = areAllSame::value;
+  using value_type = bool;
+  static constexpr value_type value = areAllSame::value;
 };
 
 template<class T, template<class U, U...> class TList, T... Es>
@@ -213,7 +214,8 @@ private:
   using areAllSame = And_w<isAsFirstType<Es>...>;
 
 public:
-  static constexpr bool value = areAllSame::value;
+  using value_type = bool;
+  static constexpr value_type value = areAllSame::value;
 };
 
 template<auto E>
@@ -374,9 +376,7 @@ struct SizeImpl {
 };
 
 template<class T, template<class U, U...> class TList, T... Es>
-struct SizeImpl<TList<T, Es...>> {
-  static constexpr int value = sizeof...(Es);
-};
+struct SizeImpl<TList<T, Es...>> : Int_t<sizeof...(Es)> {};
 } // namespace detail
 
 template<class TList>
@@ -402,9 +402,7 @@ struct isEmptyImpl {
 };
 
 template<class TList>
-struct isEmptyImpl<TList, true> {
-  static constexpr bool value = Size<TList> == 0;
-};
+struct isEmptyImpl<TList, true> : Bool_t<(Size<TList> == 0)> {};
 } // namespace detail
 
 template<class TList>
@@ -457,9 +455,7 @@ struct FrontImpl {
 };
 
 template<class T, template<class U, U...> class TList, T E1, T... Es>
-struct FrontImpl<TList<T, E1, Es...>, true> {
-  static constexpr T value = E1;
-};
+struct FrontImpl<TList<T, E1, Es...>, true> : Value_t<T, E1> {};
 } // namespace detail
 
 template<class TList>
@@ -903,9 +899,7 @@ struct BackImpl {
 };
 
 template<class TList>
-struct BackImpl<TList, true> {
-  static constexpr TypeOf<TList> value = Front<Reverse<TList>>;
-};
+struct BackImpl<TList, true> : Value_t<TypeOf<TList>, Front<Reverse<TList>>> {};
 } // namespace detail
 
 template<class TList>
@@ -1037,9 +1031,7 @@ using Slice_u = typename Slice_w<WList, WBegin, WEnd>::type;
 namespace detail {
 
 template<class TList, int size>
-struct HeadCheckImpl {
-  static constexpr bool value = isList<TList> && size >= 0;
-};
+struct HeadCheckImpl : Bool_t<(isList<TList> && size >= 0)> {};
 
 template<class TList, int size>
 constexpr bool HeadCheck = HeadCheckImpl<TList, size>::value;
@@ -1126,9 +1118,8 @@ struct AtImpl {
 };
 
 template<class TList, int index>
-struct AtImpl<TList, index, true> {
-  static constexpr TypeOf<TList> value = Front<PopFront<TList, index>>;
-};
+struct AtImpl<TList, index, true>
+    : Value_t<TypeOf<TList>, Front<PopFront<TList, index>>> {};
 } // namespace detail
 
 template<class TList, int index>
@@ -1364,14 +1355,11 @@ struct FoldLFImpl {
 // NO Unpacking
 template<auto Op, class T, T E0, template<class U, U...> class TList, T E1,
          T... Es>
-struct FoldLFImpl<Op, E0, TList<T, E1, Es...>> {
-  static constexpr T value = FoldLF<Op, Op(E0, E1), TList<T, Es...>>;
-};
+struct FoldLFImpl<Op, E0, TList<T, E1, Es...>>
+    : Value_t<T, FoldLF<Op, Op(E0, E1), TList<T, Es...>>> {};
 
 template<auto Op, class T, T E0, template<class U, U...> class TList>
-struct FoldLFImpl<Op, E0, TList<T>> {
-  static constexpr T value = E0;
-};
+struct FoldLFImpl<Op, E0, TList<T>> : Value_t<T, E0> {};
 
 template<template<auto, auto> class Op, auto E0, class TList>
 struct FoldLTImpl {
@@ -1387,15 +1375,12 @@ struct FoldLTImpl {
 // NO Unpacking
 template<class T, template<T, T> class Op, T E0,
          template<class U, U...> class TList, T E1, T... Es>
-struct FoldLTImpl<Op, E0, TList<T, E1, Es...>> {
-  static constexpr T value = FoldLT<Op, Op<E0, E1>::value, TList<T, Es...>>;
-};
+struct FoldLTImpl<Op, E0, TList<T, E1, Es...>>
+    : Value_t<T, FoldLT<Op, Op<E0, E1>::value, TList<T, Es...>>> {};
 
 template<class T, template<T, T> class Op, T E0,
          template<class U, U...> class TList>
-struct FoldLTImpl<Op, E0, TList<T>> {
-  static constexpr T value = E0;
-};
+struct FoldLTImpl<Op, E0, TList<T>> : Value_t<T, E0> {};
 
 template<class Op, auto E0, class TList>
 struct FoldLCImpl {
@@ -1411,14 +1396,11 @@ struct FoldLCImpl {
 // NO Unpacking
 template<class T, class Op, T E0, template<class U, U...> class TList, T E1,
          T... Es>
-struct FoldLCImpl<Op, E0, TList<T, E1, Es...>> {
-  static constexpr T value = FoldLC<Op, Op()(E0, E1), TList<T, Es...>>;
-};
+struct FoldLCImpl<Op, E0, TList<T, E1, Es...>>
+    : Value_t<T, FoldLC<Op, Op()(E0, E1), TList<T, Es...>>> {};
 
 template<class T, class Op, T E0, template<class U, U...> class TList>
-struct FoldLCImpl<Op, E0, TList<T>> {
-  static constexpr T value = E0;
-};
+struct FoldLCImpl<Op, E0, TList<T>> : Value_t<T, E0> {};
 
 template<auto Op, class TList, bool isCorrect>
 struct FoldL0FImpl {
@@ -1619,13 +1601,13 @@ private:
   using List = TList<T, E1, Es...>;
 
 public:
-  static constexpr T value = FoldRF<Op, PopBack<List>, Op(Back<List>, En)>;
+  using value_type = T;
+  static constexpr value_type value =
+      FoldRF<Op, PopBack<List>, Op(Back<List>, En)>;
 };
 
 template<auto Op, class T, T En, template<class U, U...> class TList>
-struct FoldRFImpl<Op, TList<T>, En> {
-  static constexpr T value = En;
-};
+struct FoldRFImpl<Op, TList<T>, En> : Value_t<T, En> {};
 
 template<template<auto, auto> class Op, class TList, auto En>
 struct FoldRTImpl {
@@ -1652,9 +1634,7 @@ public:
 
 template<class T, template<T, T> class Op, T En,
          template<class U, U...> class TList>
-struct FoldRTImpl<Op, TList<T>, En> {
-  static constexpr T value = En;
-};
+struct FoldRTImpl<Op, TList<T>, En> : Value_t<T, En> {};
 
 template<class Op, class TList, auto En>
 struct FoldRCImpl {
@@ -1675,13 +1655,13 @@ private:
   using List = TList<T, E1, Es...>;
 
 public:
-  static constexpr T value = FoldRC<Op, PopBack<List>, Op()(Back<List>, En)>;
+  using value_type = T;
+  static constexpr value_type value =
+      FoldRC<Op, PopBack<List>, Op()(Back<List>, En)>;
 };
 
 template<class T, class Op, T En, template<class U, U...> class TList>
-struct FoldRCImpl<Op, TList<T>, En> {
-  static constexpr T value = En;
-};
+struct FoldRCImpl<Op, TList<T>, En> : Value_t<T, En> {};
 
 template<auto Op, class TList, bool isCorrect>
 struct FoldR0FImpl {
@@ -1756,7 +1736,8 @@ private:
   }
 
 public:
-  static constexpr int value = FoldLF<add, 0, CountList>;
+  using value_type = int;
+  static constexpr value_type value = FoldLF<add, 0, CountList>;
 };
 } // namespace detail
 
@@ -1789,9 +1770,7 @@ struct ContainsImpl {
 };
 
 template<class TList, auto E>
-struct ContainsImpl<TList, E, true> {
-  static constexpr bool value = Count<TList, E> > 0;
-};
+struct ContainsImpl<TList, E, true> : Bool_t<(Count<TList, E> > 0)> {};
 } // namespace detail
 
 template<class TList, auto E>
@@ -1879,7 +1858,9 @@ private:
   static constexpr int reverse = IndexOfFirst<Reverse<TList>, E>;
 
 public:
-  static constexpr int value = (reverse == -1 ? -1 : Size<TList> - 1 - reverse);
+  using value_type = int;
+  static constexpr value_type value =
+      (reverse == -1 ? -1 : Size<TList> - 1 - reverse);
 };
 } // namespace detail
 
@@ -2371,10 +2352,7 @@ struct ReplaceAllImpl<TList, E, N, true> {
 private:
   using T = TypeOf<TList>;
   template<T x>
-  struct ReplaceEToN {
-    using type = T;
-    static constexpr T value = (x == E ? N : x);
-  };
+  struct ReplaceEToN : Value_t<T, (x == E ? N : x)> {};
 
 public:
   using type = MapT<ReplaceEToN, TList>;
@@ -2408,9 +2386,7 @@ struct FindFImpl {
 };
 
 template<auto P, class TList>
-struct FindFImpl<P, TList, true> {
-  static constexpr TypeOf<TList> value = FoldL0F<P, TList>;
-};
+struct FindFImpl<P, TList, true> : Value_t<TypeOf<TList>, FoldL0F<P, TList>> {};
 
 template<template<auto, auto> class P, class TList,
          bool isCorrect = isNonEmptyList<TList>>
@@ -2422,9 +2398,7 @@ struct FindTImpl {
 };
 
 template<template<auto, auto> class P, class TList>
-struct FindTImpl<P, TList, true> {
-  static constexpr TypeOf<TList> value = FoldL0T<P, TList>;
-};
+struct FindTImpl<P, TList, true> : Value_t<TypeOf<TList>, FoldL0T<P, TList>> {};
 
 template<class P, class TList, bool isCorrect = isNonEmptyList<TList>>
 struct FindCImpl {
@@ -2435,9 +2409,7 @@ struct FindCImpl {
 };
 
 template<class P, class TList>
-struct FindCImpl<P, TList, true> {
-  static constexpr TypeOf<TList> value = FoldL0C<P, TList>;
-};
+struct FindCImpl<P, TList, true> : Value_t<TypeOf<TList>, FoldL0C<P, TList>> {};
 } // namespace detail
 
 template<auto P, class TList>
@@ -2493,13 +2465,11 @@ template<class TList>
 struct MaxImpl<TList, true> {
   using T = TypeOf<TList>;
   template<T x, T y>
-  struct max {
-    using type = T;
-    static constexpr T value = (x > y ? x : y);
-  };
+  struct max : Value_t<T, (x > y ? x : y)> {};
 
 public:
-  static constexpr T value = FindT<max, TList>;
+  using value_type = T;
+  static constexpr value_type value = FindT<max, TList>;
 };
 
 template<class TList, bool isCorrect = isNonEmptyList<TList>>
@@ -2515,13 +2485,11 @@ struct MinImpl<TList, true> {
 private:
   using T = TypeOf<TList>;
   template<T x, T y>
-  struct min {
-    using type = T;
-    static constexpr T value = (x < y ? x : y);
-  };
+  struct min : Value_t<T, (x < y ? x : y)> {};
 
 public:
-  static constexpr T value = FindT<min, TList>;
+  using value_type = T;
+  static constexpr value_type value = FindT<min, TList>;
 };
 
 template<class TList, bool isCorrect = isList<TList>>
@@ -2536,13 +2504,11 @@ private:
   using T = TypeOf<TList>;
 
   template<T x, T y>
-  struct sum {
-    using type = T;
-    static constexpr T value = x + y;
-  };
+  struct sum : Value_t<T, x + y> {};
 
 public:
-  static constexpr T value = FindT<sum, Prepend1<T{0}, TList>>;
+  using value_type = T;
+  static constexpr value_type value = FindT<sum, Prepend1<T{0}, TList>>;
 };
 
 template<class TList, bool isCorrect = isList<TList>>
@@ -2556,13 +2522,11 @@ struct ProdImpl<TList, true> {
 private:
   using T = TypeOf<TList>;
   template<T x, T y>
-  struct prod {
-    using type = T;
-    static constexpr T value = x * y;
-  };
+  struct prod : Value_t<T, x * y> {};
 
 public:
-  static constexpr T value = FindT<prod, Prepend1<T{1}, TList>>;
+  using value_type = T;
+  static constexpr value_type value = FindT<prod, Prepend1<T{1}, TList>>;
 };
 } // namespace detail
 
@@ -2709,10 +2673,7 @@ private:
   struct SortNonEmpty_t {
     using T = TypeOf<List>;
     template<T x, T y>
-    struct MinT {
-      using type = T;
-      static constexpr T value = (Pr<x, y>::value ? x : y);
-    };
+    struct MinT : Value_t<T, (Pr<x, y>::value ? x : y)> {};
     static constexpr T min = FindT<MinT, List>;
     using Tail = EraseFirst<List, min>;
     using SortedTail = SortT<Pr, Tail>;

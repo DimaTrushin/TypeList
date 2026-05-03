@@ -1845,6 +1845,72 @@ void test() {
 
 } // namespace Lists
 
+namespace ArgDispatch {
+
+using namespace ext;
+using namespace Logic;
+
+template<class F>
+struct ArgList_t;
+
+template<class R, class... Args>
+struct ArgList_t<R (*)(Args...)> {
+  using type = TL::List<Args...>;
+};
+
+template<class F>
+using ArgList = typename ArgList_t<F>::type;
+
+template<class TList>
+struct Call_impl {};
+
+template<template<class U, U...> class TList, int... Es>
+struct Call_impl<TList<int, Es...>> {
+  template<class F, class T>
+  static void exec(F f, T&& data) {
+    f(std::get<Es>(std::forward<T>(data))...);
+  }
+};
+
+template<class... Ts>
+struct D {
+  using DList = TL::List<Ts...>;
+  template<class T>
+  struct IndexOf : TL::IndexOfFirst_t<DList, T> {};
+
+  template<class F>
+  void call(F f) {
+    using Args = ArgList<F>;
+    using IndList = TL::Map<IndexOf, Args>;
+    using IndList1 = EL::FromTList<IndList, EL::List, int>;
+    std::cout << "indices = " << IndList1{} << '\n';
+    Call_impl<IndList1>::exec(f, data);
+  }
+
+  std::tuple<Ts...> data;
+};
+
+void f(int x, char y) {
+  std::cout << "f(" << x << ", " << y << ");\n";
+}
+void g(int x, int y) {
+  std::cout << "g(" << x << ", " << y << ");\n";
+}
+void h(float x, double y) {
+  std::cout << "h(" << x << ", " << y << ");\n";
+}
+
+// Need to add
+
+void test() {
+
+  D<int, double, char, float> d{std::make_tuple(1, 2., 'c', 3.f)};
+  d.call(f);
+  d.call(g);
+  d.call(h);
+}
+} // namespace ArgDispatch
+
 int main() {
   GeneralTest::test();
   MapTest::test();
@@ -1864,5 +1930,6 @@ int main() {
   Arguments::test();
   String::test();
   Lists::test();
+  ArgDispatch::test();
   return 0;
 }

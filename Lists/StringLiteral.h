@@ -202,8 +202,8 @@ namespace detail {
 template<class T, class = std::enable_if_t<std::is_integral_v<T>>>
 constexpr FixedString<sizeof(T) * 8> to_string(T val) {
   FixedString<sizeof(T) * 8> str{};
-  auto result = std::to_chars(str.data.begin(), str.data.end(), val);
-  str.size = result.ptr - str.data.begin();
+  auto result = std::to_chars(&*str.data.begin(), &*str.data.end(), val);
+  str.size = result.ptr - &*str.data.begin();
   return str;
 }
 
@@ -292,11 +292,13 @@ constexpr auto trim(FixedString<M> str) {
 
 template<class T, class = std::enable_if_t<std::is_floating_point_v<T>>>
 constexpr auto to_string(T Value, int precision = detail::PrecisionLimit<T>) {
-  static constexpr size_t str_size = detail::UIntOfSize<T> * 2;
+  constexpr size_t str_size = detail::UIntOfSize<T> * 2;
 
+  // not constexpr for MSVC
   if (std::isnan(Value)) {
     return FixedString<str_size>("nan");
   }
+  // not constexpr for MSVC
   if (std::isinf(Value)) {
     if (Value < 0)
       return FixedString<str_size>("-inf");

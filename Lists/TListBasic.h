@@ -168,7 +168,8 @@ struct areSameListsImpl<TList1, TLists...> {
   template<class T>
   using isAsFirstOne = areSame2Lists_t<TList1, T>;
   using areAllSame = And_w<isAsFirstOne<TLists>...>;
-  static constexpr bool value = areAllSame::value;
+  using value_type = bool;
+  static constexpr value_type value = areAllSame::value;
 };
 
 template<template<class...> class TList, class... Ts>
@@ -299,9 +300,7 @@ struct SizeImpl {
 };
 
 template<template<class...> class TList, class... Ts>
-struct SizeImpl<TList<Ts...>> {
-  static constexpr int value = sizeof...(Ts);
-};
+struct SizeImpl<TList<Ts...>> : Int_t<sizeof...(Ts)> {};
 } // namespace detail
 
 template<class TList>
@@ -328,9 +327,7 @@ struct isEmptyImpl {
 };
 
 template<class TList>
-struct isEmptyImpl<TList, true> {
-  static constexpr bool value = Size<TList> == 0;
-};
+struct isEmptyImpl<TList, true> : Bool_t<(Size<TList> == 0)> {};
 } // namespace detail
 
 template<class TList>
@@ -888,9 +885,7 @@ using Slice_u = typename Slice_w<WList, WBegin, WEnd>::type;
 namespace detail {
 
 template<class TList, int size>
-struct HeadCheckImpl {
-  static constexpr bool value = isList<TList> && size >= 0;
-};
+struct HeadCheckImpl : Bool_t<(isList<TList> && size >= 0)> {};
 
 template<class TList, int size>
 constexpr bool HeadCheck = HeadCheckImpl<TList, size>::value;
@@ -1210,7 +1205,8 @@ private:
   using Add = typename Add_t<U1, U2>::type;
 
 public:
-  static constexpr int value = FoldL<Add, Int_t<0>, CountList>::value;
+  using value_type = int;
+  static constexpr value_type value = FoldL<Add, Int_t<0>, CountList>::value;
 };
 } // namespace detail
 
@@ -1238,9 +1234,7 @@ struct ContainsImpl {
 };
 
 template<class TList, class T>
-struct ContainsImpl<TList, T, true> {
-  static constexpr bool value = Count<TList, T> > 0;
-};
+struct ContainsImpl<TList, T, true> : Bool_t<(Count<TList, T> > 0)> {};
 } // namespace detail
 
 template<class TList, class T>
@@ -1296,7 +1290,8 @@ private:
   };
 
 public:
-  static constexpr int value =
+  using value_type = int;
+  static constexpr value_type value =
       IfElse_w<isEmpty<TList>, Int_t<-1>,
                IndexOfFirstNonEmpty_t<TList, T>>::value;
 };
@@ -1319,7 +1314,9 @@ private:
   static constexpr int reverse = IndexOfFirst<Reverse<TList>, T>;
 
 public:
-  static constexpr int value = (reverse == -1 ? -1 : Size<TList> - 1 - reverse);
+  using value_type = int;
+  static constexpr value_type value =
+      (reverse == -1 ? -1 : Size<TList> - 1 - reverse);
 };
 } // namespace detail
 

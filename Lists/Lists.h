@@ -47,14 +47,13 @@ template<class TList>
 struct ContainsElemsWrappers_t {
 private:
   template<class T>
-  struct isClassValue_t {
-    static constexpr bool value = Values::detail::ClassValue<T>;
-  };
+  struct isClassValue_t : Bool_t<Values::detail::ClassValue<T>> {};
   using CheckList = TL::Map<isClassValue_t, TList>;
   using Check = TL::FoldL<And_w, Bool_t<true>, CheckList>;
 
 public:
-  static constexpr bool value = Check::value;
+  using value_type = bool;
+  static constexpr value_type value = Check::value;
 };
 
 template<class TList>
@@ -65,14 +64,13 @@ private:
   private:
     using ListOfTypes_t = TL::Map<Values::TypeOf_u, List>;
     template<class T>
-    struct isAsFirst {
-      static constexpr bool value = areSame2<T, TL::Front<ListOfTypes_t>>;
-    };
+    struct isAsFirst : areSame2_t<T, TL::Front<ListOfTypes_t>> {};
     using CheckList_t = TL::Map<isAsFirst, ListOfTypes_t>;
     using Check = TL::FoldL<And_w, Bool_t<true>, CheckList_t>;
 
   public:
-    static constexpr bool value = Check::value;
+    using value_type = bool;
+    static constexpr value_type value = Check::value;
   };
 
 public:
@@ -138,7 +136,8 @@ struct HasElemTypeAs_t {
   struct isAsT : areSame2_t<typename U::value_type, T> {};
   using CheckList = TL::Map<isAsT, TList>;
   using Check = TL::FoldL<And_w, Bool_t<true>, CheckList>;
-  static constexpr bool value = Check::value;
+  using value_type = bool;
+  static constexpr value_type value = Check::value;
 };
 
 template<class TList, class T>
@@ -246,7 +245,8 @@ struct OfTypeAs_t {
   using CheckList = AL::MapT<isAsT, TList>;
   template<auto x, auto y>
   struct And2_t : And_t<x, y> {};
-  static constexpr bool value = AL::FoldLT<And2_t, true, CheckList>;
+  using value_type = bool;
+  static constexpr value_type value = AL::FoldLT<And2_t, true, CheckList>;
 };
 
 template<class TList, class T>
@@ -623,14 +623,13 @@ template<class TList>
 struct HasElemWrappers_t {
 private:
   template<class T>
-  struct isClassValue_t {
-    static constexpr bool value = Values::detail::ClassValue<T>;
-  };
+  struct isClassValue_t : Bool_t<Values::detail::ClassValue<T>> {};
   using CheckList = TL::Map<isClassValue_t, TList>;
   using Check = TL::FoldL<And_w, Bool_t<true>, CheckList>;
 
 public:
-  static constexpr bool value = Check::value;
+  using value_type = bool;
+  static constexpr value_type value = Check::value;
 };
 
 template<class TList>

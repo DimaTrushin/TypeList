@@ -76,7 +76,8 @@ private:
   using U = Values::TypeOf<y>;
 
 public:
-  static constexpr bool value = areSame2<T, U> && (x == y);
+  using value_type = bool;
+  static constexpr value_type value = areSame2<T, U> && (x == y);
 };
 } // namespace detail
 
@@ -200,7 +201,8 @@ private:
   using areAllSame = And_w<isAsFirstOne<TLists>...>;
 
 public:
-  static constexpr bool value = areAllSame::value;
+  using value_type = bool;
+  static constexpr value_type value = areAllSame::value;
 };
 
 template<template<auto...> class TList, auto... Es>
@@ -330,9 +332,7 @@ struct SizeImpl {
 };
 
 template<template<auto...> class TList, auto... Es>
-struct SizeImpl<TList<Es...>> {
-  static constexpr int value = sizeof...(Es);
-};
+struct SizeImpl<TList<Es...>> : Int_t<sizeof...(Es)> {};
 } // namespace detail
 
 template<class TList>
@@ -359,9 +359,7 @@ struct isEmptyImpl {
 };
 
 template<class TList>
-struct isEmptyImpl<TList, true> {
-  static constexpr bool value = Size<TList> == 0;
-};
+struct isEmptyImpl<TList, true> : Bool_t<(Size<TList> == 0)> {};
 } // namespace detail
 
 template<class TList>
@@ -416,6 +414,7 @@ struct FrontImpl {
 template<template<auto...> class TList, auto E1, auto... Es>
 struct FrontImpl<TList<E1, Es...>, true> {
   static constexpr auto value = E1;
+  using value_type = Values::TypeOf<value>;
 };
 } // namespace detail
 
@@ -782,6 +781,7 @@ struct BackImpl {
 template<class TList>
 struct BackImpl<TList, true> {
   static constexpr auto value = Front<Reverse<TList>>;
+  using value_type = Values::TypeOf<value>;
 };
 } // namespace detail
 
@@ -914,9 +914,7 @@ using Slice_u = typename Slice_w<WList, WBegin, WEnd>::type;
 namespace detail {
 
 template<class TList, int size>
-struct HeadCheckImpl {
-  static constexpr bool value = isList<TList> && size >= 0;
-};
+struct HeadCheckImpl : Bool_t<(isList<TList> && size >= 0)> {};
 
 template<class TList, int size>
 constexpr bool HeadCheck = HeadCheckImpl<TList, size>::value;
@@ -1005,6 +1003,7 @@ struct AtImpl {
 template<class TList, int index>
 struct AtImpl<TList, index, true> {
   static constexpr auto value = Front<PopFront<TList, index>>;
+  using value_type = Values::TypeOf<value>;
 };
 } // namespace detail
 
@@ -1239,11 +1238,13 @@ struct FoldLFImpl {
 template<auto Op, auto E0, template<auto...> class TList, auto E1, auto... Es>
 struct FoldLFImpl<Op, E0, TList<E1, Es...>> {
   static constexpr auto value = FoldLF<Op, Op(E0, E1), TList<Es...>>;
+  using value_type = Values::TypeOf<value>;
 };
 
 template<auto Op, class T, T E0, template<auto...> class TList>
 struct FoldLFImpl<Op, E0, TList<>> {
   static constexpr T value = E0;
+  using value_type = T;
 };
 
 template<template<auto, auto> class Op, auto E0, class TList>
@@ -1256,12 +1257,14 @@ template<template<auto, auto> class Op, auto E0, template<auto...> class TList,
          auto E1, auto... Es>
 struct FoldLTImpl<Op, E0, TList<E1, Es...>> {
   static constexpr auto value = FoldLT<Op, Op<E0, E1>::value, TList<Es...>>;
+  using value_type = Values::TypeOf<value>;
 };
 
 template<class T, template<auto, auto> class Op, T E0,
          template<auto...> class TList>
 struct FoldLTImpl<Op, E0, TList<>> {
   static constexpr T value = E0;
+  using value_type = T;
 };
 
 template<class Op, auto E0, class TList>
@@ -1273,11 +1276,13 @@ struct FoldLCImpl {
 template<class Op, auto E0, template<auto...> class TList, auto E1, auto... Es>
 struct FoldLCImpl<Op, E0, TList<E1, Es...>> {
   static constexpr auto value = FoldLC<Op, Op()(E0, E1), TList<Es...>>;
+  using value_type = Values::TypeOf<value>;
 };
 
 template<class T, class Op, T E0, template<auto...> class TList>
 struct FoldLCImpl<Op, E0, TList<>> {
   static constexpr T value = E0;
+  using value_type = T;
 };
 
 template<auto Op, class TList, bool isCorrect>
@@ -1291,6 +1296,7 @@ struct FoldL0FImpl {
 template<auto Op, class TList>
 struct FoldL0FImpl<Op, TList, true> {
   static constexpr auto value = FoldLF<Op, Front<TList>, PopFront<TList>>;
+  using value_type = Values::TypeOf<value>;
 };
 
 template<template<auto, auto> class Op, class TList, bool isCorrect>
@@ -1304,6 +1310,7 @@ struct FoldL0TImpl {
 template<template<auto, auto> class Op, class TList>
 struct FoldL0TImpl<Op, TList, true> {
   static constexpr auto value = FoldLT<Op, Front<TList>, PopFront<TList>>;
+  using value_type = Values::TypeOf<value>;
 };
 
 template<class Op, class TList, bool isCorrect>
@@ -1317,6 +1324,7 @@ struct FoldL0CImpl {
 template<class Op, class TList>
 struct FoldL0CImpl<Op, TList, true> {
   static constexpr auto value = FoldLC<Op, Front<TList>, PopFront<TList>>;
+  using value_type = Values::TypeOf<value>;
 };
 } // namespace detail
 
@@ -1470,11 +1478,13 @@ private:
 
 public:
   static constexpr auto value = FoldRF<Op, PopBack<List>, Op(Back<List>, En)>;
+  using value_type = Values::TypeOf<value>;
 };
 
 template<auto Op, class T, T En, template<auto...> class TList>
 struct FoldRFImpl<Op, TList<>, En> {
   static constexpr T value = En;
+  using value_type = T;
 };
 
 template<template<auto, auto> class Op, class TList, auto En>
@@ -1492,12 +1502,14 @@ private:
 public:
   static constexpr auto value =
       FoldRT<Op, PopBack<List>, Op<Back<List>, En>::value>;
+  using value_type = Values::TypeOf<value>;
 };
 
 template<class T, template<auto, auto> class Op, T En,
          template<auto...> class TList>
 struct FoldRTImpl<Op, TList<>, En> {
   static constexpr T value = En;
+  using value_type = T;
 };
 
 template<class Op, class TList, auto En>
@@ -1513,11 +1525,13 @@ private:
 
 public:
   static constexpr auto value = FoldRC<Op, PopBack<List>, Op()(Back<List>, En)>;
+  using value_type = Values::TypeOf<value>;
 };
 
 template<class T, class Op, T En, template<auto...> class TList>
 struct FoldRCImpl<Op, TList<>, En> {
   static constexpr T value = En;
+  using value_type = T;
 };
 
 template<auto Op, class TList, bool isCorrect>
@@ -1531,6 +1545,7 @@ struct FoldR0FImpl {
 template<auto Op, class TList>
 struct FoldR0FImpl<Op, TList, true> {
   static constexpr auto value = FoldRF<Op, PopBack<TList>, Back<TList>>;
+  using value_type = Values::TypeOf<value>;
 };
 
 template<template<auto, auto> class Op, class TList, bool isCorrect>
@@ -1544,6 +1559,7 @@ struct FoldR0TImpl {
 template<template<auto, auto> class Op, class TList>
 struct FoldR0TImpl<Op, TList, true> {
   static constexpr auto value = FoldRT<Op, PopBack<TList>, Back<TList>>;
+  using value_type = Values::TypeOf<value>;
 };
 
 template<class Op, class TList, bool isCorrect>
@@ -1557,6 +1573,7 @@ struct FoldR0CImpl {
 template<class Op, class TList>
 struct FoldR0CImpl<Op, TList, true> {
   static constexpr auto value = FoldRC<Op, PopBack<TList>, Back<TList>>;
+  using value_type = Values::TypeOf<value>;
 };
 } // namespace detail
 //--------------------------------------------------------------------------------
@@ -1583,7 +1600,8 @@ struct CountImpl<TList, E, true> {
   }
 
 public:
-  static constexpr int value = FoldLF<add, 0, CountList>;
+  using value_type = int;
+  static constexpr value_type value = FoldLF<add, 0, CountList>;
 };
 } // namespace detail
 
@@ -1611,9 +1629,7 @@ struct ContainsImpl {
 };
 
 template<class TList, auto E>
-struct ContainsImpl<TList, E, true> {
-  static constexpr bool value = Count<TList, E> > 0;
-};
+struct ContainsImpl<TList, E, true> : Bool_t<(Count<TList, E> > 0)> {};
 } // namespace detail
 
 template<class TList, auto E>
@@ -1663,12 +1679,14 @@ private:
   template<class List, auto R>
   struct IndexOfFirstNonEmpty_t {
     static constexpr int temp = IndexOfFirst<PopFront<List>, R>;
-    static constexpr int value =
+    using value_type = int;
+    static constexpr value_type value =
         (Equal<Front<List>, R> ? 0 : (temp == -1 ? -1 : 1 + temp));
   };
 
 public:
-  static constexpr int value =
+  using value_type = int;
+  static constexpr value_type value =
       IfElse_w<isEmpty<TList>, Int_t<-1>,
                IndexOfFirstNonEmpty_t<TList, E>>::value;
 };
@@ -1690,7 +1708,9 @@ struct IndexOfLastImpl<TList, E, true> {
   static constexpr int reverse = IndexOfFirst<Reverse<TList>, E>;
 
 public:
-  static constexpr int value = (reverse == -1 ? -1 : Size<TList> - 1 - reverse);
+  using value_type = int;
+  static constexpr value_type value =
+      (reverse == -1 ? -1 : Size<TList> - 1 - reverse);
 };
 } // namespace detail
 
@@ -2088,6 +2108,7 @@ private:
   template<auto x>
   struct ReplaceEToN {
     static constexpr auto value = (Equal<x, E> ? N : x);
+    using value_type = Values::TypeOf<value>;
   };
 
 public:
