@@ -12,6 +12,7 @@ namespace Logic = ext::Logic;
 using Logic::IfElse;
 using Logic::IfElse_t;
 using Logic::IfElse_u;
+using Logic::IfElse_v;
 using Logic::IfElse_w;
 
 using Logic::And;
@@ -1244,13 +1245,16 @@ using MapC_u = typename MapC_w<WF, WList>::type;
 
 namespace detail {
 
-template<auto Op, auto E0, class TList>
+template<auto Op, auto E0, class TList,
+         bool isCorrect = ListAndElementCheck<TList, E0>>
 struct FoldLFImpl;
 
-template<template<auto, auto> class Op, auto E0, class TList>
+template<template<auto, auto> class Op, auto E0, class TList,
+         bool isCorrect = ListAndElementCheck<TList, E0>>
 struct FoldLTImpl;
 
-template<class Op, auto E0, class TList>
+template<class Op, auto E0, class TList,
+         bool isCorrect = ListAndElementCheck<TList, E0>>
 struct FoldLCImpl;
 
 template<auto Op, class TList, bool = isNonEmptyList<TList>>
@@ -1340,7 +1344,7 @@ constexpr auto FoldL0C_u = FoldL0C_w<WOp, WList>::value;
 
 namespace detail {
 
-template<auto Op, auto E0, class TList>
+template<auto Op, auto E0, class TList, bool isCorrect>
 struct FoldLFImpl {
   static_assert(isList<TList>,
                 "The third argument of FoldL MUST be an element list!");
@@ -1350,17 +1354,27 @@ struct FoldLFImpl {
       "type of elements of the element list!");
 };
 
-// TO DO
-// NO Unpacking
-template<auto Op, class T, T E0, template<class U, U...> class TList, T E1,
-         T... Es>
-struct FoldLFImpl<Op, E0, TList<T, E1, Es...>>
-    : FoldLF_t<Op, Op(E0, E1), TList<T, Es...>> {};
+template<auto Op, class TList, class T, T E0>
+struct FoldLFImpl<Op, E0, TList, true> {
+private:
+  template<class Wx, class Wy>
+  struct Op_w {
+    static constexpr auto value = Op(Wx::value, Wy::value);
+    using value_type = Values::TypeOf<value>;
+  };
+  struct WOp {
+    static constexpr auto value = Op;
+    using value_type = Values::TypeOf<value>;
+  };
 
-template<auto Op, class T, T E0, template<class U, U...> class TList>
-struct FoldLFImpl<Op, E0, TList<T>> : Value_t<T, E0> {};
+public:
+  static constexpr auto value = IfElse_v<
+      isEmptyList<TList>, Value_t<T, E0>,
+      FoldLF_w<WOp, Op_w<Value_t<T, E0>, Front_t<TList>>, PopFront_t<TList>>>;
+  using value_type = Values::TypeOf<value>;
+};
 
-template<template<auto, auto> class Op, auto E0, class TList>
+template<template<auto, auto> class Op, auto E0, class TList, bool isCorrect>
 struct FoldLTImpl {
   static_assert(isList<TList>,
                 "The third argument of FoldL MUST be an element list!");
@@ -1370,18 +1384,27 @@ struct FoldLTImpl {
                 "type of elements of the element list!");
 };
 
-// TO DO
-// NO Unpacking
-template<class T, template<T, T> class Op, T E0,
-         template<class U, U...> class TList, T E1, T... Es>
-struct FoldLTImpl<Op, E0, TList<T, E1, Es...>>
-    : FoldLT_t<Op, Op<E0, E1>::value, TList<T, Es...>> {};
+template<template<auto, auto> class Op, class T, T E0, class TList>
+struct FoldLTImpl<Op, E0, TList, true> {
+private:
+  struct WOp {
+    template<auto x, auto y>
+    using type = Op<x, y>;
+  };
+  template<class WE0, class WE1>
+  struct Op_w {
+    static constexpr auto value = Op<WE0::value, WE1::value>::value;
+    using value_type = Values::TypeOf<value>;
+  };
 
-template<class T, template<T, T> class Op, T E0,
-         template<class U, U...> class TList>
-struct FoldLTImpl<Op, E0, TList<T>> : Value_t<T, E0> {};
+public:
+  static constexpr auto value = IfElse_v<
+      isEmptyList<TList>, Value_t<T, E0>,
+      FoldLT_w<WOp, Op_w<Value_t<T, E0>, Front_t<TList>>, PopFront_t<TList>>>;
+  using value_type = Values::TypeOf<value>;
+};
 
-template<class Op, auto E0, class TList>
+template<class Op, auto E0, class TList, bool isCorrect>
 struct FoldLCImpl {
   static_assert(isList<TList>,
                 "The third argument of FoldL MUST be an element list!");
@@ -1391,15 +1414,24 @@ struct FoldLCImpl {
                 "type of elements of the element list!");
 };
 
-// TO DO
-// NO Unpacking
-template<class T, class Op, T E0, template<class U, U...> class TList, T E1,
-         T... Es>
-struct FoldLCImpl<Op, E0, TList<T, E1, Es...>>
-    : FoldLC_t<Op, Op()(E0, E1), TList<T, Es...>> {};
+template<class T, class Op, T E0, class TList>
+struct FoldLCImpl<Op, E0, TList, true> {
+private:
+  struct WOp {
+    using type = Op;
+  };
+  template<class WE1, class WE2>
+  struct Op_w {
+    static constexpr auto value = Op()(WE1::value, WE2::value);
+    using value_type = Values::TypeOf<value>;
+  };
 
-template<class T, class Op, T E0, template<class U, U...> class TList>
-struct FoldLCImpl<Op, E0, TList<T>> : Value_t<T, E0> {};
+public:
+  static constexpr auto value = IfElse_v<
+      isEmptyList<TList>, Value_t<T, E0>,
+      FoldLC_w<WOp, Op_w<Value_t<T, E0>, Front_t<TList>>, PopFront_t<TList>>>;
+  using value_type = Values::TypeOf<value>;
+};
 
 template<auto Op, class TList, bool isCorrect>
 struct FoldL0FImpl {
@@ -1479,13 +1511,16 @@ constexpr auto ReduceC_u = ReduceC_w<WOp, WList>::value;
 
 namespace detail {
 
-template<auto Op, class TList, auto En>
+template<auto Op, class TList, auto En,
+         bool isCorrect = ListAndElementCheck<TList, En>>
 struct FoldRFImpl;
 
-template<template<auto, auto> class Op, class TList, auto En>
+template<template<auto, auto> class Op, class TList, auto En,
+         bool isCorrect = ListAndElementCheck<TList, En>>
 struct FoldRTImpl;
 
-template<class Op, class TList, auto En>
+template<class Op, class TList, auto En,
+         bool isCorrect = ListAndElementCheck<TList, En>>
 struct FoldRCImpl;
 
 template<auto Op, class TList, bool isCorrect = isNonEmptyList<TList>>
@@ -1575,7 +1610,7 @@ constexpr auto FoldR0C_u = FoldR0C_w<WOp, WList>::value;
 
 namespace detail {
 
-template<auto Op, class TList, auto En>
+template<auto Op, class TList, auto En, bool isCorrect>
 struct FoldRFImpl {
   static_assert(isList<TList>,
                 "The second argument of FoldR MUST be an element list!");
@@ -1585,24 +1620,27 @@ struct FoldRFImpl {
                 "type of elements of the element list!");
 };
 
-// TO DO
-// NO Unpacking
-template<auto Op, class T, T En, template<class U, U...> class TList, T E1,
-         T... Es>
-struct FoldRFImpl<Op, TList<T, E1, Es...>, En> {
+template<auto Op, class T, T En, class TList>
+struct FoldRFImpl<Op, TList, En, true> {
 private:
-  using List = TList<T, E1, Es...>;
+  template<class Wx, class Wy>
+  struct Op_w {
+    static constexpr auto value = Op(Wx::value, Wy::value);
+    using value_type = Values::TypeOf<value>;
+  };
+  struct WOp {
+    static constexpr auto value = Op;
+    using value_type = Values::TypeOf<value>;
+  };
 
 public:
-  using value_type = T;
-  static constexpr value_type value =
-      FoldRF<Op, PopBack<List>, Op(Back<List>, En)>;
+  static constexpr auto value = IfElse_v<
+      isEmptyList<TList>, Value_t<T, En>,
+      FoldRF_w<WOp, PopBack_t<TList>, Op_w<Back_t<TList>, Value_t<T, En>>>>;
+  using value_type = Values::TypeOf<value>;
 };
 
-template<auto Op, class T, T En, template<class U, U...> class TList>
-struct FoldRFImpl<Op, TList<T>, En> : Value_t<T, En> {};
-
-template<template<auto, auto> class Op, class TList, auto En>
+template<template<auto, auto> class Op, class TList, auto En, bool isCorrect>
 struct FoldRTImpl {
   static_assert(isList<TList>,
                 "The third argument of FoldR MUST be an element list!");
@@ -1612,25 +1650,27 @@ struct FoldRTImpl {
                 "type of elements of the element list!");
 };
 
-// TO DO
-// NO Unpacking
-template<class T, template<T, T> class Op, T En,
-         template<class U, U...> class TList, T E1, T... Es>
-struct FoldRTImpl<Op, TList<T, E1, Es...>, En> {
+template<template<auto, auto> class Op, class T, T En, class TList>
+struct FoldRTImpl<Op, TList, En, true> {
 private:
-  using List = TList<T, E1, Es...>;
+  struct WOp {
+    template<auto x, auto y>
+    using type = Op<x, y>;
+  };
+  template<class WE0, class WE1>
+  struct Op_w {
+    static constexpr auto value = Op<WE0::value, WE1::value>::value;
+    using value_type = Values::TypeOf<value>;
+  };
 
 public:
-  using value_type = T;
-  static constexpr value_type value =
-      FoldRT<Op, PopBack<List>, Op<Back<List>, En>::value>;
+  static constexpr auto value = IfElse_v<
+      isEmptyList<TList>, Value_t<T, En>,
+      FoldRT_w<WOp, PopBack_t<TList>, Op_w<Back_t<TList>, Value_t<T, En>>>>;
+  using value_type = Values::TypeOf<value>;
 };
 
-template<class T, template<T, T> class Op, T En,
-         template<class U, U...> class TList>
-struct FoldRTImpl<Op, TList<T>, En> : Value_t<T, En> {};
-
-template<class Op, class TList, auto En>
+template<class Op, class TList, auto En, bool isCorrect>
 struct FoldRCImpl {
   static_assert(isList<TList>,
                 "The third argument of FoldR MUST be an element list!");
@@ -1640,22 +1680,24 @@ struct FoldRCImpl {
                 "type of elements of the element list!");
 };
 
-// TO DO
-// NO Unpacking
-template<class T, class Op, T En, template<class U, U...> class TList, T E1,
-         T... Es>
-struct FoldRCImpl<Op, TList<T, E1, Es...>, En> {
+template<class Op, class TList, class T, T En>
+struct FoldRCImpl<Op, TList, En, true> {
 private:
-  using List = TList<T, E1, Es...>;
+  struct WOp {
+    using type = Op;
+  };
+  template<class WE0, class WE1>
+  struct Op_w {
+    static constexpr auto value = Op()(WE0::value, WE1::value);
+    using value_type = Values::TypeOf<value>;
+  };
 
 public:
-  using value_type = T;
-  static constexpr value_type value =
-      FoldRC<Op, PopBack<List>, Op()(Back<List>, En)>;
+  static constexpr auto value = IfElse_v<
+      isEmptyList<TList>, Value_t<T, En>,
+      FoldRC_w<WOp, PopBack_t<TList>, Op_w<Back_t<TList>, Value_t<T, En>>>>;
+  using value_type = Values::TypeOf<value>;
 };
-
-template<class T, class Op, T En, template<class U, U...> class TList>
-struct FoldRCImpl<Op, TList<T>, En> : Value_t<T, En> {};
 
 template<auto Op, class TList, bool isCorrect>
 struct FoldR0FImpl {
@@ -1821,8 +1863,7 @@ private:
 public:
   using value_type = int;
   static constexpr value_type value =
-      IfElse_w<isEmpty<TList>, Int_t<-1>,
-               IndexOfFirstNonEmpty_t<TList, E>>::value;
+      IfElse_v<isEmpty<TList>, Int_t<-1>, IndexOfFirstNonEmpty_t<TList, E>>;
 };
 } // namespace detail
 //--------------------------------------------------------------------------------

@@ -46,6 +46,9 @@ template<bool condition, class W1, class W2>
 struct IfElse_w : detail::IfElseImpl<condition, W1, W2> {};
 
 template<bool condition, class W1, class W2>
+constexpr auto IfElse_v = IfElse_w<condition, W1, W2>::value;
+
+template<bool condition, class W1, class W2>
 using IfElse_u = typename IfElse_w<condition, W1, W2>::type;
 
 template<bool condition, class T1, class T2>

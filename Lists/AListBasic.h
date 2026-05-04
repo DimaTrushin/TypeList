@@ -12,6 +12,7 @@ namespace Logic = ext::Logic;
 using Logic::IfElse;
 using Logic::IfElse_t;
 using Logic::IfElse_u;
+using Logic::IfElse_v;
 using Logic::IfElse_w;
 
 using Logic::And;
@@ -1687,8 +1688,7 @@ private:
 public:
   using value_type = int;
   static constexpr value_type value =
-      IfElse_w<isEmpty<TList>, Int_t<-1>,
-               IndexOfFirstNonEmpty_t<TList, E>>::value;
+      IfElse_v<isEmpty<TList>, Int_t<-1>, IndexOfFirstNonEmpty_t<TList, E>>;
 };
 } // namespace detail
 //--------------------------------------------------------------------------------
