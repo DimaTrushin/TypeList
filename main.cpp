@@ -1911,6 +1911,19 @@ void test() {
 }
 } // namespace ArgDispatch
 
+namespace FindFix {
+using namespace ext;
+
+using EList1 = EL::List<int, 1, 2, 3, 4>;
+using EList2 = EL::Reverse<EList1>;
+using EList3 = EL::SortF<[](int x, int y) { return x < y; }, EList2>;
+
+void test() {
+  std::cout << "max = " << EL::Max<EList1> << '\n';
+  std::cout << EList3{} << '\n';
+}
+} // namespace FindFix
+
 int main() {
   GeneralTest::test();
   MapTest::test();
@@ -1931,5 +1944,6 @@ int main() {
   String::test();
   Lists::test();
   ArgDispatch::test();
+  FindFix::test();
   return 0;
 }

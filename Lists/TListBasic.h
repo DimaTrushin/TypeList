@@ -1689,34 +1689,34 @@ using ReplaceAll_u = typename ReplaceAll_w<WList, WT, WU>::type;
 // Find
 //--------------------------------------------------------------------------------
 
-namespace detail {
+// namespace detail {
 
-template<template<class, class> class P, class TList,
-         bool isCorrect = isNonEmptyList<TList>>
-struct FindImpl {
-  static_assert(isList<TList>,
-                "The second argument of Find MUST be a type list!");
-  static_assert(Imply_u<isList_t<TList>, isNonEmptyList_t<TList>>,
-                "The second argument of Find MUST be non-empty!");
-};
+// template<template<class, class> class P, class TList,
+//          bool isCorrect = isNonEmptyList<TList>>
+// struct FindImpl {
+//   static_assert(isList<TList>,
+//                 "The second argument of Find MUST be a type list!");
+//   static_assert(Imply_u<isList_t<TList>, isNonEmptyList_t<TList>>,
+//                 "The second argument of Find MUST be non-empty!");
+// };
 
-template<template<class, class> class P, class TList>
-struct FindImpl<P, TList, true> {
-  using type = FoldL0<P, TList>;
-};
-} // namespace detail
+// template<template<class, class> class P, class TList>
+// struct FindImpl<P, TList, true> {
+//   using type = FoldL0<P, TList>;
+// };
+// } // namespace detail
 
-template<template<class, class> class P, class TList>
-struct Find_t : detail::FindImpl<P, TList> {};
+// template<template<class, class> class P, class TList>
+// struct Find_t : detail::FindImpl<P, TList> {};
 
-template<template<class, class> class P, class TList>
-using Find = typename Find_t<P, TList>::type;
+// template<template<class, class> class P, class TList>
+// using Find = typename Find_t<P, TList>::type;
 
-template<class WP, class WList>
-struct Find_w : Find_t<WP::template type, typename WList::type> {};
+// template<class WP, class WList>
+// struct Find_w : Find_t<WP::template type, typename WList::type> {};
 
-template<class WP, class WList>
-using Find_u = typename Find_w<WP, WList>::type;
+// template<class WP, class WList>
+// using Find_u = typename Find_w<WP, WList>::type;
 //--------------------------------------------------------------------------------
 // Sort
 //--------------------------------------------------------------------------------
@@ -1755,7 +1755,7 @@ private:
   struct SortNonEmpty_t {
     template<class T, class U>
     struct Min : IfElse<Pr<T, U>::value, T, U> {};
-    using min = Find<Min, List>;
+    using min = FoldL0<Min, List>;
     using Tail = EraseFirst<List, min>;
     using SortedTail = Sort<Pr, Tail>;
     using type = Prepend1<min, SortedTail>;

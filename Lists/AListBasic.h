@@ -2129,13 +2129,6 @@ struct ReplaceAll_w : ReplaceAll_t<typename WList::type, WE::value, WN::value> {
 template<class WList, class WE, class WN>
 using ReplaceAll_u = typename ReplaceAll_w<WList, WE, WN>::type;
 //--------------------------------------------------------------------------------
-// Find  /// This is not a good thing
-//--------------------------------------------------------------------------------
-
-// TO DO
-// ??
-
-//--------------------------------------------------------------------------------
 // Sort  /// This is not a good thing
 //--------------------------------------------------------------------------------
 

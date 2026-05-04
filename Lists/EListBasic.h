@@ -2375,78 +2375,80 @@ using ReplaceAll_u = typename ReplaceAll_w<WList, WE, WN>::type;
 // Find
 //--------------------------------------------------------------------------------
 
-namespace detail {
+// namespace detail {
 
-template<auto P, class TList, bool isCorrect = isNonEmptyList<TList>>
-struct FindFImpl {
-  static_assert(isList<TList>,
-                "The second argument of Find MUST be an element list!");
-  static_assert(Imply_u<isList_t<TList>, isNonEmptyList_t<TList>>,
-                "The second argument of Find MUST be non-empty!");
-};
+// template<auto P, class TList, bool isCorrect = isNonEmptyList<TList>>
+// struct FindFImpl {
+//   static_assert(isList<TList>,
+//                 "The second argument of Find MUST be an element list!");
+//   static_assert(Imply_u<isList_t<TList>, isNonEmptyList_t<TList>>,
+//                 "The second argument of Find MUST be non-empty!");
+// };
 
-template<auto P, class TList>
-struct FindFImpl<P, TList, true> : Value_t<TypeOf<TList>, FoldL0F<P, TList>> {};
+// template<auto P, class TList>
+// struct FindFImpl<P, TList, true> : Value_t<TypeOf<TList>, FoldL0F<P, TList>>
+// {};
 
-template<template<auto, auto> class P, class TList,
-         bool isCorrect = isNonEmptyList<TList>>
-struct FindTImpl {
-  static_assert(isList<TList>,
-                "The second argument of Find MUST be an element list!");
-  static_assert(Imply_u<isList_t<TList>, isNonEmptyList_t<TList>>,
-                "The second argument of Find MUST be non-empty!");
-};
+// template<template<auto, auto> class P, class TList,
+//          bool isCorrect = isNonEmptyList<TList>>
+// struct FindTImpl {
+//   static_assert(isList<TList>,
+//                 "The second argument of Find MUST be an element list!");
+//   static_assert(Imply_u<isList_t<TList>, isNonEmptyList_t<TList>>,
+//                 "The second argument of Find MUST be non-empty!");
+// };
 
-template<template<auto, auto> class P, class TList>
-struct FindTImpl<P, TList, true> : Value_t<TypeOf<TList>, FoldL0T<P, TList>> {};
+// template<template<auto, auto> class P, class TList>
+// struct FindTImpl<P, TList, true> : Value_t<TypeOf<TList>, FoldL0T<P, TList>>
+// {};
 
-template<class P, class TList, bool isCorrect = isNonEmptyList<TList>>
-struct FindCImpl {
-  static_assert(isList<TList>,
-                "The second argument of Find MUST be an element list!");
-  static_assert(Imply_u<isList_t<TList>, isNonEmptyList_t<TList>>,
-                "The second argument of Find MUST be non-empty!");
-};
+// template<class P, class TList, bool isCorrect = isNonEmptyList<TList>>
+// struct FindCImpl {
+//   static_assert(isList<TList>,
+//                 "The second argument of Find MUST be an element list!");
+//   static_assert(Imply_u<isList_t<TList>, isNonEmptyList_t<TList>>,
+//                 "The second argument of Find MUST be non-empty!");
+// };
 
-template<class P, class TList>
-struct FindCImpl<P, TList, true> : Value_t<TypeOf<TList>, FoldL0C<P, TList>> {};
-} // namespace detail
+// template<class P, class TList>
+// struct FindCImpl<P, TList, true> : Value_t<TypeOf<TList>, FoldL0C<P, TList>>
+// {}; } // namespace detail
 
-template<auto P, class TList>
-struct FindF_t : detail::FindFImpl<P, TList> {};
+// template<auto P, class TList>
+// struct FindF_t : detail::FindFImpl<P, TList> {};
 
-template<auto P, class TList>
-constexpr auto FindF = FindF_t<P, TList>::value;
+// template<auto P, class TList>
+// constexpr auto FindF = FindF_t<P, TList>::value;
 
-template<class WP, class WList>
-struct FindF_w : FindF_t<WP::value, typename WList::type> {};
+// template<class WP, class WList>
+// struct FindF_w : FindF_t<WP::value, typename WList::type> {};
 
-template<class WP, class WList>
-constexpr auto FindF_u = FindF_w<WP, WList>::value;
+// template<class WP, class WList>
+// constexpr auto FindF_u = FindF_w<WP, WList>::value;
 
-template<template<auto, auto> class P, class TList>
-struct FindT_t : detail::FindTImpl<P, TList> {};
+// template<template<auto, auto> class P, class TList>
+// struct FindT_t : detail::FindTImpl<P, TList> {};
 
-template<template<auto, auto> class P, class TList>
-constexpr auto FindT = FindT_t<P, TList>::value;
+// template<template<auto, auto> class P, class TList>
+// constexpr auto FindT = FindT_t<P, TList>::value;
 
-template<class WP, class WList>
-struct FindT_w : FindT_t<WP::template type, typename WList::type> {};
+// template<class WP, class WList>
+// struct FindT_w : FindT_t<WP::template type, typename WList::type> {};
 
-template<class WP, class WList>
-constexpr auto FindT_u = FindT_w<WP, WList>::value;
+// template<class WP, class WList>
+// constexpr auto FindT_u = FindT_w<WP, WList>::value;
 
-template<class P, class TList>
-struct FindC_t : detail::FindCImpl<P, TList> {};
+// template<class P, class TList>
+// struct FindC_t : detail::FindCImpl<P, TList> {};
 
-template<class P, class TList>
-constexpr auto FindC = FindC_t<P, TList>::value;
+// template<class P, class TList>
+// constexpr auto FindC = FindC_t<P, TList>::value;
 
-template<class WP, class WList>
-struct FindC_w : FindC_t<typename WP::type, typename WList::type> {};
+// template<class WP, class WList>
+// struct FindC_w : FindC_t<typename WP::type, typename WList::type> {};
 
-template<class WP, class WList>
-constexpr auto FindC_u = FindC_w<WP, WList>::value;
+// template<class WP, class WList>
+// constexpr auto FindC_u = FindC_w<WP, WList>::value;
 //--------------------------------------------------------------------------------
 // Max, Min, Sum, Prod
 //--------------------------------------------------------------------------------
@@ -2469,7 +2471,7 @@ struct MaxImpl<TList, true> {
 
 public:
   using value_type = T;
-  static constexpr value_type value = FindT<max, TList>;
+  static constexpr value_type value = FoldL0T<max, TList>;
 };
 
 template<class TList, bool isCorrect = isNonEmptyList<TList>>
@@ -2489,7 +2491,7 @@ private:
 
 public:
   using value_type = T;
-  static constexpr value_type value = FindT<min, TList>;
+  static constexpr value_type value = FoldL0T<min, TList>;
 };
 
 template<class TList, bool isCorrect = isList<TList>>
@@ -2508,7 +2510,7 @@ private:
 
 public:
   using value_type = T;
-  static constexpr value_type value = FindT<sum, Prepend1<T{0}, TList>>;
+  static constexpr value_type value = FoldL0T<sum, Prepend1<T{0}, TList>>;
 };
 
 template<class TList, bool isCorrect = isList<TList>>
@@ -2526,7 +2528,7 @@ private:
 
 public:
   using value_type = T;
-  static constexpr value_type value = FindT<prod, Prepend1<T{1}, TList>>;
+  static constexpr value_type value = FoldL0T<prod, Prepend1<T{1}, TList>>;
 };
 } // namespace detail
 
@@ -2647,7 +2649,7 @@ private:
     static constexpr T min_T(T x, T y) {
       return (Pr(x, y) ? x : y);
     }
-    static constexpr T min = FindF<min_T, List>;
+    static constexpr T min = FoldL0F<min_T, List>;
     using Tail = EraseFirst<List, min>;
     using SortedTail = SortF<Pr, Tail>;
 
@@ -2674,7 +2676,7 @@ private:
     using T = TypeOf<List>;
     template<T x, T y>
     struct MinT : Value_t<T, (Pr<x, y>::value ? x : y)> {};
-    static constexpr T min = FindT<MinT, List>;
+    static constexpr T min = FoldL0T<MinT, List>;
     using Tail = EraseFirst<List, min>;
     using SortedTail = SortT<Pr, Tail>;
 
@@ -2704,7 +2706,7 @@ private:
         return (Pr()(x, y) ? x : y);
       }
     };
-    static constexpr T min = FindC<MinT, List>;
+    static constexpr T min = FoldL0C<MinT, List>;
     using Tail = EraseFirst<List, min>;
     using SortedTail = SortC<Pr, Tail>;
 
