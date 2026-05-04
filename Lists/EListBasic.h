@@ -1411,10 +1411,8 @@ struct FoldL0FImpl {
 };
 
 template<auto Op, class TList>
-struct FoldL0FImpl<Op, TList, true> {
-  static constexpr TypeOf<TList> value =
-      FoldLF<Op, Front<TList>, PopFront<TList>>;
-};
+struct FoldL0FImpl<Op, TList, true>
+    : Value_t<TypeOf<TList>, FoldLF<Op, Front<TList>, PopFront<TList>>> {};
 
 template<template<auto, auto> class Op, class TList, bool isCorrect>
 struct FoldL0TImpl {
@@ -1425,10 +1423,8 @@ struct FoldL0TImpl {
 };
 
 template<template<auto, auto> class Op, class TList>
-struct FoldL0TImpl<Op, TList, true> {
-  static constexpr TypeOf<TList> value =
-      FoldLT<Op, Front<TList>, PopFront<TList>>;
-};
+struct FoldL0TImpl<Op, TList, true>
+    : Value_t<TypeOf<TList>, FoldLT<Op, Front<TList>, PopFront<TList>>> {};
 
 template<class Op, class TList, bool isCorrect>
 struct FoldL0CImpl {
@@ -1439,10 +1435,8 @@ struct FoldL0CImpl {
 };
 
 template<class Op, class TList>
-struct FoldL0CImpl<Op, TList, true> {
-  static constexpr TypeOf<TList> value =
-      FoldLC<Op, Front<TList>, PopFront<TList>>;
-};
+struct FoldL0CImpl<Op, TList, true>
+    : Value_t<TypeOf<TList>, FoldLC<Op, Front<TList>, PopFront<TList>>> {};
 } // namespace detail
 
 template<auto Op, class TList>
@@ -1628,7 +1622,8 @@ private:
   using List = TList<T, E1, Es...>;
 
 public:
-  static constexpr T value =
+  using value_type = T;
+  static constexpr value_type value =
       FoldRT<Op, PopBack<List>, Op<Back<List>, En>::value>;
 };
 
@@ -1672,10 +1667,8 @@ struct FoldR0FImpl {
 };
 
 template<auto Op, class TList>
-struct FoldR0FImpl<Op, TList, true> {
-  static constexpr TypeOf<TList> value =
-      FoldRF<Op, PopBack<TList>, Back<TList>>;
-};
+struct FoldR0FImpl<Op, TList, true>
+    : Value_t<TypeOf<TList>, FoldRF<Op, PopBack<TList>, Back<TList>>> {};
 
 template<template<auto, auto> class Op, class TList, bool isCorrect>
 struct FoldR0TImpl {
@@ -1686,10 +1679,8 @@ struct FoldR0TImpl {
 };
 
 template<template<auto, auto> class Op, class TList>
-struct FoldR0TImpl<Op, TList, true> {
-  static constexpr TypeOf<TList> value =
-      FoldRT<Op, PopBack<TList>, Back<TList>>;
-};
+struct FoldR0TImpl<Op, TList, true>
+    : Value_t<TypeOf<TList>, FoldRT<Op, PopBack<TList>, Back<TList>>> {};
 
 template<class Op, class TList, bool isCorrect>
 struct FoldR0CImpl {
@@ -1700,10 +1691,8 @@ struct FoldR0CImpl {
 };
 
 template<class Op, class TList>
-struct FoldR0CImpl<Op, TList, true> {
-  static constexpr TypeOf<TList> value =
-      FoldRC<Op, PopBack<TList>, Back<TList>>;
-};
+struct FoldR0CImpl<Op, TList, true>
+    : Value_t<TypeOf<TList>, FoldRC<Op, PopBack<TList>, Back<TList>>> {};
 } // namespace detail
 //--------------------------------------------------------------------------------
 // Count
@@ -1825,12 +1814,14 @@ private:
   template<class List, auto R>
   struct IndexOfFirstNonEmpty_t {
     static constexpr int temp = IndexOfFirst<PopFront<List>, R>;
-    static constexpr int value =
+    using value_type = int;
+    static constexpr value_type value =
         (Front<List> == R ? 0 : (temp == -1 ? -1 : 1 + temp));
   };
 
 public:
-  static constexpr int value =
+  using value_type = int;
+  static constexpr value_type value =
       IfElse_w<isEmpty<TList>, Int_t<-1>,
                IndexOfFirstNonEmpty_t<TList, E>>::value;
 };
@@ -2185,6 +2176,13 @@ public:
       IfElse_u<isEmpty<RList>, Type_t<TList>, DiffNonEmpty_t<TList, RList>>;
 };
 } // namespace detail
+//--------------------------------------------------------------------------------
+// Intersect
+//--------------------------------------------------------------------------------
+
+// TO DO
+// with multiplicity
+
 //--------------------------------------------------------------------------------
 // NoDuplicates
 //--------------------------------------------------------------------------------
@@ -2729,10 +2727,10 @@ enum class MakeListStatus { Positive, Zero, Negative };
 
 template<class T, T begin, T end, T step>
 struct MakeListCheckImpl {
-  static constexpr MakeListStatus value =
-      (step > 0     ? MakeListStatus::Positive
-       : (step < 0) ? MakeListStatus::Negative
-                    : MakeListStatus::Zero);
+  using value_type = MakeListStatus;
+  static constexpr value_type value = (step > 0     ? MakeListStatus::Positive
+                                       : (step < 0) ? MakeListStatus::Negative
+                                                    : MakeListStatus::Zero);
 };
 
 template<class T, T begin, T end, T step>

@@ -74,7 +74,8 @@ private:
   };
 
 public:
-  static constexpr bool value =
+  using value_type = bool;
+  static constexpr value_type value =
       IfElse<TL::isEmpty<TList>, Bool_t<true>,
              HasSameTypeElemsNonEmpty_t<TList>>::value;
 };

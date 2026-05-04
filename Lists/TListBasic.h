@@ -1285,7 +1285,8 @@ private:
   template<class List, class R>
   struct IndexOfFirstNonEmpty_t {
     static constexpr int temp = IndexOfFirst<PopFront<List>, R>;
-    static constexpr int value =
+    using value_type = int;
+    static constexpr value_type value =
         (areSame2<Front<List>, R> ? 0 : (temp == -1 ? -1 : 1 + temp));
   };
 
@@ -1526,6 +1527,13 @@ public:
       IfElse_u<isEmpty<RList>, Type_t<TList>, DiffNonEmpty<TList, RList>>;
 };
 } // namespace detail
+//--------------------------------------------------------------------------------
+// Intersect
+//--------------------------------------------------------------------------------
+
+// TO DO
+// with multiplicity
+
 //--------------------------------------------------------------------------------
 // NoDuplicates
 //--------------------------------------------------------------------------------
