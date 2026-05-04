@@ -899,7 +899,7 @@ struct BackImpl {
 };
 
 template<class TList>
-struct BackImpl<TList, true> : Value_t<TypeOf<TList>, Front<Reverse<TList>>> {};
+struct BackImpl<TList, true> : Front_t<Reverse<TList>> {};
 } // namespace detail
 
 template<class TList>
@@ -1118,8 +1118,7 @@ struct AtImpl {
 };
 
 template<class TList, int index>
-struct AtImpl<TList, index, true>
-    : Value_t<TypeOf<TList>, Front<PopFront<TList, index>>> {};
+struct AtImpl<TList, index, true> : Front_t<PopFront<TList, index>> {};
 } // namespace detail
 
 template<class TList, int index>
@@ -1356,7 +1355,7 @@ struct FoldLFImpl {
 template<auto Op, class T, T E0, template<class U, U...> class TList, T E1,
          T... Es>
 struct FoldLFImpl<Op, E0, TList<T, E1, Es...>>
-    : Value_t<T, FoldLF<Op, Op(E0, E1), TList<T, Es...>>> {};
+    : FoldLF_t<Op, Op(E0, E1), TList<T, Es...>> {};
 
 template<auto Op, class T, T E0, template<class U, U...> class TList>
 struct FoldLFImpl<Op, E0, TList<T>> : Value_t<T, E0> {};
@@ -1376,7 +1375,7 @@ struct FoldLTImpl {
 template<class T, template<T, T> class Op, T E0,
          template<class U, U...> class TList, T E1, T... Es>
 struct FoldLTImpl<Op, E0, TList<T, E1, Es...>>
-    : Value_t<T, FoldLT<Op, Op<E0, E1>::value, TList<T, Es...>>> {};
+    : FoldLT_t<Op, Op<E0, E1>::value, TList<T, Es...>> {};
 
 template<class T, template<T, T> class Op, T E0,
          template<class U, U...> class TList>
@@ -1397,7 +1396,7 @@ struct FoldLCImpl {
 template<class T, class Op, T E0, template<class U, U...> class TList, T E1,
          T... Es>
 struct FoldLCImpl<Op, E0, TList<T, E1, Es...>>
-    : Value_t<T, FoldLC<Op, Op()(E0, E1), TList<T, Es...>>> {};
+    : FoldLC_t<Op, Op()(E0, E1), TList<T, Es...>> {};
 
 template<class T, class Op, T E0, template<class U, U...> class TList>
 struct FoldLCImpl<Op, E0, TList<T>> : Value_t<T, E0> {};
@@ -1412,7 +1411,7 @@ struct FoldL0FImpl {
 
 template<auto Op, class TList>
 struct FoldL0FImpl<Op, TList, true>
-    : Value_t<TypeOf<TList>, FoldLF<Op, Front<TList>, PopFront<TList>>> {};
+    : FoldLF_t<Op, Front<TList>, PopFront<TList>> {};
 
 template<template<auto, auto> class Op, class TList, bool isCorrect>
 struct FoldL0TImpl {
@@ -1424,7 +1423,7 @@ struct FoldL0TImpl {
 
 template<template<auto, auto> class Op, class TList>
 struct FoldL0TImpl<Op, TList, true>
-    : Value_t<TypeOf<TList>, FoldLT<Op, Front<TList>, PopFront<TList>>> {};
+    : FoldLT_t<Op, Front<TList>, PopFront<TList>> {};
 
 template<class Op, class TList, bool isCorrect>
 struct FoldL0CImpl {
@@ -1436,7 +1435,7 @@ struct FoldL0CImpl {
 
 template<class Op, class TList>
 struct FoldL0CImpl<Op, TList, true>
-    : Value_t<TypeOf<TList>, FoldLC<Op, Front<TList>, PopFront<TList>>> {};
+    : FoldLC_t<Op, Front<TList>, PopFront<TList>> {};
 } // namespace detail
 
 template<auto Op, class TList>
@@ -1668,7 +1667,7 @@ struct FoldR0FImpl {
 
 template<auto Op, class TList>
 struct FoldR0FImpl<Op, TList, true>
-    : Value_t<TypeOf<TList>, FoldRF<Op, PopBack<TList>, Back<TList>>> {};
+    : FoldRF_t<Op, PopBack<TList>, Back<TList>> {};
 
 template<template<auto, auto> class Op, class TList, bool isCorrect>
 struct FoldR0TImpl {
@@ -1680,7 +1679,7 @@ struct FoldR0TImpl {
 
 template<template<auto, auto> class Op, class TList>
 struct FoldR0TImpl<Op, TList, true>
-    : Value_t<TypeOf<TList>, FoldRT<Op, PopBack<TList>, Back<TList>>> {};
+    : FoldRT_t<Op, PopBack<TList>, Back<TList>> {};
 
 template<class Op, class TList, bool isCorrect>
 struct FoldR0CImpl {
@@ -1692,7 +1691,7 @@ struct FoldR0CImpl {
 
 template<class Op, class TList>
 struct FoldR0CImpl<Op, TList, true>
-    : Value_t<TypeOf<TList>, FoldRC<Op, PopBack<TList>, Back<TList>>> {};
+    : FoldRC_t<Op, PopBack<TList>, Back<TList>> {};
 } // namespace detail
 //--------------------------------------------------------------------------------
 // Count
