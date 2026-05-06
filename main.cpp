@@ -885,7 +885,7 @@ void test() {
 
   using List6 = List<1, 2, 3, 1, 2, 1, 1, 4, 6>;
   using Inds = ext3::IndicesOf<List6, 1>;
-  std::cout << "Inds.size = " << ext0::Size<Inds> << '\n';
+  std::cout << "Inds.size = " << ext3::Size<Inds> << '\n';
   std::cout << "IndexOfFirst = " << ext3::IndexOfFirst<List6, 2> << '\n';
   std::cout << "IndexOfLast = " << ext3::IndexOfLast<List6, 2> << '\n';
 

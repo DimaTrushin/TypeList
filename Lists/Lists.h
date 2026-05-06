@@ -681,24 +681,24 @@ using FromTList_u = typename FromTList_w<WList, WList1>::type;
 
 namespace detail {
 
-template<class TList, auto E, int start = 0>
+template<class TList, auto E, int start = 0, bool isCorrect = isList<TList>>
 struct IndicesOfImpl {
   static_assert(isList<TList>,
                 "The first argument of IndicesOf MUST be an element lists!");
 };
 
-template<template<auto...> class TList, auto E1, auto... Es, auto E, int start>
-struct IndicesOfImpl<TList<E1, Es...>, E, start> {
+template<class TList, auto E, int start>
+struct IndicesOfImpl<TList, E, start, true> {
 private:
-  using TailList = typename IndicesOfImpl<TList<Es...>, E, start + 1>::type;
+  template<class List, auto R, int s>
+  struct IndicesOfNonEmpty_t {
+    using TailList = typename IndicesOfImpl<PopFront<List>, R, s + 1>::type;
+    using type = IfElse<(Front<List> == R), Prepend1<s, TailList>, TailList>;
+  };
 
 public:
-  using type = IfElse<Equal<E1, E>, EL::Prepend1<start, TailList>, TailList>;
-};
-
-template<template<auto...> class TList, auto E, int start>
-struct IndicesOfImpl<TList<>, E, start> {
-  using type = EL::List<int>;
+  using type = IfElse_u<isEmpty<TList>, Type_t<TList>,
+                        IndicesOfNonEmpty_t<TList, E, start>>;
 };
 } // namespace detail
 
