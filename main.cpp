@@ -1918,9 +1918,33 @@ using EList1 = EL::List<int, 1, 2, 3, 4>;
 using EList2 = EL::Reverse<EList1>;
 using EList3 = EL::SortF<[](int x, int y) { return x < y; }, EList2>;
 
+template<int x>
+struct isEven_t : Logic::Bool_t<(x % 2 == 0)> {};
+
+struct IsEven {
+  constexpr bool operator()(int x) const noexcept {
+    return x % 2 == 0;
+  }
+};
+
 void test() {
   std::cout << "max = " << EL::Max<EList1> << '\n';
   std::cout << EList3{} << '\n';
+  std::cout
+      << "index = "
+      << EL::IndexOfFirstIfF<EList1, [](int x) { return x % 2 == 0; }> << '\n';
+  std::cout << "index = " << EL::IndexOfFirstIfT<EList1, isEven_t> << '\n';
+  std::cout << "index = " << EL::IndexOfFirstIfC<EList1, IsEven> << '\n';
+  std::cout
+      << "index = "
+      << EL::IndexOfLastIfF<EList1, [](int x) { return x % 2 == 0; }> << '\n';
+  std::cout << "index = " << EL::IndexOfLastIfT<EList1, isEven_t> << '\n';
+  std::cout << "index = " << EL::IndexOfLastIfC<EList1, IsEven> << '\n';
+  std::cout << "indices = "
+            << EL::IndicesOfIfF<EList1, [](int x) { return x % 2 == 0; }>{}
+            << '\n';
+  std::cout << "indices = " << EL::IndicesOfIfT<EList1, isEven_t>{} << '\n';
+  std::cout << "indices = " << EL::IndicesOfIfC<EList1, IsEven>{} << '\n';
 }
 } // namespace FindFix
 
