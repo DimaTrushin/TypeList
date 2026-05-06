@@ -1774,7 +1774,6 @@ public:
 // IndexOfLastIf
 //--------------------------------------------------------------------------------
 
-// TO DO
 namespace detail {
 
 template<class TList, auto f, bool isCorrect = isList<TList>>

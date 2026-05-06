@@ -1942,7 +1942,7 @@ struct IsIntAndEven {
   }
 };
 
-using AList1 = AL::List<1, 2., 3.f, 'c'>;
+using AList1 = AL::List<1, 2., 4, 3.f, 2, 'c'>;
 
 void test() {
   std::cout << "max = " << EL::Max<EList1> << '\n';
@@ -1975,6 +1975,9 @@ void test() {
             << AL::IndexOfLastIfT<AList1, isIntAndEven_t> << '\n';
   std::cout << "indexOfLastC = "
             << AL::IndexOfLastIfC<AList1, IsIntAndEven> << '\n';
+  std::cout << "indices = " << AL::IndicesOfIfT<AList1, isIntAndEven_t>{}
+            << '\n';
+  std::cout << "indices = " << AL::IndicesOfIfC<AList1, IsIntAndEven>{} << '\n';
 }
 } // namespace FindFix
 

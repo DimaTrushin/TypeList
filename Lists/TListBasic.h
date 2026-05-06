@@ -622,7 +622,6 @@ using Prepend_u = typename Prepend_w<WTs...>::type;
 
 namespace detail {
 
-// TO DO
 template<class T, class... Ts>
 struct PrependImpl {
   using type = Prepend1<T, Prepend<Ts...>>;

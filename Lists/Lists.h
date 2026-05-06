@@ -673,8 +673,108 @@ using FromTList_u = typename FromTList_w<WList, WList1>::type;
 // IndicesOfIf
 //--------------------------------------------------------------------------------
 
-// TO DO
+namespace detail {
 
+template<class TList, auto f, int start = 0, bool isCorrect = isList<TList>>
+struct IndicesOfIfFImpl {
+  static_assert(isList<TList>,
+                "The first argument of IndicesOf MUST be an element lists!");
+};
+
+template<class TList, auto f, int start>
+struct IndicesOfIfFImpl<TList, f, start, true> {
+private:
+  template<class List, auto g, int s>
+  struct IndicesOfIfFNonEmpty_t {
+    using TailList = typename IndicesOfIfFImpl<PopFront<List>, g, s + 1>::type;
+    using type = IfElse<g(Front<List>), Prepend1<s, TailList>, TailList>;
+  };
+
+public:
+  using type = IfElse_u<isEmpty<TList>, Type_t<TList>,
+                        IndicesOfIfFNonEmpty_t<TList, f, start>>;
+};
+
+template<class TList, template<auto> class F, int start = 0,
+         bool isCorrect = isList<TList>>
+struct IndicesOfIfTImpl {
+  static_assert(isList<TList>,
+                "The first argument of IndicesOf MUST be an element lists!");
+};
+
+template<class TList, template<auto> class F, int start>
+struct IndicesOfIfTImpl<TList, F, start, true> {
+private:
+  template<class List, template<auto> class G, int s>
+  struct IndicesOfIfTNonEmpty_t {
+    using TailList = typename IndicesOfIfTImpl<PopFront<List>, G, s + 1>::type;
+    using type = IfElse<G<Front<List>>::value, Prepend1<s, TailList>, TailList>;
+  };
+
+public:
+  using type = IfElse_u<isEmpty<TList>, Type_t<TList>,
+                        IndicesOfIfTNonEmpty_t<TList, F, start>>;
+};
+
+template<class TList, class F, int start = 0, bool isCorrect = isList<TList>>
+struct IndicesOfIfCImpl {
+  static_assert(isList<TList>,
+                "The first argument of IndicesOf MUST be an element lists!");
+};
+
+template<class TList, class F, int start>
+struct IndicesOfIfCImpl<TList, F, start, true> {
+private:
+  template<class List, class G, int s>
+  struct IndicesOfIfCNonEmpty_t {
+    using TailList = typename IndicesOfIfCImpl<PopFront<List>, G, s + 1>::type;
+    using type = IfElse<G()(Front<List>), Prepend1<s, TailList>, TailList>;
+  };
+
+public:
+  using type = IfElse_u<isEmpty<TList>, Type_t<TList>,
+                        IndicesOfIfCNonEmpty_t<TList, F, start>>;
+};
+
+} // namespace detail
+
+template<class TList, auto f>
+struct IndicesOfIfF_t : detail::IndicesOfIfFImpl<TList, f> {};
+
+template<class TList, auto f>
+using IndicesOfIfF = typename IndicesOfIfF_t<TList, f>::type;
+
+template<class WList, class WF>
+struct IndicesOfIfF_w : IndicesOfIfF_t<typename WList::type, WF::value> {};
+
+template<class WList, class WF>
+using IndicesOfIfF_u = typename IndicesOfIfF_w<WList, WF>::type;
+
+template<class TList, template<auto> class F>
+struct IndicesOfIfT_t : detail::IndicesOfIfTImpl<TList, F> {};
+
+template<class TList, template<auto> class F>
+using IndicesOfIfT = typename IndicesOfIfT_t<TList, F>::type;
+
+template<class WList, class WF>
+struct IndicesOfIfT_w
+    : IndicesOfIfT_t<typename WList::type, WF::template type> {};
+
+template<class WList, class WF>
+using IndicesOfIfT_u = typename IndicesOfIfT_w<WList, WF>::type;
+
+template<class TList, class F>
+struct IndicesOfIfC_t : detail::IndicesOfIfCImpl<TList, F> {};
+
+template<class TList, class F>
+using IndicesOfIfC = typename IndicesOfIfC_t<TList, F>::type;
+
+template<class WList, class WF>
+struct IndicesOfIfC_w
+    : IndicesOfIfC_t<typename WList::type, typename WF::type> {};
+
+template<class WList, class WF>
+using IndicesOfIfC_u = typename IndicesOfIfC_w<WList, WF>::type;
 //--------------------------------------------------------------------------------
 // IndicesOf
 //--------------------------------------------------------------------------------
