@@ -1252,14 +1252,86 @@ constexpr bool Contains_u = Contains_w<WList, WE>::value;
 // IndexOfFirstIf
 //--------------------------------------------------------------------------------
 
-// TO DO
+namespace detail {
 
+template<class TList, template<class> class P, bool isCorrect = isList<TList>>
+struct IndexOfFirstIfImpl;
+}
+
+template<class TList, template<class> class P>
+struct IndexOfFirstIf_t : detail::IndexOfFirstIfImpl<TList, P> {};
+
+template<class TList, template<class> class P>
+constexpr int IndexOfFirstIf = IndexOfFirstIf_t<TList, P>::value;
+
+template<class WList, class WP>
+struct IndexOfFirstIf_w
+    : IndexOfFirstIf_t<typename WList::type, WP::template type> {};
+
+template<class WList, class WP>
+constexpr int IndexOfFirstIf_u = IndexOfFirstIf_w<WList, WP>::value;
+
+namespace detail {
+
+template<class TList, template<class> class P, bool>
+struct IndexOfFirstIfImpl {
+  static_assert(isList<TList>,
+                "First argument of IndexOfFirst MUST be a type list!");
+};
+
+template<class TList, template<class> class P>
+struct IndexOfFirstIfImpl<TList, P, true> {
+private:
+  template<class List, template<class> class R>
+  struct IndexOfFirstIfNonEmpty_t {
+    static constexpr int temp = IndexOfFirstIf<PopFront<List>, R>;
+    using value_type = int;
+    static constexpr value_type value =
+        (R<Front<List>>::value ? 0 : (temp == -1 ? -1 : 1 + temp));
+  };
+
+public:
+  using value_type = int;
+  static constexpr value_type value =
+      IfElse_v<isEmpty<TList>, Int_t<-1>, IndexOfFirstIfNonEmpty_t<TList, P>>;
+};
+} // namespace detail
 //--------------------------------------------------------------------------------
 // IndexOfLastIf
 //--------------------------------------------------------------------------------
 
-// TO DO
+namespace detail {
 
+template<class TList, template<class> class P, bool isCorrect = isList<TList>>
+struct IndexOfLastIfImpl {
+  static_assert(isList<TList>,
+                "First argument of IndexOfLast MUST be a type list!");
+};
+
+template<class TList, template<class> class P>
+struct IndexOfLastIfImpl<TList, P, true> {
+private:
+  static constexpr int reverse = IndexOfFirstIf<Reverse<TList>, P>;
+
+public:
+  using value_type = int;
+  static constexpr value_type value =
+      (reverse == -1 ? -1 : Size<TList> - 1 - reverse);
+};
+} // namespace detail
+
+template<class TList, template<class> class P>
+struct IndexOfLastIf_t : detail::IndexOfLastIfImpl<TList, P> {};
+
+template<class TList, template<class> class P>
+constexpr int IndexOfLastIf = IndexOfLastIf_t<TList, P>::value;
+
+template<class WList, class WP>
+struct IndexOfLastIf_w
+    : IndexOfLastIf_t<typename WList::type, WP::template type> {};
+
+template<class WList, class WP>
+constexpr int IndexOfLastIf_u = IndexOfLastIf_w<WList, WP>::value;
 //--------------------------------------------------------------------------------
 // IndexOfFirst
 //--------------------------------------------------------------------------------

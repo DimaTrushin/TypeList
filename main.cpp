@@ -1944,6 +1944,11 @@ struct IsIntAndEven {
 
 using AList1 = AL::List<1, 2., 4, 3.f, 2, 'c'>;
 
+using TList1 = TL::List<int, const double, const int&, const char>;
+
+template<class T>
+struct IsConst : std::is_const<T> {};
+
 void test() {
   std::cout << "max = " << EL::Max<EList1> << '\n';
   std::cout << EList3{} << '\n';
@@ -1978,6 +1983,10 @@ void test() {
   std::cout << "indices = " << AL::IndicesOfIfT<AList1, isIntAndEven_t>{}
             << '\n';
   std::cout << "indices = " << AL::IndicesOfIfC<AList1, IsIntAndEven>{} << '\n';
+
+  std::cout << "index = " << TL::IndexOfFirstIf<TList1, IsConst> << '\n';
+  std::cout << "index = " << TL::IndexOfLastIf<TList1, IsConst> << '\n';
+  std::cout << "indices = " << TL::IndicesOfIf<TList1, IsConst>{} << '\n';
 }
 } // namespace FindFix
 

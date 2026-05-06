@@ -1136,6 +1136,47 @@ struct FromAList_w : FromAList_t<typename WList::type, WList1::template type> {
 template<class WList, class WList1>
 using FromAList_u = typename FromAList_w<WList, WList1>::type;
 //--------------------------------------------------------------------------------
+// IndicesOfIf
+//--------------------------------------------------------------------------------
+
+namespace detail {
+
+template<class TList, template<class> class P, int start = 0,
+         bool isCorrect = isList<TList>>
+struct IndicesOfIfImpl {
+  static_assert(isList<TList>,
+                "The first argument of IndicesOf MUST be a type list!");
+};
+
+template<class TList, template<class> class P, int start>
+struct IndicesOfIfImpl<TList, P, start, true> {
+private:
+  template<class List, template<class> class R, int s>
+  struct IndicesOfIfNonEmpty_t {
+    using TailList = typename IndicesOfIfImpl<PopFront<List>, R, s + 1>::type;
+    using type =
+        IfElse<R<Front<List>>::value, EL::Prepend1<s, TailList>, TailList>;
+  };
+
+public:
+  using type = IfElse_u<isEmpty<TList>, Type_t<EL::List<int>>,
+                        IndicesOfIfNonEmpty_t<TList, P, start>>;
+};
+} // namespace detail
+
+template<class TList, template<class> class P>
+struct IndicesOfIf_t : detail::IndicesOfIfImpl<TList, P> {};
+
+template<class TList, template<class> class P>
+using IndicesOfIf = typename IndicesOfIf_t<TList, P>::type;
+
+template<class WList, class WP>
+struct IndicesOfIf_w : IndicesOfIf_t<typename WList::type, WP::template type> {
+};
+
+template<class WList, class WP>
+using IndicesOfIf_u = typename IndicesOfIf_w<WList, WP>::type;
+//--------------------------------------------------------------------------------
 // IndicesOf
 //--------------------------------------------------------------------------------
 
