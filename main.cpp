@@ -1927,6 +1927,23 @@ struct IsEven {
   }
 };
 
+template<auto x>
+struct isIntAndEven_t : Logic::Bool_t<false> {};
+
+template<int x>
+struct isIntAndEven_t<x> : Logic::Bool_t<x % 2 == 0> {};
+
+struct IsIntAndEven {
+  constexpr bool operator()(auto) const noexcept {
+    return false;
+  }
+  constexpr bool operator()(int x) const noexcept {
+    return x % 2 == 0;
+  }
+};
+
+using AList1 = AL::List<1, 2., 3.f, 'c'>;
+
 void test() {
   std::cout << "max = " << EL::Max<EList1> << '\n';
   std::cout << EList3{} << '\n';
@@ -1945,6 +1962,19 @@ void test() {
             << '\n';
   std::cout << "indices = " << EL::IndicesOfIfT<EList1, isEven_t>{} << '\n';
   std::cout << "indices = " << EL::IndicesOfIfC<EList1, IsEven>{} << '\n';
+  std::cout
+      << "filtered = "
+      << AL::FilterF<[](auto x) { return std::is_same_v<decltype(x), int>; },
+                     AList1>{}
+      << '\n';
+  std::cout << "indexOfFirstT = "
+            << AL::IndexOfFirstIfT<AList1, isIntAndEven_t> << '\n';
+  std::cout << "indexOfFirstC = "
+            << AL::IndexOfFirstIfC<AList1, IsIntAndEven> << '\n';
+  std::cout << "indexOfLastT = "
+            << AL::IndexOfLastIfT<AList1, isIntAndEven_t> << '\n';
+  std::cout << "indexOfLastC = "
+            << AL::IndexOfLastIfC<AList1, IsIntAndEven> << '\n';
 }
 } // namespace FindFix
 

@@ -1645,6 +1645,225 @@ struct Contains_w : Contains_t<typename WList::type, WE::value> {};
 template<class WList, class WE>
 constexpr bool Contains_u = Contains_w<WList, WE>::value;
 //--------------------------------------------------------------------------------
+// IndexOfFirstIf
+//--------------------------------------------------------------------------------
+
+namespace detail {
+
+template<class TList, auto f, bool isCorrect = isList<TList>>
+struct IndexOfFirstIfFImpl;
+
+template<class TList, template<auto> class F, bool isCorrect = isList<TList>>
+struct IndexOfFirstIfTImpl;
+
+template<class TList, class F, bool isCorrect = isList<TList>>
+struct IndexOfFirstIfCImpl;
+} // namespace detail
+
+template<class TList, auto f>
+struct IndexOfFirstIfF_t : detail::IndexOfFirstIfFImpl<TList, f> {};
+
+template<class TList, auto f>
+constexpr int IndexOfFirstIfF = IndexOfFirstIfF_t<TList, f>::value;
+
+template<class WList, class WE>
+struct IndexOfFirstIfF_w : IndexOfFirstIfF_t<typename WList::type, WE::value> {
+};
+
+template<class WList, class WE>
+constexpr int IndexOfFirstIfF_u = IndexOfFirstIfF_w<WList, WE>::value;
+
+template<class TList, template<auto> class F>
+struct IndexOfFirstIfT_t : detail::IndexOfFirstIfTImpl<TList, F> {};
+
+template<class TList, template<auto> class F>
+constexpr int IndexOfFirstIfT = IndexOfFirstIfT_t<TList, F>::value;
+
+template<class WList, class WF>
+struct IndexOfFirstIfT_w
+    : IndexOfFirstIfT_t<typename WList::type, WF::template type> {};
+
+template<class WList, class WF>
+constexpr int IndexOfFirstIfT_u = IndexOfFirstIfT_w<WList, WF>::value;
+
+template<class TList, class F>
+struct IndexOfFirstIfC_t : detail::IndexOfFirstIfCImpl<TList, F> {};
+
+template<class TList, class F>
+constexpr int IndexOfFirstIfC = IndexOfFirstIfC_t<TList, F>::value;
+
+template<class WList, class WF>
+struct IndexOfFirstIfC_w
+    : IndexOfFirstIfC_t<typename WList::type, typename WF::type> {};
+
+template<class WList, class WF>
+constexpr int IndexOfFirstIfC_u = IndexOfFirstIfC_w<WList, WF>::value;
+
+namespace detail {
+
+template<class TList, auto f, bool isCorrect>
+struct IndexOfFirstIfFImpl {
+  static_assert(isList<TList>,
+                "First argument of IndexOfFirst MUST be an element list!");
+};
+
+template<class TList, auto f>
+struct IndexOfFirstIfFImpl<TList, f, true> {
+private:
+  template<class List, auto g>
+  struct IndexOfFirstIfFNonEmpty_t {
+    static constexpr int temp = IndexOfFirstIfF<PopFront<List>, g>;
+    using value_type = int;
+    static constexpr value_type value =
+        (g(Front<List>) ? 0 : (temp == -1 ? -1 : 1 + temp));
+  };
+
+public:
+  using value_type = int;
+  static constexpr value_type value =
+      IfElse_v<isEmpty<TList>, Int_t<-1>, IndexOfFirstIfFNonEmpty_t<TList, f>>;
+};
+
+template<class TList, template<auto> class F, bool isCorrect>
+struct IndexOfFirstIfTImpl {
+  static_assert(isList<TList>,
+                "First argument of IndexOfFirst MUST be an element list!");
+};
+
+template<class TList, template<auto> class F>
+struct IndexOfFirstIfTImpl<TList, F, true> {
+private:
+  template<class List, template<auto> class G>
+  struct IndexOfFirstIfTNonEmpty_t {
+    static constexpr int temp = IndexOfFirstIfT<PopFront<List>, G>;
+    using value_type = int;
+    static constexpr value_type value =
+        (G<Front<List>>::value ? 0 : (temp == -1 ? -1 : 1 + temp));
+  };
+
+public:
+  using value_type = int;
+  static constexpr value_type value =
+      IfElse_v<isEmpty<TList>, Int_t<-1>, IndexOfFirstIfTNonEmpty_t<TList, F>>;
+};
+
+template<class TList, class F, bool isCorrect>
+struct IndexOfFirstIfCImpl {
+  static_assert(isList<TList>,
+                "First argument of IndexOfFirst MUST be an element list!");
+};
+
+template<class TList, class F>
+struct IndexOfFirstIfCImpl<TList, F, true> {
+private:
+  template<class List, class G>
+  struct IndexOfFirstIfCNonEmpty_t {
+    static constexpr int temp = IndexOfFirstIfC<PopFront<List>, G>;
+    using value_type = int;
+    static constexpr value_type value =
+        (G()(Front<List>) ? 0 : (temp == -1 ? -1 : 1 + temp));
+  };
+
+public:
+  using value_type = int;
+  static constexpr value_type value =
+      IfElse_v<isEmpty<TList>, Int_t<-1>, IndexOfFirstIfCNonEmpty_t<TList, F>>;
+};
+} // namespace detail
+//--------------------------------------------------------------------------------
+// IndexOfLastIf
+//--------------------------------------------------------------------------------
+
+// TO DO
+namespace detail {
+
+template<class TList, auto f, bool isCorrect = isList<TList>>
+struct IndexOfLastIfFImpl {
+  static_assert(isList<TList>,
+                "First argument of IndexOfLast MUST be an element list!");
+};
+
+template<class TList, auto f>
+struct IndexOfLastIfFImpl<TList, f, true> {
+  static constexpr int reverse = IndexOfFirstIfF<Reverse<TList>, f>;
+
+public:
+  using value_type = int;
+  static constexpr value_type value =
+      (reverse == -1 ? -1 : Size<TList> - 1 - reverse);
+};
+
+template<class TList, template<auto> class F, bool isCorrect = isList<TList>>
+struct IndexOfLastIfTImpl {
+  static_assert(isList<TList>,
+                "First argument of IndexOfLast MUST be an element list!");
+};
+
+template<class TList, template<auto> class F>
+struct IndexOfLastIfTImpl<TList, F, true> {
+  static constexpr int reverse = IndexOfFirstIfT<Reverse<TList>, F>;
+
+public:
+  using value_type = int;
+  static constexpr value_type value =
+      (reverse == -1 ? -1 : Size<TList> - 1 - reverse);
+};
+
+template<class TList, class F, bool isCorrect = isList<TList>>
+struct IndexOfLastIfCImpl {
+  static_assert(isList<TList>,
+                "First argument of IndexOfLast MUST be an element list!");
+};
+
+template<class TList, class F>
+struct IndexOfLastIfCImpl<TList, F, true> {
+  static constexpr int reverse = IndexOfFirstIfC<Reverse<TList>, F>;
+
+public:
+  using value_type = int;
+  static constexpr value_type value =
+      (reverse == -1 ? -1 : Size<TList> - 1 - reverse);
+};
+} // namespace detail
+
+template<class TList, auto f>
+struct IndexOfLastIfF_t : detail::IndexOfLastIfFImpl<TList, f> {};
+
+template<class TList, auto f>
+constexpr int IndexOfLastIfF = IndexOfLastIfF_t<TList, f>::value;
+
+template<class WList, class WF>
+struct IndexOfLastIfF_w : IndexOfLastIfF_t<typename WList::type, WF::value> {};
+
+template<class WList, class WF>
+constexpr int IndexOfLastIfF_u = IndexOfLastIfF_w<WList, WF>::value;
+
+template<class TList, template<auto> class F>
+struct IndexOfLastIfT_t : detail::IndexOfLastIfTImpl<TList, F> {};
+
+template<class TList, template<auto> class F>
+constexpr int IndexOfLastIfT = IndexOfLastIfT_t<TList, F>::value;
+
+template<class WList, class WF>
+struct IndexOfLastIfT_w
+    : IndexOfLastIfT_t<typename WList::type, WF::template type> {};
+
+template<class WList, class WF>
+constexpr int IndexOfLastIfT_u = IndexOfLastIfT_w<WList, WF>::value;
+
+template<class TList, class F>
+struct IndexOfLastIfC_t : detail::IndexOfLastIfCImpl<TList, F> {};
+
+template<class TList, class F>
+constexpr int IndexOfLastIfC = IndexOfLastIfC_t<TList, F>::value;
+
+template<class WList, class WF>
+struct IndexOfLastIfC_w
+    : IndexOfLastIfC_t<typename WList::type, typename WF::type> {};
+
+template<class WList, class WF>
+constexpr int IndexOfLastIfC_u = IndexOfLastIfC_w<WList, WF>::value;
+//--------------------------------------------------------------------------------
 // IndexOfFirst
 //--------------------------------------------------------------------------------
 

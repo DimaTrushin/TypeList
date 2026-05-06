@@ -2042,7 +2042,6 @@ constexpr int IndexOfLastIfC_u = IndexOfLastIfC_w<WList, WE>::value;
 // IndicesOfIf
 //--------------------------------------------------------------------------------
 
-// TO DO
 namespace detail {
 
 template<class TList, auto f, int start = 0, bool isCorrect = isList<TList>>
