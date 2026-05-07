@@ -98,8 +98,8 @@ struct StringLiteral {
 };
 
 template<std::size_t N, std::size_t M>
-constexpr StringLiteral<N + M - 1> operator+(StringLiteral<N> left,
-                                             StringLiteral<M> right) {
+constexpr StringLiteral<N + M - 1> operator+(const StringLiteral<N>& left,
+                                             const StringLiteral<M>& right) {
   char buffer[N + M - 1]{};
   std::copy_n(left.data, N - 1, buffer);
   std::copy_n(right.data, M, buffer + (N - 1));
@@ -107,13 +107,14 @@ constexpr StringLiteral<N + M - 1> operator+(StringLiteral<N> left,
 }
 
 template<std::size_t N, std::size_t M>
-constexpr StringLiteral<N + M - 1> operator+(StringLiteral<N> left,
+constexpr StringLiteral<N + M - 1> operator+(const StringLiteral<N>& left,
                                              const char (&right)[M]) {
   return left + StringLiteral(right);
 }
+
 template<std::size_t N, std::size_t M>
 constexpr StringLiteral<N + M - 1> operator+(const char (&left)[N],
-                                             StringLiteral<M> right) {
+                                             const StringLiteral<M>& right) {
   return StringLiteral(left) + right;
 }
 //--------------------------------------------------------------------------------
@@ -308,7 +309,7 @@ constexpr FixedString<FractionSize<T>> f_part(T value, int precision) {
 }
 
 template<size_t M>
-constexpr auto trim(FixedString<M> str) {
+constexpr auto trim(const FixedString<M>& str) {
   while (str.size > 0 && str.back() == '0')
     str.pop_back();
   if (str.size > 0 && str.back() == '.')
@@ -384,6 +385,9 @@ std::ostream& operator<<(std::ostream& out, StringLiteral<N> str) {
   return out;
 }
 } // namespace Values
+//--------------------------------------------------------------------------------
+// Alias<StringLiteral, Tag>
+//--------------------------------------------------------------------------------
 
 template<class Tag, size_t N>
 struct Alias<Values::StringLiteral<N>, Tag> {

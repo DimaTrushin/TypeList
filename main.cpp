@@ -1946,6 +1946,11 @@ using TList1 = TL::List<int, const double, const int&, const char>;
 template<class T>
 struct IsConst : std::is_const<T> {};
 
+template<class T>
+struct IsIntegral : std::is_integral<T> {};
+
+using List1 = TL::List<int, double, char, double, short, double, const int&,
+                       const double*>;
 void test() {
   std::cout << "max = " << EL::Max<EList1> << '\n';
   std::cout << EList3{} << '\n';
@@ -1987,6 +1992,7 @@ void test() {
   std::cout << AList1{} << '\n';
   using SList = AL::MapT<Values::ToStringLiteral_t, AList1>;
   std::cout << AL::List<>{} << '\n';
+  std::cout << "indices! = " << TL::IndicesOfIf<List1, IsIntegral>{} << '\n';
 }
 } // namespace FindFix
 
