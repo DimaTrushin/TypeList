@@ -211,14 +211,14 @@ constexpr FixedString<sizeof(T) * 8> to_string(T val) {
   return str;
 }
 
-constexpr FixedString<sizeof(bool) * 8> to_string(bool val) {
+constexpr FixedString<8> to_string(bool val) {
   if (val)
     return "true";
   return "false";
 }
 
-constexpr FixedString<sizeof(char) * 8> to_string(char val) {
-  FixedString<sizeof(char) * 8> str;
+constexpr FixedString<2> to_string(char val) {
+  FixedString<2> str;
   str.append(val);
   return str;
 }
