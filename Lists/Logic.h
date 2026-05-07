@@ -12,23 +12,41 @@ using Values::bool_v;
 using Values::Type_t;
 using Values::Value_t;
 //--------------------------------------------------------------------------------
-// False
+// False / True
 //--------------------------------------------------------------------------------
 
 namespace detail {
 
 template<class T>
 struct FalseImpl : Bool_t<false> {};
-} // namespace detail
 
 template<class T>
-struct False_w : detail::FalseImpl<T> {};
+struct TrueImpl : Bool_t<true> {};
+} // namespace detail
+
+template<class W>
+struct False_w : detail::FalseImpl<W> {};
 
 template<class T>
 struct False_t : False_w<Type_t<T>> {};
 
 template<class T>
 constexpr bool False = detail::FalseImpl<T>::value;
+
+template<class W>
+constexpr bool False_u = False_w<W>::value;
+
+template<class W>
+struct True_w : detail::TrueImpl<W> {};
+
+template<class T>
+struct True_t : True_w<Type_t<T>> {};
+
+template<class T>
+constexpr bool True = detail::TrueImpl<T>::value;
+
+template<class W>
+constexpr bool True_u = True_w<W>::value;
 //--------------------------------------------------------------------------------
 // IfElse
 //--------------------------------------------------------------------------------

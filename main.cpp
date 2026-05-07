@@ -205,10 +205,10 @@ template<class T>
 constexpr bool hasBoolValue = hasBoolValueT<T>::value;
 
 template<class T, class Flag = exp::Bool_t<true>>
-struct hasValueT : std::false_type {};
+struct hasValueT : exp::Bool_t<false> {};
 
 template<class T>
-struct hasValueT<T, exp::Bool_t<T::value == T::value>> : std::true_type {};
+struct hasValueT<T, exp::Bool_t<(T::value, true)>> : exp::Bool_t<true> {};
 
 template<class T>
 constexpr bool hasValue = hasValueT<T>::value;
