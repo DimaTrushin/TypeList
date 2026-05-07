@@ -1,6 +1,3 @@
-// #include <algorithm>
-#include <array>
-#include <bit>
 #include <cstdint>
 #include <functional>
 #include <iostream>
@@ -1987,8 +1984,25 @@ void test() {
   std::cout << "index = " << TL::IndexOfFirstIf<TList1, IsConst> << '\n';
   std::cout << "index = " << TL::IndexOfLastIf<TList1, IsConst> << '\n';
   std::cout << "indices = " << TL::IndicesOfIf<TList1, IsConst>{} << '\n';
+  std::cout << AList1{} << '\n';
+  using SList = AL::MapT<Values::ToStringLiteral_t, AList1>;
 }
 } // namespace FindFix
+
+namespace Aliases {
+
+using namespace ext;
+
+using Float1 = Alias<float, struct master>;
+using Float2 = Alias<float, struct slave>;
+template<size_t N>
+using String = Alias<Values::StringLiteral<N>, struct master>;
+
+void test() {
+  // does not work because of the static_assert
+  // String str = String{Values::StringLiteral("123")};
+}
+} // namespace Aliases
 
 int main() {
   GeneralTest::test();
@@ -2011,5 +2025,6 @@ int main() {
   Lists::test();
   ArgDispatch::test();
   FindFix::test();
+  Aliases::test();
   return 0;
 }

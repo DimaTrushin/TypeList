@@ -199,11 +199,36 @@ struct FixedString {
 
 namespace detail {
 
-template<class T, class = std::enable_if_t<std::is_integral_v<T>>>
+template<class T>
+struct isBool_t : std::is_same<std::remove_cv_t<T>, bool> {};
+
+template<class T>
+constexpr bool isBool = isBool_t<T>::value;
+
+template<class T>
+struct isChar_t : std::is_same<std::remove_cv_t<T>, char> {};
+
+template<class T>
+constexpr bool isChar = isChar_t<T>::value;
+
+template<class T, class = std::enable_if_t<(std::is_integral_v<T> &&
+                                            !isBool<T> && !isChar<T>)>>
 constexpr FixedString<sizeof(T) * 8> to_string(T val) {
   FixedString<sizeof(T) * 8> str{};
   auto result = std::to_chars(&*str.data.begin(), &*str.data.end(), val);
   str.size = result.ptr - &*str.data.begin();
+  return str;
+}
+
+constexpr FixedString<sizeof(bool) * 8> to_string(bool val) {
+  if (val)
+    return "true";
+  return "false";
+}
+
+constexpr FixedString<sizeof(char) * 8> to_string(char val) {
+  FixedString<sizeof(char) * 8> str;
+  str.append(val);
   return str;
 }
 
