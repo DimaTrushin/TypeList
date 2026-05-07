@@ -276,7 +276,7 @@ constexpr size_t PrecisionLimit = UIntOf_t<T>::value3;
 template<class T, class = std::enable_if_t<std::is_floating_point_v<T>>>
 constexpr FixedString<UIntOfSize<T>> i_part(T value) {
   FixedString<UIntOfSize<T>> res{};
-  float val = (value < 0) ? (res.append('-'), -value) : value;
+  T val = (value < 0) ? (res.append('-'), -value) : value;
   UIntOf<T> ipart = static_cast<UIntOf<T>>(val);
   res.append(to_string(ipart));
   return res;
@@ -285,9 +285,9 @@ constexpr FixedString<UIntOfSize<T>> i_part(T value) {
 template<class T, class = std::enable_if_t<std::is_floating_point_v<T>>>
 constexpr FixedString<FractionSize<T>> f_part(T value, int precision) {
   T fpart = value - static_cast<UIntOf<T>>(value);
-  UIntOf<T> scaled =
-      static_cast<UIntOf<T>>(fpart * detail::pow10_table[precision] + 0.5);
   precision = std::min<int>(precision, PrecisionLimit<T>);
+  UIntOf<T> scaled =
+      static_cast<UIntOf<T>>(fpart * pow10_table[precision] + 0.5);
   FixedString<FractionSize<T>> tmp{};
   tmp.size = precision;
   for (int i = precision - 1; i >= 0; --i) {
@@ -307,8 +307,8 @@ constexpr auto trim(FixedString<M> str) {
 }
 
 template<class T, class = std::enable_if_t<std::is_floating_point_v<T>>>
-constexpr auto to_string(T Value, int precision = detail::PrecisionLimit<T>) {
-  constexpr size_t str_size = detail::UIntOfSize<T> * 2;
+constexpr auto to_string(T Value, int precision = PrecisionLimit<T>) {
+  constexpr size_t str_size = UIntOfSize<T> * 2;
 
   // not constexpr for MSVC
   if (std::isnan(Value)) {
@@ -321,13 +321,13 @@ constexpr auto to_string(T Value, int precision = detail::PrecisionLimit<T>) {
     return FixedString<str_size>("inf");
   }
 
-  precision = std::min<int>(precision, detail::PrecisionLimit<T>);
+  precision = std::min<int>(precision, PrecisionLimit<T>);
   FixedString<str_size> res;
   T val = (Value < 0) ? (res.append('-'), -Value) : Value;
-  res.append(detail::i_part(val));
+  res.append(i_part(val));
   res.append('.');
-  res.append(detail::f_part(val, precision));
-  return detail::trim(res);
+  res.append(f_part(val, precision));
+  return trim(res);
 }
 
 template<FixedString str>
