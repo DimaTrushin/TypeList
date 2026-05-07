@@ -308,7 +308,7 @@ struct isDouble_w : isDouble_t<typename W::type> {};
 template<class W>
 constexpr bool isDouble_u = isDouble_w<W>::value;
 //--------------------------------------------------------------------------------
-// ClassValue ClassType
+// Operators +a, -a, a+b, a-b, a*b, a/b, a%b, ~a, a&b, a|b, a^b, a<<b, a>>b
 //--------------------------------------------------------------------------------
 
 namespace detail {
@@ -318,9 +318,6 @@ concept ClassValue = isValue<T>;
 template<class T>
 concept ClassType = hasType<T>;
 } // namespace detail
-//--------------------------------------------------------------------------------
-// Operators +a, -a, a+b, a-b, a*b, a/b, a%b, ~a, a&b, a|b, a^b, a<<b, a>>b
-//--------------------------------------------------------------------------------
 
 template<detail::ClassValue A>
 constexpr auto operator+(A) {
