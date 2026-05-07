@@ -1,10 +1,12 @@
 #pragma once
-#include "Values.h"
+#include "ValuesBasic.h"
+
+#include <type_traits>
 
 namespace ext {
 namespace Logic {
 //--------------------------------------------------------------------------------
-// Bool_t
+// Bool_t, bool_t, Type_t, Value_t
 //--------------------------------------------------------------------------------
 
 using Values::Bool_t;

@@ -2005,6 +2005,43 @@ void test() {
 }
 } // namespace Aliases
 
+namespace ValuesChecks {
+using namespace ext;
+
+struct A {};
+
+struct B {
+  using type = void;
+};
+
+struct C {
+  static constexpr int value = 1;
+};
+
+struct D {
+  using value_type = int;
+  static constexpr value_type value = 1;
+};
+
+void test() {
+  static constexpr int v = 1;
+  std::cout << "isOfType = " << Values::isOfType<v, int> << '\n';
+  std::cout << "isOfType = " << Values::isOfType<v, unsigned int> << '\n';
+  std::cout << "hasValue = " << Values::hasValue<A> << '\n';
+  std::cout << "hasValue = " << Values::hasValue<C> << '\n';
+  std::cout << "hasValueOfType = " << Values::hasValueOfType<C, int> << '\n';
+  std::cout << "hasValueOfType = "
+            << Values::hasValueOfType<C, const int> << '\n';
+  std::cout << "hasValueOfType = " << Values::hasValueOfType<C, short> << '\n';
+  std::cout << "hasType = " << Values::hasType<A> << '\n';
+  std::cout << "hasType = " << Values::hasType<B> << '\n';
+  std::cout << "isValue = " << Values::isValue<C> << '\n';
+  std::cout << "isValue = " << Values::isValue<D> << '\n';
+  std::cout << "isInt = " << Values::isInt<D> << '\n';
+  std::cout << "isUInt = " << Values::isUInt<D> << '\n';
+}
+} // namespace ValuesChecks
+
 int main() {
   GeneralTest::test();
   MapTest::test();
@@ -2027,5 +2064,6 @@ int main() {
   ArgDispatch::test();
   FindFix::test();
   Aliases::test();
+  ValuesChecks::test();
   return 0;
 }
