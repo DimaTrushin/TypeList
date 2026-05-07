@@ -27,21 +27,6 @@ struct isOfType_w : isOfType_t<Wv::value, typename WT::type> {};
 template<class Wv, class WT>
 constexpr bool isOfType_u = isOfType_w<Wv, WT>::value;
 //--------------------------------------------------------------------------------
-// ClassValue ClassType
-//--------------------------------------------------------------------------------
-
-namespace detail {
-template<class T>
-concept ClassValue = requires(T t) {
-  { T::value } -> std::convertible_to<typename T::value_type>;
-};
-
-template<class T>
-concept ClassType = requires(T t) {
-  typename T::type;
-};
-} // namespace detail
-//--------------------------------------------------------------------------------
 // Forget
 //--------------------------------------------------------------------------------
 
@@ -322,6 +307,17 @@ struct isDouble_w : isDouble_t<typename W::type> {};
 
 template<class W>
 constexpr bool isDouble_u = isDouble_w<W>::value;
+//--------------------------------------------------------------------------------
+// ClassValue ClassType
+//--------------------------------------------------------------------------------
+
+namespace detail {
+template<class T>
+concept ClassValue = isValue<T>;
+
+template<class T>
+concept ClassType = hasType<T>;
+} // namespace detail
 //--------------------------------------------------------------------------------
 // Operators +a, -a, a+b, a-b, a*b, a/b, a%b, ~a, a&b, a|b, a^b, a<<b, a>>b
 //--------------------------------------------------------------------------------

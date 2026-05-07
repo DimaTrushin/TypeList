@@ -47,9 +47,7 @@ namespace detail {
 template<class TList>
 struct ContainsElemsWrappers_t {
 private:
-  template<class T>
-  struct isClassValue_t : Bool_t<Values::detail::ClassValue<T>> {};
-  using CheckList = TL::Map<isClassValue_t, TList>;
+  using CheckList = TL::Map<Values::isValue_t, TList>;
   using Check = TL::FoldL<And_w, Bool_t<true>, CheckList>;
 
 public:
@@ -624,9 +622,7 @@ namespace detail {
 template<class TList>
 struct HasElemWrappers_t {
 private:
-  template<class T>
-  struct isClassValue_t : Bool_t<Values::detail::ClassValue<T>> {};
-  using CheckList = TL::Map<isClassValue_t, TList>;
+  using CheckList = TL::Map<Values::isValue_t, TList>;
   using Check = TL::FoldL<And_w, Bool_t<true>, CheckList>;
 
 public:
