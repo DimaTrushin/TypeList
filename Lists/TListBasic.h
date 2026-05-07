@@ -1,6 +1,6 @@
 #pragma once
 
-#include "Logic.h"
+#include "Values.h"
 
 namespace ext {
 namespace TL {
@@ -1422,14 +1422,29 @@ constexpr int IndexOfLast_u = IndexOfLast_w<WList, WT>::value;
 
 namespace detail {
 
+template<template<class> class P, class... Ts>
+struct isPredicate_t : And_w<Values::hasValueOfType_t<P<Ts>, bool>...> {};
+
 template<template<class> class P, class TList>
+struct isPredicateOnList_t : Bool_t<false> {};
+
+template<template<class> class P, template<class...> class TList, class... Ts>
+struct isPredicateOnList_t<P, TList<Ts...>> : isPredicate_t<P, Ts...> {};
+
+template<template<class> class P, class TList>
+constexpr bool isPredicateOnList = isPredicateOnList_t<P, TList>::value;
+
+template<template<class> class P, class TList,
+         bool isCorrect = isPredicateOnList<P, TList>>
 struct FilterImpl {
   static_assert(isList<TList>,
                 "The second argument of Filter MUST be a type list!");
+  static_assert(isPredicateOnList<P, TList>,
+                "The first argument of Filter MUST be a Predicate on types!");
 };
 
 template<template<class> class P, template<class...> class TList, class... Ts>
-struct FilterImpl<P, TList<Ts...>> {
+struct FilterImpl<P, TList<Ts...>, true> {
   using type = Merge<IfElse<P<Ts>::value, TList<Ts>, TList<>>...>;
 };
 

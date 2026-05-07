@@ -2048,6 +2048,48 @@ void test() {
 }
 } // namespace ValuesChecks
 
+namespace Macro {
+using namespace ext;
+using namespace ext::Values;
+
+#define HAS_MEMBER_OF_TYPE_IMPL(member)                                        \
+  namespace detail {                                                           \
+  template<class T, class R, class Flag = void>                                \
+  struct has_##member##_OfTypeImpl : Bool_t<false> {};                         \
+  template<class T, class R>                                                   \
+  struct has_##member##_OfTypeImpl<T, R, ForgetV<T::member>>                   \
+      : isOfType_t<T::member, R> {};                                           \
+  }
+
+#define HAS_MEMBER_OF_TYPE(member)                                             \
+  HAS_MEMBER_OF_TYPE_IMPL(member)                                              \
+  template<class T, class R>                                                   \
+  struct has_##member##_OfType_t : detail::has_##member##_OfTypeImpl<T, R> {}; \
+  template<class T, class R>                                                   \
+  constexpr bool has_##member##_OfType = has_##member##_OfType_t<T, R>::value; \
+  template<class WT, class WR>                                                 \
+  struct has_##member##_OfType_w                                               \
+      : has_##member##_OfType_t<typename WT::type, typename WR::type> {};      \
+  template<class WT, class WR>                                                 \
+  constexpr bool has_##member##_OfType_u =                                     \
+      has_##member##_OfType_w<WT, WR>::value;
+
+// HAS_MEMBER_OF_TYPE_IMPL(value)
+HAS_MEMBER_OF_TYPE(value)
+
+struct A {
+  static constexpr int value = 1;
+};
+
+struct B {
+  static constexpr bool value = true;
+};
+void test() {
+  std::cout << "has_value_OfType = " << has_value_OfType<A, int> << '\n';
+  std::cout << "has_value_OfType = " << has_value_OfType<B, int> << '\n';
+}
+} // namespace Macro
+
 int main() {
   GeneralTest::test();
   MapTest::test();
@@ -2071,5 +2113,6 @@ int main() {
   FindFix::test();
   Aliases::test();
   ValuesChecks::test();
+  Macro::test();
   return 0;
 }
