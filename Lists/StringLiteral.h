@@ -1,5 +1,6 @@
 #pragma once
 
+#include "Alias.h"
 #include "ValuesBasic.h"
 
 #include <algorithm>
@@ -383,4 +384,19 @@ std::ostream& operator<<(std::ostream& out, StringLiteral<N> str) {
   return out;
 }
 } // namespace Values
+
+template<class Tag, size_t N>
+struct Alias<Values::StringLiteral<N>, Tag> {
+  using T = Values::StringLiteral<N>;
+
+  constexpr explicit Alias(const T& value) noexcept : value_(value) {
+  }
+
+  constexpr operator const T&() const noexcept {
+    return value_;
+  }
+
+private:
+  T value_;
+};
 } // namespace ext
