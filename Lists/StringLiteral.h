@@ -1,7 +1,7 @@
 #pragma once
 
 #include "Alias.h"
-#include "ValuesBasic.h"
+#include "Values.h"
 
 #include <algorithm>
 #include <array>
@@ -201,20 +201,9 @@ struct FixedString {
 
 namespace detail {
 
-template<class T>
-struct isBool_t : std::is_same<std::remove_cv_t<T>, bool> {};
-
-template<class T>
-constexpr bool isBool = isBool_t<T>::value;
-
-template<class T>
-struct isChar_t : std::is_same<std::remove_cv_t<T>, char> {};
-
-template<class T>
-constexpr bool isChar = isChar_t<T>::value;
-
-template<class T, class = std::enable_if_t<(std::is_integral_v<T> &&
-                                            !isBool<T> && !isChar<T>)>>
+template<class T,
+         class = std::enable_if_t<(std::is_integral_v<T> &&
+                                   !Values::isBool<T> && !Values::isChar<T>)>>
 constexpr FixedString<sizeof(T) * 8> to_string(T val) {
   FixedString<sizeof(T) * 8> str{};
   auto result = std::to_chars(&*str.data.begin(), &*str.data.end(), val);
@@ -309,7 +298,7 @@ constexpr FixedString<FractionSize<T>> f_part(T value, int precision) {
 }
 
 template<size_t M>
-constexpr auto trim(const FixedString<M>& str) {
+constexpr auto trim(FixedString<M> str) {
   while (str.size > 0 && str.back() == '0')
     str.pop_back();
   if (str.size > 0 && str.back() == '.')
