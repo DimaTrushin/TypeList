@@ -17,6 +17,7 @@ using Values::StringLiteral;
 template<StringLiteral left, StringLiteral right, StringLiteral delimiter>
 struct Join {
   static constexpr auto value = left + delimiter + right;
+  using value_type = Values::TypeOf<value>;
 };
 
 template<StringLiteral left, StringLiteral right>
