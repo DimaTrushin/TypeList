@@ -1,8 +1,6 @@
 #pragma once
 #include "Logic.h"
 
-#include <concepts>
-
 namespace ext {
 namespace Values {
 //--------------------------------------------------------------------------------
