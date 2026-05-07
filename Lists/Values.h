@@ -9,8 +9,7 @@ namespace Values {
 
 namespace detail {
 template<auto v, class T>
-struct isOfTypeImpl
-    : Logic::areSame2_t<std::remove_cv_t<decltype(v)>, std::remove_cv_t<T>> {};
+struct isOfTypeImpl : Logic::areSame2_t<TypeOf<v>, std::remove_cv_t<T>> {};
 } // namespace detail
 
 template<auto v, class T>
