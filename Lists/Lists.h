@@ -94,11 +94,12 @@ struct FromTList0Impl {
       TL::isNonEmptyList<TList>,
       "The first argument of FromTList0 MUST be a non-empty type list!");
   static_assert(
-      Imply_u<TL::isList_t<TList>, ContainsElemsWrappers_t<TList>>,
+      Imply_u<TL::isNonEmptyList_t<TList>, ContainsElemsWrappers_t<TList>>,
       "The elements of the type list in FromTList0 MUST be value wrappers!");
   static_assert(
-      Imply_u<And_w<TL::isList_t<TList>, ContainsElemsWrappers_t<TList>>,
-              HasSameTypeElems_t<TList>>,
+      Imply_u<
+          And_w<TL::isNonEmptyList_t<TList>, ContainsElemsWrappers_t<TList>>,
+          HasSameTypeElems_t<TList>>,
       "The elements of the type list in FromTList0 MUST be wrappers for "
       "elements of the same "
       "type!");
