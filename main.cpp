@@ -1986,6 +1986,7 @@ void test() {
   std::cout << "indices = " << TL::IndicesOfIf<TList1, IsConst>{} << '\n';
   std::cout << AList1{} << '\n';
   using SList = AL::MapT<Values::ToStringLiteral_t, AList1>;
+  std::cout << AL::List<>{} << '\n';
 }
 } // namespace FindFix
 

@@ -25,11 +25,15 @@ struct JoinWithComma : Join<left, right, ", "> {};
 
 template<class TList, class = std::enable_if_t<isList<TList>>>
 std::ostream& operator<<(std::ostream& out, TList) {
-  using SList = MapT<Values::ToStringLiteral_t, TList>;
-  static constexpr detail::StringLiteral content =
-      FoldL0T<detail::JoinWithComma, SList>;
-  static constexpr detail::StringLiteral txt = "[" + content + "]";
-  out << txt;
+  if constexpr (isEmpty<TList>) {
+    out << "[ ]";
+  } else {
+    using SList = MapT<Values::ToStringLiteral_t, TList>;
+    static constexpr detail::StringLiteral content =
+        FoldL0T<detail::JoinWithComma, SList>;
+    static constexpr detail::StringLiteral txt = "[" + content + "]";
+    out << txt;
+  }
   return out;
 }
 } // namespace AL
