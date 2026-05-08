@@ -1,7 +1,9 @@
 #pragma once
 
+#include "AListBasic.h"
 #include "Alias.h"
 #include "EListBasic.h"
+#include "TListBasic.h"
 
 #include <utility>
 
@@ -11,9 +13,9 @@ namespace Loop {
 // From, To, Step
 //--------------------------------------------------------------------------------
 
-using From = AliasE<int, struct FromSizeTTag>;
-using To = AliasE<int, struct ToSizeTTag>;
-using Step = AliasE<int, struct StepSizeTTag>;
+using From = AliasE<int, struct FromForLoopTag>;
+using To = AliasE<int, struct ToForLoopTag>;
+using Step = AliasE<int, struct StepForLoopTag>;
 //--------------------------------------------------------------------------------
 // For
 //--------------------------------------------------------------------------------
@@ -28,8 +30,16 @@ struct ForImpl {
 template<template<class U, U...> class TList, int... Es>
 struct ForImpl<TList<int, Es...>> {
   template<template<int> class F, class... Args>
-  static void Do(Args&&... args) {
+  static constexpr void Do(Args&&... args) {
     (F<Es>()(std::forward<Args>(args)...), ...);
+  }
+  template<auto f, class... Args>
+  static constexpr void Do(Args&&... args) {
+    (f(Es, std::forward<Args>(args)...), ...);
+  }
+  template<class F, class... Args>
+  static constexpr void Do(Args&&... args) {
+    (F()(Es, std::forward<Args>(args)...), ...);
   }
 };
 } // namespace detail
@@ -43,36 +53,40 @@ struct For : detail::ForImpl<ext::EL::MakeList<int, from, to, step>> {};
 namespace detail {
 
 template<class TList>
-struct ForEachImpl {};
+struct ForEachImpl {
+  static_assert(
+      EL::isList<TList> || AL::isList<TList> || TL::isList<TList>,
+      "The argument of ForEach MUST be either an element list or a type list!");
+};
 
 template<template<class U, U...> class TList, class T, T... Es>
 struct ForEachImpl<TList<T, Es...>> {
   template<template<T> class F, class... Args>
-  static void Do(Args&&... args) {
+  static constexpr void Do(Args&&... args) {
     (F<Es>()(std::forward<Args>(args)...), ...);
   }
   template<class F, class... Args>
-  static void Do(Args&&... args) {
+  static constexpr void Do(Args&&... args) {
     (F()(Es, std::forward<Args>(args)...), ...);
   }
-  template<auto F, class... Args>
-  static void Do(Args&&... args) {
-    (F(Es, std::forward<Args>(args)...), ...);
+  template<auto f, class... Args>
+  static constexpr void Do(Args&&... args) {
+    (f(Es, std::forward<Args>(args)...), ...);
   }
 };
 
 template<template<auto...> class TList, auto... Es>
 struct ForEachImpl<TList<Es...>> {
   template<template<auto> class F, class... Args>
-  static void Do(Args&&... args) {
+  static constexpr void Do(Args&&... args) {
     (F<Es>()(std::forward<Args>(args)...), ...);
   }
   template<class F, class... Args>
-  static void Do(Args&&... args) {
+  static constexpr void Do(Args&&... args) {
     (F()(Es, std::forward<Args>(args)...), ...);
   }
   template<auto F, class... Args>
-  static void Do(Args&&... args) {
+  static constexpr void Do(Args&&... args) {
     (F(Es, std::forward<Args>(args)...), ...);
   }
 };
@@ -80,7 +94,7 @@ struct ForEachImpl<TList<Es...>> {
 template<template<class...> class TList, class... Ts>
 struct ForEachImpl<TList<Ts...>> {
   template<template<class> class F, class... Args>
-  static void Do(Args&&... args) {
+  static constexpr void Do(Args&&... args) {
     (F<Ts>()(std::forward<Args>(args)...), ...);
   }
 };
