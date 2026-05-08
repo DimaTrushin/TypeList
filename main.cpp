@@ -1686,39 +1686,39 @@ template<class signature, class F>
 constexpr bool hasSigAs = hasSigAs_t<signature, F>::value;
 
 template<class F, class T, class = void, class = void>
-struct Applay_t {
+struct Apply_t {
   static_assert(Logic::False<F>, "UPS");
 };
 
 template<class F, class T>
-struct Applay_t<F, T, std::enable_if_t<hasOperator<F>>,
-                std::enable_if_t<hasValue<T>>> {
+struct Apply_t<F, T, std::enable_if_t<hasOperator<F>>,
+               std::enable_if_t<hasValue<T>>> {
   using type = Values::Value_t<Values::TypeOf<F()(T::value)>, F()(T::value)>;
 };
 
 template<class F, class T>
-struct Applay_t<F, T, std::enable_if_t<hasValue<F>>,
-                std::enable_if_t<hasValue<T>>> {
+struct Apply_t<F, T, std::enable_if_t<hasValue<F>>,
+               std::enable_if_t<hasValue<T>>> {
   using type =
       Values::Value_t<Values::TypeOf<F::value(T::value)>, F::value(T::value)>;
 };
 
 template<class F, class T>
-struct Applay_t<F, T, std::enable_if_t<hasTType<F>>,
-                std::enable_if_t<hasValue<T>>> {
+struct Apply_t<F, T, std::enable_if_t<hasTType<F>>,
+               std::enable_if_t<hasValue<T>>> {
   using type =
       Values::Value_t<Values::TypeOf<F::template type<T::value>::value>,
                       F::template type<T::value>::value>;
 };
 
 template<class F, class T>
-struct Applay_t<F, T, std::enable_if_t<hasType<F>>,
-                std::enable_if_t<hasType<T>>> {
+struct Apply_t<F, T, std::enable_if_t<hasType<F>>,
+               std::enable_if_t<hasType<T>>> {
   using type = typename F::template type<T::type>::type;
 };
 
 template<class F, class T>
-using Applay = typename Applay_t<F, T>::type;
+using Apply = typename Apply_t<F, T>::type;
 
 struct D {
   static constexpr int value = 42;
@@ -1786,9 +1786,9 @@ void test() {
   std::cout << "hasType = " << hasType<Str1> << '\n';
   std::cout << Str1::value << '\n';
 
-  using R1 = Applay<FuncF, D>;
-  using R2 = Applay<FuncO, D>;
-  using R3 = Applay<FuncT, D>;
+  using R1 = Apply<FuncF, D>;
+  using R2 = Apply<FuncO, D>;
+  using R3 = Apply<FuncT, D>;
   std::cout << "R1 = " << R1::value << '\n';
   std::cout << "R2 = " << R2::value << '\n';
   std::cout << "R3 = " << R3::value << '\n';
@@ -2090,6 +2090,45 @@ void test() {
 }
 } // namespace Macro
 
+namespace ValuesChecks1 {
+using namespace ext;
+using Values::Bool_t;
+using Values::Type_t;
+
+struct A {
+  template<class... Ts>
+  using type = TL::List<Ts...>;
+};
+
+struct B {
+  template<auto... Es>
+  using type = AL::List<Es...>;
+};
+
+struct C {
+  template<class T, T... Es>
+  using type = EL::List<T, Es...>;
+};
+
+struct D {
+  using type = void;
+};
+
+using TList1 = TL::List<int, EL::List<int, 1, 2>, double, AL::List<1, 'c'>,
+                        List<char, int>, std::vector<int>,
+                        TL::List<int, EL::List<int, 1, 2>>>;
+
+void test() {
+
+  // Print<TList1>;
+
+  std::cout << "hasTType = " << Values::hasListTemplateType<A> << '\n';
+  std::cout << "hasTType = " << Values::hasListTemplateType<B> << '\n';
+  std::cout << "hasTType = " << Values::hasListTemplateType<C> << '\n';
+  std::cout << "hasTType = " << Values::hasListTemplateType<D> << '\n';
+}
+} // namespace ValuesChecks1
+
 int main() {
   GeneralTest::test();
   MapTest::test();
@@ -2114,5 +2153,6 @@ int main() {
   Aliases::test();
   ValuesChecks::test();
   Macro::test();
+  ValuesChecks1::test();
   return 0;
 }

@@ -90,6 +90,54 @@ struct hasType_w : hasType_t<typename W::type> {};
 template<class W>
 constexpr bool hasType_u = hasType_w<W>::value;
 //--------------------------------------------------------------------------------
+// hasType
+//--------------------------------------------------------------------------------
+
+namespace detail {
+
+template<template<class U, U...> class T>
+struct ForgetELImpl : Type_t<void> {};
+
+template<template<class U, U...> class T>
+using ForgetEL = typename ForgetELImpl<T>::type;
+
+template<template<auto...> class T>
+struct ForgetALImpl : Type_t<void> {};
+
+template<template<auto...> class T>
+using ForgetAL = typename ForgetALImpl<T>::type;
+
+template<template<class...> class T>
+struct ForgetTLImpl : Type_t<void> {};
+
+template<template<class...> class T>
+using ForgetTL = typename ForgetTLImpl<T>::type;
+
+template<class T, class Flag = void>
+struct hasListTemplateTypeImpl : Bool_t<false> {};
+
+template<class T>
+struct hasListTemplateTypeImpl<T, ForgetAL<T::template type>> : Bool_t<true> {};
+
+template<class T>
+struct hasListTemplateTypeImpl<T, ForgetEL<T::template type>> : Bool_t<true> {};
+
+template<class T>
+struct hasListTemplateTypeImpl<T, ForgetTL<T::template type>> : Bool_t<true> {};
+} // namespace detail
+
+template<class T>
+struct hasListTemplateType_t : detail::hasListTemplateTypeImpl<T> {};
+
+template<class T>
+constexpr bool hasListTemplateType = hasListTemplateType_t<T>::value;
+
+template<class W>
+struct hasListTemplateType_w : hasListTemplateType_t<typename W::type> {};
+
+template<class W>
+constexpr bool hasListTemplateType_u = hasListTemplateType_w<W>::value;
+//--------------------------------------------------------------------------------
 // hasValue
 //--------------------------------------------------------------------------------
 
