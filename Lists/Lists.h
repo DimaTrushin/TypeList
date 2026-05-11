@@ -1134,6 +1134,45 @@ struct FromAList_w : FromAList_t<typename WList::type, WList1::template type> {
 template<class WList, class WList1>
 using FromAList_u = typename FromAList_w<WList, WList1>::type;
 //--------------------------------------------------------------------------------
+// MapFromAL
+//--------------------------------------------------------------------------------
+
+namespace detail {
+template<template<auto> class F, class AList, template<class...> class TList,
+         bool isCorrect = AL::isList<AList>>
+struct MapFromALImpl {
+  static_assert(AL::isList<AList>,
+                "The second argument of MapFromAL MUST be an element list!");
+};
+
+template<template<auto> class F, template<auto...> class AList, auto... Es,
+         template<class...> class TList>
+struct MapFromALImpl<F, AList<Es...>, TList, true> {
+  using type = TList<F<Es>...>;
+};
+
+struct WList {
+  template<class... Ts>
+  using type = List<Ts...>;
+};
+
+} // namespace detail
+
+template<template<auto> class F, class AList,
+         template<class...> class TList = TL::List>
+struct MapFromAL_t : detail::MapFromALImpl<F, AList, TList> {};
+
+template<template<auto> class F, class AList,
+         template<class...> class TList = TL::List>
+using MapFromAL = typename MapFromAL_t<F, AList, TList>::type;
+
+template<class WF, class WAList, class WTList = detail::WList>
+struct MapFromAL_w : MapFromAL_t<WF::template type, typename WAList::type,
+                                 WTList::template type> {};
+
+template<class WF, class WAList, class WTList = detail::WList>
+using MapFromAL_u = typename MapFromAL_w<WF, WAList, WTList>::type;
+//--------------------------------------------------------------------------------
 // IndicesOfIf
 //--------------------------------------------------------------------------------
 

@@ -328,7 +328,9 @@ constexpr int quad(int x) {
 }
 
 struct Function_t {
-  static constexpr auto value = [](int x) { return x * x; };
+  static constexpr int value(int x) {
+    return x * x;
+  };
 };
 
 constexpr auto Function = Function_t::value;
@@ -2118,6 +2120,11 @@ using TList1 = TL::List<int, EL::List<int, 1, 2>, double, AL::List<1, 'c'>,
                         List<char, int>, std::vector<int>,
                         TL::List<int, EL::List<int, 1, 2>>>;
 
+template<class T = void>
+void f(int x) {
+  std::cout << "f(" << x << ")\n";
+}
+
 void test() {
 
   // Print<TList1>;
@@ -2126,8 +2133,541 @@ void test() {
   std::cout << "hasTType = " << Values::hasListTemplateType<B> << '\n';
   std::cout << "hasTType = " << Values::hasListTemplateType<C> << '\n';
   std::cout << "hasTType = " << Values::hasListTemplateType<D> << '\n';
+
+  f(1);
+  f<double>(1);
 }
 } // namespace ValuesChecks1
+
+namespace Signature {
+using namespace ext;
+
+template<class signature>
+struct RemoveConstThis_t {};
+
+template<class R, class... Args>
+struct RemoveConstThis_t<R(Args...) const> {
+  using type = R(Args...);
+};
+
+template<class R, class... Args>
+struct RemoveConstThis_t<R(Args...)> {
+  using type = R(Args...);
+};
+
+template<class signature>
+using RemoveConstThis = typename RemoveConstThis_t<signature>::type;
+
+template<class signature>
+struct AddConstThis_t {};
+
+template<class R, class... Args>
+struct AddConstThis_t<R(Args...) const> {
+  using type = R(Args...) const;
+};
+
+template<class R, class... Args>
+struct AddConstThis_t<R(Args...)> {
+  using type = R(Args...) const;
+};
+
+template<class signature>
+using AddConstThis = typename AddConstThis_t<signature>::type;
+
+namespace v1 {
+template<class signature>
+struct Sig {
+  template<class T>
+  constexpr const AddConstThis<signature> T::*
+  operator()(AddConstThis<signature> T::*f) const volatile noexcept {
+    return static_cast<AddConstThis<signature> T::*>(f);
+  }
+  template<class T>
+  constexpr RemoveConstThis<signature> T::*
+  operator()(RemoveConstThis<signature> T::*f) const noexcept {
+    return static_cast<RemoveConstThis<signature> T::*>(f);
+  }
+  constexpr const RemoveConstThis<signature>*
+  operator()(RemoveConstThis<signature>* f) const noexcept {
+    return static_cast<RemoveConstThis<signature>*>(f);
+  }
+};
+} // namespace v1
+
+namespace v2 {
+template<class signature>
+struct Sig {};
+
+template<class R, class... Args>
+struct Sig<R(Args...) const> {
+  using signature = R(Args...) const;
+  template<class T>
+  using free_signature = R(const T*, Args...);
+
+  template<class T>
+  constexpr signature T::*operator()(signature T::*f) const noexcept {
+    return static_cast<signature T::*>(f);
+  }
+};
+
+template<class R, class... Args>
+struct Sig<R(Args...)> {
+  using signature = R(Args...);
+  using const_signature = R(Args...) const;
+  template<class T>
+  using free_signature = R(T*, Args...);
+  template<class T>
+  using free_const_signature = R(const T*, Args...);
+
+  template<class T>
+  constexpr const_signature T::*operator()(const_signature T::*f) const
+      volatile noexcept {
+    return static_cast<const_signature T::*>(f);
+  }
+
+  template<class T>
+  constexpr signature T::*operator()(signature T::*f) const noexcept {
+    return static_cast<signature T::*>(f);
+  }
+};
+
+template<class R, class Arg1, class... Args>
+struct Sig<R(Arg1, Args...)> {
+  using signature = R(Args...);
+  using const_signature = R(Args...) const;
+  using free_signature = R(Arg1*, Args...);
+  using free_const_signature = R(const Arg1*, Args...);
+
+  template<class T>
+  constexpr const_signature T::*operator()(const_signature T::*f) const
+      volatile noexcept {
+    return static_cast<const_signature T::*>(f);
+  }
+
+  template<class T>
+  constexpr signature T::*operator()(signature T::*f) const noexcept {
+    return static_cast<signature T::*>(f);
+  }
+
+  constexpr free_const_signature* operator()(free_const_signature* f) const
+      volatile noexcept {
+    return static_cast<free_const_signature*>(f);
+  }
+
+  constexpr free_signature* operator()(free_signature* f) const noexcept {
+    return static_cast<free_signature*>(f);
+  }
+};
+
+template<class R, class Arg1, class... Args>
+struct Sig<R(Arg1, Args...) const> {
+  using const_signature = R(Args...) const;
+  using free_const_signature = R(const Arg1*, Args...);
+
+  template<class T>
+  constexpr const_signature T::*
+  operator()(const_signature T::*f) const noexcept {
+    return static_cast<const_signature T::*>(f);
+  }
+  constexpr free_const_signature*
+  operator()(free_const_signature* f) const noexcept {
+    return static_cast<free_const_signature*>(f);
+  }
+};
+
+} // namespace v2
+
+inline namespace v3 {
+template<class signature>
+struct Sig {};
+
+template<class R, class... Args>
+struct Sig<R(Args...) const> {
+  using consnt_signature = R(Args...) const;
+
+  template<class T>
+  constexpr consnt_signature T::*
+  operator()(consnt_signature T::*f) const noexcept {
+    return static_cast<consnt_signature T::*>(f);
+  }
+};
+
+template<class R, class... Args>
+struct Sig<R(Args...)> {
+  using signature = R(Args...);
+  using const_signature = R(Args...) const;
+
+  template<class T>
+  constexpr const_signature T::*operator()(const_signature T::*f) const
+      volatile noexcept {
+    return static_cast<const_signature T::*>(f);
+  }
+
+  template<class T>
+  constexpr signature T::*operator()(signature T::*f) const noexcept {
+    return static_cast<signature T::*>(f);
+  }
+};
+
+template<class R, class Arg1, class... Args>
+struct Sig<R(const Arg1*, Args...)> {
+  using const_signature = R(const Arg1*, Args...) const;
+  using free_const_signature = R(const Arg1*, Args...);
+
+  template<class T>
+  constexpr const_signature T::*
+  operator()(const_signature T::*f) const noexcept {
+    return static_cast<const_signature T::*>(f);
+  }
+
+  constexpr free_const_signature* operator()(free_const_signature* f) const
+      volatile noexcept {
+    return static_cast<free_const_signature*>(f);
+  }
+};
+
+template<class R, class Arg1, class... Args>
+struct Sig<R(Arg1*, Args...)> {
+  using signature = R(Arg1*, Args...);
+  using const_signature = R(Arg1*, Args...) const;
+
+  using free_signature = R(Arg1*, Args...);
+  using free_const_signature = R(const Arg1*, Args...);
+
+  template<class T>
+  constexpr const_signature T::*operator()(const_signature T::*f) const
+      volatile noexcept {
+    return static_cast<const_signature T::*>(f);
+  }
+
+  template<class T>
+  constexpr signature T::*operator()(signature T::*f) const noexcept {
+    return static_cast<signature T::*>(f);
+  }
+
+  constexpr free_const_signature* operator()(free_const_signature* f) const
+      volatile noexcept {
+    return static_cast<free_const_signature*>(f);
+  }
+
+  constexpr free_signature* operator()(free_signature* f) const noexcept {
+    return static_cast<free_signature*>(f);
+  }
+};
+
+template<class R, class Arg1, class... Args>
+struct Sig<R(const Arg1&, Args...)> {
+  using const_signature = R(const Arg1&, Args...) const;
+  using free_const_signature = R(const Arg1&, Args...);
+
+  template<class T>
+  constexpr const_signature T::*
+  operator()(const_signature T::*f) const noexcept {
+    return static_cast<const_signature T::*>(f);
+  }
+
+  constexpr free_const_signature* operator()(free_const_signature* f) const
+      volatile noexcept {
+    return static_cast<free_const_signature*>(f);
+  }
+};
+
+template<class R, class Arg1, class... Args>
+struct Sig<R(Arg1&, Args...)> {
+  using signature = R(Arg1&, Args...);
+  using const_signature = R(Arg1&, Args...) const;
+
+  using free_signature = R(Arg1&, Args...);
+  using free_const_signature = R(const Arg1&, Args...);
+
+  template<class T>
+  constexpr const_signature T::*operator()(const_signature T::*f) const
+      volatile noexcept {
+    return static_cast<const_signature T::*>(f);
+  }
+
+  template<class T>
+  constexpr signature T::*operator()(signature T::*f) const noexcept {
+    return static_cast<signature T::*>(f);
+  }
+
+  constexpr free_const_signature* operator()(free_const_signature* f) const
+      volatile noexcept {
+    return static_cast<free_const_signature*>(f);
+  }
+
+  constexpr free_signature* operator()(free_signature* f) const noexcept {
+    return static_cast<free_signature*>(f);
+  }
+};
+
+template<class R, class Arg1, class... Args>
+struct Sig<R(Arg1&&, Args...)> {
+  using signature = R(Arg1&&, Args...);
+  using free_signature = R(Arg1&&, Args...);
+
+  template<class T>
+  constexpr signature T::*operator()(signature T::*f) const noexcept {
+    return static_cast<signature T::*>(f);
+  }
+
+  constexpr free_signature* operator()(free_signature* f) const noexcept {
+    return static_cast<free_signature*>(f);
+  }
+};
+
+template<class F>
+struct CasterImpl {};
+
+template<class T, class R, class... Args>
+struct CasterImpl<R (T::*)(Args...) const> {
+  static constexpr const T* cast(const void* This) {
+    return static_cast<const T*>(This);
+  }
+};
+
+template<class T, class R, class... Args>
+struct CasterImpl<R (T::*)(Args...)> {
+  static constexpr T* cast(void* This) {
+    return static_cast<T*>(This);
+  }
+};
+
+template<class R, class Arg1, class... Args>
+struct CasterImpl<R (*)(const Arg1*, Args...)> {
+  static constexpr const Arg1* cast(const void* This) {
+    return static_cast<const Arg1*>(This);
+  }
+};
+
+template<class R, class Arg1, class... Args>
+struct CasterImpl<R (*)(Arg1*, Args...)> {
+  static constexpr Arg1* cast(void* This) {
+    return static_cast<Arg1*>(This);
+  }
+};
+
+template<class R, class Arg1, class... Args>
+struct CasterImpl<R (*)(const Arg1&, Args...)> {
+  static constexpr const Arg1& cast(const void* This) {
+    return static_cast<const Arg1&>(*static_cast<const Arg1*>(This));
+  }
+};
+
+template<class R, class Arg1, class... Args>
+struct CasterImpl<R (*)(Arg1&, Args...)> {
+  static constexpr Arg1& cast(void* This) {
+    return static_cast<Arg1&>(*static_cast<Arg1*>(This));
+  }
+};
+
+template<class R, class Arg1, class... Args>
+struct CasterImpl<R (*)(Arg1&&, Args...)> {
+  static constexpr Arg1&& cast(const void* This) {
+    return static_cast<Arg1&&>(*static_cast<const Arg1*>(This));
+  }
+};
+
+template<class F>
+constexpr auto cast_this(auto* This) {
+  return CasterImpl<F>::cast(This);
+}
+
+template<auto f>
+constexpr auto cast_this(auto* This) {
+  return CasterImpl<Values::TypeOf<f>>::cast(This);
+}
+
+template<auto f, class = Values::TypeOf<f>>
+struct FunctionPtrImpl {};
+
+template<auto f, class T, class R, class... Args>
+struct FunctionPtrImpl<f, R (T::*)(Args...) const> {
+  using signature = R(const void*, Args...);
+  static constexpr auto value = [](const void* This, Args... args) -> R {
+    return cast_this<f>(This)->f(std::forward<Args>(args)...);
+  };
+};
+
+template<auto f, class T, class R, class... Args>
+struct FunctionPtrImpl<f, R (T::*)(Args...)> {
+  using signature = R(void*, Args...);
+  static constexpr auto value = [](void* This, Args... args) -> R {
+    return cast_this<f>(This)->f(std::forward<Args>(args)...);
+  };
+};
+
+template<auto f, class R, class Arg1, class... Args>
+struct FunctionPtrImpl<f, R (*)(const Arg1*, Args...)> {
+  using signature = R(const void*, Args...);
+  static constexpr auto value = [](const void* This, Args... args) -> R {
+    return f(cast_this<f>(This), std::forward<Args>(args)...);
+  };
+};
+
+template<auto f, class R, class Arg1, class... Args>
+struct FunctionPtrImpl<f, R (*)(Arg1*, Args...)> {
+  using signature = R(void*, Args...);
+  static constexpr auto value = [](void* This, Args... args) -> R {
+    return f(cast_this<f>(This), std::forward<Args>(args)...);
+  };
+};
+
+template<auto f, class R, class Arg1, class... Args>
+struct FunctionPtrImpl<f, R (*)(const Arg1&, Args...)> {
+  using signature = R(const void*, Args...);
+  static constexpr auto value = [](const void* This, Args... args) -> R {
+    return f(cast_this<f>(This), std::forward<Args>(args)...);
+  };
+};
+
+template<auto f, class R, class Arg1, class... Args>
+struct FunctionPtrImpl<f, R (*)(Arg1&, Args...)> {
+  using signature = R(void*, Args...);
+  static constexpr auto value = [](void* This, Args... args) -> R {
+    return f(cast_this<f>(This), std::forward<Args>(args)...);
+  };
+};
+
+template<auto f, class R, class Arg1, class... Args>
+struct FunctionPtrImpl<f, R (*)(Arg1&&, Args...)> {
+  using signature = R(void*, Args...);
+  static constexpr auto value = [](void* This, Args... args) -> R {
+    return f(cast_this<f>(This), std::forward<Args>(args)...);
+  };
+};
+
+template<auto f>
+constexpr auto FunctionPtr = &FunctionPtrImpl<f>::function;
+
+template<auto f>
+using FunctionSignature = typename FunctionPtrImpl<f>::signature;
+
+template<template<auto> class F, class TList>
+struct TlMapImpl {};
+
+template<template<auto> class F, template<auto...> class TList, auto... Es>
+struct TlMapImpl<F, TList<Es...>> {
+  using type = TL::List<F<Es>...>;
+};
+
+template<template<auto> class F, class TList>
+using TlMap = typename TlMapImpl<F, TList>::type;
+
+} // namespace v3
+
+template<class signature>
+constexpr Sig<signature> sig = {};
+
+template<class TList>
+struct VTableImpl {};
+
+template<class TableType, class TList>
+struct Init;
+
+template<template<auto...> class TList, auto... fs>
+struct VTableImpl<TList<fs...>> {
+  using List = TList<fs...>;
+  using FuncList = AL::MapT<FunctionPtrImpl, List>;
+  using SigList = TL::MapFromAL<Values::TypeOf, FuncList>;
+  using TableType = TL::Convert<SigList, std::tuple>;
+  static constexpr TableType value = Init<TableType, FuncList>::With();
+};
+
+template<class TableType, template<auto...> class TList, auto... fs>
+struct Init<TableType, TList<fs...>> {
+  static constexpr auto With() {
+    return TableType{fs...};
+  }
+};
+
+template<class TList>
+constexpr auto vTable = VTableImpl<TList>::value;
+
+struct A {
+  void f(int*) const {
+    std::cout << "A::f() const\n";
+  }
+};
+struct B {
+  void f(int*) {
+    std::cout << "B::f()\n";
+  }
+};
+struct C {
+  void f(int*) const {
+    std::cout << "C::f() const\n";
+  }
+  void f(int*) {
+    std::cout << "C::f()\n";
+  }
+};
+struct D {};
+
+void f(const A*, int*) {
+  std::cout << "f(const A*)\n";
+}
+void f(B*, int*) {
+  std::cout << "f(B*)\n";
+}
+void f(const C*, int*) {
+  std::cout << "f(const C*)\n";
+}
+void f(C*, int*) {
+  std::cout << "f(C*)\n";
+}
+
+using AList1 = AL::List<&A::f, &B::f, sig<void(int*)>(&C::f),
+                        sig<void(int*) const>(&C::f)>;
+using AList2 = AL::List<sig<void(int*)>(&A::f), sig<void(int*)>(&B::f),
+                        sig<void(int*)>(&C::f), sig<void(int*) const>(&C::f)>;
+using AList3 = AL::List<sig<void(A*, int*)>(&f), sig<void(B*, int*)>(&f),
+                        sig<void(C*, int*)>(&f), sig<void(const C*, int*)>(&f)>;
+
+using TList1 = TlMap<FunctionSignature, AList1>;
+using TList2 = TlMap<FunctionSignature, AList2>;
+using TList3 = TlMap<FunctionSignature, AList3>;
+
+void func(const A*, const int, int, const int&, int&, int&&) {
+}
+
+void func1(int) {
+}
+
+template<template<auto> class F, class AList, template<class...> class TList,
+         bool isCorrect = AL::isList<AList>>
+struct MapFromALImpl {
+  static_assert(AL::isList<AList>,
+                "The second argument of MapFromAL MUST be an element list!");
+};
+
+template<template<auto> class F, template<auto...> class AList, auto... Es,
+         template<class...> class TList>
+struct MapFromALImpl<F, AList<Es...>, TList, true> {
+  using type = TList<F<Es>...>;
+};
+
+template<template<auto> class F, class AList,
+         template<class...> class TList = TL::List>
+using MapFromAL = typename MapFromALImpl<F, AList, TList>::type;
+
+void test() {
+  std::function<void(int)> f = &func1;
+  int x = 1;
+  A a;
+  B b;
+  C c;
+  AL::At<AList3, 2>(&c, &x);
+  // TD<decltype(cast_this<AL::At<AList1, 3>>(&a))> z;
+  // TD<decltype(cast_this<AL::At<AList3, 3>>(&a))> z;
+  // Print<TList3>;
+  static constexpr auto vtable = vTable<AList1>;
+  std::get<0>(vtable)(&a, &x);
+  std::get<1>(vtable)(&b, &x);
+  std::get<2>(vtable)(&c, &x);
+  std::get<3>(vtable)(&c, &x);
+}
+} // namespace Signature
 
 int main() {
   GeneralTest::test();
@@ -2154,5 +2694,6 @@ int main() {
   ValuesChecks::test();
   Macro::test();
   ValuesChecks1::test();
+  Signature::test();
   return 0;
 }
