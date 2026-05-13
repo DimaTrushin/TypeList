@@ -1462,6 +1462,95 @@ struct Filter_w : Filter_t<WP::template type, typename WList::type> {};
 template<class WP, class WList>
 using Filter_u = typename Filter_w<WP, WList>::type;
 //--------------------------------------------------------------------------------
+// ifAll
+//--------------------------------------------------------------------------------
+
+namespace detail {
+template<template<class> class P, class TList, bool isCorrect = isList<TList>>
+struct ifAllImpl {
+  static_assert(isList<TList>,
+                "The second argument of ifAll MUST be a type list!");
+};
+
+template<template<class> class P, class TList>
+struct ifAllImpl<P, TList, true>
+    : FoldL<Logic::And2_w, Bool_t<true>, Map<P, TList>> {};
+
+} // namespace detail
+
+template<template<class> class P, class TList>
+struct ifAll_t : detail::ifAllImpl<P, TList> {};
+
+template<template<class> class P, class TList>
+constexpr bool ifAll = ifAll_t<P, TList>::value;
+
+template<class WP, class WList>
+struct ifAll_w : ifAll_t<WP::template type, typename WList::type> {};
+
+template<class WP, class WList>
+constexpr bool ifAll_u = ifAll_w<WP, WList>::value;
+//--------------------------------------------------------------------------------
+// ifExists
+//--------------------------------------------------------------------------------
+
+namespace detail {
+template<template<class> class P, class TList, bool isCorrect = isList<TList>>
+struct ifExistsImpl {
+  static_assert(isList<TList>,
+                "The second argument of ifExists MUST be a type list!");
+};
+
+template<template<class> class P, class TList>
+struct ifExistsImpl<P, TList, true>
+    : FoldL<Logic::Or2_w, Bool_t<false>, Map<P, TList>> {};
+} // namespace detail
+
+template<template<class> class P, class TList>
+struct ifExists_t : detail::ifExistsImpl<P, TList> {};
+
+template<template<class> class P, class TList>
+constexpr bool ifExists = ifExists_t<P, TList>::value;
+
+template<class WP, class WList>
+struct ifExists_w : ifExists_t<WP::template type, typename WList::type> {};
+
+template<class WP, class WList>
+constexpr bool ifExists_u = ifExists_w<WP, WList>::value;
+//--------------------------------------------------------------------------------
+// ifNone
+//--------------------------------------------------------------------------------
+
+namespace detail {
+// Need to define operations on functions and predicates in all three forms
+template<template<class> class P>
+struct NotT {
+  template<class T>
+  using type = Not_t<P<T>::value>;
+};
+
+template<template<class> class P, class TList, bool isCorrect = isList<TList>>
+struct ifNoneImpl {
+  static_assert(isList<TList>,
+                "The second argument of ifNone MUST be a type list!");
+};
+
+template<template<class> class P, class TList>
+struct ifNoneImpl<P, TList, true>
+    : ifAll_t<detail::NotT<P>::template type, TList> {};
+} // namespace detail
+
+template<template<class> class P, class TList>
+struct ifNone_t : detail::ifNoneImpl<P, TList> {};
+
+template<template<class> class P, class TList>
+constexpr bool ifNone = ifNone_t<P, TList>::value;
+
+template<class WP, class WList>
+struct ifNone_w : ifNone_t<WP::template type, typename WList::type> {};
+
+template<class WP, class WList>
+constexpr bool ifNone_u = ifNone_w<WP, WList>::value;
+//--------------------------------------------------------------------------------
 // EraseFirst
 //--------------------------------------------------------------------------------
 
