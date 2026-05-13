@@ -2205,73 +2205,84 @@ constexpr auto cast_this(auto* This) {
   return CasterImpl<Values::TypeOf<f>>::cast(This);
 }
 
-template<auto f, class = Values::TypeOf<f>>
-struct FunctionPtrImpl {};
+template<auto f, class T = Values::TypeOf<f>>
+struct MethodWrapperImpl {
+  static_assert(
+      Logic::False<T>,
+      "The artument of MethodWrapper MUST be a member function of a class!");
+};
 
 template<auto f, class T, class R, class... Args>
-struct FunctionPtrImpl<f, R (T::*)(Args...) const> {
+struct MethodWrapperImpl<f, R (T::*)(Args...) const> {
   using signature = R(const void*, Args...);
-  static constexpr auto value = [](const void* This, Args... args) -> R {
+  using value_type = signature*;
+  static constexpr value_type value = [](const void* This, Args... args) -> R {
     return ((cast_this<f>(This))->*(f))(std::forward<Args>(args)...);
   };
 };
 
 template<auto f, class T, class R, class... Args>
-struct FunctionPtrImpl<f, R (T::*)(Args...)> {
+struct MethodWrapperImpl<f, R (T::*)(Args...)> {
   using signature = R(void*, Args...);
-  static constexpr auto value = [](void* This, Args... args) -> R {
+  using value_type = signature*;
+  static constexpr value_type value = [](void* This, Args... args) -> R {
     return ((cast_this<f>(This))->*(f))(std::forward<Args>(args)...);
   };
 };
 
 template<auto f, class R, class Arg1, class... Args>
-struct FunctionPtrImpl<f, R (*)(const Arg1*, Args...)> {
+struct MethodWrapperImpl<f, R (*)(const Arg1*, Args...)> {
   using signature = R(const void*, Args...);
-  static constexpr auto value = [](const void* This, Args... args) -> R {
+  using value_type = signature*;
+  static constexpr value_type value = [](const void* This, Args... args) -> R {
     return f(cast_this<f>(This), std::forward<Args>(args)...);
   };
 };
 
 template<auto f, class R, class Arg1, class... Args>
-struct FunctionPtrImpl<f, R (*)(Arg1*, Args...)> {
+struct MethodWrapperImpl<f, R (*)(Arg1*, Args...)> {
   using signature = R(void*, Args...);
-  static constexpr auto value = [](void* This, Args... args) -> R {
+  using value_type = signature*;
+  static constexpr value_type value = [](void* This, Args... args) -> R {
     return f(cast_this<f>(This), std::forward<Args>(args)...);
   };
 };
 
 template<auto f, class R, class Arg1, class... Args>
-struct FunctionPtrImpl<f, R (*)(const Arg1&, Args...)> {
+struct MethodWrapperImpl<f, R (*)(const Arg1&, Args...)> {
   using signature = R(const void*, Args...);
-  static constexpr auto value = [](const void* This, Args... args) -> R {
+  using value_type = signature*;
+  static constexpr value_type value = [](const void* This, Args... args) -> R {
     return f(cast_this<f>(This), std::forward<Args>(args)...);
   };
 };
 
 template<auto f, class R, class Arg1, class... Args>
-struct FunctionPtrImpl<f, R (*)(Arg1&, Args...)> {
+struct MethodWrapperImpl<f, R (*)(Arg1&, Args...)> {
   using signature = R(void*, Args...);
-  static constexpr auto value = [](void* This, Args... args) -> R {
+  using value_type = signature*;
+  static constexpr value_type value = [](void* This, Args... args) -> R {
     return f(cast_this<f>(This), std::forward<Args>(args)...);
   };
 };
 
 template<auto f, class R, class Arg1, class... Args>
-struct FunctionPtrImpl<f, R (*)(Arg1&&, Args...)> {
+struct MethodWrapperImpl<f, R (*)(Arg1&&, Args...)> {
   using signature = R(void*, Args...);
-  static constexpr auto value = [](void* This, Args... args) -> R {
+  using value_type = signature*;
+  static constexpr value_type value = [](void* This, Args... args) -> R {
     return f(cast_this<f>(This), std::forward<Args>(args)...);
   };
 };
 
 template<auto f>
-constexpr auto FunctionPtr = &FunctionPtrImpl<f>::value;
+constexpr auto FunctionPtr = &MethodWrapperImpl<f>::value;
 
 template<auto f>
-using FunctionSignature = typename FunctionPtrImpl<f>::signature;
+using MethodWrapperSignature = typename MethodWrapperImpl<f>::signature;
 
 template<auto f>
-using FunctionSigPtr = FunctionSignature<f>*;
+using MethodWrapperPtrType = typename MethodWrapperImpl<f>::value_type;
 
 template<auto f, class = Values::TypeOf<f>>
 struct isThisConstImpl {};
@@ -2340,8 +2351,8 @@ struct With;
 template<template<auto...> class TList, auto... fs>
 struct VTableImpl<TList<fs...>> {
   using List = TList<fs...>;
-  using FuncList = AL::MapT<FunctionPtrImpl, List>;
-  using SigList = TL::MapFromAL<FunctionSigPtr, List>;
+  using FuncList = AL::MapT<MethodWrapperImpl, List>;
+  using SigList = TL::MapFromAL<MethodWrapperPtrType, List>;
   using TableType = TL::Convert<SigList, std::tuple>;
   static constexpr TableType value = With<TableType, FuncList>::init();
 };
@@ -2411,9 +2422,9 @@ using AList2 = AL::List<sig<void(int*)>(&A::f), sig<void(int*)>(&B::f),
 using AList3 = AL::List<sig<void(A*, int*)>(&f), sig<void(B*, int*)>(&f),
                         sig<void(C*, int*)>(&f), sig<void(const C*, int*)>(&f)>;
 
-using TList1 = TL::MapFromAL<FunctionSignature, AList1>;
-using TList2 = TL::MapFromAL<FunctionSignature, AList2>;
-using TList3 = TL::MapFromAL<FunctionSignature, AList3>;
+using TList1 = TL::MapFromAL<MethodWrapperSignature, AList1>;
+using TList2 = TL::MapFromAL<MethodWrapperSignature, AList2>;
+using TList3 = TL::MapFromAL<MethodWrapperSignature, AList3>;
 
 void func(const A*, const int, int, const int&, int&, int&&) {
 }
@@ -2545,7 +2556,7 @@ protected:
   using EPtr = Interface<Empty>;
 
   using EMembers = Members<EPtr>;
-  using SigList = TL::MapFromAL<FunctionSigPtr, EMembers>;
+  using SigList = TL::MapFromAL<MethodWrapperPtrType, EMembers>;
   using TableType = TL::Convert<SigList, std::tuple>;
 
   using VPtr = Logic::IfElse<isThisConstForAll<EMembers>, const void*, void*>;
@@ -2684,6 +2695,10 @@ void test() {
     w3->f();
     w3->h();
   }
+  std::cout << Logic::Equiv<true, true> << " "
+            << Logic::Equiv<true, false> << " "
+            << Logic::Equiv<false, true> << " "
+            << Logic::Equiv<false, false> << '\n';
 }
 } // namespace Signature
 

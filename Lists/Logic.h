@@ -77,7 +77,7 @@ struct IfElse_t : IfElse_w<condition, Type_t<T1>, Type_t<T2>> {};
 template<bool condition, class T1, class T2>
 using IfElse = typename IfElse_t<condition, T1, T2>::type;
 //--------------------------------------------------------------------------------
-// And
+// And, And2
 //--------------------------------------------------------------------------------
 
 namespace detail {
@@ -104,8 +104,20 @@ struct And_t : And_w<Bool_t<Cs>...> {};
 
 template<bool... Cs>
 constexpr bool And = And_t<Cs...>::value;
+
+template<class W1, class W2>
+struct And2_w : And_w<W1, W2> {};
+
+template<class W1, class W2>
+constexpr bool And2_u = And2_w<W1, W2>::value;
+
+template<bool c1, bool c2>
+struct And2_t : And2_w<Bool_t<c1>, Bool_t<c2>> {};
+
+template<bool c1, bool c2>
+constexpr bool And2 = And2_t<c1, c2>::value;
 //--------------------------------------------------------------------------------
-// Or
+// Or, Or2
 //--------------------------------------------------------------------------------
 
 namespace detail {
@@ -132,6 +144,18 @@ struct Or_t : Or_w<Bool_t<Cs>...> {};
 
 template<bool... Cs>
 constexpr bool Or = Or_t<Cs...>::value;
+
+template<class W1, class W2>
+struct Or2_w : Or_w<W1, W2> {};
+
+template<class W1, class W2>
+constexpr bool Or2_u = Or2_w<W1, W2>::value;
+
+template<bool c1, bool c2>
+struct Or2_t : Or2_w<Bool_t<c1>, Bool_t<c2>> {};
+
+template<bool c1, bool c2>
+constexpr bool Or2 = Or2_t<c1, c2>::value;
 //--------------------------------------------------------------------------------
 // Not
 //--------------------------------------------------------------------------------
@@ -174,6 +198,27 @@ struct Imply_t : Imply_w<Bool_t<A>, Bool_t<B>> {};
 
 template<bool A, bool B>
 constexpr bool Imply = Imply_t<A, B>::value;
+//--------------------------------------------------------------------------------
+// Equiv
+//--------------------------------------------------------------------------------
+
+namespace detail {
+template<class W1, class W2>
+struct EquivImpl : And_w<Imply_w<W1, W2>, Imply_w<W2, W1>> {};
+} // namespace detail
+
+// A <=> B
+template<class W1, class W2>
+struct Equiv_w : detail::EquivImpl<W1, W2> {};
+
+template<class W1, class W2>
+constexpr bool Equiv_u = Equiv_w<W1, W2>::value;
+
+template<bool A, bool B>
+struct Equiv_t : Equiv_w<Bool_t<A>, Bool_t<B>> {};
+
+template<bool A, bool B>
+constexpr bool Equiv = Equiv_t<A, B>::value;
 //--------------------------------------------------------------------------------
 // areSame2
 //--------------------------------------------------------------------------------
