@@ -3,6 +3,7 @@
 #include <iostream>
 #include <string_view>
 
+#include "Lists/AnyPtr.h"
 #include "Lists/ListToStream.h"
 #include "Lists/Lists.h"
 #include "Lists/Loop.h"
@@ -2143,232 +2144,7 @@ void test() {
 namespace Signature {
 using namespace ext;
 
-template<class F>
-struct CasterImpl {};
-
-template<class T, class R, class... Args>
-struct CasterImpl<R (T::*)(Args...) const> {
-  static constexpr const T* cast(const void* This) {
-    return static_cast<const T*>(This);
-  }
-};
-
-template<class T, class R, class... Args>
-struct CasterImpl<R (T::*)(Args...)> {
-  static constexpr T* cast(void* This) {
-    return static_cast<T*>(This);
-  }
-};
-
-template<class R, class Arg1, class... Args>
-struct CasterImpl<R (*)(const Arg1*, Args...)> {
-  static constexpr const Arg1* cast(const void* This) {
-    return static_cast<const Arg1*>(This);
-  }
-};
-
-template<class R, class Arg1, class... Args>
-struct CasterImpl<R (*)(Arg1*, Args...)> {
-  static constexpr Arg1* cast(void* This) {
-    return static_cast<Arg1*>(This);
-  }
-};
-
-template<class R, class Arg1, class... Args>
-struct CasterImpl<R (*)(const Arg1&, Args...)> {
-  static constexpr const Arg1& cast(const void* This) {
-    return static_cast<const Arg1&>(*static_cast<const Arg1*>(This));
-  }
-};
-
-template<class R, class Arg1, class... Args>
-struct CasterImpl<R (*)(Arg1&, Args...)> {
-  static constexpr Arg1& cast(void* This) {
-    return static_cast<Arg1&>(*static_cast<Arg1*>(This));
-  }
-};
-
-template<class R, class Arg1, class... Args>
-struct CasterImpl<R (*)(Arg1&&, Args...)> {
-  static constexpr Arg1&& cast(const void* This) {
-    return static_cast<Arg1&&>(*static_cast<const Arg1*>(This));
-  }
-};
-
-template<class F>
-constexpr auto cast_this(auto* This) {
-  return CasterImpl<F>::cast(This);
-}
-
-template<auto f>
-constexpr auto cast_this(auto* This) {
-  return CasterImpl<Values::TypeOf<f>>::cast(This);
-}
-
-template<auto f, class T = Values::TypeOf<f>>
-struct MethodWrapperImpl {
-  static_assert(
-      Logic::False<T>,
-      "The artument of MethodWrapper MUST be a member function of a class!");
-};
-
-template<auto f, class T, class R, class... Args>
-struct MethodWrapperImpl<f, R (T::*)(Args...) const> {
-  using signature = R(const void*, Args...);
-  using value_type = signature*;
-  static constexpr value_type value = [](const void* This, Args... args) -> R {
-    return ((cast_this<f>(This))->*(f))(std::forward<Args>(args)...);
-  };
-};
-
-template<auto f, class T, class R, class... Args>
-struct MethodWrapperImpl<f, R (T::*)(Args...)> {
-  using signature = R(void*, Args...);
-  using value_type = signature*;
-  static constexpr value_type value = [](void* This, Args... args) -> R {
-    return ((cast_this<f>(This))->*(f))(std::forward<Args>(args)...);
-  };
-};
-
-template<auto f, class R, class Arg1, class... Args>
-struct MethodWrapperImpl<f, R (*)(const Arg1*, Args...)> {
-  using signature = R(const void*, Args...);
-  using value_type = signature*;
-  static constexpr value_type value = [](const void* This, Args... args) -> R {
-    return f(cast_this<f>(This), std::forward<Args>(args)...);
-  };
-};
-
-template<auto f, class R, class Arg1, class... Args>
-struct MethodWrapperImpl<f, R (*)(Arg1*, Args...)> {
-  using signature = R(void*, Args...);
-  using value_type = signature*;
-  static constexpr value_type value = [](void* This, Args... args) -> R {
-    return f(cast_this<f>(This), std::forward<Args>(args)...);
-  };
-};
-
-template<auto f, class R, class Arg1, class... Args>
-struct MethodWrapperImpl<f, R (*)(const Arg1&, Args...)> {
-  using signature = R(const void*, Args...);
-  using value_type = signature*;
-  static constexpr value_type value = [](const void* This, Args... args) -> R {
-    return f(cast_this<f>(This), std::forward<Args>(args)...);
-  };
-};
-
-template<auto f, class R, class Arg1, class... Args>
-struct MethodWrapperImpl<f, R (*)(Arg1&, Args...)> {
-  using signature = R(void*, Args...);
-  using value_type = signature*;
-  static constexpr value_type value = [](void* This, Args... args) -> R {
-    return f(cast_this<f>(This), std::forward<Args>(args)...);
-  };
-};
-
-template<auto f, class R, class Arg1, class... Args>
-struct MethodWrapperImpl<f, R (*)(Arg1&&, Args...)> {
-  using signature = R(void*, Args...);
-  using value_type = signature*;
-  static constexpr value_type value = [](void* This, Args... args) -> R {
-    return f(cast_this<f>(This), std::forward<Args>(args)...);
-  };
-};
-
-template<auto f>
-constexpr auto FunctionPtr = &MethodWrapperImpl<f>::value;
-
-template<auto f>
-using MethodWrapperSignature = typename MethodWrapperImpl<f>::signature;
-
-template<auto f>
-using MethodWrapperPtrType = typename MethodWrapperImpl<f>::value_type;
-
-template<auto f, class = Values::TypeOf<f>>
-struct isThisConstImpl {};
-
-template<auto f, class T, class R, class... Args>
-struct isThisConstImpl<f, R (T::*)(Args...) const> : Values::Bool_t<true> {};
-
-template<auto f, class T, class R, class... Args>
-struct isThisConstImpl<f, R (T::*)(Args...)> : Values::Bool_t<false> {};
-
-template<auto f, class R, class Arg1, class... Args>
-struct isThisConstImpl<f, R (*)(const Arg1*, Args...)> : Values::Bool_t<true> {
-};
-
-template<auto f, class R, class Arg1, class... Args>
-struct isThisConstImpl<f, R (*)(Arg1*, Args...)> : Values::Bool_t<false> {};
-
-template<auto f, class R, class Arg1, class... Args>
-struct isThisConstImpl<f, R (*)(const Arg1&, Args...)> : Values::Bool_t<true> {
-};
-
-template<auto f, class R, class Arg1, class... Args>
-struct isThisConstImpl<f, R (*)(Arg1&, Args...)> : Values::Bool_t<false> {};
-
-template<auto f, class R, class Arg1, class... Args>
-struct isThisConstImpl<f, R (*)(Arg1&&, Args...)> : Values::Bool_t<false> {};
-
-template<auto f>
-struct isThisConst_t : isThisConstImpl<f, Values::TypeOf<f>> {};
-
-template<auto f>
-constexpr bool isThisConst = isThisConst_t<f>::value;
-
-template<class WF>
-struct isThisConst_w : isThisConst_t<WF::value> {};
-
-template<class WF>
-constexpr bool isThisConst_u = isThisConst_w<WF>::value;
-
-template<bool a, bool b>
-struct Or2_t : Logic::Or_t<a, b> {};
-
-template<bool a, bool b>
-struct And2_t : Logic::And_t<a, b> {};
-
-template<class TList, bool isList = AL::isList<TList>>
-struct isThisConstForAll_t {
-  static_assert(
-      AL::isList<TList>,
-      "The first argument of isThisConstForAll MUST be an element list!");
-};
-
-template<class TList>
-struct isThisConstForAll_t<TList, true>
-    : AL::FoldLT_t<And2_t, true, AL::MapT<isThisConst_t, TList>> {};
-
-template<class TList>
-constexpr bool isThisConstForAll = isThisConstForAll_t<TList>::value;
-
-template<class TList>
-struct VTableImpl {};
-
-template<class TableType, class TList>
-struct With;
-
-template<template<auto...> class TList, auto... fs>
-struct VTableImpl<TList<fs...>> {
-  using List = TList<fs...>;
-  using FuncList = AL::MapT<MethodWrapperImpl, List>;
-  using SigList = TL::MapFromAL<MethodWrapperPtrType, List>;
-  using TableType = TL::Convert<SigList, std::tuple>;
-  static constexpr TableType value = With<TableType, FuncList>::init();
-};
-
-template<class TableType, template<auto...> class TList, auto... fs>
-struct With<TableType, TList<fs...>> {
-  static constexpr auto init() {
-    return TableType{fs...};
-  }
-};
-
-template<class TList>
-using VTable = typename VTableImpl<TList>::TableType;
-
-template<class TList>
-constexpr auto vTable = VTableImpl<TList>::value;
+using poly::AnyPtr;
 
 struct A {
   void f(int*) const {
@@ -2422,87 +2198,17 @@ using AList2 = AL::List<sig<void(int*)>(&A::f), sig<void(int*)>(&B::f),
 using AList3 = AL::List<sig<void(A*, int*)>(&f), sig<void(B*, int*)>(&f),
                         sig<void(C*, int*)>(&f), sig<void(const C*, int*)>(&f)>;
 
-using TList1 = TL::MapFromAL<MethodWrapperSignature, AList1>;
-using TList2 = TL::MapFromAL<MethodWrapperSignature, AList2>;
-using TList3 = TL::MapFromAL<MethodWrapperSignature, AList3>;
-
-void func(const A*, const int, int, const int&, int&, int&&) {
-}
-
-void func1(int) {
-}
-
-static constexpr auto vtable = vTable<AList1>;
-
-template<int index>
-struct Priority : Priority<index - 1> {};
-template<>
-struct Priority<0> {};
-
-struct Empty {};
-
-template<class T, bool hasEmptyBase = std::is_base_of_v<Empty, T>>
-class ProxyPtr {
-public:
-  ProxyPtr(T* ptr) : ptr_(ptr) {
-  }
-
-  template<int ind, class... Args>
-  auto call(Args... args) const {
-    return std::get<ind>(*ptr_->vtable_)(ptr_->ptr_,
-                                         std::forward<Args>(args)...);
-  }
-
-private:
-  T* ptr_;
-};
-
-template<class T>
-class ProxyPtr<T, true> {
-public:
-  struct Convertible {
-    template<class U>
-    operator U&() const;
-    template<class U>
-    operator U&&() const;
-  };
-
-  ProxyPtr(T* ptr) : ptr_(ptr) {
-  }
-  template<int ind, class... Args>
-  auto call(Args...) const {
-    return Convertible{};
-  }
-
-private:
-  T* ptr_;
-};
-
-template<int ind, class T, class... Args>
-auto call(T* This, Args... args) {
-  return ProxyPtr<T>(This).template call<ind>(std::forward<Args>(args)...);
-}
-
-void h(const D*) {
-  std::cout << "h(const D*)\n";
-}
-
-void h(D*) {
-  std::cout << "h(D*)\n";
-}
 struct FG {
   template<class B>
   struct Interface : B {
     int g() const {
-      return call<0>(this);
+      return poly::call<0>(this);
     }
     void f() const {
-      call<1>(this);
+      poly::call<1>(this);
     }
-    // global functions do not work with Interface<Empty>!
-    // because for Interface<Empty> all functions are member functions!
     int h() {
-      return call<2>(this);
+      return poly::call<2>(this);
     }
   };
 
@@ -2510,184 +2216,14 @@ struct FG {
   using Members = AL::List<sig<int() const>(&T::g), &T::f, sig<int()>(&T::h)>;
 };
 
-template<class T>
-struct VoidPtrImpl {};
-
-template<class T>
-struct VoidPtrImpl<const T*> {
-  using type = void*;
-};
-template<class T>
-struct VoidPtrImpl<T*> {
-  using type = const void*;
-};
-
-template<class T>
-using VoidPtr = typename VoidPtrImpl<T>::type;
-
-namespace detail {
-template<class T>
-using Clear = std::remove_cv_t<T>;
-
-template<class T>
-constexpr bool isVoid = std::is_same_v<Clear<T>, void>;
-
-template<class T>
-using DisableIfVoid = std::enable_if_t<!isVoid<T>>;
-} // namespace detail
-
-template<class T>
-concept NonVoidClass = !detail::isVoid<T>;
-
-template<class Data>
-class UserInterface;
-
-template<class Data>
-struct AnyRef;
-
-template<class Data>
-class PtrBase {
-protected:
-  template<class T>
-  using Members = typename Data::template Members<T>;
-  template<class B>
-  using Interface = typename Data::template Interface<B>;
-
-  using EPtr = Interface<Empty>;
-
-  using EMembers = Members<EPtr>;
-  using SigList = TL::MapFromAL<MethodWrapperPtrType, EMembers>;
-  using TableType = TL::Convert<SigList, std::tuple>;
-
-  using VPtr = Logic::IfElse<isThisConstForAll<EMembers>, const void*, void*>;
-
-  template<class T, bool>
-  friend class ProxyPtr;
-  friend UserInterface<Data>;
-  PtrBase(VPtr ptr, const TableType* vtable) noexcept
-      : ptr_(ptr), vtable_(vtable) {
-  }
-
-public:
-  PtrBase() noexcept = default;
-  template<NonVoidClass T>
-  PtrBase(T* ptr) : ptr_(ptr), vtable_(&vTable<Members<T>>) {
-  }
-
-  PtrBase(const PtrBase&) noexcept = default;
-  PtrBase& operator=(const PtrBase&) noexcept = default;
-  PtrBase(PtrBase&& other) noexcept
-      : ptr_(std::exchange(other.ptr_, nullptr)),
-        vtable_(std::exchange(other.vtable_, nullptr)) {
-  }
-  PtrBase& operator=(PtrBase&& other) noexcept {
-    ptr_ = std::exchange(other.ptr_, nullptr);
-    vtable_ = std::exchange(other.vtable_, nullptr);
-    return *this;
-  }
-  ~PtrBase() noexcept = default;
-
-protected:
-  VPtr ptr_ = nullptr;
-  const TableType* vtable_ = nullptr;
-};
-
-template<class Data>
-struct AnyRef : Data::template Interface<PtrBase<Data>> {
-protected:
-  using Base = typename Data::template Interface<PtrBase<Data>>;
-
-public:
-  template<class T>
-  AnyRef(T& ref) noexcept : Base{&ref} {
-  }
-  operator bool() const noexcept {
-    return Base::vtable_;
-  }
-};
-
-template<class Data>
-class UserInterface : Data::template Interface<PtrBase<Data>> {
-private:
-  using Base = Data::template Interface<PtrBase<Data>>;
-  using Base0 = PtrBase<Data>;
-  using VPtr = typename Base::VPtr;
-  using TableType = typename Base::TableType;
-
-public:
-  UserInterface(VPtr ptr, const TableType* vtable) noexcept
-      : Base{Base0(ptr, vtable)} {
-  }
-  Base* operator->() noexcept {
-    return this;
-  }
-};
-
-template<class Data>
-class AnyPtr : Data::template Interface<PtrBase<Data>> {
-private:
-  using Base = Data::template Interface<PtrBase<Data>>;
-  using UInterface = UserInterface<Data>;
-
-public:
-  template<NonVoidClass T>
-  AnyPtr(T* ptr) noexcept : Base{ptr} {
-  }
-
-  operator bool() const noexcept {
-    return Base::vtable_;
-  }
-
-  void reset() noexcept {
-    Base::ptr_ = nullptr;
-    Base::vtable_ = nullptr;
-  }
-
-  AnyPtr& operator=(std::nullptr_t) noexcept {
-    reset();
-    return *this;
-  }
-
-  bool operator==(std::nullptr_t) const noexcept {
-    return !static_cast<bool>(*this);
-  }
-
-  bool operator!=(std::nullptr_t) const noexcept {
-    return !(*this == nullptr);
-  }
-
-  UInterface operator->() const noexcept {
-    return UInterface(Base::ptr_, Base::vtable_);
-  }
-};
-
 void test() {
-  std::function<void(int)> f = &func1;
   int x = 1;
   A a;
   B b;
   C c;
   AL::At<AList3, 2>(&c, &x);
 
-  std::get<0>(vtable)(&a, &x);
-  std::get<1>(vtable)(&b, &x);
-  std::get<2>(vtable)(&c, &x);
-  std::get<3>(vtable)(&c, &x);
   D d;
-  PtrBase<FG> w = &d;
-
-  FG::Interface<PtrBase<FG>> w1 = {&d};
-  // using Inter = FG::Interface<PtrBase<FG>>;
-  std::cout << "w1.g()\n";
-  w1.g();
-  AnyRef<FG> w2 = d;
-  std::cout << "w2.g()\n";
-  if (w2) {
-    w2.g();
-    w2.h();
-  }
-  // const propagates through ptr
-  // this is an undesired behaviour
   const AnyPtr<FG> w3 = &d;
   std::cout << "w3->g()\n";
   if (w3 != nullptr) {
@@ -2701,6 +2237,77 @@ void test() {
             << Logic::Equiv<false, false> << '\n';
 }
 } // namespace Signature
+
+namespace ALIfAllExistsNone {
+
+using namespace ext;
+
+constexpr bool is_even(int x) {
+  return x % 2 == 0;
+}
+
+template<int x>
+struct IsEven : Logic::Bool_t<(x % 2 == 0)> {};
+
+struct isEven {
+  constexpr bool operator()(int x) const noexcept {
+    return x % 2 == 0;
+  }
+};
+
+namespace lns = EL;
+
+using List1 = lns::List<int, 1, 2, 3>;
+using List2 = lns::List<int, 1, 3, 5>;
+using List3 = lns::List<int, 0, 2, 4>;
+
+using ListT1 = TL::List<int, double, const char*, short&>;
+using ListT2 = TL::List<int, double, const char>;
+using ListT3 = TL::List<int*, double*, const char*>;
+
+void test() {
+  std::cout << "ifAllF 1 = " << lns::ifAllF<is_even, List1> << '\n';
+  std::cout << "ifAllT 1 = " << lns::ifAllT<IsEven, List1> << '\n';
+  std::cout << "ifAllC 1 = " << lns::ifAllC<isEven, List1> << '\n';
+  std::cout << "ifAllF 2 = " << lns::ifAllF<is_even, List2> << '\n';
+  std::cout << "ifAllT 2 = " << lns::ifAllT<IsEven, List2> << '\n';
+  std::cout << "ifAllC 2 = " << lns::ifAllC<isEven, List2> << '\n';
+  std::cout << "ifAllF 3 = " << lns::ifAllF<is_even, List3> << '\n';
+  std::cout << "ifAllT 3 = " << lns::ifAllT<IsEven, List3> << '\n';
+  std::cout << "ifAllC 3 = " << lns::ifAllC<isEven, List3> << '\n';
+
+  std::cout << "ifExistsF 1 = " << lns::ifExistsF<is_even, List1> << '\n';
+  std::cout << "ifExistsT 1 = " << lns::ifExistsT<IsEven, List1> << '\n';
+  std::cout << "ifExistsC 1 = " << lns::ifExistsC<isEven, List1> << '\n';
+  std::cout << "ifExistsF 2 = " << lns::ifExistsF<is_even, List2> << '\n';
+  std::cout << "ifExistsT 2 = " << lns::ifExistsT<IsEven, List2> << '\n';
+  std::cout << "ifExistsC 2 = " << lns::ifExistsC<isEven, List2> << '\n';
+  std::cout << "ifExistsF 3 = " << lns::ifExistsF<is_even, List3> << '\n';
+  std::cout << "ifExistsT 3 = " << lns::ifExistsT<IsEven, List3> << '\n';
+  std::cout << "ifExistsC 3 = " << lns::ifExistsC<isEven, List3> << '\n';
+
+  std::cout << "ifNoneF 1 = " << lns::ifNoneF<is_even, List1> << '\n';
+  std::cout << "ifNoneT 1 = " << lns::ifNoneT<IsEven, List1> << '\n';
+  std::cout << "ifNoneC 1 = " << lns::ifNoneC<isEven, List1> << '\n';
+  std::cout << "ifNoneF 2 = " << lns::ifNoneF<is_even, List2> << '\n';
+  std::cout << "ifNoneT 2 = " << lns::ifNoneT<IsEven, List2> << '\n';
+  std::cout << "ifNoneC 2 = " << lns::ifNoneC<isEven, List2> << '\n';
+  std::cout << "ifNoneF 3 = " << lns::ifNoneF<is_even, List3> << '\n';
+  std::cout << "ifNoneT 3 = " << lns::ifNoneT<IsEven, List3> << '\n';
+  std::cout << "ifNoneC 3 = " << lns::ifNoneC<isEven, List3> << '\n';
+
+  std::cout << '\n';
+  std::cout << "ifAll 1 = " << TL::ifAll<std::is_pointer, ListT1> << '\n';
+  std::cout << "ifAll 2 = " << TL::ifAll<std::is_pointer, ListT2> << '\n';
+  std::cout << "ifAll 3 = " << TL::ifAll<std::is_pointer, ListT3> << '\n';
+  std::cout << "ifExists 1 = " << TL::ifExists<std::is_pointer, ListT1> << '\n';
+  std::cout << "ifExists 2 = " << TL::ifExists<std::is_pointer, ListT2> << '\n';
+  std::cout << "ifExists 3 = " << TL::ifExists<std::is_pointer, ListT3> << '\n';
+  std::cout << "ifNone 1 = " << TL::ifNone<std::is_pointer, ListT1> << '\n';
+  std::cout << "ifNone 2 = " << TL::ifNone<std::is_pointer, ListT2> << '\n';
+  std::cout << "ifNone 3 = " << TL::ifNone<std::is_pointer, ListT3> << '\n';
+}
+} // namespace ALIfAllExistsNone
 
 int main() {
   GeneralTest::test();
@@ -2728,5 +2335,6 @@ int main() {
   Macro::test();
   ValuesChecks1::test();
   Signature::test();
+  ALIfAllExistsNone::test();
   return 0;
 }
