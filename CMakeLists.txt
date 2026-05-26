@@ -17,6 +17,7 @@ add_executable(CppPlayground4 main.cpp
     Lists/ValuesBasic.h
     Lists/Signature.h
     Lists/AnyPtr.h
+    Lists/ArgDispatcher.h
 )
 
 target_compile_features(CppPlayground4 PRIVATE cxx_std_23)

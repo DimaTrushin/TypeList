@@ -1,9 +1,11 @@
 #include <cstdint>
 #include <functional>
 #include <iostream>
+#include <new>
 #include <string_view>
 
 #include "Lists/AnyPtr.h"
+#include "Lists/ArgDispatcher.h"
 #include "Lists/ListToStream.h"
 #include "Lists/Lists.h"
 #include "Lists/Loop.h"
@@ -11,312 +13,10 @@
 #include "Lists/Signature.h"
 #include "Lists/StringLiteral.h"
 
-namespace NSLibrary {
-
-namespace TL {
-using namespace ext::TL;
-using F = std::function<void()>;
-} // namespace TL
-
-namespace EL {
-using namespace ext::EL;
-//--------------------------------------------------------------------------------
-// TypeOf
-//--------------------------------------------------------------------------------
-
-template<class TList>
-using TypeOf_t = ext::EL::detail::TypeOfImpl<TList>;
-
-} // namespace EL
-
-namespace AL {
-using namespace ext::AL;
-
-//--------------------------------------------------------------------------------
-// Find  /// This is not a good thing
-//--------------------------------------------------------------------------------
-
-//--------------------------------------------------------------------------------
-// Sort  /// This is not a good thing
-//--------------------------------------------------------------------------------
-
-} // namespace AL
-
-namespace Loop {
-using namespace ext::Loop;
-} // namespace Loop
-
-} // namespace NSLibrary
-
-namespace experiments {
-//--------------------------------------------------------------------------------
-// Wrappers
-//--------------------------------------------------------------------------------
-
-template<class T>
-struct Type_t {
-  using type = T;
-};
-
-template<class T, T x>
-struct Value_t {
-  using value_type = T;
-  static constexpr T value = x;
-};
-
-template<char x>
-struct Char_t : Value_t<char, x> {};
-
-template<bool x>
-struct Bool_t : Value_t<bool, x> {};
-
-template<int x>
-struct Int_t : Value_t<int, x> {};
-
-template<unsigned int x>
-struct UInt_t : Value_t<unsigned int, x> {};
-
-template<float x>
-struct Float_t : Value_t<float, x> {};
-
-template<double x>
-struct Double_t : Value_t<double, x> {};
-//--------------------------------------------------------------------------------
-// Checks
-//--------------------------------------------------------------------------------
-
-template<class T>
-struct isValue_t;
-
-template<class T>
-struct isType_t;
-
-template<class T>
-struct isVorT_t;
-//--------------------------------------------------------------------------------
-// TypeOf
-//--------------------------------------------------------------------------------
-
-namespace detail {
-
-// checks
-template<class T>
-struct TypeOf_t;
-} // namespace detail
-
-template<class T>
-struct TypeOf_t;
-//--------------------------------------------------------------------------------
-// Extraction
-//--------------------------------------------------------------------------------
-
-namespace detail {
-
-// checks
-template<class T>
-struct value_t;
-
-// checks
-template<class T>
-struct type_t;
-} // namespace detail
-
-template<class T>
-constexpr T::value_type value = T::value;
-
-template<class T>
-using type = typename T::type;
-//--------------------------------------------------------------------------------
-// Logic
-//--------------------------------------------------------------------------------
-
-namespace detail {
-
-// checks
-template<class T>
-struct isBool_t;
-} // namespace detail
-
-template<class... Ts>
-struct And_t;
-
-template<class... Ts>
-struct Or_t;
-
-template<class... Ts>
-struct Not_t;
-
-template<class... Ts>
-struct Imply_t;
-//--------------------------------------------------------------------------------
-// Comparison
-//--------------------------------------------------------------------------------
-
-template<class T, class U>
-struct isEqual_t;
-
-template<class T, class U>
-struct isLess_t;
-
-template<class T, class U>
-struct isNotLess_t;
-
-template<class T, class U>
-struct isGreater_t;
-
-template<class T, class U>
-struct isNotGreater_t;
-} // namespace experiments
-
-namespace ExpTest {
-namespace exp = experiments;
-
-template<class T>
-struct ClearT : std::remove_cv<T> {};
-
-template<class T>
-using Clear = typename ClearT<T>::type;
-
-template<class T>
-struct ForgetT {
-  using type = void;
-};
-
-template<class T>
-using Forget = ForgetT<T>::type;
-
-template<class T>
-constexpr bool isBool = std::is_same_v<Clear<T>, bool>;
-
-template<auto V>
-constexpr bool hasTypeBool = isBool<decltype(V)>;
-
-template<class T, class U>
-constexpr bool isOfType = std::is_same_v<Clear<T>, Clear<U>>;
-
-template<auto V, class U>
-constexpr bool hasTypeOf = isOfType<decltype(V), U>;
-
-template<class T, class Flag = exp::Bool_t<true>>
-struct hasBoolValueT : std::false_type {};
-
-template<class T>
-struct hasBoolValueT<T, exp::Bool_t<hasTypeBool<T::value>>> : std::true_type {};
-
-template<class T>
-constexpr bool hasBoolValue = hasBoolValueT<T>::value;
-
-template<class T, class Flag = exp::Bool_t<true>>
-struct hasValueT : exp::Bool_t<false> {};
-
-template<class T>
-struct hasValueT<T, exp::Bool_t<(T::value, true)>> : exp::Bool_t<true> {};
-
-template<class T>
-constexpr bool hasValue = hasValueT<T>::value;
-
-template<class T, class U>
-struct areSame2T : std::is_same<std::remove_cv<T>, std::remove_cv<U>> {};
-
-template<class T, class U>
-constexpr bool areSame2 = areSame2T<T, U>::value;
-
-template<class T, class U, class Flag = exp::Bool_t<true>>
-struct hasValueOfTypeT : std::false_type {};
-
-template<class T, class U>
-struct hasValueOfTypeT<T, U, exp::Bool_t<hasTypeOf<T::value, U>>>
-    : std::true_type {};
-
-template<class T, class U>
-constexpr bool hasValueOfType = hasValueOfTypeT<T, U>::value;
-
-template<class T, class Flag = void>
-struct hasTypeT : std::false_type {};
-
-template<class T>
-struct hasTypeT<T, Forget<typename T::type>> : std::true_type {};
-
-template<class T>
-constexpr bool hasType = hasTypeT<T>::value;
-
-template<class T, class Flag = void>
-struct hasValueTypeT : std::false_type {};
-
-template<class T>
-struct hasValueTypeT<T, Forget<typename T::value_type>> : std::true_type {};
-
-template<class T>
-constexpr bool hasValueType = hasValueTypeT<T>::value;
-
-template<class T>
-struct isValue_t : std::false_type {};
-
-template<template<class U, U> class V, class T, T x>
-struct isValue_t<V<T, x>> : std::true_type {};
-
-template<template<auto> class V, auto x>
-struct isValue_t<V<x>> : std::true_type {};
-
-template<auto V>
-struct A {};
-
-void f(auto x) {
-  TD<decltype(x)> y;
-}
-
-template<class T>
-void g(T x) {
-  TD<decltype(x)> y;
-}
-
-template<auto V, class T = decltype(V)>
-struct B {
-  TD<T> x;
-};
-
-struct C {};
-// void h(C&& c) {
-//   g(std::move(c));
-// }
-
-void test() {
-
-  // h(C());
-  A<true> x;
-  // f(1);
-  const int z = 1;
-  C c;
-  // g(std::move(c));
-  // B<1> y;
-  using Value0 = exp::Value_t<bool, true>;
-  std::cout
-      << "check = "
-      << std::is_same_v<Value0::value_type, decltype(Value0::value)> << '\n';
-  std::cout << "check = " << hasTypeBool<Value0::value> << '\n';
-  std::cout << "check = " << isBool<decltype(Value0::value)> << '\n';
-
-  std::cout << "check = " << hasValueType<Value0> << '\n';
-  std::cout << "check = " << hasValueOfType<Value0, Value0::value_type> << '\n';
-
-  // using Value1 = exp::Bool_t<true>;
-  // using Value2 = exp::Int_t<1>;
-  // using Type1 = exp::Type_t<bool>;
-  // std::cout << "isValue_t = " << isValue_t<Value1>::value << '\n';
-  // std::cout << "isValue_t = " << isValue_t<exp::Value_t<int, 1>>::value <<
-  // '\n'; std::cout << "hasBoolValue = " << hasBoolValue<Value1> << '\n';
-  // std::cout << "hasType = " << hasType<Type1> << '\n';
-  // std::cout << "hasValue = " << hasValue<Type1> << '\n';
-  // std::cout << "hasValueOfType = "
-  //           << hasValueOfType<exp::Value_t<const int, 1>, const int> << '\n';
-  // std::cout << "hasValueType = " << hasValueType<Value1> << '\n';
-}
-} // namespace ExpTest
-
-namespace ext0 = NSLibrary::EL;
-namespace ext1 = NSLibrary::TL;
-namespace ext2 = NSLibrary::Loop;
-namespace ext3 = NSLibrary::AL;
+namespace ext0 = ext::EL;
+namespace ext1 = ext::TL;
+namespace ext2 = ext::Loop;
+namespace ext3 = ext::AL;
 
 namespace MapTest {
 template<class T, T...>
@@ -940,70 +640,7 @@ void test() {
 }
 } // namespace AnyListTest3
 
-namespace MetaTest {
-namespace exp = experiments;
-using namespace ext;
-
-template<class T, T value>
-constexpr exp::Value_t<T, value> Value{};
-
-template<auto x>
-struct Type_t {
-  using type = std::remove_cv_t<decltype(x)>;
-};
-
-template<auto x>
-using Type = typename Type_t<x>::type;
-
-template<class T, T value>
-std::ostream& operator<<(std::ostream& out, exp::Value_t<T, value> x) {
-  out << value;
-  return out;
-}
-
-template<auto x>
-struct TypeOf_t {};
-
-void test() {
-  std::cout << "MetaTest\n";
-  std::cout << Value<int, 2> << '\n';
-  std::cout << "123" << '\n';
-  // TD<Type<Value<int, 1>>> x;
-}
-} // namespace MetaTest
-
-namespace ALTest {
-using namespace ext;
-
-struct A {
-  void f(const int x) const {
-    std::cout << "a.f(" << x << ") const\n";
-  }
-  void f(const int x) {
-    std::cout << "a.f(" << x << ")\n";
-  }
-  void f(int x, int y) const {
-    std::cout << "f(" << x << ", " << y << ") const\n";
-  }
-  void g(char c, int x) {
-    std::cout << "a.g(" << c << ", " << x << ")\n";
-  }
-};
-
-struct B {
-  void f(int x) {
-    std::cout << "b.f(" << x << ")\n";
-  }
-  void f(int x, int y) const {
-    std::cout << "f(" << x << ", " << y << ") const\n";
-  }
-  void g(char c, int x) {
-    std::cout << "b.g(" << c << ", " << x << ")\n";
-  }
-  void g(char c, int x) const {
-    std::cout << "b.g(" << c << ", " << x << ") const\n";
-  }
-};
+namespace Overload {
 
 template<class T>
 struct sig_t {};
@@ -1021,163 +658,6 @@ using sig_m = typename sig_t<Sig>::template member<T>;
 
 template<class T, class Sig>
 using sig_cm = typename sig_t<Sig>::template const_member<T>;
-
-template<class signature, class T>
-struct D {
-  template<class U>
-  static constexpr bool check(sig_m<U, signature> f) {
-    return false;
-  }
-  static constexpr bool check(sig_cm<T, signature> f) {
-    return true;
-  }
-};
-
-template<class signature>
-struct Sig {
-  template<class U>
-  static constexpr auto Of(sig_cm<U, signature> f) {
-    return static_cast<sig_cm<U, signature>>(f);
-  }
-  template<class U>
-  static constexpr auto Of(sig_m<U, signature> f) {
-    return static_cast<sig_m<U, signature>>(f);
-  }
-};
-
-template<class T, class signature>
-struct Sig2 {
-
-  template<sig_m<T, signature> f, sig_cm<T, signature> g>
-  struct HasBoth_t : std::true_type {};
-
-  template<sig_m<T, signature> f, sig_cm<T, signature> g>
-  static constexpr bool HasBoth = HasBoth_t<f, g>::value;
-
-  template<sig_cm<T, signature> f>
-  struct HasConst_t : std::true_type {};
-
-  template<sig_cm<T, signature> f>
-  static constexpr bool HasConst = HasConst_t<f>::value;
-
-  template<sig_m<T, signature> f>
-  struct HasNonConst_t : std::true_type {};
-
-  template<sig_m<T, signature> f>
-  static constexpr bool HasNonConst = HasNonConst_t<f>::value;
-
-  template<bool flag, auto f>
-  struct Check : std::false_type {};
-
-  template<sig_cm<T, signature> f>
-  struct Check<true, f> : std::false_type {};
-
-  template<sig_m<T, signature> f>
-  struct Check<true, f> : std::true_type {};
-};
-
-void function() {
-
-  // std::cout << "has both = "
-  //           << Sig2<A, void(int)>::HasBoth<&A::f, &A::f> << '\n';
-  // std::cout << Sig2<A, void(int)>::Check<true, &A::f>::value << '\n';
-}
-
-template<class signature>
-struct SigC {
-  template<class U>
-  static constexpr auto Of(sig_cm<U, signature> f) {
-    return static_cast<sig_cm<U, signature>>(f);
-  }
-};
-
-template<class T, class signature>
-struct E {
-
-  template<class U, U f>
-  struct Check : std::false_type {};
-
-  template<sig_cm<T, signature> f>
-  struct Check<sig_cm<T, signature>, f> : std::true_type {};
-
-  template<class U, U f>
-  static constexpr bool value = Check<U, f>::value;
-};
-
-// Надо понять про auto this как работает.
-
-template<class T, class signature>
-struct Sig1 {
-  static constexpr auto Of(sig_cm<T, signature> f) {
-    return static_cast<sig_cm<T, signature>>(f);
-  }
-  template<class U>
-  static constexpr auto Of(sig_m<U, signature> f) {
-    return static_cast<sig_m<U, signature>>(f);
-  }
-};
-
-template<class T>
-using Functions = AL::List<Sig1<T, void(int)>::Of(&T::f),
-                           Sig1<T, void(char, int)>::Of(&T::g)>;
-
-template<class signature>
-struct Z {
-  template<class U>
-  static void f(signature U::*x) {
-    std::cout << "f(U::*)\n";
-  }
-};
-
-void test() {
-  Z<void(int)>::f(&A::f);
-  function();
-  std::cout << "ALTest\n";
-  A a;
-  a.f(1);
-  a.g('x', 2);
-  std::cout << "templates A\n";
-  ((a).*(AL::At<Functions<A>, 0>))(1);
-  ((a).*(AL::At<Functions<A>, 1>))('a', 3);
-  std::cout << "templates B\n";
-  B b;
-  ((b).*(AL::At<Functions<B>, 0>))(1);
-  ((b).*(AL::At<Functions<B>, 1>))('a', 3);
-
-  // Print<std::remove_cv_t<AL::TypeAt<Functions<A>, 0>>>;
-  // Print<sig_cm<A, void(const int&)>>;
-  // Print<ClassOf<A::g>>;
-  // Print<FuncAndSig_t<void(int), A::f>>;
-  // std::cout << "check = " << D<void(int)>::check(&B::f) << '\n';
-  // SigC<void(int)>::Of(&B::f);
-  std::cout << "check = " << D<void(int), A>::check(&A::f) << '\n';
-}
-} // namespace ALTest
-
-namespace Change1 {
-using namespace ext;
-
-template<auto x>
-struct Cout {
-  void operator()() const {
-    std::cout << "x = " << x << '\n';
-  }
-};
-
-void test() {
-  std::cout << "Change1\n";
-  using List0 = EL::List<int>;
-  using List1 = EL::List<int, 1, 2, 3>;
-
-  std::cout << "List1\n";
-  Loop::ForEach<List1>::Do<Cout>();
-}
-} // namespace Change1
-
-namespace Overload {
-
-using ALTest::sig_cm;
-using ALTest::sig_m;
 
 template<int P>
 struct priority : priority<P + 1> {};
@@ -1285,247 +765,6 @@ void test() {
   (a.*f)(1);
 }
 } // namespace Overload
-
-namespace StaticConst {
-
-using namespace ext;
-using namespace ext::Values;
-
-template<bool condition, class T1, class T2>
-struct IfElseImpl {
-  using type = T2;
-};
-
-template<class T1, class T2>
-struct IfElseImpl<true, T1, T2> {
-  using type = T1;
-};
-
-template<bool condition, class T1, class T2>
-struct IfElse_w : IfElseImpl<condition, T1, T2> {};
-
-template<bool condition, class T1, class T2>
-using IfElse_u = typename IfElse_w<condition, T1, T2>::type;
-
-template<bool condition, class T1, class T2>
-struct IfElse_t : IfElse_w<condition, Type_t<T1>, Type_t<T2>>::type {};
-
-template<bool condition, class T1, class T2>
-using IfElse = typename IfElse_t<condition, T1, T2>::type;
-
-using List1 = EL::List<int, 1, 2, 3>;
-using T1 =
-    Logic::IfElse_u<EL::isList<List1>, EL::TypeOf_t<List1>, Type_t<double>>;
-using T2 =
-    Logic::IfElse_u<EL::isList<float>, EL::TypeOf_t<float>, Type_t<double>>;
-
-using T3 = Logic::And_w<Bool_t<true>>;
-
-using List2 = EL::PopFront<List1>;
-constexpr bool flag =
-    Logic::Imply_u<EL::isList_t<List2>,
-                   Logic::isLess_w<EL::Front_t<List2>, Values::Int_t<2>>>;
-
-constexpr bool flag1 = EL::isList<int>;
-
-// using T4 = Logic::detail::AndImpl<void, Bool_t<true>>;
-// TD<T4::value> x;
-
-void test() {
-  using List0 = EL::MakeList_u<Int_t<0>, Int_t<3>>;
-  // TD<List0> x;
-  // Print<List0>;
-
-  using List1 = EL::List<int, 2, 1, 5, 1, 2, 1, 5>;
-  std::cout << "flag = " << flag << '\n';
-  auto x = int_v<1> + (int_v<2> << int_v<2>);
-  std::cout << x() << '\n';
-  int y = int_v<1>() + 2; // int_v<1> -> 1
-  std::cout << y << '\n';
-  std::cout << "ind = " << EL::IndexOfFirst<List1, 3> << '\n';
-  using Inds = EL::IndicesOf<List1, 1>;
-  using List2 = EL::EraseFirst<List1, 1>;
-  using List3 = EL::NoDuplicates<List1>;
-  using List4 = EL::ReplaceFirst<List1, 4, 3>;
-  using List5 = EL::SortF<[](int x, int y) { return x < y; }, List1>;
-  using List6 = EL::Reverse<List1>;
-
-  using TList1 = TL::List<int, double, int, char, const int, int&>;
-  using TList2 = TL::IndicesOf<TList1, int>;
-
-  using Power0 = EL::PowerSet<List0>;
-  using List7 = EL::Split<EL::List<int>>;
-  using Pairs0 = EL::SymPairSet<List0>;
-  using TList3 = TL::List<int, char>;
-  using Power1 = TL::SymPairSet<TList3>;
-  using Head0 = EL::Tail<List0, 3>;
-  // Print<Head0>;
-
-  // Print<TList2>;
-  // Print<List2>;
-  // Print<Inds>;
-}
-} // namespace StaticConst
-
-namespace Conversion {
-
-using namespace ext;
-
-using Values::Bool_t;
-using Values::Char_t;
-using Values::Double_t;
-using Values::Float_t;
-using Values::Int_t;
-
-using TList0 = TL::List<Bool_t<true>, Char_t<'x'>, Int_t<1>>;
-using AList0 = AL::FromTList<TList0, AL::List>;
-using EList0 = EL::List<int, 1, 2, 3>;
-using AList1 = AL::FromEList<EList0, AL::List>;
-using TList1 = TL::List<Int_t<1>, Int_t<0>, Int_t<2>>;
-using EList1 = EL::FromTList0<TList1, EL::List>;
-
-using TList2 = TL::FromEList<EList1, TL::List>;
-using TList3 = TL::FromAList<AList1, TL::List>;
-// Print<TList3>;
-
-using EList2 = EL::FromAList0<AList1, EL::List>;
-using EList3 = EL::FromTList0<TList1, EL::List>;
-using EList4 = EL::FromAList<AList1, EL::List, int>;
-using EList5 = EL::FromTList<TList1, EL::List, int>;
-using EList6 = EL::FromAList<AL::List<>, EL::List, int>;
-using EList7 = EL::FromTList<TL::List<>, EL::List, int>;
-// Print<EList7>;
-
-void test() {
-}
-} // namespace Conversion
-
-namespace Arguments {
-
-using namespace ext;
-
-template<int x>
-struct From {};
-
-template<int x>
-struct To {};
-
-template<int x>
-struct Step {};
-
-template<int from, int to, int step>
-struct ForLoopImpl {
-  using type = EL::List<int, from, to, step>;
-};
-
-template<class T, template<int> class U>
-struct isOfKind_t : Logic::Bool_t<false> {};
-
-template<int x, template<int> class U>
-struct isOfKind_t<U<x>, U> : Logic::Bool_t<true> {};
-
-template<class T>
-struct ValueOf_t {};
-
-template<int x, template<int> class F>
-struct ValueOf_t<F<x>> {
-  static constexpr int value = x;
-};
-
-template<class T>
-constexpr int ValueOf = ValueOf_t<T>::value;
-
-template<class List, template<class> class isArg, class Val>
-struct Find_t {
-  using SList = TL::Filter<isArg, List>;
-  using type =
-      Logic::IfElse_u<TL::isEmpty<SList>, TL::Type_t<Val>, TL::Front_t<SList>>;
-};
-
-template<class List, template<class> class isArg, class Val>
-using Find = typename Find_t<List, isArg, Val>::type;
-
-template<class List, class isArg, class Val>
-struct FindC_t {
-  using SList = TL::Filter<isArg::template type, List>;
-  using type =
-      Logic::IfElse_u<TL::isEmpty<SList>, TL::Type_t<Val>, TL::Front_t<SList>>;
-};
-
-template<class List, class isArg, class Val>
-using FindC = typename FindC_t<List, isArg, Val>::type;
-
-template<class PList, class DList>
-struct Finder {};
-
-struct isFromC {
-  template<class T>
-  using type = isOfKind_t<T, From>;
-};
-
-struct isToC {
-  template<class T>
-  using type = isOfKind_t<T, To>;
-};
-
-struct isStepC {
-  template<class T>
-  using type = isOfKind_t<T, Step>;
-};
-
-template<class TList, class RList>
-struct Substitute_t {};
-
-template<template<class...> class TList, class... Ts, class RList>
-struct Substitute_t<TList<Ts...>, RList> {
-  using type = typename RList::template type<Ts::value...>::type;
-};
-
-template<class TList, class RList>
-using Substitute = typename Substitute_t<TList, RList>::type;
-
-template<class... Ts>
-struct ForLoop_t {
-private:
-  using ArgList = TL::List<Ts...>;
-  using ListPred = TL::List<isFromC, isToC, isStepC>;
-  using ListDef = TL::List<From<0>, To<0>, Step<1>>;
-  using ListPredDef = TL::Zip<ListPred, ListDef>;
-
-  template<class T, class AList>
-  struct Choose_t {
-    template<class TPair>
-    using PredOf = TL::At<TPair, 0>;
-
-    template<class TPair>
-    using DefOf = TL::At<TPair, 1>;
-
-    using type = ValueOf_t<FindC<AList, PredOf<T>, DefOf<T>>>;
-  };
-
-  template<class T>
-  using Choose = typename Choose_t<T, ArgList>::type;
-
-  using FinalArgList = TL::Map<Choose, ListPredDef>;
-
-  struct LoopImpl {
-    template<int from, int to, int step>
-    using type = ForLoopImpl<from, to, step>;
-  };
-
-public:
-  using type = Substitute<FinalArgList, LoopImpl>;
-};
-
-template<class... Ts>
-using ForLoop = typename ForLoop_t<Ts...>::type;
-
-void test() {
-
-  using Result = ForLoop<To<10>>;
-  // Print<Result>;
-}
-} // namespace Arguments
 
 namespace String {
 
@@ -1829,89 +1068,6 @@ void test() {
 }
 } // namespace String
 
-namespace Lists {
-
-using namespace ext;
-using Values::StringLiteral;
-
-template<StringLiteral str>
-struct A {};
-
-void test() {
-  StringLiteral str = "123";
-  std::cout << str.view() << '\n';
-  std::string str1{str.view()};
-  std::cout << str1 << '\n';
-}
-
-} // namespace Lists
-
-namespace ArgDispatch {
-
-using namespace ext;
-using namespace Logic;
-
-template<class F>
-struct ArgList_t;
-
-template<class R, class... Args>
-struct ArgList_t<R (*)(Args...)> {
-  using type = TL::List<Args...>;
-};
-
-template<class F>
-using ArgList = typename ArgList_t<F>::type;
-
-template<class TList>
-struct Call_impl {};
-
-template<template<class U, U...> class TList, int... Es>
-struct Call_impl<TList<int, Es...>> {
-  template<class F, class T>
-  static void exec(F f, T&& data) {
-    f(std::get<Es>(std::forward<T>(data))...);
-  }
-};
-
-template<class... Ts>
-struct D {
-  using DList = TL::List<Ts...>;
-  template<class T>
-  struct IndexOf : TL::IndexOfFirst_t<DList, T> {};
-
-  template<class F>
-  void call(F f) {
-    using Args = ArgList<F>;
-    using IndList = TL::Map<IndexOf, Args>;
-    using IndList1 = EL::FromTList<IndList, EL::List, int>;
-    std::cout << "indices = " << IndList1{} << '\n';
-    Call_impl<IndList1>::exec(f, data);
-  }
-
-  std::tuple<Ts...> data;
-};
-
-void f(int x, char y) {
-  std::cout << "f(" << x << ", " << y << ");\n";
-}
-void g(int x, int y) {
-  std::cout << "g(" << x << ", " << y << ");\n";
-}
-void h(float x, double y) {
-  std::cout << "h(" << x << ", " << y << ");\n";
-}
-
-// Need to add
-
-void test() {
-
-  D<int, double, char, float> d{std::make_tuple(1, 2., 'c', 3.f)};
-  d.call(f);
-  d.call(g);
-  d.call(h);
-}
-} // namespace ArgDispatch
-
 namespace FindFix {
 using namespace ext;
 
@@ -1999,59 +1155,6 @@ void test() {
   std::cout << "indices! = " << TL::IndicesOfIf<List1, IsIntegral>{} << '\n';
 }
 } // namespace FindFix
-
-namespace Aliases {
-
-using namespace ext;
-
-using Float1 = Alias<float, struct master>;
-using Float2 = Alias<float, struct slave>;
-template<size_t N>
-using String = Alias<Values::StringLiteral<N>, struct master>;
-
-void test() {
-  // does not work because of the static_assert
-  // String str = String{Values::StringLiteral("123")};
-}
-} // namespace Aliases
-
-namespace ValuesChecks {
-using namespace ext;
-
-struct A {};
-
-struct B {
-  using type = void;
-};
-
-struct C {
-  static constexpr int value = 1;
-};
-
-struct D {
-  using value_type = int;
-  static constexpr value_type value = 1;
-};
-
-void test() {
-  static constexpr int v = 1;
-  std::cout << "isOfType = " << Values::isOfType<v, int> << '\n';
-  std::cout << "isOfType = " << Values::isOfType<v, unsigned int> << '\n';
-  std::cout << "hasValue = " << Values::hasValue<A> << '\n';
-  std::cout << "hasValue = " << Values::hasValue<C> << '\n';
-  std::cout << "hasValueOfType = " << Values::hasValueOfType<C, int> << '\n';
-  std::cout << "hasValueOfType = "
-            << Values::hasValueOfType<C, const int> << '\n';
-  std::cout << "hasValueOfType = " << Values::hasValueOfType<C, short> << '\n';
-  std::cout << "hasType = " << Values::hasType<A> << '\n';
-  std::cout << "hasType = " << Values::hasType<B> << '\n';
-  std::cout << "isValue = " << Values::isValue<C> << '\n';
-  std::cout << "isValue = " << Values::isValue<D> << '\n';
-  std::cout << "isInt = " << Values::isInt<D> << '\n';
-  std::cout << "isUInt = " << Values::isUInt<D> << '\n';
-}
-} // namespace ValuesChecks
-
 namespace Macro {
 using namespace ext;
 using namespace ext::Values;
@@ -2191,6 +1294,8 @@ void f(C*, int*) {
   std::cout << "f(C*)\n";
 }
 
+using Fun::sig;
+
 using AList1 = AL::List<&A::f, &B::f, sig<void(int*)>(&C::f),
                         sig<void(int*) const>(&C::f)>;
 using AList2 = AL::List<sig<void(int*)>(&A::f), sig<void(int*)>(&B::f),
@@ -2309,6 +1414,914 @@ void test() {
 }
 } // namespace ALIfAllExistsNone
 
+namespace Graph {
+using namespace ext;
+
+namespace v1 {
+template<class... Ts>
+constexpr TL::List<Ts...> var = {};
+
+template<class T, class U, class C, class A, class D>
+struct Edge {
+  C cond;
+  A act;
+};
+
+template<class T>
+struct State;
+
+template<class T, class U, class C, class A>
+struct StateEventArrow {
+  template<class D>
+  constexpr Edge<T, U, C, A, D> operator=(State<D>) const noexcept {
+    return {cond, act};
+  }
+  C cond;
+  A act;
+};
+
+template<class T, class U>
+struct StateEvent {
+  template<class C, class A>
+  constexpr StateEventArrow<T, U, C, A> operator()(C cond,
+                                                   A act) const noexcept {
+    return {cond, act};
+  }
+};
+
+template<class T>
+struct State {
+  template<class U>
+  constexpr StateEvent<T, U> operator[](U) const noexcept {
+    return StateEvent<T, U>{};
+  }
+};
+
+template<class T>
+constexpr State<T> state = {};
+} // namespace v1
+
+inline namespace v2 {
+
+template<class... Ts>
+constexpr TL::List<Ts...> var = {};
+
+bool always_true() {
+  return true;
+}
+
+void do_nothing() {
+}
+
+using Values::Value_t;
+template<class F, class S, class E, class G, class A, class D, class S1>
+struct EdgeT {};
+
+template<class F, class S, class E, class G, class A, class D, class S1>
+constexpr EdgeT<F, S, E, G, A, D, S1> edge_t = {};
+
+template<class E>
+struct ConvertEdgeImpl {};
+
+template<class F, class S, class E, class G, class A, class D, class S1>
+struct ConvertEdgeImpl<EdgeT<F, S, E, G, A, D, S1>> {
+  using type = TL::List<F, S, E, G, A, D, S1>;
+};
+
+template<class E>
+using ConvertEdge = typename ConvertEdgeImpl<E>::type;
+
+template<class F, class S, class E, class G, class A, class D, class S1>
+struct Edge {
+  G guard;
+  A action;
+};
+
+template<class E, auto edge>
+struct ConvertImpl {};
+
+template<class F, class S, class E, class G, class A, class D, class S1,
+         Edge<F, S, E, G, A, D, S1> edge>
+struct ConvertImpl<Edge<F, S, E, G, A, D, S1>, edge> {
+  using type =
+      EdgeT<F, S, E, Value_t<G, edge.guard>, Value_t<A, edge.action>, D, S1>;
+  static constexpr auto value =
+      edge_t<F, S, E, Value_t<G, edge.guard>, Value_t<A, edge.action>, D, S1>;
+  using value_type = std::remove_cv_t<decltype(value)>;
+};
+
+template<auto edge>
+struct Convert : ConvertImpl<Values::TypeOf<edge>, edge> {};
+
+template<auto edge>
+using Convert_t = typename ConvertImpl<Values::TypeOf<edge>, edge>::type;
+template<auto edge>
+constexpr auto Convert_v = ConvertImpl<Values::TypeOf<edge>, edge>::value;
+
+template<class F, class S>
+struct State;
+
+template<class F, class S, class E, class G, class A>
+struct StateEventArrow {
+  template<class D, class S1>
+  constexpr Edge<F, S, E, G, A, D, S1> operator=(State<D, S1>) const noexcept {
+    return {guard, action};
+  }
+  G guard;
+  A action;
+};
+
+template<class F, class S, class E, class G>
+struct StateEventCond {
+  template<class A>
+  constexpr StateEventArrow<F, S, E, G, A> operator/(A action) const noexcept {
+    return {guard, action};
+  }
+  template<class D, class S1>
+  constexpr Edge<F, S, E, G, void (*)(), D, S1>
+  operator=(State<D, S1>) const noexcept {
+    return {guard, &do_nothing};
+  }
+  G guard;
+};
+
+template<class F, class S, class E>
+struct StateEvent {
+  template<class G>
+  constexpr StateEventCond<F, S, E, G> operator[](G guard) const noexcept {
+    return {guard};
+  }
+  template<class A>
+  constexpr StateEventArrow<F, S, E, bool (*)(), A>
+  operator/(A action) const noexcept {
+    return {&always_true, action};
+  }
+  template<class D, class S1>
+  constexpr Edge<F, S, E, bool (*)(), void (*)(), D, S1>
+  operator=(State<D, S1>) const noexcept {
+    return {&always_true, &do_nothing};
+  }
+};
+
+struct Initial;
+struct Final;
+struct Regular;
+
+template<class F, class S>
+struct State {
+  constexpr State<F, Initial> operator*() const noexcept {
+    return State<F, Initial>{};
+  }
+  template<class E>
+  constexpr StateEvent<F, S, E> operator()(E) const noexcept {
+    return StateEvent<F, S, E>{};
+  }
+  template<class G>
+  constexpr StateEventCond<F, S, void, G> operator[](G guard) const noexcept {
+    return {guard};
+  }
+  template<class A>
+  constexpr StateEventArrow<F, S, void, bool (*)(), A>
+  operator/(A action) const noexcept {
+    return {&always_true, action};
+  }
+  template<class D, class S1>
+  constexpr Edge<F, S, void, bool (*)(), void (*)(), D, S1>
+  operator=(State<D, S1>) const noexcept {
+    return {&always_true, &do_nothing};
+  }
+};
+
+template<class F, class Status = Regular>
+constexpr State<F, Regular> state = {};
+
+template<class Fr, class S>
+constexpr State<Fr, Final> F(State<Fr, S>) {
+  return State<Fr, Final>{};
+}
+
+} // namespace v2
+
+namespace v3 {
+
+template<class F, class In = void, class Out = void> // In and Out non void
+struct State {
+  In on_entrance;
+  Out on_exit;
+};
+
+template<class F, class In>
+struct State<F, In, void> {
+  using Self = State<F, In, void>;
+  template<class Out>
+  constexpr State<F, In, Out> operator>>(Out on_exit) const noexcept {
+    return {on_entrance, on_exit};
+  }
+  In on_entrance;
+};
+
+template<class F, class Out>
+struct State<F, void, Out> {
+  using Self = State<F, void, Out>;
+  template<class In>
+  friend State<F, In, Out> operator>>(In on_entrance,
+                                      const Self& This) noexcept {
+    return {on_entrance, This.on_exit};
+  }
+  Out on_exit;
+};
+
+template<class F>
+struct State<F, void, void> {
+  using Self = State<F, void, void>;
+  template<class Out>
+  constexpr State<F, void, Out> operator>>(Out on_exit) const noexcept {
+    return {on_exit};
+  }
+  template<class In>
+  friend State<F, In, void> operator>>(In on_entrance, const Self&) noexcept {
+    return {on_entrance};
+  }
+};
+
+template<class F>
+State<F> state = {};
+} // namespace v3
+
+namespace v4 {
+template<class F, class In = void, class Out = void> // In and Out non void
+struct State {
+  In on_entrance;
+  Out on_exit;
+};
+} // namespace v4
+
+bool is_true() {
+  return true;
+}
+
+void action(int x) {
+  std::cout << x << '\n';
+}
+
+struct Node1 {};
+struct Node2 {};
+struct Event1 {};
+
+template<class... Ts>
+struct Tuple;
+
+template<class T>
+struct Tuple<T> {
+  constexpr Tuple(T value) : data(value) {
+  }
+  T data;
+};
+
+template<class T, class... Ts>
+struct Tuple<T, Ts...> : Tuple<Ts...> {
+  using Base = Tuple<Ts...>;
+  constexpr Tuple(T value, Ts... ts) : Base(ts...), data(value) {
+  }
+  T data;
+};
+
+template<class... Edges>
+constexpr Tuple<Edges...> transition(Edges... edges) {
+  using T = Tuple<Edges...>;
+  return T(edges...);
+}
+
+template<class T, class... Ts>
+constexpr Tuple<Ts...> DropFirst(const Tuple<T, Ts...>& t) {
+  return t;
+}
+template<class T, class... Ts>
+constexpr Tuple<Ts...> DropFirst(Tuple<T, Ts...>&& t) {
+  return t;
+}
+
+template<int ind>
+struct Get {
+  template<class T>
+  constexpr auto operator()(T&& t) const noexcept {
+    return Get<ind - 1>()(DropFirst(t));
+  }
+};
+
+template<>
+struct Get<0> {
+  template<class T>
+  constexpr auto operator()(T&& t) const noexcept {
+    return t.data;
+  }
+};
+
+template<int ind, class T>
+constexpr auto get_t(T&& t) {
+  return Get<ind>()(std::forward<T>(t));
+}
+
+template<class T>
+struct isInitial_t : std::is_same<std::remove_cv_t<T>, Initial> {};
+template<class T>
+struct isRegular_t : std::is_same<std::remove_cv_t<T>, Regular> {};
+template<class T>
+struct isFinal_t : std::is_same<std::remove_cv_t<T>, Final> {};
+
+template<class T>
+struct hasInitialSource : isInitial_t<TL::At<T, 1>> {};
+template<class T>
+struct hasInitialTarget : isInitial_t<TL::At<T, 6>> {};
+
+template<class T>
+struct hasFinalSource : isFinal_t<TL::At<T, 1>> {};
+template<class T>
+struct hasFinalTarget : isFinal_t<TL::At<T, 6>> {};
+
+template<class T>
+struct Bind {
+  template<class List>
+  struct isSource : Logic::areSame2_t<T, TL::Front<List>> {};
+};
+
+template<template<auto> class F, class Ind, class List, auto t>
+struct ApplyIndicesImpl {};
+
+template<template<auto> class F, class List, auto t, int... es>
+struct ApplyIndicesImpl<F, EL::List<int, es...>, List, t> {
+  static constexpr auto value =
+      Tuple<decltype(F<get_t<es>(t)>::value)...>(F<get_t<es>(t)>::value...);
+};
+
+template<template<auto> class F, class Ind, class List, auto t>
+constexpr auto ApplyIndices = ApplyIndicesImpl<F, Ind, List, t>::value;
+
+template<template<auto> class F, class T, auto t>
+struct ApplyImpl {};
+
+template<template<auto> class F, class... Ts, template<class...> class Tuple,
+         Tuple<Ts...> t>
+struct ApplyImpl<F, Tuple<Ts...>, t> {
+  using List = Tuple<Ts...>;
+  static constexpr int size = TL::Size<List>;
+  using Indices = EL::MakeList<int, 0, size>;
+  static constexpr auto value = ApplyIndices<F, Indices, List, t>;
+};
+
+template<template<auto> class F, auto t>
+struct Apply_t : ApplyImpl<F, decltype(t), t> {};
+
+template<template<auto> class F, auto t>
+constexpr auto Apply = Apply_t<F, t>::value;
+
+template<class T, auto list>
+struct ConverterImpl {};
+
+template<class... Ts, template<class...> class Tuple, Tuple<Ts...> t>
+struct ConverterImpl<Tuple<Ts...>, t> {
+  static constexpr auto value = Apply<Convert, t>;
+  using value_type = std::remove_cv_t<decltype(value)>;
+};
+
+template<auto list>
+struct Converter_t : ConverterImpl<std::remove_cv_t<decltype(list)>, list> {};
+
+template<auto list>
+constexpr auto Converter = Converter_t<list>::value;
+
+template<class List>
+struct Bind1 {
+  template<class T>
+  using SelectEdges = TL::Filter<Bind<T>::template isSource, List>;
+};
+
+// 0 -- Source, 1 -- Source Status, 2 -- Event, 3 -- Guard_t, 4 -- Action_t,
+// 5 -- Destination, 6 -- Destination Status
+//<class F, class S, class E, class G, class A, class D, class S1>
+using Values::Bool_t;
+using Values::Int_t;
+
+template<class TList, class Indices>
+struct SliceCheckImpl {
+  template<class List, class Inds>
+  struct areIndsBounded_t {
+    template<int ind>
+    struct isBoundedBy_t : Bool_t<(0 <= ind && ind < TL::Size<List>)> {};
+    using CheckList = EL::MapT<isBoundedBy_t, Indices>;
+    using value_type = bool;
+    static constexpr value_type value =
+        EL::FoldLT<Logic::And2_t, true, CheckList>;
+  };
+  using value_type = bool;
+  static constexpr value_type value = Logic::And_u<
+      TL::isList_t<TList>, EL::isList_t<Indices>,
+      Logic::areSame2_w<Values::Type_t<int>, EL::TypeOf_t<Indices>>,
+      areIndsBounded_t<TList, Indices>>;
+};
+
+template<class TList, class Indices>
+constexpr bool SliceCheck = SliceCheckImpl<TList, Indices>::value;
+
+template<class TList, class Indices,
+         bool isCorrect = SliceCheck<TList, Indices>>
+struct SliceImpl {};
+
+template<class TList, template<class U, U...> class EList, int... inds>
+struct SliceImpl<TList, EList<int, inds...>, true> {
+  using RList = TL::List<TL::At<TList, inds>...>;
+  using type = TL::ConvertLike<RList, TList>;
+};
+
+template<class TList, class Indices>
+struct Slice_t : SliceImpl<TList, Indices> {};
+
+template<class TList, class Indices>
+using Slice = typename Slice_t<TList, Indices>::type;
+
+namespace Eds {
+template<class List>
+using Event = TL::At<List, 0>;
+template<class List>
+using Guard_t = TL::At<List, 1>;
+template<class List>
+using GuardType = typename Guard_t<List>::type;
+template<class List>
+constexpr auto Guard = Guard_t<List>::value;
+template<class List>
+using Action_t = TL::At<List, 2>;
+template<class List>
+using ActionType = typename Action_t<List>::type;
+template<class List>
+constexpr auto Action = Action_t<List>::value;
+template<class List>
+using Destination = TL::At<List, 3>;
+
+enum class Status { Rejected, Accepted };
+
+template<class Vertex, class EdgeList, class Initials, class Finals,
+         bool isCorrect = TL::isNonEmptyList<EdgeList>>
+struct VisitorImpl {
+  constexpr Status operator()(Vertex&) const noexcept {
+    /*process Event on vertex*/
+    return Status::Rejected;
+  }
+  constexpr Status operator()(const Vertex&) const noexcept {
+    /*process Event on vertex*/
+    return Status::Rejected;
+  }
+}; // empty set of edges
+
+// template<class EdgeList>
+// Status call_first(...) {
+// }
+
+template<class Vertex, class EdgeList, class Initials, class Finals>
+struct VisitorImpl<Vertex, EdgeList, Initials, Finals, true> {
+  // using Base = ;
+
+  constexpr Status operator()(Vertex& state) const noexcept {
+    /*process Event on vertex*/
+    // find accepting guard
+    // if no such guard, return Status::Rejected (need to take into account
+    // vertex status)
+    // if there are several accepting guards, this is an error
+    // if there is exactly one accepting guard at position ind
+    // if(guard(...)) {// need auto dispatching mechanism to substitute args
+    //   // Data: state, {event, SM.data} <-- these ones must be in the Base
+    //   auto R = leaveState(...); // event, state, SM.data
+    //   auto W = action(...); // event, R, SM.data
+    //   enterState<Destination>(...); // event, W, SM.data
+    // }
+    return Status::Accepted;
+  }
+  constexpr Status operator()(const Vertex&) const noexcept {
+    /*process Event on vertex*/
+    return Status::Accepted;
+  }
+};
+} // namespace Eds
+
+namespace Map {}
+
+template<size_t>
+struct S {};
+
+template<size_t>
+struct E {};
+
+template<>
+struct E<2> {
+  int x;
+};
+
+constexpr bool is_odd(E<2> value) noexcept {
+  return value.x % 2;
+}
+
+constexpr bool is_even(E<2> value) noexcept {
+  return !is_odd(value);
+}
+
+// 0 -- Source, 1 -- Source Status, 2 -- Event, 3 -- Guard_t, 4 -- Action_t,
+// 5 -- Destination, 6 -- Destination Status
+//<class F, class S, class E, class G, class A, class D, class S1>
+
+template<class TList>
+using ReduceEdge = Slice<TList, EL::List<int, 2, 3, 4, 5>>;
+
+template<class TList>
+using ReduceEdges = TL::Map<ReduceEdge, TList>;
+
+template<class Edges>
+struct Bind2 {
+  template<class T>
+  struct Bind {
+    template<class E>
+    struct isEventT : Logic::areSame2_t<TL::Front<E>, T> {};
+  };
+  template<class T>
+  using SelectEdges =
+      TL::Map<TL::PopFront, TL::Filter<Bind<T>::template isEventT, Edges>>;
+};
+
+template<class Edges>
+using AllEvents = TL::NoDuplicates<TL::Map<Eds::Event, Edges>>;
+
+template<class Edges>
+using AllEventEdges =
+    TL::Map<Bind2<Edges>::template SelectEdges, AllEvents<Edges>>;
+
+template<class Edges>
+using Array = TL::Zip<AllEvents<Edges>, AllEventEdges<Edges>>;
+
+template<class List, bool isList = TL::isList<List>>
+struct KeyImpl {};
+
+template<class List>
+struct KeyImpl<List, true> {
+  using type = TL::At<List, 0>;
+};
+
+template<class List>
+struct Key_t : KeyImpl<List> {};
+
+template<class List>
+using Key = typename Key_t<List>::type;
+
+template<class List, bool isList = TL::isList<List>>
+struct ValueImpl {};
+
+template<class List>
+struct ValueImpl<List, true> {
+  using type = TL::At<List, 1>;
+};
+
+template<class List>
+struct Val_t : ValueImpl<List> {};
+
+template<class WList>
+struct Val_w : Val_t<typename WList::type> {};
+
+template<class WList>
+using Val_u = typename Val_w<WList>::type;
+
+template<class List>
+using Val = typename Val_t<List>::type;
+
+template<class S>
+struct Bind4 {
+  template<class Pair>
+  struct isKeyAs : Logic::areSame2_t<S, Key<Pair>> {};
+};
+
+using Values::Type_t;
+template<class List, class State, class Event>
+struct EdgesOf_t {
+
+  template<class List1, class Event1>
+  struct EdgeOfState_t {
+    static constexpr int ev_ind =
+        TL::IndexOfFirstIf<List1, Bind4<Event1>::template isKeyAs>;
+    using type = Logic::IfElse_u<ev_ind == -1, Type_t<TL::List<>>,
+                                 Val_w<TL::At_t<List1, ev_ind>>>;
+  };
+  template<class WList1, class WEvent1>
+  struct EdgeOfState_w
+      : EdgeOfState_t<typename WList1::type, typename WEvent1::type> {};
+
+  static constexpr int st_ind =
+      TL::IndexOfFirstIf<List, Bind4<State>::template isKeyAs>;
+  using type = Logic::IfElse_u<
+      st_ind == -1, Type_t<TL::List<>>,
+      EdgeOfState_w<Val_w<TL::At_t<List, st_ind>>, Type_t<Event>>>;
+};
+
+template<class List, class State, class Event>
+using EdgesOf = typename EdgesOf_t<List, State, Event>::type;
+
+template<class Array>
+struct Edges {
+  template<class State, class Event>
+  struct Keys {
+    using Edges = EdgesOf<Array, State, Event>;
+    template<class B>
+    struct Visitor : B {
+      constexpr Eds::Status operator()(State& state) const noexcept {
+        // TO DO
+        /* for (edge : Edges) {
+             if (edge.guard(...)) {           //state, B::event, B::SM.data
+               leave_state(...);                    // B::event, B::SM.data
+               edge.action(...);                    // B::event, B::SM.data
+               enter_state<edge::destination>(...); // B::event, B::SM.data
+               return Eds::Status::Accepted;
+             }
+           }*/
+        // Arg -- state, B::event, B::SM.data
+        // auto substitution
+        return Eds::Status::Accepted;
+      }
+    };
+  };
+};
+void subtest() {
+  static constexpr auto t =
+      transition(*state<S<0>> = state<S<1>>,        /**/
+                 state<S<1>>(E<1>{}) = state<S<2>>, /**/
+                 state<S<2>>(E<2>{}) = state<S<3>>,
+                 state<S<3>>(E<2>{})[is_odd] = state<S<1>>,
+                 state<S<3>>(E<2>{})[is_even] = state<S<2>>,
+                 state<S<2>>(E<3>{}) = F(state<S<5>>), /**/
+                 state<S<3>>(E<3>{}) = state<S<5>>);
+  static constexpr auto te = Converter<t>;
+  using FList = std::remove_cv_t<decltype(te)>;
+  using FList1 = TL::Map<std::remove_cv_t, TL::ConvertToList<FList>>;
+  // TD<FList> z;
+  // using Edge0 = TL::At<FList, 0>;
+  // TD<Edge0> z;
+  using FullList = TL::Map<ConvertEdge, FList1>;
+  // TD<FullList> z;
+
+  using TList = std::remove_cv_t<decltype(t)>;
+  using GList = TL::Map<TL::ConvertToList, TList>;
+
+  using GListInitS = TL::Map<TL::Front, TL::Filter<hasInitialSource, GList>>;
+  using GListInitT =
+      TL::Map<TL::Back,
+              TL::Map<TL::PopBack, TL::Filter<hasInitialTarget, GList>>>;
+  using ListInit = TL::Merge2<GListInitS, GListInitT>;
+
+  using GListFinalS = TL::Map<TL::Front, TL::Filter<hasFinalSource, GList>>;
+  using GListFinalT =
+      TL::Map<TL::Back,
+              TL::Map<TL::PopBack, TL::Filter<hasFinalTarget, GList>>>;
+  using ListFinal = TL::Merge2<GListFinalS, GListFinalT>;
+
+  using ListSources = TL::NoDuplicates<TL::Map<TL::Front, GList>>;
+  using ListTargets =
+      TL::NoDuplicates<TL::Map<TL::Back, TL::Map<TL::PopBack, GList>>>;
+  using Vertices =
+      TL::Convert<TL::NoDuplicates<TL::Merge2<ListSources, ListTargets>>,
+                  TL::List>;
+  using Edges = TL::Map<Bind1<FullList>::template SelectEdges, Vertices>;
+  using Edges1 = TL::Map<ReduceEdges, Edges>;
+  using EdgesArray = TL::Map<Array, Edges1>;
+  using VEArray = TL::Zip<Vertices, EdgesArray>;
+  using Edg = EdgesOf<VEArray, S<3>, E<2>>;
+  static constexpr int val =
+      TL::IndexOfFirstIf<VEArray, Bind4<S<0>>::template isKeyAs>;
+  std::cout << "val = " << val << '\n';
+  std::cout << "size Edg = " << TL::Size<Edg> << '\n';
+  // using SubList = Val_u<TL::At_t<VEArray, val>>;
+  // TD<SubList> z;
+  // TD<TL::At<Edg, 0>> z;
+
+  // Print<VEArray>;
+
+  // using OutEdges = TL::At<Edges1, 3>;
+  // using OutEvents = TL::NoDuplicates<TL::Map<Eds::Event, OutEdges>>;
+  // using OutEventEdges =
+  //     TL::Map<Bind2<OutEdges>::template SelectEdges, OutEvents>;
+  // using ZZZ = Array<OutEdges>;
+  // // Print<OutEvents>;
+
+  // std::cout << "Size(OutEdges) = " << TL::Size<OutEdges> << '\n';
+  // using OutEdge = TL::At<OutEdges, 0>;
+  // using OutGuard_t = Eds::Guard_t<OutEdge>;
+  // static constexpr auto OutGuard = OutGuard_t::value;
+  // using OutAction_t = Eds::Action_t<OutEdge>;
+  // static constexpr auto OutAction = OutAction_t::value;
+  // // Print<OutEdges>;
+  // static constexpr int out_size = TL::Size<OutEdges>;
+  // std::cout << "out size = " << out_size << '\n';
+  // std::cout << "guard = " << OutGuard(E<2>{2}) << '\n';
+  // OutAction();
+
+  std::cout << "VEArray size = " << TL::Size<VEArray> << '\n';
+  static constexpr int ind = 3;
+  using Node = TL::At<VEArray, ind>;
+  std::cout << "Node(" << ind << ") size = " << TL::Size<Node> << '\n';
+  std::cout << "Node(" << ind
+            << ") Edges = " << TL::Size<TL::At<Node, 1>> << '\n';
+}
+
+void test() {
+
+  static constexpr auto t =
+      transition((*state<Node1>)(Event1{}) / action = state<Node2>,
+                 F(state<Node2>)(Event1{}) / action = state<Node1>);
+  using T = std::remove_cv_t<decltype(t)>;
+  // TD<T> z;
+
+  static constexpr auto x0 = state<Node1>(Event1{})[is_true] / action =
+                                 state<Node2>;
+  using T0 = Convert_t<x0>;
+  static constexpr auto t0 = Convert_v<x0>;
+  // TD<Values::TypeOf<t0>> z;
+
+  auto x1 = state<Node1>(Event1{}) / action = state<Node2>;
+  auto x2 = state<Node1>[is_true] / action = state<Node2>;
+  auto x3 = state<Node1> / action = state<Node2>;
+  auto x4 = state<Node1> = state<Node2>;
+  auto x5 = state<Node1>(Event1{})[is_true] = state<Node2>;
+  auto x6 = state<Node1>[is_true] = state<Node2>;
+  auto x7 = state<Node1>(Event1{}) = state<Node2>;
+  // TD<decltype(x7)> z;
+
+  auto y0 = v3::state<Node1> >> action;
+  auto y1 = action >> v3::state<Node1>;
+  auto y2 = action >> v3::state<Node1> >> action;
+  // TD<decltype(y2)> z;
+  subtest();
+}
+} // namespace Graph
+
+namespace ArgDispatch2 {
+
+using namespace ext;
+using namespace Logic;
+using Values::Bool_t;
+using Values::ForgetT;
+using Values::ForgetV;
+
+namespace detail {
+template<class T, class Flag = void>
+struct hasUniqueOperatorImpl : Bool_t<false> {};
+
+template<class T>
+struct hasUniqueOperatorImpl<T, ForgetV<&T::operator()>> : Bool_t<true> {};
+
+} // namespace detail
+
+template<class T>
+struct hasUniqueOperator_t : detail::hasUniqueOperatorImpl<T> {};
+
+template<class T>
+constexpr bool hasUniqueOperator = hasUniqueOperator_t<T>::value;
+
+template<class WT>
+struct hasUniqueOperator_w : hasUniqueOperator_t<typename WT::type> {};
+
+template<class WT>
+constexpr bool hasUniqueOperator_u = hasUniqueOperator_w<WT>::value;
+
+template<auto f>
+struct hasUniqueOperatorF_t : hasUniqueOperator_t<decltype(f)> {};
+
+template<auto f>
+constexpr bool hasUniqueOperatorF = hasUniqueOperatorF_t<f>::value;
+
+template<class WF>
+struct hasUniqueOperatorF_w : hasUniqueOperatorF_t<WF::value> {};
+
+template<class WF>
+constexpr bool hasUniqueOperatorF_u = hasUniqueOperatorF_w<WF>::value;
+
+namespace detail {
+template<class signature, class T, class Flag = void>
+struct hasOpSigImpl : Bool_t<false> {};
+
+template<class signature, class T>
+struct hasOpSigImpl<signature, T, ForgetV<sig<signature>(&T::operator())>>
+    : Bool_t<true> {};
+} // namespace detail
+
+template<class signature, class T>
+struct hasOpSig_t : detail::hasOpSigImpl<signature, T> {};
+
+template<class signature, class T>
+constexpr bool hasOpSig = hasOpSig_t<signature, T>::value;
+
+template<class Wsignature, class WT>
+struct hasOpSig_w : hasOpSig_t<typename Wsignature::type, typename WT::type> {};
+
+template<class Wsignature, class WT>
+constexpr bool hasOpSig_u = hasOpSig_w<Wsignature, WT>::value;
+
+template<class signature, auto f>
+struct hasOpSigF_t : hasOpSig_t<signature, decltype(f)> {};
+
+template<class signature, auto f>
+constexpr bool hasOpSigF = hasOpSigF_t<signature, f>::value;
+
+template<class Wsignature, class WF>
+struct hasOpSigF_w : hasOpSigF_t<typename Wsignature::type, WF::value> {};
+
+template<class Wsignature, class WF>
+constexpr bool hasOpSigF_u = hasOpSigF_w<Wsignature, WF>::value;
+
+using Fun::ArgsOf;
+using Fun::ArgsOfF;
+using Fun::ReturnOf;
+using Fun::ReturnOfF;
+using Fun::SigOf;
+using Fun::SigOfF;
+
+using Fun::auto_call;
+using Fun::Dispatcher;
+
+void f(const int& x, char y) {
+  std::cout << "f(" << x << ", " << y << ");\n";
+}
+void g(int& x, int y) {
+  std::cout << "g(" << x << ", " << y << ");\n";
+}
+void h(float x, double y) {
+  std::cout << "h(" << x << ", " << y << ");\n";
+}
+
+void func() {
+}
+void test() {
+  std::cout << "has operator() = " << hasUniqueOperatorF<[](int x) {}> << '\n';
+  std::cout << "has operator() = "
+            << hasOpSigF<void(int), [](int x) {}> << '\n';
+  static constexpr auto ptr = &f;
+  using T = SigOfF<[]() {}>;
+  // TD<T> z;
+  int x = 1;
+  auto_call(f, 1, 'c', 1.2);
+  Dispatcher d(std::move(x), 1.2, 'c');
+  d.call(f);
+  // TD<decltype(f)> z;
+}
+
+} // namespace ArgDispatch2
+
+namespace Cascade {
+using namespace ext;
+using namespace Logic;
+using ArgDispatch2::auto_call;
+using ArgDispatch2::Dispatcher;
+using Values::Bool_t;
+using Values::Int_t;
+using Values::Value_t;
+
+bool f(int x) {
+  std::cout << "f(" << x << ");\n";
+  return x % 2;
+}
+
+bool g(char x) {
+  std::cout << "g(" << x << ");\n";
+  return true;
+}
+bool h(int x, char y) {
+  std::cout << "h(" << x << ", " << y << ");\n";
+  return false;
+}
+
+using FList = AL::List<f, g, h>;
+using TList = TL::FromAList<FList, TL::List>;
+
+template<class FList, class... Args>
+auto cascade(Args&&... args) {
+  static_assert(
+      AL::isList<FList>,
+      "Template argument of cascade MUST be a list containing functions!");
+  if constexpr (AL::Size<FList> == 0) {
+    return false;
+  } else if constexpr (AL::Size<FList> == 1) {
+    return auto_call(AL::Front<FList>, std::forward<Args>(args)...);
+  } else {
+    bool result = auto_call(AL::Front<FList>, std::forward<Args>(args)...);
+    if (result)
+      return true;
+    return cascade<AL::PopFront<FList>>(std::forward<Args>(args)...);
+  }
+}
+
+void test() {
+  f(1);
+  g('c');
+  h(2, 'd');
+  // TD<TList> z;
+  std::cout << "!\n";
+  bool res = cascade<AL::List<>>(2, 'c');
+  std::cout << "res = " << res << '\n';
+}
+} // namespace Cascade
+
 int main() {
   GeneralTest::test();
   MapTest::test();
@@ -2318,23 +2331,14 @@ int main() {
   AnyListTest::test();
   AnyListTest2::test();
   AnyListTest3::test();
-  ExpTest::test();
-  MetaTest::test();
-  ALTest::test();
-  Change1::test();
-  Overload::test();
-  StaticConst::test();
-  Conversion::test();
-  Arguments::test();
   String::test();
-  Lists::test();
-  ArgDispatch::test();
   FindFix::test();
-  Aliases::test();
-  ValuesChecks::test();
   Macro::test();
   ValuesChecks1::test();
   Signature::test();
   ALIfAllExistsNone::test();
+  Graph::test();
+  ArgDispatch2::test();
+  Cascade::test();
   return 0;
 }
