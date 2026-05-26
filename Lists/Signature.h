@@ -178,7 +178,17 @@ struct SigOfImpl<R(Args...), void> {
 };
 
 template<class R, class... Args>
+struct SigOfImpl<R(Args...) noexcept, void> {
+  using type = TL::List<R, Args...>;
+};
+
+template<class R, class... Args>
 struct SigOfImpl<R (*)(Args...), void> {
+  using type = TL::List<R, Args...>;
+};
+
+template<class R, class... Args>
+struct SigOfImpl<R (*)(Args...) noexcept, void> {
   using type = TL::List<R, Args...>;
 };
 
@@ -188,7 +198,17 @@ struct SigOfImpl<R (T::*)(Args...), void> {
 };
 
 template<class T, class R, class... Args>
+struct SigOfImpl<R (T::*)(Args...) noexcept, void> {
+  using type = TL::List<R, Args...>;
+};
+
+template<class T, class R, class... Args>
 struct SigOfImpl<R (T::*)(Args...) const, void> {
+  using type = TL::List<R, Args...>;
+};
+
+template<class T, class R, class... Args>
+struct SigOfImpl<R (T::*)(Args...) const noexcept, void> {
   using type = TL::List<R, Args...>;
 };
 
