@@ -1,7 +1,9 @@
 #pragma once
 #include "Logic.h"
+#include "TListBasic.h"
 
 namespace ext {
+namespace Fun {
 //--------------------------------------------------------------------------------
 // sig
 //--------------------------------------------------------------------------------
@@ -150,6 +152,125 @@ struct Sig<R(Arg1&&, Args...)> {
 };
 } // namespace detail
 
+// TO DO
+// Add specification of the signature for callable objects
+
 template<class signature>
 constexpr detail::Sig<signature> sig = {};
+//--------------------------------------------------------------------------------
+// SigOf, ReturnOf, ArgsOf
+//--------------------------------------------------------------------------------
+
+namespace detail {
+
+template<class F, class = void>
+struct SigOfImpl {
+  static_assert(
+      Logic::False<F>,
+      "The argument of SigOf MUST be a function with no overloads, or "
+      "a function with specified signature via sig template, or "
+      "a callable object with a unique operator()!");
+};
+
+template<class R, class... Args>
+struct SigOfImpl<R(Args...), void> {
+  using type = TL::List<R, Args...>;
+};
+
+template<class R, class... Args>
+struct SigOfImpl<R (*)(Args...), void> {
+  using type = TL::List<R, Args...>;
+};
+
+template<class T, class R, class... Args>
+struct SigOfImpl<R (T::*)(Args...), void> {
+  using type = TL::List<R, Args...>;
+};
+
+template<class T, class R, class... Args>
+struct SigOfImpl<R (T::*)(Args...) const, void> {
+  using type = TL::List<R, Args...>;
+};
+
+template<class F>
+struct SigOfImpl<F, Values::ForgetV<&F::operator()>> {
+  using type = typename SigOfImpl<decltype(&F::operator())>::type;
+};
+
+template<class F>
+using Clear = std::remove_cvref_t<F>;
+} // namespace detail
+
+template<class F>
+struct SigOf_t : detail::SigOfImpl<detail::Clear<F>> {};
+
+template<class F>
+using SigOf = typename SigOf_t<F>::type;
+
+template<class WF>
+struct SigOf_w : SigOf_t<typename WF::type> {};
+
+template<class WF>
+using SigOf_u = typename SigOf_w<WF>::type;
+
+template<auto f>
+struct SigOfF_t : SigOf_t<decltype(f)> {};
+
+template<auto f>
+using SigOfF = typename SigOfF_t<f>::type;
+
+template<class WF>
+struct SigOfF_w : SigOfF_t<WF::value> {};
+
+template<class WF>
+using SigOfF_u = typename SigOfF_w<WF>::type;
+
+template<class F>
+struct ReturnOf_t : TL::Front_t<SigOf<F>> {};
+
+template<class F>
+using ReturnOf = typename ReturnOf_t<F>::type;
+
+template<class WF>
+struct ReturnOf_w : ReturnOf_t<typename WF::type> {};
+
+template<class WF>
+using ReturnOf_u = typename ReturnOf_w<WF>::type;
+
+template<auto f>
+struct ReturnOfF_t : ReturnOf_t<decltype(f)> {};
+
+template<auto f>
+using ReturnOfF = typename ReturnOfF_t<f>::type;
+
+template<class WF>
+struct ReturnOfF_w : ReturnOfF_t<WF::value> {};
+
+template<class WF>
+using ReturnOfF_u = typename ReturnOfF_w<WF>::type;
+
+template<class F>
+struct ArgsOf_t : TL::PopFront_t<SigOf<F>> {};
+
+template<class F>
+using ArgsOf = typename ArgsOf_t<F>::type;
+
+template<class WF>
+struct ArgsOf_w : ArgsOf_t<typename WF::type> {};
+
+template<class WF>
+using ArgsOf_u = typename ArgsOf_w<WF>::type;
+
+template<auto f>
+struct ArgsOfF_t : ArgsOf_t<decltype(f)> {};
+
+template<auto f>
+using ArgsOfF = typename ArgsOfF_t<f>::type;
+
+template<class WF>
+struct ArgsOfF_w : ArgsOfF_t<WF::value> {};
+
+template<class WF>
+using ArgsOfF_u = typename ArgsOfF_w<WF>::type;
+} // namespace Fun
 } // namespace ext
