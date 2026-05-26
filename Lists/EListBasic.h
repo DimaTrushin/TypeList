@@ -2739,6 +2739,39 @@ struct EraseAll_w : EraseAll_t<typename WList::type, WE::value> {};
 template<class WList, class WE>
 using EraseAll_u = typename EraseAll_w<WList, WE>::type;
 //--------------------------------------------------------------------------------
+// Erase1At
+//--------------------------------------------------------------------------------
+
+namespace detail {
+template<class TList, int ind, bool isCorrect = (isList<TList> && ind >= 0)>
+struct Erase1AtImpl {
+  static_assert(isList<TList>,
+                "The first argument of Erase1At MUST be an element lise!");
+  static_assert(ind >= 0,
+                "The second argument of Erase1At MUST be non-negative!");
+};
+
+template<class TList, int ind>
+struct Erase1AtImpl<TList, ind, true> {
+  using type =
+      IfElse_u<(ind < Size<TList>),
+               Merge2_w<Head_t<TList, ind>, PopFront_t<TList, ind + 1>>,
+               Type_t<TList>>;
+};
+} // namespace detail
+
+template<class TList, int ind>
+struct Erase1At_t : detail::Erase1AtImpl<TList, ind> {};
+
+template<class TList, int ind>
+using Erase1At = typename Erase1At_t<TList, ind>::type;
+
+template<class WList, class WInd>
+struct Erase1At_w : Erase1At_t<typename WList::type, WInd::value> {};
+
+template<class WList, class WInd>
+using Erase1At_u = typename Erase1At_w<WList, WInd>::type;
+//--------------------------------------------------------------------------------
 // Diff
 //--------------------------------------------------------------------------------
 
@@ -3340,6 +3373,76 @@ public:
       IfElse_u<isEmpty<TList>, Type_t<TList>, SortNonEmpty_t<P, TList>>;
 };
 } // namespace detail
+//--------------------------------------------------------------------------------
+// EraseAt
+//--------------------------------------------------------------------------------
+
+namespace detail {
+
+template<class TList, class IList>
+struct EraseCheckImpl {
+  template<class TList1, class IList1>
+  struct areIndsBounded_t {
+    template<int ind>
+    struct isBoundedBy_t : Bool_t<(0 <= ind)> {};
+    using CheckList = MapT<isBoundedBy_t, IList>;
+    using value_type = bool;
+    static constexpr value_type value = FoldLT<Logic::And2_t, true, CheckList>;
+  };
+  using value_type = bool;
+  static constexpr value_type value =
+      Logic::And_u<isList_t<TList>, isList_t<IList>,
+                   Logic::areSame2_w<Values::Type_t<int>, TypeOf_t<IList>>,
+                   areIndsBounded_t<TList, IList>>;
+};
+
+template<class TList, class IList>
+struct EraseCheck_t : EraseCheckImpl<TList, IList> {};
+
+template<class TList, class IList>
+constexpr bool EraseCheck = EraseCheck_t<TList, IList>::value;
+
+template<class TList, class IList, bool isCorrect = EraseCheck<TList, IList>>
+struct EraseAtImpl {
+  static_assert(isList<TList>,
+                "The first artument of EraseAt MUST be an type list!");
+  static_assert(
+      EL::isList<IList>,
+      "The second artument of EraseAt MUST be an element list of integers!");
+  static_assert(Logic::areSame2_u<Type_t<int>, EL::TypeOf_t<IList>>,
+                "The type of indices MUST be int!");
+  static_assert(
+      Logic::Imply_u<Logic::And_w<isList_t<TList>, EL::isList_t<IList>,
+                                  Logic::areSame2_w<Values::Type_t<int>,
+                                                    EL::TypeOf_t<IList>>>,
+                     EraseCheck_t<TList, IList>>,
+      "The indices in the second argument of EraseAt MUST be non-negative!");
+  using type = void;
+};
+
+template<class TList, class IList>
+struct EraseAtImpl<TList, IList, true> {
+  using SIList = SortT<Logic::isGreater_t, NoDuplicates<IList>>;
+  template<class TList1, class IList1>
+  struct EraseINonEmpty_t {
+    using TList2 = Erase1At<TList1, EL::Front<IList1>>;
+    using type = typename EraseAtImpl<TList2, EL::PopFront<IList1>, true>::type;
+  };
+  using type = IfElse_u<EL::isEmpty<SIList>, Type_t<TList>,
+                        EraseINonEmpty_t<TList, SIList>>;
+};
+} // namespace detail
+template<class TList, class IList>
+struct EraseAt_t : detail::EraseAtImpl<TList, IList> {};
+
+template<class TList, class IList>
+using EraseAt = typename EraseAt_t<TList, IList>::type;
+
+template<class WList, class WIList>
+struct EraseAt_w : EraseAt_t<typename WList::type, typename WIList::type> {};
+
+template<class WList, class WIList>
+using EraseAt_u = typename EraseAt_w<WList, WIList>::type;
 //--------------------------------------------------------------------------------
 // MakeList
 //--------------------------------------------------------------------------------

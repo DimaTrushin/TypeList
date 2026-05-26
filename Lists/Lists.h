@@ -556,6 +556,77 @@ public:
 //--------------------------------------------------------------------------------
 namespace AL {
 //--------------------------------------------------------------------------------
+// EraseAt
+//--------------------------------------------------------------------------------
+
+namespace detail {
+
+template<class TList, class IList>
+struct EraseCheckImpl {
+  template<class TList1, class IList1>
+  struct areIndsBounded_t {
+    template<int ind>
+    struct isBoundedBy_t : Bool_t<(0 <= ind)> {};
+    using CheckList = EL::MapT<isBoundedBy_t, IList>;
+    using value_type = bool;
+    static constexpr value_type value =
+        EL::FoldLT<Logic::And2_t, true, CheckList>;
+  };
+  using value_type = bool;
+  static constexpr value_type value =
+      Logic::And_u<isList_t<TList>, EL::isList_t<IList>,
+                   Logic::areSame2_w<Values::Type_t<int>, EL::TypeOf_t<IList>>,
+                   areIndsBounded_t<TList, IList>>;
+};
+
+template<class TList, class IList>
+struct EraseCheck_t : EraseCheckImpl<TList, IList> {};
+
+template<class TList, class IList>
+constexpr bool EraseCheck = EraseCheck_t<TList, IList>::value;
+
+template<class TList, class IList, bool isCorrect = EraseCheck<TList, IList>>
+struct EraseAtImpl {
+  static_assert(isList<TList>,
+                "The first artument of EraseAt MUST be an element list!");
+  static_assert(
+      EL::isList<IList>,
+      "The second artument of EraseAt MUST be an element list of integers!");
+  static_assert(Logic::areSame2_u<Type_t<int>, EL::TypeOf_t<IList>>,
+                "The type of indices MUST be int!");
+  static_assert(
+      Logic::Imply_u<Logic::And_w<isList_t<TList>, EL::isList_t<IList>,
+                                  Logic::areSame2_w<Values::Type_t<int>,
+                                                    EL::TypeOf_t<IList>>>,
+                     EraseCheck_t<TList, IList>>,
+      "The indices in the second argument of EraseAt MUST be non-negative!");
+  using type = void;
+};
+
+template<class TList, class IList>
+struct EraseAtImpl<TList, IList, true> {
+  using SIList = EL::SortT<Logic::isGreater_t, EL::NoDuplicates<IList>>;
+  template<class TList1, class IList1>
+  struct EraseINonEmpty_t {
+    using TList2 = Erase1At<TList1, EL::Front<IList1>>;
+    using type = typename EraseAtImpl<TList2, EL::PopFront<IList1>, true>::type;
+  };
+  using type = IfElse_u<EL::isEmpty<SIList>, Type_t<TList>,
+                        EraseINonEmpty_t<TList, SIList>>;
+};
+} // namespace detail
+template<class TList, class IList>
+struct EraseAt_t : detail::EraseAtImpl<TList, IList> {};
+
+template<class TList, class IList>
+using EraseAt = typename EraseAt_t<TList, IList>::type;
+
+template<class WList, class WIList>
+struct EraseAt_w : EraseAt_t<typename WList::type, typename WIList::type> {};
+
+template<class WList, class WIList>
+using EraseAt_u = typename EraseAt_w<WList, WIList>::type;
+//--------------------------------------------------------------------------------
 // Slice
 //--------------------------------------------------------------------------------
 
@@ -1201,6 +1272,77 @@ struct Slice_w : Slice_t<typename WList::type, typename WIList::type> {};
 
 template<class WList, class WIList>
 using Slice_u = typename Slice_w<WList, WIList>::type;
+//--------------------------------------------------------------------------------
+// EraseAt
+//--------------------------------------------------------------------------------
+
+namespace detail {
+
+template<class TList, class IList>
+struct EraseCheckImpl {
+  template<class TList1, class IList1>
+  struct areIndsBounded_t {
+    template<int ind>
+    struct isBoundedBy_t : Bool_t<(0 <= ind)> {};
+    using CheckList = EL::MapT<isBoundedBy_t, IList>;
+    using value_type = bool;
+    static constexpr value_type value =
+        EL::FoldLT<Logic::And2_t, true, CheckList>;
+  };
+  using value_type = bool;
+  static constexpr value_type value =
+      Logic::And_u<isList_t<TList>, EL::isList_t<IList>,
+                   Logic::areSame2_w<Values::Type_t<int>, EL::TypeOf_t<IList>>,
+                   areIndsBounded_t<TList, IList>>;
+};
+
+template<class TList, class IList>
+struct EraseCheck_t : EraseCheckImpl<TList, IList> {};
+
+template<class TList, class IList>
+constexpr bool EraseCheck = EraseCheck_t<TList, IList>::value;
+
+template<class TList, class IList, bool isCorrect = EraseCheck<TList, IList>>
+struct EraseAtImpl {
+  static_assert(isList<TList>,
+                "The first artument of EraseAt MUST be an type list!");
+  static_assert(
+      EL::isList<IList>,
+      "The second artument of EraseAt MUST be an element list of integers!");
+  static_assert(Logic::areSame2_u<Type_t<int>, EL::TypeOf_t<IList>>,
+                "The type of indices MUST be int!");
+  static_assert(
+      Logic::Imply_u<Logic::And_w<isList_t<TList>, EL::isList_t<IList>,
+                                  Logic::areSame2_w<Values::Type_t<int>,
+                                                    EL::TypeOf_t<IList>>>,
+                     EraseCheck_t<TList, IList>>,
+      "The indices in the second argument of EraseAt MUST be non-negative!");
+  using type = void;
+};
+
+template<class TList, class IList>
+struct EraseAtImpl<TList, IList, true> {
+  using SIList = EL::SortT<Logic::isGreater_t, EL::NoDuplicates<IList>>;
+  template<class TList1, class IList1>
+  struct EraseINonEmpty_t {
+    using TList2 = Erase1At<TList1, EL::Front<IList1>>;
+    using type = typename EraseAtImpl<TList2, EL::PopFront<IList1>, true>::type;
+  };
+  using type = IfElse_u<EL::isEmpty<SIList>, Type_t<TList>,
+                        EraseINonEmpty_t<TList, SIList>>;
+};
+} // namespace detail
+template<class TList, class IList>
+struct EraseAt_t : detail::EraseAtImpl<TList, IList> {};
+
+template<class TList, class IList>
+using EraseAt = typename EraseAt_t<TList, IList>::type;
+
+template<class WList, class WIList>
+struct EraseAt_w : EraseAt_t<typename WList::type, typename WIList::type> {};
+
+template<class WList, class WIList>
+using EraseAt_u = typename EraseAt_w<WList, WIList>::type;
 //--------------------------------------------------------------------------------
 // FromEList
 //--------------------------------------------------------------------------------

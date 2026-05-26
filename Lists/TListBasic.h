@@ -199,7 +199,7 @@ namespace detail {
 template<class TList>
 struct ListTemplateImpl {
   static_assert(isList<TList>,
-                "The argument of ListTemplate MUST be an element list!");
+                "The argument of ListTemplate MUST be a type list!");
 };
 
 template<template<class...> class TList, class... Ts>
@@ -1612,6 +1612,39 @@ struct EraseAll_w : EraseAll_t<typename WList::type, typename WT::type> {};
 
 template<class WList, class WT>
 using EraseAll_u = typename EraseAll_w<WList, WT>::type;
+//--------------------------------------------------------------------------------
+// Erase1At
+//--------------------------------------------------------------------------------
+
+namespace detail {
+template<class TList, int ind, bool isCorrect = (isList<TList> && ind >= 0)>
+struct Erase1AtImpl {
+  static_assert(isList<TList>,
+                "The first argument of Erase1At MUST be a type lise!");
+  static_assert(ind >= 0,
+                "The second argument of Erase1At MUST be non-negative!");
+};
+
+template<class TList, int ind>
+struct Erase1AtImpl<TList, ind, true> {
+  using type =
+      IfElse_u<(ind < Size<TList>),
+               Merge2_w<Head_t<TList, ind>, PopFront_t<TList, ind + 1>>,
+               Type_t<TList>>;
+};
+} // namespace detail
+
+template<class TList, int ind>
+struct Erase1At_t : detail::Erase1AtImpl<TList, ind> {};
+
+template<class TList, int ind>
+using Erase1At = typename Erase1At_t<TList, ind>::type;
+
+template<class WList, class WInd>
+struct Erase1At_w : Erase1At_t<typename WList::type, WInd::value> {};
+
+template<class WList, class WInd>
+using Erase1At_u = typename Erase1At_w<WList, WInd>::type;
 //--------------------------------------------------------------------------------
 // Diff
 //--------------------------------------------------------------------------------
