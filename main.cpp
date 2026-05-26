@@ -3,12 +3,14 @@
 #include <iostream>
 #include <new>
 #include <string_view>
+#include <variant>
 
 #include "Lists/AnyPtr.h"
 #include "Lists/ArgDispatcher.h"
 #include "Lists/ListToStream.h"
 #include "Lists/Lists.h"
 #include "Lists/Loop.h"
+#include "Lists/MTList.h"
 #include "Lists/Print.h"
 #include "Lists/Signature.h"
 #include "Lists/StringLiteral.h"
@@ -1408,8 +1410,92 @@ void test() {
 }
 } // namespace ALIfAllExistsNone
 
+namespace Cascade {
+using namespace ext;
+using namespace Logic;
+using Fun::auto_call;
+using Fun::Dispatcher;
+using Values::Bool_t;
+using Values::Int_t;
+using Values::Value_t;
+
+bool f(int x) {
+  std::cout << "f(" << x << ");\n";
+  return x % 2;
+}
+
+bool g(char x) {
+  std::cout << "g(" << x << ");\n";
+  return true;
+}
+bool h(int x, char y) {
+  std::cout << "h(" << x << ", " << y << ");\n";
+  return false;
+}
+
+using FList = AL::List<f, g, h>;
+using TList = TL::FromAList<FList, TL::List>;
+
+namespace detail {
+template<class FList, int fsize = AL::Size<FList>,
+         bool isCorrect = AL::isList<FList>>
+struct CascadeImpl {
+  static_assert(AL::isList<FList>,
+                "The template argument of cascade MUST be an element list of "
+                "functions returning bool!");
+};
+
+template<class FList, int fsize>
+struct CascadeImpl<FList, fsize, true> {
+  template<class... Args>
+  static int call(Args&&... args) {
+    if (auto_call(AL::Front<FList>, std::forward<Args>(args)...))
+      return 0;
+    using FList1 = AL::PopFront<FList>;
+    int res = CascadeImpl<FList1, AL::Size<FList1>, true>::call(
+        std::forward<Args>(args)...);
+    return (res == -1 ? -1 : res + 1);
+  }
+};
+
+template<class FList>
+struct CascadeImpl<FList, 1, true> {
+  template<class... Args>
+  static int call(Args&&... args) {
+    return static_cast<int>(
+               auto_call(AL::Front<FList>, std::forward<Args>(args)...)) -
+           1;
+  }
+};
+
+template<class FList>
+struct CascadeImpl<FList, 0, true> {
+  template<class... Args>
+  static int call(Args&&...) {
+    return -1;
+  }
+};
+} // namespace detail
+
+template<class FList, class... Args>
+int cascade_call(Args&&... args) {
+  return detail::CascadeImpl<FList>::call(std::forward<Args>(args)...);
+}
+
+void test() {
+  f(1);
+  g('c');
+  h(2, 'd');
+  // TD<TList> z;
+  std::cout << "!\n";
+  int res = cascade_call<AL::List<h, f>>(2, 'c');
+  std::cout << "res = " << res << '\n';
+}
+} // namespace Cascade
+
 namespace Graph {
 using namespace ext;
+using Cascade::cascade_call;
 
 namespace v1 {
 template<class... Ts>
@@ -1793,6 +1879,7 @@ struct Bind1 {
 // 0 -- Source, 1 -- Source Status, 2 -- Event, 3 -- Guard_t, 4 -- Action_t,
 // 5 -- Destination, 6 -- Destination Status
 //<class F, class S, class E, class G, class A, class D, class S1>
+using Fun::auto_call;
 using TL::Slice;
 using TL::Slice_t;
 using Values::Bool_t;
@@ -1860,27 +1947,6 @@ struct VisitorImpl<Vertex, EdgeList, Initials, Finals, true> {
   }
 };
 } // namespace Eds
-
-namespace Map {}
-
-template<size_t>
-struct S {};
-
-template<size_t>
-struct E {};
-
-template<>
-struct E<2> {
-  int x;
-};
-
-constexpr bool is_odd(E<2> value) noexcept {
-  return value.x % 2;
-}
-
-constexpr bool is_even(E<2> value) noexcept {
-  return !is_odd(value);
-}
 
 // 0 -- Source, 1 -- Source Status, 2 -- Event, 3 -- Guard_t, 4 -- Action_t,
 // 5 -- Destination, 6 -- Destination Status
@@ -2003,6 +2069,131 @@ struct Edges {
     };
   };
 };
+
+template<class Pair>
+struct RebalanceImpl {};
+
+template<template<class...> class TList, class P, class Map>
+struct RebalanceImpl<TList<P, Map>> {
+  template<class Pair>
+  struct AdjustP_t {
+    using type = TList<TList<P, TL::Front<Pair>>, TL::Back<Pair>>;
+  };
+  template<class Pair>
+  using AdjustP = typename AdjustP_t<Pair>::type;
+  using type = TL::Map<AdjustP, Map>;
+};
+
+template<class Pair>
+using Rebalance = typename RebalanceImpl<Pair>::type;
+
+template<class TList, class S, class E, bool isCorrect = MTL::isList<TList>>
+struct AtPairImpl {};
+
+template<class TList, class S, class E>
+struct AtPairImpl<TList, S, E, true> {
+  using Pair0 = TL::List<S, E>;
+  using Pair1 = TL::ConvertLike<Pair0, TList>;
+  using type = MTL::At<TList, Pair1>;
+};
+
+template<class TList, class S, class E>
+using AtPair = typename AtPairImpl<TList, S, E>::type;
+
+template<class TList, class S, class E, bool isCorrect = MTL::isList<TList>>
+struct OutEdgesImpl {};
+
+template<class TList, class S, class E>
+struct OutEdgesImpl<TList, S, E, true> {
+  using type =
+      Logic::IfElse<Logic::areSame2<E, void>, AtPair<TList, S, E>,
+                    TL::Merge2<AtPair<TList, S, void>, AtPair<TList, S, E>>>;
+};
+
+template<class TList, class S, class E>
+using OutEdges = typename OutEdgesImpl<TList, S, E>::type;
+
+template<class TList, class S>
+using AutoEdges = typename OutEdgesImpl<TList, S, void>::type;
+
+template<class S, class ArgList, auto guard, auto action, class D>
+struct SimpleFunction {};
+
+template<class S, template<class...> class TList, class... Args, auto guard,
+         auto action, class D>
+struct SimpleFunction<S, TList<Args...>, guard, action, D> {
+  static void leave_state(S& current) {
+    current = std::monostate{};
+  }
+  template<class R>
+  static void enter_state(S& current) { // need ctor args here
+    current = R{};
+  }
+
+  static bool exec(S& current, Args... args) {
+    if (auto_call(guard, std::forward<Args>(args)...)) {
+      leave_state(current);
+      auto_call(action, std::forward<Args>(args)...);
+      // auto_call(enter_state<D>, current, std::forward<Args>(args)...);
+      // will need later when ctor args will be added
+      enter_state<D>(current);
+      // make auto actions
+      // I will ignore this for now
+      return true;
+    }
+    return false;
+  }
+};
+
+template<class Edge, class S, bool isCorrect = TL::isList<Edge>>
+struct EdgeSimpleTransitionImpl {};
+
+template<class Edge, class S>
+struct EdgeSimpleTransitionImpl<Edge, S, true> {
+  using GuardType = typename TL::At<Edge, 0>::value_type;
+  static constexpr auto guard = TL::At<Edge, 0>::value;
+  using ActionType = typename TL::At<Edge, 1>::value_type;
+  static constexpr auto action = TL::At<Edge, 1>::value;
+  using Target = TL::At<Edge, 2>;
+
+  using GuardArgs = Fun::ArgsOf<GuardType>;
+  using ActionArgs = Fun::ArgsOf<ActionType>;
+  using AllArgs = TL::Merge2<GuardArgs, ActionArgs>;
+  static constexpr auto value =
+      SimpleFunction<S, AllArgs, guard, action, Target>::exec;
+  using value_type = Values::TypeOf<value>;
+};
+
+template<class Edge, class S>
+struct EdgeSimpleTransition_t : EdgeSimpleTransitionImpl<Edge, S> {};
+
+template<class Edge, class S>
+constexpr auto EdgeSimpleTransition = EdgeSimpleTransition_t<Edge, S>::value;
+
+template<size_t>
+struct S {};
+
+template<size_t>
+struct E {};
+
+template<>
+struct E<2> {
+  int x;
+};
+
+constexpr bool is_odd(E<2> value) noexcept {
+  return value.x % 2;
+}
+
+constexpr bool is_even(E<2> value) noexcept {
+  return !is_odd(value);
+}
+
+using AnyState = std::variant<std::monostate, S<0>, S<1>, S<2>, S<3>, S<4>>;
+
+template<class Edge>
+using EdgeTransit_t = EdgeSimpleTransition_t<Edge, AnyState>;
+
 void subtest() {
   static constexpr auto t =
       transition(*state<S<0>> = state<S<1>>,        /**/
@@ -2010,8 +2201,8 @@ void subtest() {
                  state<S<2>>(E<2>{}) = state<S<3>>,
                  state<S<3>>(E<2>{})[is_odd] = state<S<1>>,
                  state<S<3>>(E<2>{})[is_even] = state<S<2>>,
-                 state<S<2>>(E<3>{}) = F(state<S<5>>), /**/
-                 state<S<3>>(E<3>{}) = state<S<5>>);
+                 state<S<2>>(E<3>{}) = F(state<S<4>>), /**/
+                 state<S<3>>(E<3>{}) = state<S<4>>);
   static constexpr auto te = Converter<t>;
   using FList = std::remove_cv_t<decltype(te)>;
   using FList1 = TL::Map<std::remove_cv_t, TL::ConvertToList<FList>>;
@@ -2046,42 +2237,62 @@ void subtest() {
   using Edges1 = TL::Map<ReduceEdges, Edges>;
   using EdgesArray = TL::Map<Array, Edges1>;
   using VEArray = TL::Zip<Vertices, EdgesArray>;
-  using Edg = EdgesOf<VEArray, S<3>, E<2>>;
-  static constexpr int val =
-      TL::IndexOfFirstIf<VEArray, Bind4<S<0>>::template isKeyAs>;
-  std::cout << "val = " << val << '\n';
-  std::cout << "size Edg = " << TL::Size<Edg> << '\n';
-  // using SubList = Val_u<TL::At_t<VEArray, val>>;
-  // TD<SubList> z;
-  // TD<TL::At<Edg, 0>> z;
+  using VEMap = TL::FoldL<TL::Merge2, TL::EmptyLike<VEArray>,
+                          TL::Map<Rebalance, VEArray>>;
+  using OutEdges = OutEdges<VEMap, S<3>, E<3>>;
+  std::cout << "isMapList = " << TL::Size<OutEdges> << '\n';
+  // TD<TL::At<OutEdges, 0>> z;
+  using OutTransitionsT = TL::Map<EdgeTransit_t, OutEdges>;
+  // TD<decltype(TL::At<OutTransitionsT, 0>::value)> z;
+  // TD<OutTransitionsT> z;
+  using OutTransitions = AL::FromTList<OutTransitionsT, AL::List>;
+  std::cout << "size = " << AL::Size<OutTransitions> << '\n';
+  AnyState state = S<3>{};
+  int res = cascade_call<OutTransitions>(state, E<3>{});
+  S<4>* ptr = std::get_if<S<4>>(&state);
+  std::cout << "ret = " << res << '\n';
+  std::cout << "ptr = " << ptr << '\n';
+  // // TD<decltype(AL::Front<OutTransitions>)> z;
+  // std::cout << "isMapList = " << MTL::isList<OutEdges> << '\n';
+  // // TD<Edge0> z;
+  // // TD<AtPair<VEMap, S<0>, E<0>>> z;
+  // // TD<VEMap> z;
+  // using Edg = EdgesOf<VEArray, S<3>, E<2>>;
+  // static constexpr int val =
+  //     TL::IndexOfFirstIf<VEArray, Bind4<S<0>>::template isKeyAs>;
+  // std::cout << "val = " << val << '\n';
+  // std::cout << "size Edg = " << TL::Size<Edg> << '\n';
+  // // using SubList = Val_u<TL::At_t<VEArray, val>>;
+  // // TD<SubList> z;
+  // // TD<TL::At<Edg, 0>> z;
 
-  // Print<VEArray>;
+  // // Print<VEArray>;
 
-  // using OutEdges = TL::At<Edges1, 3>;
-  // using OutEvents = TL::NoDuplicates<TL::Map<Eds::Event, OutEdges>>;
-  // using OutEventEdges =
-  //     TL::Map<Bind2<OutEdges>::template SelectEdges, OutEvents>;
-  // using ZZZ = Array<OutEdges>;
-  // // Print<OutEvents>;
+  // // using OutEdges = TL::At<Edges1, 3>;
+  // // using OutEvents = TL::NoDuplicates<TL::Map<Eds::Event, OutEdges>>;
+  // // using OutEventEdges =
+  // //     TL::Map<Bind2<OutEdges>::template SelectEdges, OutEvents>;
+  // // using ZZZ = Array<OutEdges>;
+  // // // Print<OutEvents>;
 
-  // std::cout << "Size(OutEdges) = " << TL::Size<OutEdges> << '\n';
-  // using OutEdge = TL::At<OutEdges, 0>;
-  // using OutGuard_t = Eds::Guard_t<OutEdge>;
-  // static constexpr auto OutGuard = OutGuard_t::value;
-  // using OutAction_t = Eds::Action_t<OutEdge>;
-  // static constexpr auto OutAction = OutAction_t::value;
-  // // Print<OutEdges>;
-  // static constexpr int out_size = TL::Size<OutEdges>;
-  // std::cout << "out size = " << out_size << '\n';
-  // std::cout << "guard = " << OutGuard(E<2>{2}) << '\n';
-  // OutAction();
+  // // std::cout << "Size(OutEdges) = " << TL::Size<OutEdges> << '\n';
+  // // using OutEdge = TL::At<OutEdges, 0>;
+  // // using OutGuard_t = Eds::Guard_t<OutEdge>;
+  // // static constexpr auto OutGuard = OutGuard_t::value;
+  // // using OutAction_t = Eds::Action_t<OutEdge>;
+  // // static constexpr auto OutAction = OutAction_t::value;
+  // // // Print<OutEdges>;
+  // // static constexpr int out_size = TL::Size<OutEdges>;
+  // // std::cout << "out size = " << out_size << '\n';
+  // // std::cout << "guard = " << OutGuard(E<2>{2}) << '\n';
+  // // OutAction();
 
-  std::cout << "VEArray size = " << TL::Size<VEArray> << '\n';
-  static constexpr int ind = 3;
-  using Node = TL::At<VEArray, ind>;
-  std::cout << "Node(" << ind << ") size = " << TL::Size<Node> << '\n';
-  std::cout << "Node(" << ind
-            << ") Edges = " << TL::Size<TL::At<Node, 1>> << '\n';
+  // std::cout << "VEArray size = " << TL::Size<VEArray> << '\n';
+  // static constexpr int ind = 3;
+  // using Node = TL::At<VEArray, ind>;
+  // std::cout << "Node(" << ind << ") size = " << TL::Size<Node> << '\n';
+  // std::cout << "Node(" << ind
+  //           << ") Edges = " << TL::Size<TL::At<Node, 1>> << '\n';
 }
 
 void test() {
@@ -2227,89 +2438,6 @@ void test() {
 
 } // namespace ArgDispatch2
 
-namespace Cascade {
-using namespace ext;
-using namespace Logic;
-using ArgDispatch2::auto_call;
-using ArgDispatch2::Dispatcher;
-using Values::Bool_t;
-using Values::Int_t;
-using Values::Value_t;
-
-bool f(int x) {
-  std::cout << "f(" << x << ");\n";
-  return x % 2;
-}
-
-bool g(char x) {
-  std::cout << "g(" << x << ");\n";
-  return true;
-}
-bool h(int x, char y) {
-  std::cout << "h(" << x << ", " << y << ");\n";
-  return false;
-}
-
-using FList = AL::List<f, g, h>;
-using TList = TL::FromAList<FList, TL::List>;
-
-namespace detail {
-template<class FList, int fsize = AL::Size<FList>,
-         bool isCorrect = AL::isList<FList>>
-struct CascadeImpl {
-  static_assert(AL::isList<FList>,
-                "The template argument of cascade MUST be an element list of "
-                "functions returning bool!");
-};
-
-template<class FList, int fsize>
-struct CascadeImpl<FList, fsize, true> {
-  template<class... Args>
-  static int call(Args&&... args) {
-    if (auto_call(AL::Front<FList>, std::forward<Args>(args)...))
-      return 0;
-    using FList1 = AL::PopFront<FList>;
-    int res = CascadeImpl<FList1, AL::Size<FList1>, true>::call(
-        std::forward<Args>(args)...);
-    return (res == -1 ? -1 : res + 1);
-  }
-};
-
-template<class FList>
-struct CascadeImpl<FList, 1, true> {
-  template<class... Args>
-  static int call(Args&&... args) {
-    return static_cast<int>(
-               auto_call(AL::Front<FList>, std::forward<Args>(args)...)) -
-           1;
-  }
-};
-
-template<class FList>
-struct CascadeImpl<FList, 0, true> {
-  template<class... Args>
-  static int call(Args&&...) {
-    return -1;
-  }
-};
-} // namespace detail
-
-template<class FList, class... Args>
-int cascade_call(Args&&... args) {
-  return detail::CascadeImpl<FList>::call(std::forward<Args>(args)...);
-}
-
-void test() {
-  f(1);
-  g('c');
-  h(2, 'd');
-  // TD<TList> z;
-  std::cout << "!\n";
-  int res = cascade_call<AL::List<h, f>>(2, 'c');
-  std::cout << "res = " << res << '\n';
-}
-} // namespace Cascade
-
 namespace SliceTest {
 using namespace ext;
 
@@ -2374,659 +2502,20 @@ using Logic::Type_t;
 using Logic::Value_t;
 using Values::Int_t;
 
-using Logic::isEqual_u;
-using Logic::isEqual_w;
-using Logic::isGreater_u;
-using Logic::isGreater_w;
-using Logic::isLess_u;
-using Logic::isLess_w;
-using Logic::isNotGreater_u;
-using Logic::isNotGreater_w;
-using Logic::isNotLess_u;
-using Logic::isNotLess_w;
-//--------------------------------------------------------------------------------
-// isMappingList
-//--------------------------------------------------------------------------------
-
-namespace detail {
-template<class TList>
-struct isListImpl : Bool_t<false> {};
-
-template<template<class...> class TList, class... Ks, class... Vs>
-struct isListImpl<TList<TList<Ks, Vs>...>> : Bool_t<true> {};
-} // namespace detail
-
-template<class TList>
-struct isList_t : detail::isListImpl<TList> {};
-
-template<class TList>
-constexpr bool isList = isList_t<TList>::value;
-
-template<class WList>
-struct isList_w : isList_t<typename WList::type> {};
-
-template<class WList>
-constexpr bool isList_u = isList_w<WList>::value;
-
-//--------------------------------------------------------------------------------
-// EmptyLike
-//--------------------------------------------------------------------------------
-
-namespace detail {
-
-template<class TList>
-struct EmptyLikeImpl {
-  static_assert(isList<TList>,
-                "The first argument of EmptyLike MUST be a Map of types!");
-};
-
-template<template<class...> class TList, class... Ks, class... Vs>
-struct EmptyLikeImpl<TList<TList<Ks, Vs>...>> {
-  using type = TList<>;
-};
-} // namespace detail
-
-template<class TList>
-struct EmptyLike_t : detail::EmptyLikeImpl<TList> {};
-
-template<class TList>
-using EmptyLike = typename EmptyLike_t<TList>::type;
-
-template<class WList>
-struct EmptyLike_w : EmptyLike_t<typename WList::type> {};
-
-template<class WList>
-using EmptyLike_u = typename EmptyLike_w<WList>::type;
-//--------------------------------------------------------------------------------
-// areSame2Lists
-//--------------------------------------------------------------------------------
-
-namespace detail {
-
-template<class TList1, class TList2>
-struct areSame2ListsImpl : Bool_t<false> {};
-
-template<template<class...> class TList, class... K1s, class... V1s,
-         class... K2s, class... V2s>
-struct areSame2ListsImpl<TList<TList<K1s, V1s>...>, TList<TList<K2s, V2s>...>>
-    : Bool_t<true> {};
-
-} // namespace detail
-
-template<class TList1, class TList2>
-struct areSame2Lists_t : detail::areSame2ListsImpl<TList1, TList2> {};
-
-template<class TList1, class TList2>
-constexpr bool areSame2Lists = areSame2Lists_t<TList1, TList2>::value;
-
-template<class WList1, class WList2>
-struct areSame2Lists_w
-    : areSame2Lists_t<typename WList1::type, typename WList2::type> {};
-
-template<class WList1, class WList2>
-constexpr bool areSame2Lists_u = areSame2Lists_w<WList1, WList2>::value;
-//--------------------------------------------------------------------------------
-// areSameLists
-//--------------------------------------------------------------------------------
-
-namespace detail {
-
-template<class... Ts>
-struct areSameListsImpl : Bool_t<false> {};
-
-template<class TList1, class... TLists>
-struct areSameListsImpl<TList1, TLists...> {
-  template<class T>
-  using isAsFirstOne = areSame2Lists_t<TList1, T>;
-  using areAllSame = And_w<isAsFirstOne<TLists>...>;
-  using value_type = bool;
-  static constexpr value_type value = areAllSame::value;
-};
-
-template<template<class...> class TList, class... Ks, class... Vs>
-struct areSameListsImpl<TList<TList<Ks, Vs>...>> : Bool_t<true> {};
-
-template<>
-struct areSameListsImpl<> : Bool_t<true> {};
-} // namespace detail
-
-template<class... TLists>
-struct areSameLists_t : detail::areSameListsImpl<TLists...> {};
-
-template<class... TLists>
-constexpr bool areSameLists = areSameLists_t<TLists...>::value;
-
-template<class... WLists>
-struct areSameLists_w : areSameLists_t<typename WLists::type...> {};
-
-template<class... WLists>
-constexpr bool areSameLists_u = areSameLists_w<WLists...>::value;
-//--------------------------------------------------------------------------------
-// ListTemplate
-//--------------------------------------------------------------------------------
-
-using TL::ListTemplate_t;
-using TL::ListTemplate_w;
-//--------------------------------------------------------------------------------
-// Convert
-//--------------------------------------------------------------------------------
-
-namespace detail {
-
-template<class TList, template<class...> class TList1>
-struct ConvertImpl {
-  static_assert(isList<TList>,
-                "The first argument of Convert MUST be a map of types!");
-};
-
-template<template<class...> class TList, class... Ks, class... Vs,
-         template<class...> class TList1>
-struct ConvertImpl<TList<TList<Ks, Vs>...>, TList1> {
-  using type = TList1<TList1<Ks, Vs>...>;
-};
-} // namespace detail
-
-template<class TList, template<class...> class TList1>
-struct Convert_t : detail::ConvertImpl<TList, TList1> {};
-
-template<class TList, template<class...> class TList1>
-using Convert = typename Convert_t<TList, TList1>::type;
-
-template<class WList, class WList1>
-struct Convert_w : Convert_t<typename WList::type, WList1::template type> {};
-
-template<class WList, class WList1>
-using Convert_u = typename Convert_w<WList, WList1>::type;
-
-template<class TList>
-struct ConvertToList_t : Convert_t<TList, TL::List> {};
-
-template<class TList>
-using ConvertToList = typename ConvertToList_t<TList>::type;
-
-namespace detail {
-
-struct ListConverter {
-  template<class... Ts>
-  using type = List<Ts...>;
-};
-} // namespace detail
-
-template<class WList>
-struct ConvertToList_w : Convert_w<WList, detail::ListConverter> {};
-
-template<class WList>
-using ConvertToList_u = typename ConvertToList_w<WList>::type;
-//--------------------------------------------------------------------------------
-// ConvertLike
-//--------------------------------------------------------------------------------
-
-namespace detail {
-
-template<class TList, class NList>
-struct ConvertLikeImpl {
-  using type = Convert<TList, ListTemplate_t<NList>::template type>;
-};
-} // namespace detail
-
-template<class TList, class NList>
-struct ConvertLike_t : detail::ConvertLikeImpl<TList, NList> {};
-
-template<class TList, class NList>
-using ConvertLike = typename ConvertLike_t<TList, NList>::type;
-
-template<class WList, class WNList>
-struct ConvertLike_w
-    : ConvertLike_t<typename WList::type, typename WNList::type> {};
-
-template<class WList, class WNList>
-using ConvertLike_u = typename ConvertLike_w<WList, WNList>::type;
-//--------------------------------------------------------------------------------
-// Size
-//--------------------------------------------------------------------------------
-
-using TL::Size;
-using TL::Size_t;
-using TL::Size_u;
-using TL::Size_w;
-//--------------------------------------------------------------------------------
-// isEmpty
-//--------------------------------------------------------------------------------
-
-using TL::isEmpty;
-using TL::isEmpty_t;
-using TL::isEmpty_u;
-using TL::isEmpty_w;
-using TL::isEmptyList;
-using TL::isEmptyList_t;
-using TL::isEmptyList_u;
-using TL::isEmptyList_w;
-using TL::isNonEmptyList;
-using TL::isNonEmptyList_t;
-using TL::isNonEmptyList_u;
-using TL::isNonEmptyList_w;
-//--------------------------------------------------------------------------------
-// Front
-//--------------------------------------------------------------------------------
-
-namespace detail {
-
-template<class TList, bool isCorrect = isNonEmptyList<TList>>
-struct FrontImpl {
-  static_assert(isList<TList>, "The argument of Front MUST be a type list!");
-  static_assert(Imply_u<isList_t<TList>, isNonEmptyList_t<TList>>,
-                "The argument of Front MUST be non-empty!");
-};
-
-template<template<class...> class TList, class K1, class... Ks, class V1,
-         class... Vs>
-struct FrontImpl<TList<TList<K1, V1>, TList<Ks, Vs>...>, true> {
-  using type = V1;
-};
-} // namespace detail
-
-template<class TList>
-struct Front_t : detail::FrontImpl<TList> {};
-
-template<class TList>
-using Front = typename Front_t<TList>::type;
-
-template<class WList>
-struct Front_w : Front_t<typename WList::type> {};
-
-template<class WList>
-using Front_u = typename Front_w<WList>::type;
-//--------------------------------------------------------------------------------
-// Reverse
-//--------------------------------------------------------------------------------
-
-using TL::Reverse;
-using TL::Reverse_t;
-using TL::Reverse_u;
-using TL::Reverse_w;
-//--------------------------------------------------------------------------------
-// Back
-//--------------------------------------------------------------------------------
-
-namespace detail {
-
-template<class TList, bool isCorrect = isNonEmptyList<TList>>
-struct BackImpl {
-  static_assert(isList<TList>, "The argument of Back MUST be a map of types!");
-  static_assert(Imply_u<isList_t<TList>, isNonEmptyList_t<TList>>,
-                "The argument of Back MUST be non-empty!");
-};
-
-template<class TList>
-struct BackImpl<TList, true> {
-  using type = Front<Reverse<TList>>;
-};
-} // namespace detail
-
-template<class TList>
-struct Back_t : detail::BackImpl<TList> {};
-
-template<class TList>
-using Back = typename Back_t<TList>::type;
-
-template<class WList>
-struct Back_w : Back_t<typename WList::type> {};
-
-template<class WList>
-using Back_u = typename Back_w<WList>::type;
-//--------------------------------------------------------------------------------
-// PopFront1
-//--------------------------------------------------------------------------------
-
-using TL::PopFront1;
-using TL::PopFront1_t;
-using TL::PopFront1_u;
-using TL::PopFront1_w;
-//--------------------------------------------------------------------------------
-// PopFront
-//--------------------------------------------------------------------------------
-
-using TL::PopFront;
-using TL::PopFront_t;
-using TL::PopFront_u;
-using TL::PopFront_w;
-//--------------------------------------------------------------------------------
-// Keys
-//--------------------------------------------------------------------------------
-
-namespace detail {
-template<class TList>
-struct KeysImpl {
-  static_assert(isList<TList>,
-                "The first argument of Keys MUST be a map of types!");
-};
-
-template<template<class...> class TList, class... Ks, class... Vs>
-struct KeysImpl<TList<TList<Ks, Vs>...>> {
-  using type = TList<Ks...>;
-};
-} // namespace detail
-
-template<class TList>
-struct Keys_t : detail::KeysImpl<TList> {};
-
-template<class TList>
-using Keys = typename Keys_t<TList>::type;
-
-template<class WList>
-struct Keys_w : Keys_t<typename WList::type> {};
-
-template<class WList>
-using Keys_u = typename Keys_w<WList>::type;
-//--------------------------------------------------------------------------------
-// Values
-//--------------------------------------------------------------------------------
-
-namespace detail {
-template<class TList>
-struct ValuesImpl {
-  static_assert(isList<TList>,
-                "The first argument of Values MUST be a map of types!");
-};
-
-template<template<class...> class TList, class... Ks, class... Vs>
-struct ValuesImpl<TList<TList<Ks, Vs>...>> {
-  using type = TList<Vs...>;
-};
-} // namespace detail
-
-template<class TList>
-struct Values_t : detail::ValuesImpl<TList> {};
-
-template<class TList>
-using Values = typename Values_t<TList>::type;
-
-template<class WList>
-struct Values_w : Values_t<typename WList::type> {};
-
-template<class WList>
-using Values_u = typename Values_w<WList>::type;
-//--------------------------------------------------------------------------------
-// PopBack1
-//--------------------------------------------------------------------------------
-
-using TL::PopBack1;
-using TL::PopBack1_t;
-using TL::PopBack1_u;
-using TL::PopBack1_w;
-//--------------------------------------------------------------------------------
-// PopBack
-//--------------------------------------------------------------------------------
-
-using TL::PopBack;
-using TL::PopBack_t;
-using TL::PopBack_u;
-using TL::PopBack_w;
-//--------------------------------------------------------------------------------
-// Count
-//--------------------------------------------------------------------------------
-
-namespace detail {
-
-template<class TList, class Key, bool isCorrect = isList<TList>>
-struct CountImpl {
-  static_assert(isList<TList>,
-                "The first argument of Count MUST be a map of types!");
-};
-
-template<class TList, class Key>
-struct CountImpl<TList, Key, true> : TL::Count_t<Keys<TList>, Key> {};
-} // namespace detail
-
-template<class TList, class Key>
-struct Count_t : detail::CountImpl<TList, Key> {};
-
-template<class TList, class Key>
-constexpr int Count = Count_t<TList, Key>::value;
-
-template<class WList, class WKey>
-struct Count_w : Count_t<typename WList::type, typename WKey::type> {};
-
-template<class WList, class WKey>
-constexpr int Count_u = Count_w<WList, WKey>::value;
-//--------------------------------------------------------------------------------
-// Contains
-//--------------------------------------------------------------------------------
-
-namespace detail {
-
-template<class TList, class Key, bool isCorrect = isList<TList>>
-struct ContainsImpl {
-  static_assert(isList<TList>,
-                "The first argument of Contains MUST be a map of types!");
-};
-
-template<class TList, class Key>
-struct ContainsImpl<TList, Key, true> : TL::Contains_t<Keys<TList>, Key> {};
-} // namespace detail
-
-template<class TList, class Key>
-struct Contains_t : detail::ContainsImpl<TList, Key> {};
-
-template<class TList, class Key>
-constexpr bool Contains = Contains_t<TList, Key>::value;
-
-template<class WList, class WKey>
-struct Contains_w : Contains_t<typename WList::type, typename WKey::type> {};
-
-template<class WList, class WKey>
-constexpr bool Contains_u = Contains_w<WList, WKey>::value;
-//--------------------------------------------------------------------------------
-// At
-//--------------------------------------------------------------------------------
-
-namespace detail {
-
-template<class TList, class Key>
-struct AtCheckImpl : isList_t<TList> {};
-
-template<class TList, class Key>
-constexpr bool AtCheck = AtCheckImpl<TList, Key>::value;
-
-template<class TList, class Key, bool isCorrect = AtCheck<TList, Key>>
-struct AtImpl {
-  static_assert(isList<TList>,
-                "The first argument of At MUST be a map with types!");
-};
-
-template<class TList, class Key>
-struct AtImpl<TList, Key, true> {
-  static constexpr int ind = TL::IndexOfFirst<Keys<TList>, Key>;
-  using type =
-      IfElse_u<ind == -1, EmptyLike_t<TList>, TL::At_t<Values<TList>, ind>>;
-};
-} // namespace detail
-
-template<class TList, class Key>
-struct At_t : detail::AtImpl<TList, Key> {};
-
-template<class TList, class Key>
-using At = typename At_t<TList, Key>::type;
-
-template<class WList, class WIndex>
-struct At_w : At_t<typename WList::type, typename WIndex::type> {};
-
-template<class WList, class WIndex>
-using At_u = typename At_w<WList, WIndex>::type;
-//--------------------------------------------------------------------------------
-// Erase
-//--------------------------------------------------------------------------------
-
-namespace detail {
-template<class TList, class Key, bool isCorrect = isList<TList>>
-struct EraseImpl {
-  static_assert(isList<TList>,
-                "First argument of EraseAll MUST be a map of types!");
-};
-
-template<class TList, class Key>
-struct EraseImpl<TList, Key, true> {
-  static constexpr int ind = TL::IndexOfFirst<Keys<TList>, Key>;
-  using type = IfElse_u<ind == -1, Type_t<TList>, TL::Erase1At_t<TList, ind>>;
-};
-} // namespace detail
-
-template<class TList, class Key>
-struct Erase_t : detail::EraseImpl<TList, Key> {};
-
-template<class TList, class Key>
-using Erase = typename Erase_t<TList, Key>::type;
-
-template<class WList, class WKey>
-struct Erase_w : Erase_t<typename WList::type, typename WKey::type> {};
-
-template<class WList, class WKey>
-using Erase_u = typename Erase_w<WList, WKey>::type;
-//--------------------------------------------------------------------------------
-// Append = Push
-//--------------------------------------------------------------------------------
-
-namespace detail {
-template<class TList, class Key, class Value, bool isCorrect = isList<TList>>
-struct AppendImpl {
-  static_assert(isList<TList>,
-                "First argument of EraseAll MUST be a map of types!");
-};
-
-template<class TList, class Key, class Value>
-struct AppendImpl<TList, Key, Value, true> {
-private:
-  using Pair0 = TL::List<Key, Value>;
-  using Pair1 = TL::ConvertLike<Pair0, TList>;
-
-public:
-  using type = IfElse<Contains<TList, Key>, TList, TL::Append<TList, Pair1>>;
-};
-} // namespace detail
-
-template<class TList, class Key, class Value>
-struct Append_t : detail::AppendImpl<TList, Key, Value> {};
-
-template<class TList, class Key, class Value>
-using Append = typename Append_t<TList, Key, Value>::type;
-
-template<class TList, class WKey, class WValue>
-struct Append_w : Append_t<TList, typename WKey::type, typename WValue::type> {
-};
-
-template<class TList, class WKey, class WValue>
-using Append_u = typename Append_w<TList, WKey, WValue>::type;
-
-template<class TList, class Key, class Value>
-struct Push_t : detail::AppendImpl<TList, Key, Value> {};
-
-template<class TList, class Key, class Value>
-using Push = typename Push_t<TList, Key, Value>::type;
-
-template<class TList, class WKey, class WValue>
-struct Push_w : Push_t<TList, typename WKey::type, typename WValue::type> {};
-
-template<class TList, class WKey, class WValue>
-using Push_u = typename Push_w<TList, WKey, WValue>::type;
-//--------------------------------------------------------------------------------
-// Set
-//--------------------------------------------------------------------------------
-
-namespace detail {
-template<class TList, class Key, class Value, bool isCorrect = isList<TList>>
-struct SetImpl {
-  static_assert(isList<TList>,
-                "The first argument of EraseAll MUST be a map of types!");
-};
-template<class TList, class Key, class Value>
-struct SetImpl<TList, Key, Value, true> {
-  template<class List1, class Key1, class Value1>
-  struct SetExisting_t {
-    static constexpr int ind = TL::IndexOfFirst<Keys<List1>, Key1>;
-    using Head = TL::Head<List1, ind>;
-    using Tail = TL::PopFront<List1, ind + 1>;
-
-    using Pair0 = TL::List<Key1, Value1>;
-    using Pair1 = TL::ConvertLike<Pair0, List1>;
-    using Middle = TL::ConvertLike<TL::List<Pair1>, List1>;
-    using type = TL::Merge<Head, Middle, Tail>;
-  };
-  using type = IfElse_u<Contains<TList, Key>, SetExisting_t<TList, Key, Value>,
-                        Append_t<TList, Key, Value>>;
-};
-} // namespace detail
-
-template<class TList, class Key, class Value>
-struct Set_t : detail::SetImpl<TList, Key, Value> {};
-
-template<class TList, class Key, class Value>
-using Set = typename Set_t<TList, Key, Value>::type;
-
-template<class WList, class WKey, class WValue>
-struct Set_w
-    : Set_t<typename WList::type, typename WKey::type, typename WValue::type> {
-};
-
-template<class WList, class WKey, class WValue>
-using Set_u = typename Set_w<WList, WKey, WValue>::type;
-//--------------------------------------------------------------------------------
-// Slice
-//--------------------------------------------------------------------------------
-
-namespace detail {
-template<class TList, class KList,
-         bool isCorrect = (isList<TList> && TL::isList<KList>)>
-struct SliceImpl {
-  static_assert(isList<TList>,
-                "The first argument of EraseAll MUST be a map of types!");
-  static_assert(TL::isList<KList>,
-                "The second argument of EraseAll MUST be a type list!");
-};
-
-template<class TList, class KList>
-struct SliceImpl<TList, KList, true> {
-  using TKList = TL::ConvertLike<KList, TList>;
-  template<class Key>
-  struct ExtractExisting {
-    static constexpr int ind = TL::IndexOfFirst<Keys<TList>, Key>;
-    using type = TL::Slice<TList, EL::List<int, ind>>;
-  };
-  template<class Key>
-  struct Extract_t {
-    using type = IfElse_u<Contains<TList, Key>, ExtractExisting<Key>,
-                          TL::EmptyLike_t<TList>>;
-  };
-  template<class Key>
-  using Extract = typename Extract_t<Key>::type;
-  using type = TL::Merge<TL::Map<Extract, TKList>>;
-};
-} // namespace detail
-
-template<class TList, class KList>
-struct Slice_t : detail::SliceImpl<TList, KList> {};
-
-template<class TList, class KList>
-using Slice = typename Slice_t<TList, KList>::type;
-
-template<class WList, class WKList>
-struct Slice_w : Slice_t<typename WList::type, typename WKList::type> {};
-
-template<class WList, class WKList>
-using Slice_u = typename Slice_w<WList, WKList>::type;
 //
 using List1 = TL::List<int, char, double>;
 
 using Array0 = TL::List<TL::List<int, double>, TL::List<char, short>>;
-using Array1 = EmptyLike<Array0>;
+using Array1 = MTL::EmptyLike<Array0>;
 void test() {
-  std::cout << "isMappingList = " << isList<TL::List<>> << '\n';
-  std::cout << "areSame2Lists = " << areSame2Lists<Array0, Array1> << '\n';
-  std::cout << "areSameLists = " << areSameLists<Array0, Array1> << '\n';
+  std::cout << "isMappingList = " << MTL::isList<TL::List<>> << '\n';
+  std::cout << "areSame2Lists = " << MTL::areSame2Lists<Array0, Array1> << '\n';
+  std::cout << "areSameLists = " << MTL::areSameLists<Array0, Array1> << '\n';
 
-  using Array2 = Erase<Array0, char>;
-  using Array3 = Set<Array0, unsigned int, char>;
+  using Array2 = MTL::Erase<Array0, char>;
+  using Array3 = MTL::Set<Array0, unsigned int, char>;
 
-  using Array4 = Slice<Array3, TL::List<int, float, char>>;
+  using Array4 = MTL::Slice<Array3, TL::List<int, float, char>>;
 
   using EList = EL::List<int, 4, 1, 3, 6, 3, 4>;
   using EList1 = EL::SortT<Logic::isGreater_t, EList>;
@@ -3058,10 +2547,10 @@ int main() {
   ValuesChecks1::test();
   Signature::test();
   ALIfAllExistsNone::test();
-  Graph::test();
   ArgDispatch2::test();
   Cascade::test();
   SliceTest::test();
   TypeMap::test();
+  Graph::test();
   return 0;
 }
