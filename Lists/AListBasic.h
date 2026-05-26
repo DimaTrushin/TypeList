@@ -864,51 +864,6 @@ struct PopBack_w : PopBack_t<typename WList::type, WSize::value> {};
 template<class WList, class WSize = Int_t<1>>
 using PopBack_u = typename PopBack_w<WList, WSize>::type;
 //--------------------------------------------------------------------------------
-// Slice
-//--------------------------------------------------------------------------------
-
-namespace detail {
-
-template<class TList, int begin, int end>
-struct SliceCheckImpl
-    : And_w<isList_t<TList>, Bool_t<(begin >= 0 && end >= 0)>,
-            isNotGreater_w<Int_t<begin + end>, Size_t<TList>>> {};
-
-template<class TList, int begin, int end>
-constexpr bool SliceCheck = SliceCheckImpl<TList, begin, end>::value;
-
-template<class TList, int begin, int end,
-         bool isCorrect = SliceCheck<TList, begin, end>>
-struct SliceImpl {
-  static_assert(isList<TList>,
-                "The first argument of Slice MUST be an element list!");
-  static_assert(begin >= 0,
-                "The second argument of Slice MUST be non-negative!");
-  static_assert(end >= 0, "The third argument of Slice MUST be non-negative!");
-  static_assert(Imply_u<isList_t<TList>,
-                        isNotGreater_w<Int_t<begin + end>, Size_t<TList>>>,
-                "The amount of deleted elements in Slice MUST be not greater "
-                "than the size of the element list!");
-};
-
-template<class TList, int begin, int end>
-struct SliceImpl<TList, begin, end, true> {
-  using type = PopBack<PopFront<TList, begin>, end>;
-};
-} // namespace detail
-
-template<class TList, int begin, int end>
-struct Slice_t : detail::SliceImpl<TList, begin, end> {};
-
-template<class TList, int begin, int end>
-using Slice = typename Slice_t<TList, begin, end>::type;
-
-template<class WList, class WBegin, class WEnd>
-struct Slice_w : Slice_t<typename WList::type, WBegin::value, WEnd::value> {};
-
-template<class WList, class WBegin, class WEnd>
-using Slice_u = typename Slice_w<WList, WBegin, WEnd>::type;
-//--------------------------------------------------------------------------------
 // Head
 //--------------------------------------------------------------------------------
 
@@ -933,7 +888,7 @@ private:
   static constexpr int cut = (size <= Size<TList> ? Size<TList> - size : 0);
 
 public:
-  using type = Slice<TList, 0, cut>;
+  using type = PopBack<TList, cut>;
 };
 } // namespace detail
 

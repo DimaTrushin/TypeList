@@ -981,51 +981,6 @@ struct PopBack_w : PopBack_t<typename WList::type, WSize::value> {};
 template<class WList, class WSize = Int_t<1>>
 using PopBack_u = typename PopBack_w<WList, WSize>::type;
 //--------------------------------------------------------------------------------
-// Slice
-//--------------------------------------------------------------------------------
-
-namespace detail {
-
-template<class TList, int begin, int end>
-struct SliceCheckImpl
-    : And_w<isList_t<TList>, Bool_t<(begin >= 0 && end >= 0)>,
-            isNotGreater_w<Int_t<begin + end>, Size_t<TList>>> {};
-
-template<class TList, int begin, int end>
-constexpr bool SliceCheck = SliceCheckImpl<TList, begin, end>::value;
-
-template<class TList, int begin, int end,
-         bool isCorrect = SliceCheck<TList, begin, end>>
-struct SliceImpl {
-  static_assert(isList<TList>,
-                "The first argument of Slice MUST be an element list!");
-  static_assert(begin >= 0,
-                "The second argument of Slice MUST be non-negative!");
-  static_assert(end >= 0, "The third argument of Slice MUST be non-negative!");
-  static_assert(Imply_u<isList_t<TList>,
-                        isNotGreater_w<Int_t<begin + end>, Size_t<TList>>>,
-                "The amount of deleted elements in Slice MUST be not greater "
-                "than the size of the element list!");
-};
-
-template<class TList, int begin, int end>
-struct SliceImpl<TList, begin, end, true> {
-  using type = PopBack<PopFront<TList, begin>, end>;
-};
-} // namespace detail
-
-template<class TList, int begin, int end>
-struct Slice_t : detail::SliceImpl<TList, begin, end> {};
-
-template<class TList, int begin, int end>
-using Slice = typename Slice_t<TList, begin, end>::type;
-
-template<class WList, class WBegin, class WEnd>
-struct Slice_w : Slice_t<typename WList::type, WBegin::value, WEnd::value> {};
-
-template<class WList, class WBegin, class WEnd>
-using Slice_u = typename Slice_w<WList, WBegin, WEnd>::type;
-//--------------------------------------------------------------------------------
 // Head
 //--------------------------------------------------------------------------------
 
@@ -1050,7 +1005,7 @@ private:
   static constexpr int cut = (size <= Size<TList> ? Size<TList> - size : 0);
 
 public:
-  using type = Slice<TList, 0, cut>;
+  using type = PopBack<TList, cut>;
 };
 } // namespace detail
 
@@ -1735,6 +1690,72 @@ template<class Op, class TList>
 struct FoldR0CImpl<Op, TList, true>
     : FoldRC_t<Op, PopBack<TList>, Back<TList>> {};
 } // namespace detail
+//--------------------------------------------------------------------------------
+// Slice
+//--------------------------------------------------------------------------------
+
+namespace detail {
+
+template<class TList, class IList>
+struct SliceCheckImpl {
+  template<class TList1, class IList1>
+  struct areIndsBounded_t {
+    template<int ind>
+    struct isBoundedBy_t : Bool_t<(0 <= ind && ind < Size<TList1>)> {};
+    using CheckList = MapT<isBoundedBy_t, IList>;
+    using value_type = bool;
+    static constexpr value_type value = FoldLT<Logic::And2_t, true, CheckList>;
+  };
+  using value_type = bool;
+  static constexpr value_type value =
+      Logic::And_u<isList_t<TList>, isList_t<IList>,
+                   Logic::areSame2_w<Values::Type_t<int>, TypeOf_t<IList>>,
+                   areIndsBounded_t<TList, IList>>;
+};
+
+template<class TList, class IList>
+struct SliceCheck_t : SliceCheckImpl<TList, IList> {};
+
+template<class TList, class IList>
+constexpr bool SliceCheck = SliceCheck_t<TList, IList>::value;
+
+template<class TList, class IList, bool isCorrect = SliceCheck<TList, IList>>
+struct SliceImpl {
+  static_assert(isList<TList>,
+                "The first artument of Slice MUST be an element list!");
+  static_assert(
+      isList<IList>,
+      "The second artument of Slice MUST be an element list of integers!");
+  static_assert(Logic::areSame2_u<Type_t<int>, TypeOf_t<IList>>,
+                "The type of indices MUST be int!");
+  static_assert(
+      Logic::Imply_u<
+          Logic::And_w<isList_t<TList>, isList_t<IList>,
+                       Logic::areSame2_w<Values::Type_t<int>, TypeOf_t<IList>>>,
+          SliceCheck_t<TList, IList>>,
+      "The indices in the second argument of Slice MUST be in bounds [0, "
+      "Size(List)) where List is the first argument!");
+  using type = void;
+};
+
+template<class TList, template<class U, U...> class EList, int... inds>
+struct SliceImpl<TList, EList<int, inds...>, true> {
+  using RList = List<TypeOf<TList>, At<TList, inds>...>;
+  using type = ConvertLike<RList, TList>;
+};
+} // namespace detail
+
+template<class TList, class IList>
+struct Slice_t : detail::SliceImpl<TList, IList> {};
+
+template<class TList, class IList>
+using Slice = typename Slice_t<TList, IList>::type;
+
+template<class WList, class WIList>
+struct Slice_w : Slice_t<typename WList::type, typename WIList::type> {};
+
+template<class WList, class WIList>
+using Slice_u = typename Slice_w<WList, WIList>::type;
 //--------------------------------------------------------------------------------
 // Count
 //--------------------------------------------------------------------------------

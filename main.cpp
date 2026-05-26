@@ -278,8 +278,6 @@ void test() {
   using List13 = ext0::PopBack<List<int, 1, 2, 3, 4, 5>, 3>;
   std::cout << "isEC = " << ext0::isList<List13> << '\n';
   // ext::Print<List13>;
-  using List14 = ext0::Slice<List<int, 1, 2, 3, 4, 5>, 2, 2>;
-  std::cout << "isEC = " << ext0::isList<List14> << '\n';
   // ext::Print<List14>;
   std::cout << "element = " << ext0::At<List<int, 1, 2, 3, 4, 5>, 2> << '\n';
 
@@ -298,8 +296,6 @@ void test() {
 
   using List20 = ext0::PopFront<List16, 2>;
   std::cout << "List20.size = " << ext0::Size<List20> << '\n';
-  using List21 = ext0::Slice<List16, 1, 1>;
-  std::cout << "List21.size = " << ext0::Size<List21> << '\n';
   std::cout << "element = " << ext0::At<List16, 2> << '\n';
 }
 } // namespace GeneralTest
@@ -517,8 +513,6 @@ void test() {
   using List13 = ext3::PopBack<List<1, 2, 3, 4, 5>, 3>;
   std::cout << "isEC = " << ext3::isList<List13> << '\n';
   // // ext::Print<List13>;
-  using List14 = ext3::Slice<List<1, 2, 3, 4, 5>, 2, 2>;
-  std::cout << "isEC = " << ext3::isList<List14> << '\n';
   // // ext::Print<List14>;
   std::cout << "element = " << ext3::At<List<1, 2, 3, 4, 5>, 2> << '\n';
 
@@ -1799,45 +1793,10 @@ struct Bind1 {
 // 0 -- Source, 1 -- Source Status, 2 -- Event, 3 -- Guard_t, 4 -- Action_t,
 // 5 -- Destination, 6 -- Destination Status
 //<class F, class S, class E, class G, class A, class D, class S1>
+using TL::Slice;
+using TL::Slice_t;
 using Values::Bool_t;
 using Values::Int_t;
-
-template<class TList, class Indices>
-struct SliceCheckImpl {
-  template<class List, class Inds>
-  struct areIndsBounded_t {
-    template<int ind>
-    struct isBoundedBy_t : Bool_t<(0 <= ind && ind < TL::Size<List>)> {};
-    using CheckList = EL::MapT<isBoundedBy_t, Indices>;
-    using value_type = bool;
-    static constexpr value_type value =
-        EL::FoldLT<Logic::And2_t, true, CheckList>;
-  };
-  using value_type = bool;
-  static constexpr value_type value = Logic::And_u<
-      TL::isList_t<TList>, EL::isList_t<Indices>,
-      Logic::areSame2_w<Values::Type_t<int>, EL::TypeOf_t<Indices>>,
-      areIndsBounded_t<TList, Indices>>;
-};
-
-template<class TList, class Indices>
-constexpr bool SliceCheck = SliceCheckImpl<TList, Indices>::value;
-
-template<class TList, class Indices,
-         bool isCorrect = SliceCheck<TList, Indices>>
-struct SliceImpl {};
-
-template<class TList, template<class U, U...> class EList, int... inds>
-struct SliceImpl<TList, EList<int, inds...>, true> {
-  using RList = TL::List<TL::At<TList, inds>...>;
-  using type = TL::ConvertLike<RList, TList>;
-};
-
-template<class TList, class Indices>
-struct Slice_t : SliceImpl<TList, Indices> {};
-
-template<class TList, class Indices>
-using Slice = typename Slice_t<TList, Indices>::type;
 
 namespace Eds {
 template<class List>
@@ -2294,21 +2253,50 @@ bool h(int x, char y) {
 using FList = AL::List<f, g, h>;
 using TList = TL::FromAList<FList, TL::List>;
 
-template<class FList, class... Args>
-auto cascade(Args&&... args) {
-  static_assert(
-      AL::isList<FList>,
-      "Template argument of cascade MUST be a list containing functions!");
-  if constexpr (AL::Size<FList> == 0) {
-    return false;
-  } else if constexpr (AL::Size<FList> == 1) {
-    return auto_call(AL::Front<FList>, std::forward<Args>(args)...);
-  } else {
-    bool result = auto_call(AL::Front<FList>, std::forward<Args>(args)...);
-    if (result)
-      return true;
-    return cascade<AL::PopFront<FList>>(std::forward<Args>(args)...);
+namespace detail {
+template<class FList, int fsize = AL::Size<FList>,
+         bool isCorrect = AL::isList<FList>>
+struct CascadeImpl {
+  static_assert(AL::isList<FList>,
+                "The template argument of cascade MUST be an element list of "
+                "functions returning bool!");
+};
+
+template<class FList, int fsize>
+struct CascadeImpl<FList, fsize, true> {
+  template<class... Args>
+  static int call(Args&&... args) {
+    if (auto_call(AL::Front<FList>, std::forward<Args>(args)...))
+      return 0;
+    using FList1 = AL::PopFront<FList>;
+    int res = CascadeImpl<FList1, AL::Size<FList1>, true>::call(
+        std::forward<Args>(args)...);
+    return (res == -1 ? -1 : res + 1);
   }
+};
+
+template<class FList>
+struct CascadeImpl<FList, 1, true> {
+  template<class... Args>
+  static int call(Args&&... args) {
+    return static_cast<int>(
+               auto_call(AL::Front<FList>, std::forward<Args>(args)...)) -
+           1;
+  }
+};
+
+template<class FList>
+struct CascadeImpl<FList, 0, true> {
+  template<class... Args>
+  static int call(Args&&...) {
+    return -1;
+  }
+};
+} // namespace detail
+
+template<class FList, class... Args>
+int cascade_call(Args&&... args) {
+  return detail::CascadeImpl<FList>::call(std::forward<Args>(args)...);
 }
 
 void test() {
@@ -2317,10 +2305,25 @@ void test() {
   h(2, 'd');
   // TD<TList> z;
   std::cout << "!\n";
-  bool res = cascade<AL::List<>>(2, 'c');
+  int res = cascade_call<AL::List<h, f>>(2, 'c');
   std::cout << "res = " << res << '\n';
 }
 } // namespace Cascade
+
+namespace SliceTest {
+using namespace ext;
+
+using List1 = EL::List<int, 0, 1, 2, 3, 4, 5, 6>;
+using IList = EL::List<int, 3, 5, 1, 6>;
+using List2 = EL::Slice<List1, IList>;
+
+using List3 = AL::List<0, 1, 2, 3, 4, 5, 6>;
+using List4 = AL::Slice<List3, IList>;
+void test() {
+  std::cout << "List2:\n" << List2{} << '\n';
+  std::cout << "List4:\n" << List4{} << '\n';
+}
+} // namespace SliceTest
 
 int main() {
   GeneralTest::test();
@@ -2340,5 +2343,6 @@ int main() {
   Graph::test();
   ArgDispatch2::test();
   Cascade::test();
+  SliceTest::test();
   return 0;
 }
