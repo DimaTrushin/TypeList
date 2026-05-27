@@ -19,6 +19,7 @@ add_executable(CppPlayground4 main.cpp
     Lists/AnyPtr.h
     Lists/ArgDispatcher.h
     Lists/MTList.h
+    Lists/TFunction.h
 )
 
 target_compile_features(CppPlayground4 PRIVATE cxx_std_23)
