@@ -1,5 +1,7 @@
 #pragma once
 
+#include <utility>
+
 namespace ext {
 namespace Values {
 //--------------------------------------------------------------------------------
@@ -96,6 +98,65 @@ template<class T>
 struct Type_t {
   using type = T;
 };
+//--------------------------------------------------------------------------------
+// Tuple
+//--------------------------------------------------------------------------------
+// STL version of tuple does not allow using tuple elements as template
+// arguments, because of the private data. Therefore I need my own version of
+// tuple
+
+template<class... Ts>
+struct Tuple;
+
+template<class T>
+struct Tuple<T> {
+  constexpr Tuple(T value) : data(value) {
+  }
+  T data;
+};
+
+template<class T, class... Ts>
+struct Tuple<T, Ts...> : Tuple<Ts...> {
+  using Base = Tuple<Ts...>;
+  constexpr Tuple(T value, Ts... values) : Base(values...), data(value) {
+  }
+  T data;
+};
+//--------------------------------------------------------------------------------
+// Get
+//--------------------------------------------------------------------------------
+
+namespace detail {
+template<class T, class... Ts>
+constexpr Tuple<Ts...> DropFirst(const Tuple<T, Ts...>& t) {
+  return t;
+}
+template<class T, class... Ts>
+constexpr Tuple<Ts...> DropFirst(Tuple<T, Ts...>&& t) {
+  return std::move(t);
+}
+
+template<int ind>
+struct GetImpl {
+  template<class T>
+  constexpr auto operator()(T&& t) const noexcept {
+    return GetImpl<ind - 1>()(DropFirst(std::forward<T>(t)));
+  }
+};
+
+template<>
+struct GetImpl<0> {
+  template<class T>
+  constexpr auto operator()(T&& t) const noexcept {
+    return std::forward<T>(t).data;
+  }
+};
+} // namespace detail
+
+template<int ind, class T>
+constexpr auto Get(T&& t) noexcept {
+  return detail::GetImpl<ind>()(std::forward<T>(t));
+}
 //--------------------------------------------------------------------------------
 // TypeOf
 //--------------------------------------------------------------------------------
