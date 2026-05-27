@@ -1,10 +1,3 @@
-#include <cstdint>
-#include <functional>
-#include <iostream>
-#include <new>
-#include <string_view>
-#include <variant>
-
 #include "Lists/AnyPtr.h"
 #include "Lists/ArgDispatcher.h"
 #include "Lists/ListToStream.h"
@@ -15,6 +8,14 @@
 #include "Lists/Signature.h"
 #include "Lists/StringLiteral.h"
 #include "Lists/TFunction.h"
+#include "Lists/Tuple.h"
+
+#include <cassert>
+#include <cstdint>
+#include <iostream>
+#include <string_view>
+#include <variant>
+#include <vector>
 
 namespace ext0 = ext::EL;
 namespace ext1 = ext::TL;
@@ -1438,6 +1439,70 @@ using FList = AL::List<f, g, h>;
 using TList = TL::FromAList<FList>;
 
 namespace detail {
+template<auto f, int ind>
+struct FWrapper {
+  template<class... Args>
+  static bool exec(int& counter, Args&&... args) {
+    if (auto_call(f, std::forward<Args>(args)...)) {
+      counter = ind;
+      return true;
+    }
+    return false;
+  }
+};
+
+template<class FList>
+struct CascadeUnpack {
+  static_assert(Logic::False<FList>, "Internal error of cascade_call!");
+};
+
+template<template<class...> class TList, auto... fs, int... inds>
+struct CascadeUnpack<TList<EL::Pair<inds, fs>...>> {
+  template<class... Args>
+  static int exec(Args&&... args) {
+    int counter = -1;
+    (void)(... ||
+           FWrapper<fs, inds>::exec(counter, std::forward<Args>(args)...));
+    return counter;
+  }
+};
+
+template<class FList, bool isCorrect = AL::isList<FList>>
+struct CascadeImpl {
+  static_assert(AL::isList<FList>,
+                "The template argument of cascade MUST be an element list of "
+                "functions returning bool!");
+};
+
+template<class FList>
+struct CascadeImpl<FList, true> {
+  template<class... Args>
+  static int call(Args&&... args) {
+    return CascadeUnpack<AL::Enum<FList>>::exec(std::forward<Args>(args)...);
+  }
+};
+} // namespace detail
+
+template<class FList, class... Args>
+int cascade_call(Args&&... args) {
+  return detail::CascadeImpl<FList>::call(std::forward<Args>(args)...);
+}
+
+void test() {
+  f(1);
+  g('c');
+  h(2, 'd');
+  // TD<TList> z;
+  std::cout << "!\n";
+  int res = cascade_call<AL::List<h, f>>(2, 'c');
+  std::cout << "res = " << res << '\n';
+}
+} // namespace Cascade
+
+namespace RecurrentCall {
+using namespace ext;
+
+namespace detail {
 template<class FList, int fsize = AL::Size<FList>,
          bool isCorrect = AL::isList<FList>>
 struct CascadeImpl {
@@ -1483,94 +1548,25 @@ int cascade_call(Args&&... args) {
   return detail::CascadeImpl<FList>::call(std::forward<Args>(args)...);
 }
 
-void test() {
-  f(1);
-  g('c');
-  h(2, 'd');
-  // TD<TList> z;
-  std::cout << "!\n";
-  int res = cascade_call<AL::List<h, f>>(2, 'c');
-  std::cout << "res = " << res << '\n';
-}
-} // namespace Cascade
+} // namespace RecurrentCall
 
 namespace Graph {
 using namespace ext;
 using Cascade::cascade_call;
-
-namespace v1 {
-template<class... Ts>
-constexpr TL::List<Ts...> var = {};
-
-template<class T, class U, class C, class A, class D>
-struct Edge {
-  C cond;
-  A act;
-};
-
-template<class T>
-struct State;
-
-template<class T, class U, class C, class A>
-struct StateEventArrow {
-  template<class D>
-  constexpr Edge<T, U, C, A, D> operator=(State<D>) const noexcept {
-    return {cond, act};
-  }
-  C cond;
-  A act;
-};
-
-template<class T, class U>
-struct StateEvent {
-  template<class C, class A>
-  constexpr StateEventArrow<T, U, C, A> operator()(C cond,
-                                                   A act) const noexcept {
-    return {cond, act};
-  }
-};
-
-template<class T>
-struct State {
-  template<class U>
-  constexpr StateEvent<T, U> operator[](U) const noexcept {
-    return StateEvent<T, U>{};
-  }
-};
-
-template<class T>
-constexpr State<T> state = {};
-} // namespace v1
 
 inline namespace v2 {
 
 template<class... Ts>
 constexpr TL::List<Ts...> var = {};
 
-bool always_true() {
+bool always_true() noexcept {
   return true;
 }
 
-void do_nothing() {
+void do_nothing() noexcept {
 }
 
 using Values::Value_t;
-template<class F, class S, class E, class G, class A, class D, class S1>
-struct EdgeT {};
-
-template<class F, class S, class E, class G, class A, class D, class S1>
-constexpr EdgeT<F, S, E, G, A, D, S1> edge_t = {};
-
-// template<class E>
-// struct ConvertEdgeImpl {};
-
-// template<class F, class S, class E, class G, class A, class D, class S1>
-// struct ConvertEdgeImpl<EdgeT<F, S, E, G, A, D, S1>> {
-//   using type = TL::List<F, S, E, G, A, D, S1>;
-// };
-
-// template<class E>
-// using ConvertEdge = typename ConvertEdgeImpl<E>::type;
 
 template<class F, class S, class E, class G, class A, class D, class S1>
 struct Edge {
@@ -1579,23 +1575,28 @@ struct Edge {
 };
 
 template<class E, auto edge>
-struct ConvertImpl {};
+struct PackInTypeImpl {
+  static_assert(Logic::False<E>,
+                "The argument of PackInType MUST be and Edge<...>!");
+};
 
 template<class F, class S, class E, class G, class A, class D, class S1,
          Edge<F, S, E, G, A, D, S1> edge>
-struct ConvertImpl<Edge<F, S, E, G, A, D, S1>, edge> {
+struct PackInTypeImpl<Edge<F, S, E, G, A, D, S1>, edge> {
   using value_type =
       TL::List<F, S, E, Value_t<G, edge.guard>, Value_t<A, edge.action>, D, S1>;
   static constexpr auto value = value_type{};
+  using type = value_type;
 };
 
 template<auto edge>
-struct Convert : ConvertImpl<Values::TypeOf<edge>, edge> {};
+struct PackInType : PackInTypeImpl<Values::TypeOf<edge>, edge> {};
 
 template<auto edge>
-using Convert_t = typename ConvertImpl<Values::TypeOf<edge>, edge>::value_type;
+using PackInType_t = typename PackInTypeImpl<Values::TypeOf<edge>, edge>::type;
+
 template<auto edge>
-constexpr auto Convert_v = ConvertImpl<Values::TypeOf<edge>, edge>::value;
+constexpr auto PackInType_v = PackInTypeImpl<Values::TypeOf<edge>, edge>::value;
 
 template<class F, class S>
 struct State;
@@ -1727,52 +1728,16 @@ template<class F>
 State<F> state = {};
 } // namespace v3
 
-namespace v4 {
-template<class F, class In = void, class Out = void> // In and Out non void
-struct State {
-  In on_entrance;
-  Out on_exit;
-};
-} // namespace v4
-
-bool is_true() {
-  return true;
-}
-
-void action(int x) {
-  std::cout << x << '\n';
-}
-
-struct Node1 {};
-struct Node2 {};
-struct Event1 {};
-
+using Values::Apply;
+using Values::Apply_t;
+using Values::Get;
 using Values::Tuple;
 
 template<class... Edges>
-constexpr Tuple<Edges...> transition(Edges... edges) {
+constexpr Tuple<Edges...> transition(Edges... edges) noexcept {
   using T = Tuple<Edges...>;
   return T(edges...);
 }
-
-using Values::Get;
-
-template<class T>
-struct isInitial_t : std::is_same<std::remove_cv_t<T>, Initial> {};
-template<class T>
-struct isRegular_t : std::is_same<std::remove_cv_t<T>, Regular> {};
-template<class T>
-struct isFinal_t : std::is_same<std::remove_cv_t<T>, Final> {};
-
-template<class T>
-struct hasInitialSource : isInitial_t<TL::At<T, 1>> {};
-template<class T>
-struct hasInitialTarget : isInitial_t<TL::At<T, 6>> {};
-
-template<class T>
-struct hasFinalSource : isFinal_t<TL::At<T, 1>> {};
-template<class T>
-struct hasFinalTarget : isFinal_t<TL::At<T, 6>> {};
 
 template<class T>
 struct Bind {
@@ -1780,63 +1745,12 @@ struct Bind {
   struct isSource : Logic::areSame2_t<T, TL::Front<List>> {};
 };
 
-template<template<auto> class F, class Ind, class List, auto t>
-struct ApplyIndicesImpl {};
-
-template<template<auto> class F, class List, auto t, int... es>
-struct ApplyIndicesImpl<F, EL::List<int, es...>, List, t> {
-  static constexpr auto value =
-      Tuple<decltype(F<Get<es>(t)>::value)...>(F<Get<es>(t)>::value...);
-};
-
-template<template<auto> class F, class Ind, class List, auto t>
-constexpr auto ApplyIndices = ApplyIndicesImpl<F, Ind, List, t>::value;
-
-template<template<auto> class F, class T, auto t>
-struct ApplyImpl {};
-
-template<template<auto> class F, class... Ts, template<class...> class Tuple,
-         Tuple<Ts...> t>
-struct ApplyImpl<F, Tuple<Ts...>, t> {
-  using List = Tuple<Ts...>;
-  static constexpr int size = TL::Size<List>;
-  using Indices = EL::MakeList<int, 0, size>;
-  static constexpr auto value = ApplyIndices<F, Indices, List, t>;
-};
-
-template<template<auto> class F, auto t>
-struct Apply_t : ApplyImpl<F, decltype(t), t> {};
-
-template<template<auto> class F, auto t>
-constexpr auto Apply = Apply_t<F, t>::value;
-
-template<class T, auto list>
-struct ConverterImpl {};
-
-template<class... Ts, template<class...> class Tuple, Tuple<Ts...> t>
-struct ConverterImpl<Tuple<Ts...>, t> {
-  static constexpr auto value = Apply<Convert, t>;
-  using value_type = std::remove_cv_t<decltype(value)>;
-};
-
-template<auto list>
-struct Converter_t : ConverterImpl<std::remove_cv_t<decltype(list)>, list> {};
-
-template<auto list>
-using Converter_vt = typename Converter_t<list>::value_type;
-
-template<auto list>
-constexpr auto Converter = Converter_t<list>::value;
-
 template<class List>
 struct Bind1 {
   template<class T>
   using SelectEdges = TL::Filter<Bind<T>::template isSource, List>;
 };
 
-// 0 -- Source, 1 -- Source Status, 2 -- Event, 3 -- Guard_t, 4 -- Action_t,
-// 5 -- Destination, 6 -- Destination Status
-//<class F, class S, class E, class G, class A, class D, class S1>
 using Fun::auto_call;
 using TFun::Compose;
 using TL::Slice;
@@ -1844,69 +1758,22 @@ using TL::Slice_t;
 using Values::Bool_t;
 using Values::Int_t;
 
-namespace Eds {
-template<class List>
-using Event = TL::At<List, 0>;
-template<class List>
-using Guard_t = TL::At<List, 1>;
-template<class List>
-using GuardType = typename Guard_t<List>::type;
-template<class List>
-constexpr auto Guard = Guard_t<List>::value;
-template<class List>
-using Action_t = TL::At<List, 2>;
-template<class List>
-using ActionType = typename Action_t<List>::type;
-template<class List>
-constexpr auto Action = Action_t<List>::value;
-template<class List>
-using Destination = TL::At<List, 3>;
+// template<class List>
+// using Guard_t = TL::At<List, 1>;
+// template<class List>
+// using GuardType = typename Guard_t<List>::type;
+// template<class List>
+// constexpr auto Guard = Guard_t<List>::value;
+// template<class List>
+// using Action_t = TL::At<List, 2>;
+// template<class List>
+// using ActionType = typename Action_t<List>::type;
+// template<class List>
+// constexpr auto Action = Action_t<List>::value;
+// template<class List>
+// using Destination = TL::At<List, 3>;
 
-enum class Status { Rejected, Accepted };
-
-template<class Vertex, class EdgeList, class Initials, class Finals,
-         bool isCorrect = TL::isNonEmptyList<EdgeList>>
-struct VisitorImpl {
-  constexpr Status operator()(Vertex&) const noexcept {
-    /*process Event on vertex*/
-    return Status::Rejected;
-  }
-  constexpr Status operator()(const Vertex&) const noexcept {
-    /*process Event on vertex*/
-    return Status::Rejected;
-  }
-}; // empty set of edges
-
-// template<class EdgeList>
-// Status call_first(...) {
-// }
-
-template<class Vertex, class EdgeList, class Initials, class Finals>
-struct VisitorImpl<Vertex, EdgeList, Initials, Finals, true> {
-  // using Base = ;
-
-  constexpr Status operator()(Vertex& state) const noexcept {
-    /*process Event on vertex*/
-    // find accepting guard
-    // if no such guard, return Status::Rejected (need to take into account
-    // vertex status)
-    // if there are several accepting guards, this is an error
-    // if there is exactly one accepting guard at position ind
-    // if(guard(...)) {// need auto dispatching mechanism to substitute args
-    //   // Data: state, {event, SM.data} <-- these ones must be in the Base
-    //   auto R = leaveState(...); // event, state, SM.data
-    //   auto W = action(...); // event, R, SM.data
-    //   enterState<Destination>(...); // event, W, SM.data
-    // }
-    return Status::Accepted;
-  }
-  constexpr Status operator()(const Vertex&) const noexcept {
-    /*process Event on vertex*/
-    return Status::Accepted;
-  }
-};
-} // namespace Eds
-
+// Before Edge Reduction
 // 0 -- Source, 1 -- Source Status, 2 -- Event, 3 -- Guard_t, 4 -- Action_t,
 // 5 -- Destination, 6 -- Destination Status
 //<class F, class S, class E, class G, class A, class D, class S1>
@@ -1916,6 +1783,42 @@ using ReduceEdge = Slice<TList, EL::List<int, 2, 3, 4, 5>>;
 
 template<class TList>
 using ReduceEdges = TL::Map<ReduceEdge, TList>;
+
+// After Edge Reduction
+// 0 -- Event, 1 -- Guard_t, 2 -- Action_t, 3 -- Destination
+//<class E, class G, class A, class D>
+template<class List>
+using EventOf = TL::At<List, 0>;
+
+template<class Edge>
+using GuardTypeOf = typename TL::At<Edge, 1>::value_type;
+
+template<class Edge>
+constexpr auto guard_of = TL::At<Edge, 1>::value;
+
+template<class Edge>
+using ActionTypeOf = typename TL::At<Edge, 2>::value_type;
+
+template<class Edge>
+constexpr auto action_of = TL::At<Edge, 2>::value;
+
+template<class Edge>
+using TargetOf = TL::At<Edge, 3>;
+
+template<class Table>
+struct ArgListOfImpl {
+  using ReducedEdges = TL::Map<ReduceEdge, Table>;
+  using GuardTypeList = TL::Map<GuardTypeOf, ReducedEdges>;
+  using GuardArgList = TL::Merge<TL::Map<Fun::ArgsOf, GuardTypeList>>;
+  using ActionTypeList = TL::Map<ActionTypeOf, ReducedEdges>;
+  using ActionArgList = TL::Merge<TL::Map<Fun::ArgsOf, ActionTypeList>>;
+  using type =
+      TL::NoDuplicates<TL::FoldL<TL::Merge2, TL::EmptyLike<ReducedEdges>,
+                                 TL::Merge2<GuardArgList, ActionArgList>>>;
+};
+
+template<class Table>
+using ArgListOf = typename ArgListOfImpl<Table>::type;
 
 template<class Edges>
 struct Bind2 {
@@ -1930,7 +1833,7 @@ struct Bind2 {
 };
 
 template<class Edges>
-using AllEvents = TL::NoDuplicates<TL::Map<Eds::Event, Edges>>;
+using AllEvents = TL::NoDuplicates<TL::Map<EventOf, Edges>>;
 
 template<class Edges>
 using AllEventEdges =
@@ -2004,48 +1907,6 @@ struct EdgesOf_t {
 template<class List, class State, class Event>
 using EdgesOf = typename EdgesOf_t<List, State, Event>::type;
 
-template<class Array>
-struct Edges {
-  template<class State, class Event>
-  struct Keys {
-    using Edges = EdgesOf<Array, State, Event>;
-    template<class B>
-    struct Visitor : B {
-      constexpr Eds::Status operator()(State& state) const noexcept {
-        // TO DO
-        /* for (edge : Edges) {
-             if (edge.guard(...)) {           //state, B::event, B::SM.data
-               leave_state(...);                    // B::event, B::SM.data
-               edge.action(...);                    // B::event, B::SM.data
-               enter_state<edge::destination>(...); // B::event, B::SM.data
-               return Eds::Status::Accepted;
-             }
-           }*/
-        // Arg -- state, B::event, B::SM.data
-        // auto substitution
-        return Eds::Status::Accepted;
-      }
-    };
-  };
-};
-
-// template<class Pair>
-// struct RebalanceImpl {};
-
-// template<template<class...> class TList, class P, class Map>
-// struct RebalanceImpl<TList<P, Map>> {
-//   template<class Pair>
-//   struct AdjustP_t {
-//     using type = TList<TList<P, TL::Front<Pair>>, TL::Back<Pair>>;
-//   };
-//   template<class Pair>
-//   using AdjustP = typename AdjustP_t<Pair>::type;
-//   using type = TL::Map<AdjustP, Map>;
-// };
-
-// template<class Pair>
-// using Rebalance = typename RebalanceImpl<Pair>::type;
-
 template<class TList, class S, class E>
 struct AtPair_t : MTL::At_t<MTL::At<TList, S>, E> {};
 
@@ -2068,6 +1929,23 @@ using OutEdges = typename OutEdgesImpl<TList, S, E>::type;
 template<class TList, class S>
 using AutoEdges = typename OutEdgesImpl<TList, S, void>::type;
 
+// MUST be private in a state machine class
+struct EmptyVertex {};
+
+template<class TList, bool isCorrect = TL::isList<TList>>
+struct AnyVertexImpl {
+  static_assert(TL::isList<TList>,
+                "The artument of AnyVertex MUST be a list of vertices!");
+};
+
+template<class TList>
+struct AnyVertexImpl<TList, true> {
+  using type = TL::Convert<TL::PushFront1<EmptyVertex, TList>, std::variant>;
+};
+
+template<class TList>
+using AnyVertex = typename AnyVertexImpl<TList>::type;
+
 template<class S, class ArgList, auto guard, auto action, class D>
 struct SimpleFunction {};
 
@@ -2075,7 +1953,7 @@ template<class S, template<class...> class TList, class... Args, auto guard,
          auto action, class D>
 struct SimpleFunction<S, TList<Args...>, guard, action, D> {
   static void leave_state(S& current) {
-    current = std::monostate{};
+    current = EmptyVertex{};
   }
   template<class R>
   static void enter_state(S& current) { // need ctor args here
@@ -2120,6 +1998,256 @@ struct EdgeSimpleTransition_t : EdgeSimpleTransitionImpl<Edge, S> {};
 template<class Edge, class S>
 constexpr auto EdgeSimpleTransition = EdgeSimpleTransition_t<Edge, S>::value;
 
+namespace Tmp {
+template<class Edge, class S, class AutoList, class Visited,
+         bool isCorrect = TL::isList<Edge>>
+struct EdgeAutoTransitionImpl;
+
+template<class Edge, class S, class AutoList, class Visited>
+constexpr auto EdgeAutoTransition =
+    EdgeAutoTransitionImpl<Edge, S, AutoList, Visited>::value;
+
+template<class S, class ArgList, auto guard, auto action, class D,
+         class AutoList, class Visited>
+struct AutoTransitionFunction {};
+
+template<class S, template<class...> class TList, class... Args, auto guard,
+         auto action, class D, class AutoList, class Visited>
+struct AutoTransitionFunction<S, TList<Args...>, guard, action, D, AutoList,
+                              Visited> {
+  using ArgList = TList<Args...>;
+
+  static bool exec(S& current, Args... args) {
+    if (SimpleFunction<S, ArgList, guard, action, D>::exec(
+            current, std::forward<Args>(args)...)) {
+      using VisitedN = TL::PushBack<Visited, S>;
+      EdgeAutoTransition<D, ArgList, AutoList, VisitedN>(
+          current, std::forward<Args>(args)...);
+      return true;
+    }
+    return false;
+  }
+};
+
+template<class Edge, class S, class AutoList, class Visited, bool isCorrect>
+struct EdgeAutoTransitionImpl {};
+
+template<class Edge, class S, class AutoList, class Visited>
+struct EdgeAutoTransitionImpl<Edge, S, AutoList, Visited, true> {
+  static_assert(!TL::Contains<Visited, S>,
+                "There MUST be NO loop of auto edges!");
+  using GuardType = typename TL::At<Edge, 0>::value_type;
+  static constexpr auto guard = TL::At<Edge, 0>::value;
+  using ActionType = typename TL::At<Edge, 1>::value_type;
+  static constexpr auto action = TL::At<Edge, 1>::value;
+  using D = TL::At<Edge, 2>;
+  // S -> D, S becomes Visited
+
+  using GuardArgs = Fun::ArgsOf<GuardType>;
+  using ActionArgs = Fun::ArgsOf<ActionType>;
+  using AllArgs = TL::Merge2<GuardArgs, ActionArgs>;
+  static constexpr auto value =
+      AutoTransitionFunction<S, AllArgs, guard, action, D, AutoList,
+                             Visited>::exec;
+  using value_type = Values::TypeOf<value>;
+  static constexpr auto exec = value;
+};
+} // namespace Tmp
+
+// (0) S -- AnyState, (1) F -- current state, (2) ArgList -- all arguments,
+// (3) Edge -- current edge, (4) AutoEdges -- all auto edges,
+// (4) Visited -- states (to catch loops)
+
+template<class S, class F, class ArgList, class Edge>
+struct AutoFunctionImpl;
+
+template<class S, class F, class ArgList, class Edge, class AutoEdges,
+         class Visited>
+struct EdgeAutoTransitionImpl;
+
+template<class S, class F, class ArgList, class AutoEdges, class Visited>
+struct EdgeListAutoTransitionImpl;
+
+template<class S, class F, class ArgList, class Edge>
+constexpr auto AutoFunction = AutoFunctionImpl<S, F, ArgList, Edge>::value;
+
+template<class S, class F, class ArgList, class Edge, class AutoEdges,
+         class Visited>
+constexpr auto EdgeAutoTransition =
+    EdgeAutoTransitionImpl<S, F, ArgList, Edge, AutoEdges, Visited>::value;
+
+template<class S, class F, class ArgList, class AutoEdges,
+         class Visited = TL::List<>>
+constexpr auto EdgeListAutoTransition =
+    EdgeListAutoTransitionImpl<S, F, ArgList, AutoEdges, Visited>::value;
+
+template<class S, class F, class ArgList, class Edge>
+struct AutoFunctionUnPack {};
+
+template<class S, class F, class... Args, template<class...> class List,
+         class Edge>
+struct AutoFunctionUnPack<S, F, List<Args...>, Edge> {
+  ;
+  using GuardType = typename TL::At<Edge, 0>::value_type;
+  static constexpr auto guard = TL::At<Edge, 0>::value;
+  using ActionType = typename TL::At<Edge, 1>::value_type;
+  static constexpr auto action = TL::At<Edge, 1>::value;
+  using D = TL::At<Edge, 2>;
+  // unpack
+  // exec
+  static void leave_state(S& current) {
+    current = EmptyVertex{};
+  }
+  template<class R>
+  static void enter_state(S& current) { // need ctor args here
+    current = R{};
+  }
+
+  static bool exec(S& current, Args... args) {
+    assert(std::get_if<F>(&current));
+    if (auto_call(guard, *std::get_if<F>(&current),
+                  std::forward<Args>(args)...)) {
+      leave_state(current);
+      auto_call(action, std::forward<Args>(args)...);
+      // auto_call(enter_state<D>, current, std::forward<Args>(args)...);
+      // will need later when ctor args will be added
+      enter_state<D>(current);
+      return true;
+    }
+    return false;
+  }
+};
+
+template<class S, class F, class ArgList, class Edge>
+struct AutoFunctionImpl {
+  static constexpr auto value = AutoFunctionUnPack<S, F, ArgList, Edge>::exec;
+  using value_type = Values::TypeOf<value>;
+};
+
+template<class S, class F, class ArgList, class Edge, class AutoEdges,
+         class Visited>
+struct EdgeAutoTransitionUnpack {};
+
+template<class S, class F, class... Args, template<class...> class TList,
+         class Edge, class AutoEdges, class Visited>
+struct EdgeAutoTransitionUnpack<S, F, TList<Args...>, Edge, AutoEdges,
+                                Visited> {
+  // unpacking
+  // exec
+  using ArgList = TList<Args...>;
+  using D = TL::At<Edge, 2>;
+
+  static bool exec(S& current, Args... args) {
+    if (AutoFunction<S, F, ArgList, Edge>(current,
+                                          std::forward<Args>(args)...)) {
+      EdgeListAutoTransition<S, D, ArgList, AutoEdges, TL::Append<Visited, S>>(
+          current, std::forward<Args>(args)...);
+      return true;
+    }
+    return false;
+  }
+};
+template<class S, class F, class ArgList, class Edge, class AutoEdges,
+         class Visited>
+struct EdgeAutoTransitionImpl {
+  static constexpr auto value =
+      EdgeAutoTransitionUnpack<S, F, ArgList, Edge, AutoEdges, Visited>::exec;
+  using value_type = Values::TypeOf<value>;
+};
+
+template<class S, class F, class ArgList, class AutoEdges, class Visited,
+         class FList>
+struct EdgeListAutoTransitionUpack {};
+
+template<class S, class F, class... Args, template<class...> class ArgList,
+         class AutoEdges, class Visited, class FList>
+struct EdgeListAutoTransitionUpack<S, F, ArgList<Args...>, AutoEdges, Visited,
+                                   FList> {
+  // unpacking
+  // exec
+  // exec = cascade_call<EdgeFunctions>(ArgList) value = exec
+  static int exec(S& current, Args... args) {
+    return cascade_call<FList>(current, std::forward<Args>(args)...);
+  }
+};
+template<class S, class F, class ArgList, class AutoEdges, class Visited>
+struct EdgeListAutoTransitionImpl {
+  // ArgList не содержит state данных, их надо читать напрямую
+  static_assert(!TL::Contains<Visited, F>,
+                "There MUST be NO loops among auto edges!");
+  using EdgesFromS = OutEdges<AutoEdges, F, void>;
+  template<class Edge>
+  using MakeTransitFunction_t =
+      EdgeAutoTransitionImpl<S, F, ArgList, Edge, AutoEdges, Visited>;
+  using TransitionsFromS_T = TL::Map<MakeTransitFunction_t, EdgesFromS>;
+  using TransitionsFromS = AL::FromTList<TransitionsFromS_T>;
+  static constexpr auto value =
+      EdgeListAutoTransitionUpack<S, F, ArgList, AutoEdges, Visited,
+                                  TransitionsFromS>::exec;
+  using value_type = Values::TypeOf<value>;
+};
+
+/////
+
+template<class S, class F, class AutoArgList, class Edge>
+struct FunctionImpl;
+
+template<class S, class F, class AutoArgList, class Edge, class AutoEdges>
+struct EdgeTransitionImpl;
+
+template<class S, class F, class EdgesFromS, class AutoArgList, class AutoEdges>
+struct EdgeListTransitionImpl;
+
+template<class S, class F, class AutoArgList, class Edge>
+constexpr auto Function = FunctionImpl<S, F, AutoArgList, Edge>::value;
+
+template<class S, class F, class AutoArgList, class Edge, class AutoEdges>
+constexpr auto EdgeTransition =
+    EdgeTransitionImpl<S, F, AutoArgList, Edge, AutoEdges>::value;
+
+template<class S, class F, class EdgesFromS, class AutoArgList, class AutoEdges>
+constexpr auto EdgeListTransition =
+    EdgeListTransitionImpl<S, F, EdgesFromS, AutoArgList, AutoEdges>::value;
+
+template<class S, class F, class AutoArgList, class Edge>
+struct FunctionImpl {};
+
+template<class S, class F, class AutoArgList, class Edge, class AutoEdges>
+struct EdgeTransitionImpl {};
+
+template<class S, class F, class EdgesFromS, class AutoArgList, class AutoEdges>
+struct EdgeListTransitionImpl {};
+
+////////
+
+template<class ArgList, class Vertices,
+         bool isCorrect = (TL::isList<ArgList> && TL::isList<Vertices>)>
+struct RemoveFromArgsImpl {
+  static_assert(TL::isList<ArgList>,
+                "The first argument of RemoveFromArgs MUST be a type list!");
+  static_assert(TL::isList<Vertices>,
+                "The second argument of RemoveFromArgs MUST be a type list!");
+};
+
+template<class ArgList, class Vertices>
+struct RemoveFromArgsImpl<ArgList, Vertices, true> {
+  using ClearArgList = TL::Map<std::remove_cvref_t, ArgList>;
+  template<class List>
+  struct Bind {
+    template<class V>
+    struct IndexOf_t : TL::IndexOfFirst_t<List, V> {};
+  };
+  using TIndexList = TL::Map<Bind<ClearArgList>::template IndexOf_t, Vertices>;
+  using IndexList = EL::FromTList<TIndexList, EL::List, int>;
+  using EraseIndexList = EL::EraseAll<IndexList, -1>;
+  using AllIndices = EL::MakeList<int, 0, TL::Size<ArgList>>;
+  using ExIndices = EL::Diff<AllIndices, EraseIndexList>;
+  using type = TL::Slice<ArgList, ExIndices>;
+};
+
+template<class ArgList, class Vertices>
+using RemoveFromArgs = typename RemoveFromArgsImpl<ArgList, Vertices>::type;
+
 template<class T>
 struct RemoveCVRecImpl;
 
@@ -2144,8 +2272,92 @@ struct RemoveCVRecImpl<TList<Ts...>> {
   using type = TList<RemoveCVRec<Ts>...>;
 };
 
-using TListG = const TL::List<TL::List<const int, const double>,
-                              const TL::List<const char, const short>>;
+template<class T>
+struct isInitial_t : std::is_same<std::remove_cv_t<T>, Initial> {};
+template<class T>
+struct isRegular_t : std::is_same<std::remove_cv_t<T>, Regular> {};
+template<class T>
+struct isFinal_t : std::is_same<std::remove_cv_t<T>, Final> {};
+
+template<class T>
+struct hasInitialSource : isInitial_t<TL::At<T, 1>> {};
+template<class T>
+struct hasInitialTarget : isInitial_t<TL::At<T, 6>> {};
+
+template<class T>
+struct hasFinalSource : isFinal_t<TL::At<T, 1>> {};
+template<class T>
+struct hasFinalTarget : isFinal_t<TL::At<T, 6>> {};
+
+template<class Table>
+struct ExtractInitV_t {
+  using ListInitS = TL::Map<TL::Front, TL::Filter<hasInitialSource, Table>>;
+  using ListInitT = TL::Map<Compose<TL::Back, TL::PopBack>::template Apply,
+                            TL::Filter<hasInitialTarget, Table>>;
+  using type = TL::Merge2<ListInitS, ListInitT>;
+};
+
+template<class Table>
+using ExtractInitV = typename ExtractInitV_t<Table>::type;
+
+template<class Table>
+struct ExtractFinalV_t {
+  using ListFinalS = TL::Map<TL::Front, TL::Filter<hasFinalSource, Table>>;
+  using ListFinalT = TL::Map<Compose<TL::Back, TL::PopBack>::template Apply,
+                             TL::Filter<hasFinalTarget, Table>>;
+  using type = TL::Merge2<ListFinalS, ListFinalT>;
+};
+
+template<class Table>
+using ExtractFinalV = typename ExtractFinalV_t<Table>::type;
+
+template<class Table>
+struct ExtractVertices_t {
+  using ListSources = TL::NoDuplicates<TL::Map<TL::Front, Table>>;
+  using ListTargets = TL::NoDuplicates<
+      TL::Map<Compose<TL::Back, TL::PopBack>::template Apply, Table>>;
+  using type = TL::NoDuplicates<TL::Merge2<ListSources, ListTargets>>;
+};
+
+template<class Table>
+using ExtractVertices = typename ExtractVertices_t<Table>::type;
+
+template<class Edge>
+struct isAutoEdge_t : Logic::areSame2_t<TL::At<Edge, 2>, void> {};
+
+template<class Edge>
+constexpr bool isAutoEdge = isAutoEdge_t<Edge>::value;
+
+template<class Table>
+struct ExtractTransitionTable_t {
+  using type = TL::ConvertToList<RemoveCVRec<Apply_t<PackInType, Table{}()>>>;
+};
+
+template<class Table>
+using ExtractTransitionTable = typename ExtractTransitionTable_t<Table>::type;
+
+template<class Table, class Vertices>
+struct MakeEdgeMap_t {
+  using FEdges = TL::Map<Bind1<Table>::template SelectEdges, Vertices>;
+  using ReducedEdges = TL::Map<ReduceEdges, FEdges>;
+  using FEdgesArray = TL::Map<Array, ReducedEdges>;
+  using type = TL::Zip<Vertices, FEdgesArray>;
+};
+
+template<class Table, class Vertices>
+using MakeEdgeMap = typename MakeEdgeMap_t<Table, Vertices>::type;
+
+bool is_true() {
+  return true;
+}
+
+void action(int x) {
+  std::cout << x << '\n';
+}
+
+struct Node1 {};
+struct Node2 {};
+struct Event1 {};
 
 template<size_t>
 struct S {};
@@ -2159,26 +2371,30 @@ struct E<2> {
 };
 
 constexpr bool is_odd(E<2> value) noexcept {
+  std::cout << "is_odd(" << value.x << ")\n";
   return value.x % 2;
 }
 
 constexpr bool is_even(E<2> value) noexcept {
+  std::cout << "is_even(" << value.x << ")\n";
   return !is_odd(value);
 }
 
-using AnyState = std::variant<std::monostate, S<0>, S<1>, S<2>, S<3>, S<4>>;
+bool state_guard1(S<1>) {
+  std::cout << "state_guard1\n";
+  return true;
+}
 
-template<class Edge>
-using EdgeTransit_t = EdgeSimpleTransition_t<Edge, AnyState>;
-
-template<class T>
-using FuncT =
-    Compose<std::remove_cv_t, std::remove_reference_t>::template Apply<T>;
+bool state_guard0(S<0>) {
+  std::cout << "state_guard0\n";
+  return true;
+}
 
 struct SmTable {
   constexpr auto operator()() const noexcept {
-    return transition(*state<S<0>> = state<S<1>>,        /**/
-                      state<S<1>>(E<1>{}) = state<S<2>>, /**/
+    return transition((*state<S<0>>)[state_guard0] = state<S<1>>, /**/
+                      state<S<1>>[state_guard1] = state<S<3>>,    /**/
+                      state<S<1>>(E<1>{}) = state<S<2>>,          /**/
                       state<S<2>>(E<2>{}) = state<S<3>>,
                       state<S<3>>(E<2>{})[is_odd] = state<S<1>>,
                       state<S<3>>(E<2>{})[is_even] = state<S<2>>,
@@ -2187,105 +2403,83 @@ struct SmTable {
   }
 };
 
+using FullTable = ExtractTransitionTable<SmTable>;
+using AutoTable = TL::Filter<isAutoEdge_t, FullTable>;
+
+using ListInit = ExtractInitV<FullTable>;
+using ListFinal = ExtractFinalV<FullTable>;
+using Vertices = ExtractVertices<FullTable>;
+
+using FullEdgeMap = MakeEdgeMap<FullTable, Vertices>;
+using AutoEdgeMap = MakeEdgeMap<AutoTable, Vertices>;
+
+using FullArgs = ArgListOf<FullTable>;
+using FullArgsNoV = RemoveFromArgs<FullArgs, Vertices>;
+
+using AutoArgs = ArgListOf<AutoTable>;
+using AutoArgsNoV = RemoveFromArgs<AutoArgs, Vertices>;
+
+using AnyState = AnyVertex<Vertices>;
+using CurrentState = S<0>;
+using TargetState = S<3>;
+using CurrentEvent = EmptyVertex;
+using EdgesFromS = OutEdges<AutoEdgeMap, CurrentState, void>;
 template<class Edge>
-struct isAutoEdge_t : Logic::areSame2_t<TL::At<Edge, 2>, void> {};
+using MakeTransitFunction_t =
+    EdgeAutoTransitionImpl<AnyState, CurrentState, AutoArgsNoV, Edge,
+                           AutoEdgeMap, TL::List<>>;
+using TransitionsFromS_T = TL::Map<MakeTransitFunction_t, EdgesFromS>;
+using TransitionsFromS = AL::FromTList<TransitionsFromS_T>;
+
+void printing() {
+  // Print<decltype(AL::Front<TransitionsFromS>)>;
+  // Print<EdgesFromS>;
+  // Print<ClearFullArgs>;
+}
+
+using OutEdgesVE = OutEdges<FullEdgeMap, CurrentState, CurrentEvent>;
 
 template<class Edge>
-constexpr bool isAutoEdge = isAutoEdge_t<Edge>::value;
+using EdgeTransit_t = EdgeSimpleTransition_t<Edge, AnyState>;
+
+using OutTransitionsT = TL::Map<EdgeTransit_t, OutEdgesVE>;
+using OutTransitions = AL::FromTList<OutTransitionsT>;
+
+bool func1() {
+  std::cout << "func1();\n";
+  return true;
+}
+bool func2() {
+  std::cout << "func2();\n";
+  return false;
+}
+bool func3() {
+  std::cout << "func3();\n";
+  return false;
+}
+
+using FuncList = AL::List<func1, func2, func3>;
 
 void subtest() {
-  static constexpr auto t = SmTable()();
-  static constexpr auto te = Converter<t>;
-  using FullList = TL::ConvertToList<RemoveCVRec<decltype(te)>>;
-  using AutoList = TL::Filter<isAutoEdge_t, FullList>;
+  printing();
+  int ind = cascade_call<FuncList>();
+  std::cout << "ind = " << ind << '\n';
+  // Print<FullArgs>;
+  std::cout << "Init size = " << TL::Size<ListInit> << '\n';
+  std::cout << "Final size = " << TL::Size<ListFinal> << '\n';
+  std::cout << "Vertices size = " << TL::Size<Vertices> << '\n';
 
-  using ListInitS = TL::Map<TL::Front, TL::Filter<hasInitialSource, FullList>>;
-  using ListInitT = TL::Map<Compose<TL::Back, TL::PopBack>::template Apply,
-                            TL::Filter<hasInitialTarget, FullList>>;
-  using ListInit = TL::Merge2<ListInitS, ListInitT>;
-  // Print<ListInit>;
+  // manual test of simple transitions
 
-  using ListFinalS = TL::Map<TL::Front, TL::Filter<hasFinalSource, FullList>>;
-  using ListFinalT = TL::Map<Compose<TL::Back, TL::PopBack>::template Apply,
-                             TL::Filter<hasFinalTarget, FullList>>;
-  using ListFinal = TL::Merge2<ListFinalS, ListFinalT>;
-  // Print<ListFinal>;
-
-  using ListSources = TL::NoDuplicates<TL::Map<TL::Front, FullList>>;
-  using ListTargets = TL::NoDuplicates<
-      TL::Map<Compose<TL::Back, TL::PopBack>::template Apply, FullList>>;
-  using Vertices = TL::NoDuplicates<TL::Merge2<ListSources, ListTargets>>;
-  // Print<Vertices>;
-
-  using FEdges = TL::Map<Bind1<FullList>::template SelectEdges, Vertices>;
-  using FEdges1 = TL::Map<ReduceEdges, FEdges>;
-  using FEdgesArray = TL::Map<Array, FEdges1>;
-  using FVEArray = TL::Zip<Vertices, FEdgesArray>;
-
-  using AEdges = TL::Map<Bind1<AutoList>::template SelectEdges, Vertices>;
-  using AEdges1 = TL::Map<ReduceEdges, AEdges>;
-  using AEdgesArray = TL::Map<Array, AEdges1>;
-  using AVEArray = TL::Zip<Vertices, AEdgesArray>;
-
-  using OutEdges = OutEdges<FVEArray, S<3>, E<3>>;
-  std::cout << "isMapList = " << TL::Size<OutEdges> << '\n';
-  // TD<TL::At<OutEdges, 0>> z;
-  using OutTransitionsT = TL::Map<EdgeTransit_t, OutEdges>;
-  // TD<decltype(TL::At<OutTransitionsT, 0>::value)> z;
-  // TD<OutTransitionsT> z;
-  using OutTransitions = AL::FromTList<OutTransitionsT>;
   std::cout << "size = " << AL::Size<OutTransitions> << '\n';
-  AnyState state = S<3>{};
-  int res = cascade_call<OutTransitions>(state, E<3>{});
-  S<4>* ptr = std::get_if<S<4>>(&state);
-  std::cout << "ret = " << res << '\n';
+  AnyState state = CurrentState{};
+  int res =
+      EdgeListAutoTransition<AnyState, CurrentState, AutoArgsNoV, AutoEdgeMap>(
+          state);
+  // int res = cascade_call<OutTransitions>(state, CurrentEvent{});
+  TargetState* ptr = std::get_if<TargetState>(&state);
+  std::cout << "res = " << res << '\n';
   std::cout << "ptr = " << ptr << '\n';
-
-  using ListAux = TL::List<int, char&, const double&>;
-  using ListAux1 = TL::Map<FuncT, ListAux>;
-  // Print<ListAux1>;
-
-  // // TD<decltype(AL::Front<OutTransitions>)> z;
-  // std::cout << "isMapList = " << MTL::isList<OutEdges> << '\n';
-  // // TD<Edge0> z;
-  // // TD<AtPair<VEMap, S<0>, E<0>>> z;
-  // // TD<VEMap> z;
-  // using Edg = EdgesOf<VEArray, S<3>, E<2>>;
-  // static constexpr int val =
-  //     TL::IndexOfFirstIf<VEArray, Bind4<S<0>>::template isKeyAs>;
-  // std::cout << "val = " << val << '\n';
-  // std::cout << "size Edg = " << TL::Size<Edg> << '\n';
-  // // using SubList = Val_u<TL::At_t<VEArray, val>>;
-  // // TD<SubList> z;
-  // // TD<TL::At<Edg, 0>> z;
-
-  // // Print<VEArray>;
-
-  // // using OutEdges = TL::At<Edges1, 3>;
-  // // using OutEvents = TL::NoDuplicates<TL::Map<Eds::Event, OutEdges>>;
-  // // using OutEventEdges =
-  // //     TL::Map<Bind2<OutEdges>::template SelectEdges, OutEvents>;
-  // // using ZZZ = Array<OutEdges>;
-  // // // Print<OutEvents>;
-
-  // // std::cout << "Size(OutEdges) = " << TL::Size<OutEdges> << '\n';
-  // // using OutEdge = TL::At<OutEdges, 0>;
-  // // using OutGuard_t = Eds::Guard_t<OutEdge>;
-  // // static constexpr auto OutGuard = OutGuard_t::value;
-  // // using OutAction_t = Eds::Action_t<OutEdge>;
-  // // static constexpr auto OutAction = OutAction_t::value;
-  // // // Print<OutEdges>;
-  // // static constexpr int out_size = TL::Size<OutEdges>;
-  // // std::cout << "out size = " << out_size << '\n';
-  // // std::cout << "guard = " << OutGuard(E<2>{2}) << '\n';
-  // // OutAction();
-
-  // std::cout << "VEArray size = " << TL::Size<VEArray> << '\n';
-  // static constexpr int ind = 3;
-  // using Node = TL::At<VEArray, ind>;
-  // std::cout << "Node(" << ind << ") size = " << TL::Size<Node> << '\n';
-  // std::cout << "Node(" << ind
-  //           << ") Edges = " << TL::Size<TL::At<Node, 1>> << '\n';
 }
 
 void test() {
@@ -2298,8 +2492,8 @@ void test() {
 
   static constexpr auto x0 = state<Node1>(Event1{})[is_true] / action =
                                  state<Node2>;
-  using T0 = Convert_t<x0>;
-  static constexpr auto t0 = Convert_v<x0>;
+  using T0 = PackInType_t<x0>;
+  static constexpr auto t0 = PackInType_v<x0>;
   // TD<Values::TypeOf<t0>> z;
 
   auto x1 = state<Node1>(Event1{}) / action = state<Node2>;
