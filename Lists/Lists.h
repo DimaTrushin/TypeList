@@ -676,8 +676,7 @@ struct SliceImpl {
 
 template<class TList, template<class U, U...> class EList, int... inds>
 struct SliceImpl<TList, EList<int, inds...>, true> {
-  using RList = List<At<TList, inds>...>;
-  using type = ConvertLike<RList, TList>;
+  using type = MakeLike<TList, At<TList, inds>...>;
 };
 } // namespace detail
 
@@ -739,17 +738,17 @@ struct FromEListImpl<TList<T, Es...>, TList1> {
 };
 } // namespace detail
 
-template<class TList, template<auto...> class TList1>
+template<class TList, template<auto...> class TList1 = List>
 struct FromEList_t : detail::FromEListImpl<TList, TList1> {};
 
-template<class TList, template<auto...> class TList1>
+template<class TList, template<auto...> class TList1 = List>
 using FromEList = typename FromEList_t<TList, TList1>::type;
 
-template<class WList, class WList1>
+template<class WList, class WList1 = ListTemplate_t<List<>>>
 struct FromEList_w : FromEList_t<typename WList::type, WList1::template type> {
 };
 
-template<class WList, class WList1>
+template<class WList, class WList1 = ListTemplate_t<List<>>>
 using FromEList_u = typename FromEList_w<WList, WList1>::type;
 //--------------------------------------------------------------------------------
 // FromTList
@@ -792,17 +791,17 @@ struct FromTListImpl<TList<Ts...>, TList1, true> {
 
 } // namespace detail
 
-template<class TList, template<auto...> class TList1>
+template<class TList, template<auto...> class TList1 = List>
 struct FromTList_t : detail::FromTListImpl<TList, TList1> {};
 
-template<class TList, template<auto...> class TList1>
+template<class TList, template<auto...> class TList1 = List>
 using FromTList = typename FromTList_t<TList, TList1>::type;
 
-template<class WList, class WList1>
+template<class WList, class WList1 = ListTemplate_t<List<>>>
 struct FromTList_w : FromTList_t<typename WList::type, WList1::template type> {
 };
 
-template<class WList, class WList1>
+template<class WList, class WList1 = ListTemplate_t<List<>>>
 using FromTList_u = typename FromTList_w<WList, WList1>::type;
 //--------------------------------------------------------------------------------
 // IndicesOfIf
@@ -1256,8 +1255,7 @@ struct SliceImpl {
 
 template<class TList, template<class U, U...> class EList, int... inds>
 struct SliceImpl<TList, EList<int, inds...>, true> {
-  using RList = List<At<TList, inds>...>;
-  using type = ConvertLike<RList, TList>;
+  using type = MakeLike<At<TList, inds>..., TList>;
 };
 } // namespace detail
 
@@ -1363,17 +1361,17 @@ struct FromEListImpl<TList<T, Es...>, TList1> {
 
 } // namespace detail
 
-template<class TList, template<class...> class TList1>
+template<class TList, template<class...> class TList1 = List>
 struct FromEList_t : detail::FromEListImpl<TList, TList1> {};
 
-template<class TList, template<class...> class TList1>
+template<class TList, template<class...> class TList1 = List>
 using FromEList = typename FromEList_t<TList, TList1>::type;
 
-template<class WList, class WList1>
+template<class WList, class WList1 = ListTemplate_t<List<>>>
 struct FromEList_w : FromEList_t<typename WList::type, WList1::template type> {
 };
 
-template<class WList, class WList1>
+template<class WList, class WList1 = ListTemplate_t<List<>>>
 using FromEList_u = typename FromEList_w<WList, WList1>::type;
 //--------------------------------------------------------------------------------
 // FromAList
@@ -1395,17 +1393,17 @@ struct FromAListImpl<TList<Es...>, TList1> {
 
 } // namespace detail
 
-template<class TList, template<class...> class TList1>
+template<class TList, template<class...> class TList1 = List>
 struct FromAList_t : detail::FromAListImpl<TList, TList1> {};
 
-template<class TList, template<class...> class TList1>
+template<class TList, template<class...> class TList1 = List>
 using FromAList = typename FromAList_t<TList, TList1>::type;
 
-template<class WList, class WList1>
+template<class WList, class WList1 = ListTemplate_t<List<>>>
 struct FromAList_w : FromAList_t<typename WList::type, WList1::template type> {
 };
 
-template<class WList, class WList1>
+template<class WList, class WList1 = ListTemplate_t<List<>>>
 using FromAList_u = typename FromAList_w<WList, WList1>::type;
 //--------------------------------------------------------------------------------
 // MapFromAL
@@ -1424,12 +1422,6 @@ template<template<auto> class F, template<auto...> class AList, auto... Es,
 struct MapFromALImpl<F, AList<Es...>, TList, true> {
   using type = TList<F<Es>...>;
 };
-
-struct WList {
-  template<class... Ts>
-  using type = List<Ts...>;
-};
-
 } // namespace detail
 
 template<template<auto> class F, class AList,
@@ -1440,11 +1432,11 @@ template<template<auto> class F, class AList,
          template<class...> class TList = TL::List>
 using MapFromAL = typename MapFromAL_t<F, AList, TList>::type;
 
-template<class WF, class WAList, class WTList = detail::WList>
+template<class WF, class WAList, class WTList = ListTemplate_t<List<>>>
 struct MapFromAL_w : MapFromAL_t<WF::template type, typename WAList::type,
                                  WTList::template type> {};
 
-template<class WF, class WAList, class WTList = detail::WList>
+template<class WF, class WAList, class WTList = ListTemplate_t<List<>>>
 using MapFromAL_u = typename MapFromAL_w<WF, WAList, WTList>::type;
 //--------------------------------------------------------------------------------
 // IndicesOfIf
