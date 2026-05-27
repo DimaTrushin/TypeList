@@ -14,6 +14,7 @@
 #include "Lists/Print.h"
 #include "Lists/Signature.h"
 #include "Lists/StringLiteral.h"
+#include "Lists/TFunction.h"
 
 namespace ext0 = ext::EL;
 namespace ext1 = ext::TL;
@@ -1434,7 +1435,7 @@ bool h(int x, char y) {
 }
 
 using FList = AL::List<f, g, h>;
-using TList = TL::FromAList<FList, TL::List>;
+using TList = TL::FromAList<FList>;
 
 namespace detail {
 template<class FList, int fsize = AL::Size<FList>,
@@ -1560,16 +1561,16 @@ struct EdgeT {};
 template<class F, class S, class E, class G, class A, class D, class S1>
 constexpr EdgeT<F, S, E, G, A, D, S1> edge_t = {};
 
-template<class E>
-struct ConvertEdgeImpl {};
+// template<class E>
+// struct ConvertEdgeImpl {};
 
-template<class F, class S, class E, class G, class A, class D, class S1>
-struct ConvertEdgeImpl<EdgeT<F, S, E, G, A, D, S1>> {
-  using type = TL::List<F, S, E, G, A, D, S1>;
-};
+// template<class F, class S, class E, class G, class A, class D, class S1>
+// struct ConvertEdgeImpl<EdgeT<F, S, E, G, A, D, S1>> {
+//   using type = TL::List<F, S, E, G, A, D, S1>;
+// };
 
-template<class E>
-using ConvertEdge = typename ConvertEdgeImpl<E>::type;
+// template<class E>
+// using ConvertEdge = typename ConvertEdgeImpl<E>::type;
 
 template<class F, class S, class E, class G, class A, class D, class S1>
 struct Edge {
@@ -1583,18 +1584,16 @@ struct ConvertImpl {};
 template<class F, class S, class E, class G, class A, class D, class S1,
          Edge<F, S, E, G, A, D, S1> edge>
 struct ConvertImpl<Edge<F, S, E, G, A, D, S1>, edge> {
-  using type =
-      EdgeT<F, S, E, Value_t<G, edge.guard>, Value_t<A, edge.action>, D, S1>;
-  static constexpr auto value =
-      edge_t<F, S, E, Value_t<G, edge.guard>, Value_t<A, edge.action>, D, S1>;
-  using value_type = std::remove_cv_t<decltype(value)>;
+  using value_type =
+      TL::List<F, S, E, Value_t<G, edge.guard>, Value_t<A, edge.action>, D, S1>;
+  static constexpr auto value = value_type{};
 };
 
 template<auto edge>
 struct Convert : ConvertImpl<Values::TypeOf<edge>, edge> {};
 
 template<auto edge>
-using Convert_t = typename ConvertImpl<Values::TypeOf<edge>, edge>::type;
+using Convert_t = typename ConvertImpl<Values::TypeOf<edge>, edge>::value_type;
 template<auto edge>
 constexpr auto Convert_v = ConvertImpl<Values::TypeOf<edge>, edge>::value;
 
@@ -1748,23 +1747,7 @@ struct Node1 {};
 struct Node2 {};
 struct Event1 {};
 
-template<class... Ts>
-struct Tuple;
-
-template<class T>
-struct Tuple<T> {
-  constexpr Tuple(T value) : data(value) {
-  }
-  T data;
-};
-
-template<class T, class... Ts>
-struct Tuple<T, Ts...> : Tuple<Ts...> {
-  using Base = Tuple<Ts...>;
-  constexpr Tuple(T value, Ts... ts) : Base(ts...), data(value) {
-  }
-  T data;
-};
+using Values::Tuple;
 
 template<class... Edges>
 constexpr Tuple<Edges...> transition(Edges... edges) {
@@ -1772,35 +1755,7 @@ constexpr Tuple<Edges...> transition(Edges... edges) {
   return T(edges...);
 }
 
-template<class T, class... Ts>
-constexpr Tuple<Ts...> DropFirst(const Tuple<T, Ts...>& t) {
-  return t;
-}
-template<class T, class... Ts>
-constexpr Tuple<Ts...> DropFirst(Tuple<T, Ts...>&& t) {
-  return t;
-}
-
-template<int ind>
-struct Get {
-  template<class T>
-  constexpr auto operator()(T&& t) const noexcept {
-    return Get<ind - 1>()(DropFirst(t));
-  }
-};
-
-template<>
-struct Get<0> {
-  template<class T>
-  constexpr auto operator()(T&& t) const noexcept {
-    return t.data;
-  }
-};
-
-template<int ind, class T>
-constexpr auto get_t(T&& t) {
-  return Get<ind>()(std::forward<T>(t));
-}
+using Values::Get;
 
 template<class T>
 struct isInitial_t : std::is_same<std::remove_cv_t<T>, Initial> {};
@@ -1831,7 +1786,7 @@ struct ApplyIndicesImpl {};
 template<template<auto> class F, class List, auto t, int... es>
 struct ApplyIndicesImpl<F, EL::List<int, es...>, List, t> {
   static constexpr auto value =
-      Tuple<decltype(F<get_t<es>(t)>::value)...>(F<get_t<es>(t)>::value...);
+      Tuple<decltype(F<Get<es>(t)>::value)...>(F<Get<es>(t)>::value...);
 };
 
 template<template<auto> class F, class Ind, class List, auto t>
@@ -1868,6 +1823,9 @@ template<auto list>
 struct Converter_t : ConverterImpl<std::remove_cv_t<decltype(list)>, list> {};
 
 template<auto list>
+using Converter_vt = typename Converter_t<list>::value_type;
+
+template<auto list>
 constexpr auto Converter = Converter_t<list>::value;
 
 template<class List>
@@ -1880,6 +1838,7 @@ struct Bind1 {
 // 5 -- Destination, 6 -- Destination Status
 //<class F, class S, class E, class G, class A, class D, class S1>
 using Fun::auto_call;
+using TFun::Compose;
 using TL::Slice;
 using TL::Slice_t;
 using Values::Bool_t;
@@ -2070,35 +2029,28 @@ struct Edges {
   };
 };
 
-template<class Pair>
-struct RebalanceImpl {};
+// template<class Pair>
+// struct RebalanceImpl {};
 
-template<template<class...> class TList, class P, class Map>
-struct RebalanceImpl<TList<P, Map>> {
-  template<class Pair>
-  struct AdjustP_t {
-    using type = TList<TList<P, TL::Front<Pair>>, TL::Back<Pair>>;
-  };
-  template<class Pair>
-  using AdjustP = typename AdjustP_t<Pair>::type;
-  using type = TL::Map<AdjustP, Map>;
-};
+// template<template<class...> class TList, class P, class Map>
+// struct RebalanceImpl<TList<P, Map>> {
+//   template<class Pair>
+//   struct AdjustP_t {
+//     using type = TList<TList<P, TL::Front<Pair>>, TL::Back<Pair>>;
+//   };
+//   template<class Pair>
+//   using AdjustP = typename AdjustP_t<Pair>::type;
+//   using type = TL::Map<AdjustP, Map>;
+// };
 
-template<class Pair>
-using Rebalance = typename RebalanceImpl<Pair>::type;
-
-template<class TList, class S, class E, bool isCorrect = MTL::isList<TList>>
-struct AtPairImpl {};
+// template<class Pair>
+// using Rebalance = typename RebalanceImpl<Pair>::type;
 
 template<class TList, class S, class E>
-struct AtPairImpl<TList, S, E, true> {
-  using Pair0 = TL::List<S, E>;
-  using Pair1 = TL::ConvertLike<Pair0, TList>;
-  using type = MTL::At<TList, Pair1>;
-};
+struct AtPair_t : MTL::At_t<MTL::At<TList, S>, E> {};
 
 template<class TList, class S, class E>
-using AtPair = typename AtPairImpl<TList, S, E>::type;
+using AtPair = typename AtPair_t<TList, S, E>::type;
 
 template<class TList, class S, class E, bool isCorrect = MTL::isList<TList>>
 struct OutEdgesImpl {};
@@ -2137,8 +2089,6 @@ struct SimpleFunction<S, TList<Args...>, guard, action, D> {
       // auto_call(enter_state<D>, current, std::forward<Args>(args)...);
       // will need later when ctor args will be added
       enter_state<D>(current);
-      // make auto actions
-      // I will ignore this for now
       return true;
     }
     return false;
@@ -2170,6 +2120,33 @@ struct EdgeSimpleTransition_t : EdgeSimpleTransitionImpl<Edge, S> {};
 template<class Edge, class S>
 constexpr auto EdgeSimpleTransition = EdgeSimpleTransition_t<Edge, S>::value;
 
+template<class T>
+struct RemoveCVRecImpl;
+
+template<class T>
+struct RemoveCVRec_t : RemoveCVRecImpl<T> {};
+
+template<class T>
+using RemoveCVRec = typename RemoveCVRec_t<T>::type;
+
+template<class T>
+struct RemoveCVRecImpl {
+  using type = std::remove_cv_t<T>;
+};
+
+template<template<class...> class TList, class... Ts>
+struct RemoveCVRecImpl<const TList<Ts...>> {
+  using type = TList<RemoveCVRec<Ts>...>;
+};
+
+template<template<class...> class TList, class... Ts>
+struct RemoveCVRecImpl<TList<Ts...>> {
+  using type = TList<RemoveCVRec<Ts>...>;
+};
+
+using TListG = const TL::List<TL::List<const int, const double>,
+                              const TL::List<const char, const short>>;
+
 template<size_t>
 struct S {};
 
@@ -2194,64 +2171,80 @@ using AnyState = std::variant<std::monostate, S<0>, S<1>, S<2>, S<3>, S<4>>;
 template<class Edge>
 using EdgeTransit_t = EdgeSimpleTransition_t<Edge, AnyState>;
 
+template<class T>
+using FuncT =
+    Compose<std::remove_cv_t, std::remove_reference_t>::template Apply<T>;
+
+struct SmTable {
+  constexpr auto operator()() const noexcept {
+    return transition(*state<S<0>> = state<S<1>>,        /**/
+                      state<S<1>>(E<1>{}) = state<S<2>>, /**/
+                      state<S<2>>(E<2>{}) = state<S<3>>,
+                      state<S<3>>(E<2>{})[is_odd] = state<S<1>>,
+                      state<S<3>>(E<2>{})[is_even] = state<S<2>>,
+                      state<S<2>>(E<3>{}) = F(state<S<4>>), /**/
+                      state<S<3>>(E<3>{}) = state<S<4>>);
+  }
+};
+
+template<class Edge>
+struct isAutoEdge_t : Logic::areSame2_t<TL::At<Edge, 2>, void> {};
+
+template<class Edge>
+constexpr bool isAutoEdge = isAutoEdge_t<Edge>::value;
+
 void subtest() {
-  static constexpr auto t =
-      transition(*state<S<0>> = state<S<1>>,        /**/
-                 state<S<1>>(E<1>{}) = state<S<2>>, /**/
-                 state<S<2>>(E<2>{}) = state<S<3>>,
-                 state<S<3>>(E<2>{})[is_odd] = state<S<1>>,
-                 state<S<3>>(E<2>{})[is_even] = state<S<2>>,
-                 state<S<2>>(E<3>{}) = F(state<S<4>>), /**/
-                 state<S<3>>(E<3>{}) = state<S<4>>);
+  static constexpr auto t = SmTable()();
   static constexpr auto te = Converter<t>;
-  using FList = std::remove_cv_t<decltype(te)>;
-  using FList1 = TL::Map<std::remove_cv_t, TL::ConvertToList<FList>>;
-  // TD<FList> z;
-  // using Edge0 = TL::At<FList, 0>;
-  // TD<Edge0> z;
-  using FullList = TL::Map<ConvertEdge, FList1>;
-  // TD<FullList> z;
+  using FullList = TL::ConvertToList<RemoveCVRec<decltype(te)>>;
+  using AutoList = TL::Filter<isAutoEdge_t, FullList>;
 
-  using TList = std::remove_cv_t<decltype(t)>;
-  using GList = TL::Map<TL::ConvertToList, TList>;
+  using ListInitS = TL::Map<TL::Front, TL::Filter<hasInitialSource, FullList>>;
+  using ListInitT = TL::Map<Compose<TL::Back, TL::PopBack>::template Apply,
+                            TL::Filter<hasInitialTarget, FullList>>;
+  using ListInit = TL::Merge2<ListInitS, ListInitT>;
+  // Print<ListInit>;
 
-  using GListInitS = TL::Map<TL::Front, TL::Filter<hasInitialSource, GList>>;
-  using GListInitT =
-      TL::Map<TL::Back,
-              TL::Map<TL::PopBack, TL::Filter<hasInitialTarget, GList>>>;
-  using ListInit = TL::Merge2<GListInitS, GListInitT>;
+  using ListFinalS = TL::Map<TL::Front, TL::Filter<hasFinalSource, FullList>>;
+  using ListFinalT = TL::Map<Compose<TL::Back, TL::PopBack>::template Apply,
+                             TL::Filter<hasFinalTarget, FullList>>;
+  using ListFinal = TL::Merge2<ListFinalS, ListFinalT>;
+  // Print<ListFinal>;
 
-  using GListFinalS = TL::Map<TL::Front, TL::Filter<hasFinalSource, GList>>;
-  using GListFinalT =
-      TL::Map<TL::Back,
-              TL::Map<TL::PopBack, TL::Filter<hasFinalTarget, GList>>>;
-  using ListFinal = TL::Merge2<GListFinalS, GListFinalT>;
+  using ListSources = TL::NoDuplicates<TL::Map<TL::Front, FullList>>;
+  using ListTargets = TL::NoDuplicates<
+      TL::Map<Compose<TL::Back, TL::PopBack>::template Apply, FullList>>;
+  using Vertices = TL::NoDuplicates<TL::Merge2<ListSources, ListTargets>>;
+  // Print<Vertices>;
 
-  using ListSources = TL::NoDuplicates<TL::Map<TL::Front, GList>>;
-  using ListTargets =
-      TL::NoDuplicates<TL::Map<TL::Back, TL::Map<TL::PopBack, GList>>>;
-  using Vertices =
-      TL::Convert<TL::NoDuplicates<TL::Merge2<ListSources, ListTargets>>,
-                  TL::List>;
-  using Edges = TL::Map<Bind1<FullList>::template SelectEdges, Vertices>;
-  using Edges1 = TL::Map<ReduceEdges, Edges>;
-  using EdgesArray = TL::Map<Array, Edges1>;
-  using VEArray = TL::Zip<Vertices, EdgesArray>;
-  using VEMap = TL::FoldL<TL::Merge2, TL::EmptyLike<VEArray>,
-                          TL::Map<Rebalance, VEArray>>;
-  using OutEdges = OutEdges<VEMap, S<3>, E<3>>;
+  using FEdges = TL::Map<Bind1<FullList>::template SelectEdges, Vertices>;
+  using FEdges1 = TL::Map<ReduceEdges, FEdges>;
+  using FEdgesArray = TL::Map<Array, FEdges1>;
+  using FVEArray = TL::Zip<Vertices, FEdgesArray>;
+
+  using AEdges = TL::Map<Bind1<AutoList>::template SelectEdges, Vertices>;
+  using AEdges1 = TL::Map<ReduceEdges, AEdges>;
+  using AEdgesArray = TL::Map<Array, AEdges1>;
+  using AVEArray = TL::Zip<Vertices, AEdgesArray>;
+
+  using OutEdges = OutEdges<FVEArray, S<3>, E<3>>;
   std::cout << "isMapList = " << TL::Size<OutEdges> << '\n';
   // TD<TL::At<OutEdges, 0>> z;
   using OutTransitionsT = TL::Map<EdgeTransit_t, OutEdges>;
   // TD<decltype(TL::At<OutTransitionsT, 0>::value)> z;
   // TD<OutTransitionsT> z;
-  using OutTransitions = AL::FromTList<OutTransitionsT, AL::List>;
+  using OutTransitions = AL::FromTList<OutTransitionsT>;
   std::cout << "size = " << AL::Size<OutTransitions> << '\n';
   AnyState state = S<3>{};
   int res = cascade_call<OutTransitions>(state, E<3>{});
   S<4>* ptr = std::get_if<S<4>>(&state);
   std::cout << "ret = " << res << '\n';
   std::cout << "ptr = " << ptr << '\n';
+
+  using ListAux = TL::List<int, char&, const double&>;
+  using ListAux1 = TL::Map<FuncT, ListAux>;
+  // Print<ListAux1>;
+
   // // TD<decltype(AL::Front<OutTransitions>)> z;
   // std::cout << "isMapList = " << MTL::isList<OutEdges> << '\n';
   // // TD<Edge0> z;
@@ -2502,7 +2495,12 @@ using Logic::Type_t;
 using Logic::Value_t;
 using Values::Int_t;
 
-//
+template<class...>
+struct TList10 {};
+
+template<class...>
+struct TList20 {};
+
 using List1 = TL::List<int, char, double>;
 
 using Array0 = TL::List<TL::List<int, double>, TL::List<char, short>>;
@@ -2529,6 +2527,10 @@ void test() {
 
   // TD<Array2> z;
   // TD<At<Array0, unsigned int>> z;
+  using TList1 = TList10<int, char, double>;
+  using TList2 = TList20<short, bool, std::byte>;
+  using TList3 = TL::MakeLike<int, TList1>;
+  // TD<TList3> z;
 }
 }; // namespace TypeMap
 
