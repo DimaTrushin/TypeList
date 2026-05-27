@@ -834,6 +834,50 @@ struct PopBack_w : PopBack_t<typename WList::type, WSize::value> {};
 template<class WList, class WSize = Int_t<1>>
 using PopBack_u = typename PopBack_w<WList, WSize>::type;
 //--------------------------------------------------------------------------------
+// MakeLike
+//--------------------------------------------------------------------------------
+
+namespace detail {
+template<class TList>
+struct MakeLikeCheckImpl {
+  template<class TList1>
+  struct isLastList_t : isList_t<Back<TList1>> {};
+
+  using value_type = bool;
+  static constexpr value_type value =
+      Logic::And_u<isNonEmptyList_t<TList>, isLastList_t<TList>>;
+};
+template<class TList>
+constexpr bool MakeLikeCheck = MakeLikeCheckImpl<TList>::value;
+
+template<class TList, bool isCorrect = MakeLikeCheck<TList>>
+struct MakeLikeImpl {
+  static_assert(!isEmpty<TList>,
+                "MakeLike MUST contain at least one argument!");
+  static_assert(isList<Back<TList>>,
+                "The last argument of MakeLike MUST be a type list!");
+};
+
+template<class TList>
+struct MakeLikeImpl<TList, true> {
+  using NList = Back<TList>;
+  using ArgList = PopBack<TList>;
+  using type = ConvertLike<ArgList, NList>;
+};
+} // namespace detail
+
+template<class... Ts>
+struct MakeLike_t : detail::MakeLikeImpl<List<Ts...>> {};
+
+template<class... Ts>
+using MakeLike = typename MakeLike_t<Ts...>::type;
+
+template<class... WTs>
+struct MakeLike_w : MakeLike_t<typename WTs::type...> {};
+
+template<class... WTs>
+using MakeLike_u = typename MakeLike_w<WTs...>::type;
+//--------------------------------------------------------------------------------
 // Head
 //--------------------------------------------------------------------------------
 
@@ -904,7 +948,7 @@ struct Tail_w : Tail_t<typename WList::type, WSize::value> {};
 template<class WList, class WSize>
 using Tail_u = typename Tail_w<WList, WSize>::type;
 //--------------------------------------------------------------------------------
-// At
+// At, First, Second
 //--------------------------------------------------------------------------------
 
 namespace detail {
@@ -942,6 +986,30 @@ struct At_w : At_t<typename WList::type, WIndex::value> {};
 
 template<class WList, class WIndex>
 using At_u = typename At_w<WList, WIndex>::type;
+
+template<class TList>
+struct First_t : At_t<TList, 0> {};
+
+template<class TList>
+using First = typename First_t<TList>::type;
+
+template<class WList>
+struct First_w : First_t<typename WList::type> {};
+
+template<class WList>
+using First_u = typename First_w<WList>::type;
+
+template<class TList>
+struct Second_t : At_t<TList, 1> {};
+
+template<class TList>
+using Second = typename Second_t<TList>::type;
+
+template<class WList>
+struct Second_w : Second_t<typename WList::type> {};
+
+template<class WList>
+using Second_u = typename Second_w<WList>::type;
 //--------------------------------------------------------------------------------
 // Map
 //--------------------------------------------------------------------------------

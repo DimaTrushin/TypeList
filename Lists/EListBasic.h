@@ -981,6 +981,35 @@ struct PopBack_w : PopBack_t<typename WList::type, WSize::value> {};
 template<class WList, class WSize = Int_t<1>>
 using PopBack_u = typename PopBack_w<WList, WSize>::type;
 //--------------------------------------------------------------------------------
+// MakeLike
+//--------------------------------------------------------------------------------
+
+namespace detail {
+template<bool isCorrect, class TList, class T, T... Es>
+struct MakeLikeImpl {
+  static_assert(isList<TList>,
+                "The first argument of MakeList MUST be an element list!");
+};
+
+template<class TList, class T, T... Es>
+struct MakeLikeImpl<true, TList, T, Es...> {
+  using type = ConvertLike<List<T, Es...>, TList>;
+};
+} // namespace detail
+
+template<class TList, class T, T... Es>
+struct MakeLike_t : detail::MakeLikeImpl<isList<TList>, TList, T, Es...> {};
+
+template<class TList, class T, T... Es>
+using MakeLike = typename MakeLike_t<TList, T, Es...>::type;
+
+template<class WList, class WT, class... WEs>
+struct MakeLike_w
+    : MakeLike_t<typename WList::type, typename WT::type, WEs::value...> {};
+
+template<class WList, class WT, class... WEs>
+using MakeLike_u = typename MakeLike_w<WList, WT, WEs...>::type;
+//--------------------------------------------------------------------------------
 // Head
 //--------------------------------------------------------------------------------
 
@@ -1740,8 +1769,7 @@ struct SliceImpl {
 
 template<class TList, template<class U, U...> class EList, int... inds>
 struct SliceImpl<TList, EList<int, inds...>, true> {
-  using RList = List<TypeOf<TList>, At<TList, inds>...>;
-  using type = ConvertLike<RList, TList>;
+  using type = MakeLike<TList, TypeOf<TList>, At<TList, inds>...>;
 };
 } // namespace detail
 

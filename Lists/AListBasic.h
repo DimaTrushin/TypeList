@@ -864,6 +864,34 @@ struct PopBack_w : PopBack_t<typename WList::type, WSize::value> {};
 template<class WList, class WSize = Int_t<1>>
 using PopBack_u = typename PopBack_w<WList, WSize>::type;
 //--------------------------------------------------------------------------------
+// MakeLike
+//--------------------------------------------------------------------------------
+
+namespace detail {
+template<bool isCorrect, class TList, auto... Es>
+struct MakeLikeImpl {
+  static_assert(isList<TList>,
+                "The first argument of MakeList MUST be an element list!");
+};
+
+template<class TList, auto... Es>
+struct MakeLikeImpl<true, TList, Es...> {
+  using type = ConvertLike<List<Es...>, TList>;
+};
+} // namespace detail
+
+template<class TList, auto... Es>
+struct MakeLike_t : detail::MakeLikeImpl<isList<TList>, TList, Es...> {};
+
+template<class TList, auto... Es>
+using MakeLike = typename MakeLike_t<TList, Es...>::type;
+
+template<class WList, class... WEs>
+struct MakeLike_w : MakeLike_t<typename WList::type, WEs::value...> {};
+
+template<class WList, class... WEs>
+using MakeLike_u = typename MakeLike_w<WList, WEs...>::type;
+//--------------------------------------------------------------------------------
 // Head
 //--------------------------------------------------------------------------------
 
