@@ -2347,6 +2347,11 @@ struct FilterFImpl<P, TList<T, Es...>> {
   using type = Merge<IfElse<P(Es), TList<T, Es>, TList<T>>...>;
 };
 
+template<class T, auto P, template<class U, U...> class TList>
+struct FilterFImpl<P, TList<T>> {
+  using type = TList<T>;
+};
+
 template<template<auto> class P, class TList>
 struct FilterTImpl {
   static_assert(isList<TList>,
@@ -2361,6 +2366,11 @@ struct FilterTImpl<P, TList<T, Es...>> {
   using type = Merge<IfElse<P<Es>::value, TList<T, Es>, TList<T>>...>;
 };
 
+template<class T, template<T> class P, template<class U, U...> class TList>
+struct FilterTImpl<P, TList<T>> {
+  using type = TList<T>;
+};
+
 template<class P, class TList>
 struct FilterCImpl {
   static_assert(isList<TList>,
@@ -2372,6 +2382,11 @@ struct FilterCImpl {
 template<class T, class P, template<class U, U...> class TList, T... Es>
 struct FilterCImpl<P, TList<T, Es...>> {
   using type = Merge<IfElse<P()(Es), TList<T, Es>, TList<T>>...>;
+};
+
+template<class T, class P, template<class U, U...> class TList>
+struct FilterCImpl<P, TList<T>> {
+  using type = TList<T>;
 };
 } // namespace detail
 

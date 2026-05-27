@@ -1471,6 +1471,10 @@ struct FilterImpl<P, TList<Ts...>, true> {
   using type = Merge<IfElse<P<Ts>::value, TList<Ts>, TList<>>...>;
 };
 
+template<template<class> class P, template<class...> class TList>
+struct FilterImpl<P, TList<>, true> {
+  using type = TList<>;
+};
 } // namespace detail
 
 template<template<class> class P, class TList>

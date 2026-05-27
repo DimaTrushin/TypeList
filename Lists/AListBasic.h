@@ -1942,6 +1942,10 @@ template<auto P, template<auto...> class TList, auto... Es>
 struct FilterFImpl<P, TList<Es...>> {
   using type = Merge<IfElse<P(Es), TList<Es>, TList<>>...>;
 };
+template<auto P, template<auto...> class TList>
+struct FilterFImpl<P, TList<>> {
+  using type = TList<>;
+};
 
 template<template<auto> class P, class TList>
 struct FilterTImpl {
@@ -1954,6 +1958,11 @@ struct FilterTImpl<P, TList<Es...>> {
   using type = Merge<IfElse<P<Es>::value, TList<Es>, TList<>>...>;
 };
 
+template<template<auto> class P, template<auto...> class TList>
+struct FilterTImpl<P, TList<>> {
+  using type = TList<>;
+};
+
 template<class P, class TList>
 struct FilterCImpl {
   static_assert(isList<TList>,
@@ -1963,6 +1972,11 @@ struct FilterCImpl {
 template<class P, template<auto...> class TList, auto... Es>
 struct FilterCImpl<P, TList<Es...>> {
   using type = Merge<IfElse<P()(Es), TList<Es>, TList<>>...>;
+};
+
+template<class P, template<auto...> class TList>
+struct FilterCImpl<P, TList<>> {
+  using type = TList<>;
 };
 } // namespace detail
 
