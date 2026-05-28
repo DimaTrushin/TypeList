@@ -1,5 +1,6 @@
 #include "Lists/AnyPtr.h"
 #include "Lists/ArgDispatcher.h"
+#include "Lists/CascadeCall.h"
 #include "Lists/ListToStream.h"
 #include "Lists/Lists.h"
 #include "Lists/Loop.h"
@@ -1412,6 +1413,118 @@ void test() {
 }
 } // namespace ALIfAllExistsNone
 
+namespace ArgDispatch2 {
+
+using namespace ext;
+using namespace Logic;
+using Values::Bool_t;
+using Values::ForgetT;
+using Values::ForgetV;
+
+namespace detail {
+template<class T, class Flag = void>
+struct hasUniqueOperatorImpl : Bool_t<false> {};
+
+template<class T>
+struct hasUniqueOperatorImpl<T, ForgetV<&T::operator()>> : Bool_t<true> {};
+
+} // namespace detail
+
+template<class T>
+struct hasUniqueOperator_t : detail::hasUniqueOperatorImpl<T> {};
+
+template<class T>
+constexpr bool hasUniqueOperator = hasUniqueOperator_t<T>::value;
+
+template<class WT>
+struct hasUniqueOperator_w : hasUniqueOperator_t<typename WT::type> {};
+
+template<class WT>
+constexpr bool hasUniqueOperator_u = hasUniqueOperator_w<WT>::value;
+
+template<auto f>
+struct hasUniqueOperatorF_t : hasUniqueOperator_t<decltype(f)> {};
+
+template<auto f>
+constexpr bool hasUniqueOperatorF = hasUniqueOperatorF_t<f>::value;
+
+template<class WF>
+struct hasUniqueOperatorF_w : hasUniqueOperatorF_t<WF::value> {};
+
+template<class WF>
+constexpr bool hasUniqueOperatorF_u = hasUniqueOperatorF_w<WF>::value;
+
+namespace detail {
+template<class signature, class T, class Flag = void>
+struct hasOpSigImpl : Bool_t<false> {};
+
+template<class signature, class T>
+struct hasOpSigImpl<signature, T, ForgetV<sig<signature>(&T::operator())>>
+    : Bool_t<true> {};
+} // namespace detail
+
+template<class signature, class T>
+struct hasOpSig_t : detail::hasOpSigImpl<signature, T> {};
+
+template<class signature, class T>
+constexpr bool hasOpSig = hasOpSig_t<signature, T>::value;
+
+template<class Wsignature, class WT>
+struct hasOpSig_w : hasOpSig_t<typename Wsignature::type, typename WT::type> {};
+
+template<class Wsignature, class WT>
+constexpr bool hasOpSig_u = hasOpSig_w<Wsignature, WT>::value;
+
+template<class signature, auto f>
+struct hasOpSigF_t : hasOpSig_t<signature, decltype(f)> {};
+
+template<class signature, auto f>
+constexpr bool hasOpSigF = hasOpSigF_t<signature, f>::value;
+
+template<class Wsignature, class WF>
+struct hasOpSigF_w : hasOpSigF_t<typename Wsignature::type, WF::value> {};
+
+template<class Wsignature, class WF>
+constexpr bool hasOpSigF_u = hasOpSigF_w<Wsignature, WF>::value;
+
+using Fun::ArgsOf;
+using Fun::ArgsOfF;
+using Fun::ReturnOf;
+using Fun::ReturnOfF;
+using Fun::SigOf;
+using Fun::SigOfF;
+
+using Fun::auto_call;
+using Fun::Dispatcher;
+
+void f(const int& x, char y) {
+  std::cout << "f(" << x << ", " << y << ");\n";
+}
+void g(int& x, int y) {
+  std::cout << "g(" << x << ", " << y << ");\n";
+}
+void h(float x, double y) {
+  std::cout << "h(" << x << ", " << y << ");\n";
+}
+
+void func() {
+}
+void test() {
+  std::cout << "has operator() = " << hasUniqueOperatorF<[](int x) {}> << '\n';
+  std::cout << "has operator() = "
+            << hasOpSigF<void(int), [](int x) {}> << '\n';
+  static constexpr auto ptr = &f;
+  using T = SigOfF<[]() {}>;
+  // TD<T> z;
+  int x = 1;
+  auto_call(f, 1, 'c', 1.2);
+  Dispatcher d(std::move(x), 1.2, 'c');
+  d.call(f);
+  // TD<decltype(f)> z;
+}
+
+} // namespace ArgDispatch2
+
 namespace Cascade {
 using namespace ext;
 using namespace Logic;
@@ -1438,104 +1551,8 @@ bool h(int x, char y) {
 using FList = AL::List<f, g, h>;
 using TList = TL::FromAList<FList>;
 
-namespace detail {
-template<auto f, int ind>
-struct AutoFWrap {
-  template<class... Args>
-  static bool exec(int& counter, Args&&... args) {
-    if (auto_call(f, std::forward<Args>(args)...)) {
-      counter = ind;
-      return true;
-    }
-    return false;
-  }
-};
-
-template<class FList>
-struct CascadeUnpack {
-  static_assert(Logic::False<FList>, "Internal error of cascade_call!");
-};
-
-template<template<class...> class TList, auto... fs, int... inds>
-struct CascadeUnpack<TList<EL::Pair<inds, fs>...>> {
-  template<class... Args>
-  static int exec(Args&&... args) {
-    int counter = -1;
-    (void)(... ||
-           AutoFWrap<fs, inds>::exec(counter, std::forward<Args>(args)...));
-    return counter;
-  }
-};
-
-template<class FList, bool isCorrect = AL::isList<FList>>
-struct CascadeImpl {
-  static_assert(AL::isList<FList>,
-                "The template argument of cascade MUST be an element list of "
-                "functions returning bool!");
-};
-
-template<class FList>
-struct CascadeImpl<FList, true> {
-  template<class... Args>
-  static int call(Args&&... args) {
-    return CascadeUnpack<AL::Enum<FList>>::exec(std::forward<Args>(args)...);
-  }
-};
-} // namespace detail
-
-template<class FList, class... Args>
-int cascade_call(Args&&... args) {
-  return detail::CascadeImpl<FList>::call(std::forward<Args>(args)...);
-}
-
-namespace detail {
-template<auto f, int ind>
-struct FWrap {
-  template<class... Args>
-  static bool exec(int& counter, Args&&... args) {
-    if (f(std::forward<Args>(args)...)) {
-      counter = ind;
-      return true;
-    }
-    return false;
-  }
-};
-
-template<class FList>
-struct CascadeSameUnpack {
-  static_assert(Logic::False<FList>, "Internal error of cascade_call!");
-};
-
-template<template<class...> class TList, auto... fs, int... inds>
-struct CascadeSameUnpack<TList<EL::Pair<inds, fs>...>> {
-  template<class... Args>
-  static int exec(Args&&... args) {
-    int counter = -1;
-    (void)(... || FWrap<fs, inds>::exec(counter, std::forward<Args>(args)...));
-    return counter;
-  }
-};
-
-template<class FList, bool isCorrect = AL::isList<FList>>
-struct CascadeSameImpl {
-  static_assert(AL::isList<FList>,
-                "The template argument of cascade MUST be an element list of "
-                "functions returning bool!");
-};
-
-template<class FList>
-struct CascadeSameImpl<FList, true> {
-  template<class... Args>
-  static int call(Args&&... args) {
-    return CascadeUnpack<AL::Enum<FList>>::exec(std::forward<Args>(args)...);
-  }
-};
-} // namespace detail
-
-template<class FList, class... Args>
-int cascade_same_args_call(Args&&... args) {
-  return detail::CascadeSameImpl<FList>::call(std::forward<Args>(args)...);
-}
+using Fun::cascade_auto_call;
+using Fun::cascade_call;
 
 void test() {
   f(1);
@@ -1543,7 +1560,7 @@ void test() {
   h(2, 'd');
   // TD<TList> z;
   std::cout << "!\n";
-  int res = cascade_call<AL::List<h, f>>(2, 'c');
+  int res = cascade_auto_call<AL::List<h, f>>(2, 'c');
   std::cout << "res = " << res << '\n';
 }
 } // namespace Cascade
@@ -1601,8 +1618,8 @@ int cascade_call(Args&&... args) {
 
 namespace Graph {
 using namespace ext;
+using Cascade::cascade_auto_call;
 using Cascade::cascade_call;
-using Cascade::cascade_same_args_call;
 
 inline namespace v2 {
 
@@ -2153,7 +2170,7 @@ struct EdgeListAutoTransitionUpack<S, F, ArgList<Args...>, AutoEdges, Visited,
   // exec
   // exec = cascade_call<EdgeFunctions>(ArgList) value = exec
   static int exec(S& current, Args... args) {
-    return cascade_same_args_call<FList>(current, std::forward<Args>(args)...);
+    return cascade_call<FList>(current, std::forward<Args>(args)...);
   }
 };
 
@@ -2287,7 +2304,7 @@ template<class S, template<class...> class List, class... Args, class FList>
 struct EdgeListTransitionUnPack<S, List<Args...>, FList> {
 
   static int exec(S& current, Args... args) {
-    return cascade_same_args_call<FList>(current, std::forward<Args>(args)...);
+    return cascade_call<FList>(current, std::forward<Args>(args)...);
   }
 };
 
@@ -2542,221 +2559,6 @@ void test() {
 }
 } // namespace Graph
 
-namespace ArgDispatch2 {
-
-using namespace ext;
-using namespace Logic;
-using Values::Bool_t;
-using Values::ForgetT;
-using Values::ForgetV;
-
-namespace detail {
-template<class T, class Flag = void>
-struct hasUniqueOperatorImpl : Bool_t<false> {};
-
-template<class T>
-struct hasUniqueOperatorImpl<T, ForgetV<&T::operator()>> : Bool_t<true> {};
-
-} // namespace detail
-
-template<class T>
-struct hasUniqueOperator_t : detail::hasUniqueOperatorImpl<T> {};
-
-template<class T>
-constexpr bool hasUniqueOperator = hasUniqueOperator_t<T>::value;
-
-template<class WT>
-struct hasUniqueOperator_w : hasUniqueOperator_t<typename WT::type> {};
-
-template<class WT>
-constexpr bool hasUniqueOperator_u = hasUniqueOperator_w<WT>::value;
-
-template<auto f>
-struct hasUniqueOperatorF_t : hasUniqueOperator_t<decltype(f)> {};
-
-template<auto f>
-constexpr bool hasUniqueOperatorF = hasUniqueOperatorF_t<f>::value;
-
-template<class WF>
-struct hasUniqueOperatorF_w : hasUniqueOperatorF_t<WF::value> {};
-
-template<class WF>
-constexpr bool hasUniqueOperatorF_u = hasUniqueOperatorF_w<WF>::value;
-
-namespace detail {
-template<class signature, class T, class Flag = void>
-struct hasOpSigImpl : Bool_t<false> {};
-
-template<class signature, class T>
-struct hasOpSigImpl<signature, T, ForgetV<sig<signature>(&T::operator())>>
-    : Bool_t<true> {};
-} // namespace detail
-
-template<class signature, class T>
-struct hasOpSig_t : detail::hasOpSigImpl<signature, T> {};
-
-template<class signature, class T>
-constexpr bool hasOpSig = hasOpSig_t<signature, T>::value;
-
-template<class Wsignature, class WT>
-struct hasOpSig_w : hasOpSig_t<typename Wsignature::type, typename WT::type> {};
-
-template<class Wsignature, class WT>
-constexpr bool hasOpSig_u = hasOpSig_w<Wsignature, WT>::value;
-
-template<class signature, auto f>
-struct hasOpSigF_t : hasOpSig_t<signature, decltype(f)> {};
-
-template<class signature, auto f>
-constexpr bool hasOpSigF = hasOpSigF_t<signature, f>::value;
-
-template<class Wsignature, class WF>
-struct hasOpSigF_w : hasOpSigF_t<typename Wsignature::type, WF::value> {};
-
-template<class Wsignature, class WF>
-constexpr bool hasOpSigF_u = hasOpSigF_w<Wsignature, WF>::value;
-
-using Fun::ArgsOf;
-using Fun::ArgsOfF;
-using Fun::ReturnOf;
-using Fun::ReturnOfF;
-using Fun::SigOf;
-using Fun::SigOfF;
-
-using Fun::auto_call;
-using Fun::Dispatcher;
-
-void f(const int& x, char y) {
-  std::cout << "f(" << x << ", " << y << ");\n";
-}
-void g(int& x, int y) {
-  std::cout << "g(" << x << ", " << y << ");\n";
-}
-void h(float x, double y) {
-  std::cout << "h(" << x << ", " << y << ");\n";
-}
-
-void func() {
-}
-void test() {
-  std::cout << "has operator() = " << hasUniqueOperatorF<[](int x) {}> << '\n';
-  std::cout << "has operator() = "
-            << hasOpSigF<void(int), [](int x) {}> << '\n';
-  static constexpr auto ptr = &f;
-  using T = SigOfF<[]() {}>;
-  // TD<T> z;
-  int x = 1;
-  auto_call(f, 1, 'c', 1.2);
-  Dispatcher d(std::move(x), 1.2, 'c');
-  d.call(f);
-  // TD<decltype(f)> z;
-}
-
-} // namespace ArgDispatch2
-
-namespace SliceTest {
-using namespace ext;
-
-using List1 = EL::List<int, 0, 1, 2, 3, 4, 5, 6>;
-using IList = EL::List<int, 3, 5, 1, 6>;
-using List2 = EL::Slice<List1, IList>;
-
-using List3 = AL::List<0, 1, 2, 3, 4, 5, 6>;
-using List4 = AL::Slice<List3, IList>;
-void test() {
-  std::cout << "List2:\n" << List2{} << '\n';
-  std::cout << "List4:\n" << List4{} << '\n';
-}
-} // namespace SliceTest
-
-namespace TypeMap {
-using namespace ext;
-namespace Logic = ext::Logic;
-
-using Logic::IfElse;
-using Logic::IfElse_t;
-using Logic::IfElse_u;
-using Logic::IfElse_v;
-using Logic::IfElse_w;
-
-using Logic::And;
-using Logic::And_t;
-using Logic::And_u;
-using Logic::And_w;
-
-using Logic::Or;
-using Logic::Or_t;
-using Logic::Or_u;
-using Logic::Or_w;
-
-using Logic::Not;
-using Logic::Not_t;
-using Logic::Not_u;
-using Logic::Not_w;
-
-using Logic::Imply;
-using Logic::Imply_t;
-using Logic::Imply_u;
-using Logic::Imply_w;
-
-namespace detail {
-using Logic::False;
-}
-
-using Logic::areSame2;
-using Logic::areSame2_t;
-using Logic::areSame2_u;
-using Logic::areSame2_w;
-
-using Logic::areSame;
-using Logic::areSame_t;
-using Logic::areSame_u;
-using Logic::areSame_w;
-
-using Logic::Bool_t;
-using Logic::Type_t;
-using Logic::Value_t;
-using Values::Int_t;
-
-template<class...>
-struct TList10 {};
-
-template<class...>
-struct TList20 {};
-
-using List1 = TL::List<int, char, double>;
-
-using Array0 = TL::List<TL::List<int, double>, TL::List<char, short>>;
-using Array1 = MTL::EmptyLike<Array0>;
-void test() {
-  std::cout << "isMappingList = " << MTL::isList<TL::List<>> << '\n';
-  std::cout << "areSame2Lists = " << MTL::areSame2Lists<Array0, Array1> << '\n';
-  std::cout << "areSameLists = " << MTL::areSameLists<Array0, Array1> << '\n';
-
-  using Array2 = MTL::Erase<Array0, char>;
-  using Array3 = MTL::Set<Array0, unsigned int, char>;
-
-  using Array4 = MTL::Slice<Array3, TL::List<int, float, char>>;
-
-  using EList = EL::List<int, 4, 1, 3, 6, 3, 4>;
-  using EList1 = EL::SortT<Logic::isGreater_t, EList>;
-  std::cout << "EList1:\n" << EList1{} << '\n';
-  using List2 = TL::List<int, char, short, double, float, void, void*>;
-  using List3 = TL::EraseAt<List2, EL::List<int, 0, 5, 5, 0, 3, 6, 10>>;
-  using AList1 = AL::List<0, 1, 2, 3, 4, 5>;
-  using AList2 = AL::EraseAt<AList1, EL::List<int, 0, 5, 3, 10>>;
-  std::cout << "AList2\n" << AList2{} << '\n';
-  // TD<List3> z;
-
-  // TD<Array2> z;
-  // TD<At<Array0, unsigned int>> z;
-  using TList1 = TList10<int, char, double>;
-  using TList2 = TList20<short, bool, std::byte>;
-  using TList3 = TL::MakeLike<int, TList1>;
-  // TD<TList3> z;
-}
-}; // namespace TypeMap
-
 int main() {
   GeneralTest::test();
   MapTest::test();
@@ -2774,8 +2576,6 @@ int main() {
   ALIfAllExistsNone::test();
   ArgDispatch2::test();
   Cascade::test();
-  SliceTest::test();
-  TypeMap::test();
   Graph::test();
   return 0;
 }

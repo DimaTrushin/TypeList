@@ -21,6 +21,7 @@ add_executable(CppPlayground4 main.cpp
     Lists/MTList.h
     Lists/TFunction.h
     Lists/Tuple.h
+    Lists/CascadeCall.h
 )
 
 target_compile_features(CppPlayground4 PRIVATE cxx_std_23)
