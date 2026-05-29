@@ -80,7 +80,7 @@ template<class T>
 struct PrintImpl : ::Out<ReName<T>> {};
 
 template<class T>
-struct PrintTImpl : ::Out<ReNameAll<T>> {};
+struct PrintAImpl : ::Out<ReNameAll<T>> {};
 
 template<class T>
 struct PrintIImpl : ::Out<T> {};
@@ -90,7 +90,7 @@ template<class T>
 constexpr detail::PrintImpl<T> Print;
 
 template<class T>
-constexpr detail::PrintTImpl<T> PrintT;
+constexpr detail::PrintAImpl<T> PrintA;
 
 template<class T>
 constexpr detail::PrintIImpl<T> PrintI;
