@@ -2769,6 +2769,12 @@ template<class Fr, class S>
 constexpr State<Fr, Final> F(State<Fr, S>) {
   return State<Fr, Final>{};
 }
+
+template<class S>
+struct IntState {
+  using state_type = S;
+  S state;
+};
 } // namespace DSL
 
 using DSL::event;
@@ -3443,7 +3449,10 @@ struct AnyStateImpl {
 
 template<class TList>
 struct AnyStateImpl<TList, true> {
-  using type = TL::Convert<TL::PushFront1<EmptyState, TList>, std::variant>;
+  using ClearList = TL::Map<std::remove_cvref_t, TList>;
+  using ExtendList = TL::PushFront1<EmptyState, ClearList>;
+  using WrapList = TL::Map<DSL::IntState, ExtendList>;
+  using type = TL::Convert<WrapList, std::variant>;
 };
 
 template<class TList>
@@ -3509,16 +3518,16 @@ struct AutoEdgeTransitionUnPack<S, Edge, List<Args...>> {
   static constexpr auto action = EdgeOp::action_of<Edge>;
 
   static void leave_state(S& current) {
-    current = EmptyState{};
+    current = DSL::IntState<EmptyState>{};
   }
   template<class R>
   static void enter_state(S& current) { // need ctor args here
-    current = R{};
+    current = DSL::IntState<R>{};
   }
 
   static bool exec(S& current, Args... args) {
-    assert(std::get_if<F>(&current));
-    if (auto_call(guard, *std::get_if<F>(&current),
+    assert(std::get_if<DSL::IntState<F>>(&current));
+    if (auto_call(guard, std::get_if<DSL::IntState<F>>(&current)->state,
                   std::forward<Args>(args)...)) {
       leave_state(current);
       auto_call(action, std::forward<Args>(args)...);
@@ -3639,16 +3648,16 @@ struct EdgeTransitionUnpack<S, Edge, List<Args...>> {
   static constexpr auto action = EdgeOp::action_of<Edge>;
 
   static void leave_state(S& current) {
-    current = EmptyState{};
+    current = DSL::IntState<EmptyState>{};
   }
   template<class R>
   static void enter_state(S& current) { // need ctor args here
-    current = R{};
+    current = DSL::IntState<R>{};
   }
 
   static bool exec(S& current, Args... args) {
-    assert(std::get_if<F*>(&current));
-    if (auto_call(guard, *std::get_if<F>(&current),
+    assert(std::get_if<DSL::IntState<F>>(&current));
+    if (auto_call(guard, std::get_if<DSL::IntState<F>>(&current)->state,
                   std::forward<Args>(args)...)) {
       leave_state(current);
       auto_call(action, std::forward<Args>(args)...);
@@ -3739,7 +3748,9 @@ template<class State>
 struct IsStateVisitor {
   template<class S>
   bool operator()(S&&) const {
-    return areSimilar<State, S>;
+    using IPS = std::remove_cvref_t<S>;
+    using PS = typename IPS::state_type;
+    return areSimilar<State, PS>;
   }
 };
 
@@ -3749,9 +3760,11 @@ struct ProcessVisitor {
   }
   template<class F>
   int operator()(F&) const {
-    return auto_call(FullTransition<AState, F, E, Table>, astate, event);
+    using IPF = std::remove_cvref_t<F>;
+    using PF = typename IPF::state_type;
+    return auto_call(FullTransition<AState, PF, E, Table>, astate, event);
   }
-  int operator()(EmptyState&) const {
+  int operator()(DSL::IntState<EmptyState>&) const {
     return -1;
   }
 
@@ -3763,7 +3776,9 @@ template<class Finals>
 struct IsCompleteVisitor {
   template<class S>
   bool operator()(S&) const {
-    if constexpr (ContainsSimilar<Finals, S>) {
+    using IPS = std::remove_cvref_t<S>;
+    using PS = typename IPS::state_type;
+    if constexpr (ContainsSimilar<Finals, PS>) {
       return true;
     } else {
       return false;
@@ -3834,8 +3849,9 @@ public:
   int start(State&& s) {
     using PState = std::remove_cvref_t<State>;
     if constexpr (ContainsSimilar<States, PState>) {
-      state_ = std::forward<State>(s);
-      return processAutoTransition<PState>();
+      using IPState = DSL::IntState<PState>;
+      state_ = IPState{std::forward<PState>(s)};
+      return processAutoTransition<IPState>();
     } else {
       return -1;
     }
@@ -3856,7 +3872,7 @@ public:
   }
 
   bool isStarted() const {
-    return !holds_alternative<EmptyState>(state_);
+    return !holds_alternative<DSL::IntState<EmptyState>>(state_);
   }
 
 private:
@@ -3866,7 +3882,7 @@ private:
     return auto_call(AutoFullTransition<AState, PState, AutoTable>, state_);
   }
 
-  AState state_ = EmptyState{};
+  AState state_ = DSL::IntState<EmptyState>{};
 };
 } // namespace detail
 
@@ -3950,7 +3966,7 @@ using InternalState = AnyState<Vertices>;
 using CurrentState = S<3>;
 using TargetState = S<3>;
 using CurrentEvent = E<2>;
-static InternalState s = CurrentState{};
+static InternalState s = DSL::IntState<CurrentState>{};
 static CurrentEvent e{1};
 
 template<int ind>
@@ -3965,7 +3981,7 @@ void test() {
   int res = -1;
   res = std::visit(
       detail::ProcessVisitor<FullTable, InternalState, CurrentEvent>(s, e), s);
-  TargetState* ptr = std::get_if<TargetState>(&s);
+  DSL::IntState<TargetState>* ptr = std::get_if<DSL::IntState<TargetState>>(&s);
   std::cout << "\nTest\n";
   std::cout << "res = " << res << '\n';
   std::cout << "ptr = " << ptr << '\n';
