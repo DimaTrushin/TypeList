@@ -3366,6 +3366,70 @@ struct isDAG_w : isDAG_t<typename WTable::type> {};
 template<class WTable>
 constexpr bool isDAG_u = isDAG_w<WTable>::value;
 
+namespace detail {
+template<class Table, class F, bool isCorrect = isEdgeList<Table>>
+struct hasValidAutoEdgesAtImpl {
+  static_assert(
+      isEdgeList<Table>,
+      "The first argument of hasValidAutoEdgesAt MUST be a list of edges!");
+};
+
+template<class Table, class F>
+struct hasValidAutoEdgesAtImpl<Table, F, true> {
+  using AutoEdgesAtF = EdgesFromBy<Table, F, void>;
+  using value_type = bool;
+
+  template<class Edge>
+  struct hasNonTrivialGuard_t {
+    using Guard_t = EdgeOp::guard_of_t<Edge>;
+    using TrGuard_t = Values::MakeValue<DSL::detail::always_true>;
+    static constexpr value_type value = areSame2<Guard_t, TrGuard_t>;
+  };
+  static constexpr bool value =
+      Imply<(TL::Size<AutoEdgesAtF> > 1),
+            TL::ifAll<hasNonTrivialGuard_t, AutoEdgesAtF>>;
+};
+} // namespace detail
+
+template<class Table, class F>
+struct hasValidAutoEdgesAt_t : detail::hasValidAutoEdgesAtImpl<Table, F> {};
+
+template<class Table, class F>
+constexpr bool hasValidAutoEdgesAt = hasValidAutoEdgesAt_t<Table, F>::value;
+
+template<class WTable, class WF>
+struct hasValidAutoEdgesAt_w
+    : hasValidAutoEdgesAt_t<typename WTable::type, typename WF::type> {};
+
+template<class WTable, class WF>
+constexpr bool hasValidAutoEdgesAt_u = hasValidAutoEdgesAt_w<WTable, WF>::value;
+
+namespace detail {
+template<class Table, bool isCorrect = isEdgeList<Table>>
+struct hasValidAutoEdgesImpl {};
+
+template<class Table>
+struct hasValidAutoEdgesImpl<Table, true> {
+  using Vertices = ExtractStates<Table>;
+  template<class S>
+  using hasValidEdgesAt = hasValidAutoEdgesAt_t<Table, S>;
+  using value_type = bool;
+  static constexpr value_type value = TL::ifAll<hasValidEdgesAt, Vertices>;
+};
+} // namespace detail
+
+template<class Table>
+struct hasValidAutoEdges_t : detail::hasValidAutoEdgesImpl<Table> {};
+
+template<class Table>
+constexpr bool hasValidAutoEdges = hasValidAutoEdges_t<Table>::value;
+
+template<class WTable>
+struct hasValidAutoEdges_w : hasValidAutoEdges_t<typename WTable::type> {};
+
+template<class WTable>
+constexpr bool hasValidAutoEdges_u = hasValidAutoEdges_w<WTable>::value;
+
 //////
 
 // MUST be private in a state machine class
@@ -3712,7 +3776,9 @@ struct CheckTableImpl {
   using HasUniqueInitial = hasUniqueInitial_t<Table>;
   using HasFinal = hasFinal_t<Table>;
   using NoAutoLoops = isDAG_t<AutoTable>;
-  using IsCorrect = And_w<HasUniqueInitial, HasFinal, NoAutoLoops>;
+  using HasValidAutoEdges = hasValidAutoEdges_t<AutoTable>;
+  using IsCorrect =
+      And_w<HasUniqueInitial, HasFinal, NoAutoLoops, HasValidAutoEdges>;
   using value_type = bool;
   static constexpr value_type value = IsCorrect::value;
 };
@@ -3881,33 +3947,19 @@ using Vertices = ExtractStates<FullTable>;
 
 using InternalState = AnyState<Vertices>;
 
-template<class Table, class E>
-struct StateVisitor {
-  using AutoTable = TL::Filter<isAutoEdge_t, Table>;
-  using Vertices = ExtractStates<Table>;
-  using AState = AnyState<Vertices>;
-
-  StateVisitor(AState& astate, E& event) : astate(astate), event(event) {
-  }
-  template<class F>
-  int operator()(F&) const {
-    // return lambda callable instead of making action
-    return auto_call(FullTransition<AState, F, E, Table>, astate, event);
-    ;
-  }
-  int operator()(EmptyState& state) const {
-    return -1;
-  }
-
-  AState& astate;
-  E& event;
-};
-
 using CurrentState = S<3>;
 using TargetState = S<3>;
 using CurrentEvent = E<2>;
 static InternalState s = CurrentState{};
 static CurrentEvent e{1};
+
+template<int ind>
+struct PrintValid {
+  void operator()() const noexcept {
+    std::cout << "hasValidEdgesAt = "
+              << hasValidAutoEdgesAt<FullTable, S<ind>> << '\n';
+  }
+};
 
 void test() {
   int res = -1;
@@ -3942,6 +3994,11 @@ void test() {
   std::cout << "isState = " << sm.isState<S<4>>() << '\n';
   std::cout << "isComplete = " << sm.isComplete() << '\n';
   std::cout << "isStarted = " << sm.isStarted() << '\n';
+
+  using Loop::From;
+  using Loop::To;
+  Loop::For<From{0}, To{5}>::Do<PrintValid>();
+  std::cout << "hasValidAutoEdges = " << hasValidAutoEdges<FullTable> << '\n';
 }
 
 } // namespace Edges
