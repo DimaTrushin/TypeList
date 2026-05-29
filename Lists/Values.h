@@ -90,7 +90,7 @@ struct hasType_w : hasType_t<typename W::type> {};
 template<class W>
 constexpr bool hasType_u = hasType_w<W>::value;
 //--------------------------------------------------------------------------------
-// hasType
+// hasListTemplateType
 //--------------------------------------------------------------------------------
 
 namespace detail {
