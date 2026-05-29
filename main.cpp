@@ -1565,61 +1565,10 @@ void test() {
 }
 } // namespace Cascade
 
-namespace RecurrentCall {
-using namespace ext;
-
-namespace detail {
-template<class FList, int fsize = AL::Size<FList>,
-         bool isCorrect = AL::isList<FList>>
-struct CascadeImpl {
-  static_assert(AL::isList<FList>,
-                "The template argument of cascade MUST be an element list of "
-                "functions returning bool!");
-};
-
-template<class FList, int fsize>
-struct CascadeImpl<FList, fsize, true> {
-  template<class... Args>
-  static int call(Args&&... args) {
-    if (auto_call(AL::Front<FList>, std::forward<Args>(args)...))
-      return 0;
-    using FList1 = AL::PopFront<FList>;
-    int res = CascadeImpl<FList1, AL::Size<FList1>, true>::call(
-        std::forward<Args>(args)...);
-    return (res == -1 ? -1 : res + 1);
-  }
-};
-
-template<class FList>
-struct CascadeImpl<FList, 1, true> {
-  template<class... Args>
-  static int call(Args&&... args) {
-    return static_cast<int>(
-               auto_call(AL::Front<FList>, std::forward<Args>(args)...)) -
-           1;
-  }
-};
-
-template<class FList>
-struct CascadeImpl<FList, 0, true> {
-  template<class... Args>
-  static int call(Args&&...) {
-    return -1;
-  }
-};
-} // namespace detail
-
-template<class FList, class... Args>
-int cascade_call(Args&&... args) {
-  return detail::CascadeImpl<FList>::call(std::forward<Args>(args)...);
-}
-
-} // namespace RecurrentCall
-
 namespace Graph {
 using namespace ext;
-using Cascade::cascade_auto_call;
-using Cascade::cascade_call;
+using Fun::cascade_auto_call;
+using Fun::cascade_call;
 
 inline namespace v2 {
 
@@ -2014,7 +1963,7 @@ template<class TList, class S>
 using AutoEdges = typename OutEdgesImpl<TList, S, void>::type;
 
 // MUST be private in a state machine class
-struct EmptyVertex {};
+struct EmptyState {};
 
 template<class TList, bool isCorrect = TL::isList<TList>>
 struct AnyVertexImpl {
@@ -2024,7 +1973,7 @@ struct AnyVertexImpl {
 
 template<class TList>
 struct AnyVertexImpl<TList, true> {
-  using type = TL::Convert<TL::PushFront1<EmptyVertex, TList>, std::variant>;
+  using type = TL::Convert<TL::PushFront1<EmptyState, TList>, std::variant>;
 };
 
 template<class TList>
@@ -2099,7 +2048,7 @@ struct AutoFunctionUnPack<S, F, List<Args...>, Edge> {
   // unpack
   // exec
   static void leave_state(S& current) {
-    current = EmptyVertex{};
+    current = EmptyState{};
   }
   template<class R>
   static void enter_state(S& current) { // need ctor args here
@@ -2233,7 +2182,7 @@ struct FunctionUnpack<S, F, List<Args...>, Edge> {
   using D = TL::At<Edge, 2>;
 
   static void leave_state(S& current) {
-    current = EmptyVertex{};
+    current = EmptyState{};
   }
   template<class R>
   static void enter_state(S& current) { // need ctor args here
@@ -2276,11 +2225,9 @@ struct EdgeTransitionUnpack<S, F, List<Args...>, AutoArgList, Edge, AutoEdges> {
   using D = TL::At<Edge, 2>;
 
   static bool exec(S& current, Args... args) {
-    std::cout << "EdgeTransition\n";
     if (Function<S, F, ArgList, Edge>(current, std::forward<Args>(args)...)) {
       int res = auto_call(EdgeListAutoTransition<S, D, AutoArgList, AutoEdges>,
                           current, std::forward<Args>(args)...);
-      std::cout << "exec.res = " << res << '\n';
       return true;
     }
     return false;
@@ -2512,6 +2459,41 @@ using CurrentState = S<3>;
 using TargetState = S<3>;
 using CurrentEvent = E<2>;
 
+template<class Table, class E>
+struct StateVisitor {
+  using AutoTable = TL::Filter<isAutoEdge_t, Table>;
+
+  using ListInit = ExtractInitV<Table>;
+  using ListFinal = ExtractFinalV<Table>;
+  using Vertices = ExtractVertices<Table>;
+
+  using AnyState = AnyVertex<Vertices>;
+
+  using FullEdgeMap = MakeEdgeMap<Table, Vertices>;
+  using AutoEdgeMap = MakeEdgeMap<AutoTable, Vertices>;
+
+  using AutoArgs = ArgListOf<AutoTable>;
+  using AutoArgsNoV = RemoveFromArgs<AutoArgs, Vertices>;
+
+  StateVisitor(AnyState& astate, const E& event)
+      : astate(astate), event(event) {
+  }
+  template<class F>
+  int operator()(F&) const {
+    // return lambda callable instead of making action
+    return auto_call(EdgeListTransition<AnyState, F, E, FullEdgeMap,
+                                        AutoArgsNoV, AutoEdgeMap>,
+                     astate, event);
+    ;
+  }
+  int operator()(EmptyState& state) const {
+    return -1;
+  }
+
+  AnyState& astate;
+  const E& event;
+};
+
 void subtest() {
   std::cout << "Init size = " << TL::Size<ListInit> << '\n';
   std::cout << "Final size = " << TL::Size<ListFinal> << '\n';
@@ -2520,9 +2502,8 @@ void subtest() {
   // manual test of transitions
 
   AnyState state = CurrentState{};
-  int res = auto_call(EdgeListTransition<AnyState, CurrentState, CurrentEvent,
-                                         FullEdgeMap, AutoArgsNoV, AutoEdgeMap>,
-                      state, CurrentEvent{1});
+  CurrentEvent e{1};
+  int res = std::visit(StateVisitor<FullTable, CurrentEvent>(state, e), state);
   TargetState* ptr = std::get_if<TargetState>(&state);
   std::cout << "res = " << res << '\n';
   std::cout << "ptr = " << ptr << '\n';
@@ -2539,8 +2520,6 @@ void test() {
   static constexpr auto x0 = state<Node1>(Event1{})[is_true] / action =
                                  state<Node2>;
   using T0 = PackInType_t<x0>;
-  static constexpr auto t0 = PackInType_v<x0>;
-  // TD<Values::TypeOf<t0>> z;
 
   auto x1 = state<Node1>(Event1{}) / action = state<Node2>;
   auto x2 = state<Node1>[is_true] / action = state<Node2>;
@@ -2559,6 +2538,1148 @@ void test() {
 }
 } // namespace Graph
 
+namespace Edges {
+
+using namespace ext;
+using Values::Bool_t;
+using Values::Int_t;
+using Values::Value_t;
+using namespace Logic;
+
+using Fun::auto_call;
+using Fun::cascade_auto_call;
+using Fun::cascade_call;
+
+using TFun::Compose;
+
+using Values::Apply;
+using Values::Apply_t;
+using Values::ForgetT;
+using Values::ForgetV;
+using Values::Get;
+using Values::Tuple;
+
+namespace FunL {
+// Function List Helpers
+namespace detail {
+template<class T, class Flag = void>
+struct hasUniqueOperatorImpl : Bool_t<false> {};
+
+template<class T>
+struct hasUniqueOperatorImpl<T, ForgetV<&T::operator()>> : Bool_t<true> {};
+
+} // namespace detail
+
+template<class T>
+struct hasUniqueOperator_t : detail::hasUniqueOperatorImpl<T> {};
+
+template<class T>
+constexpr bool hasUniqueOperator = hasUniqueOperator_t<T>::value;
+
+template<class WT>
+struct hasUniqueOperator_w : hasUniqueOperator_t<typename WT::type> {};
+
+template<class WT>
+constexpr bool hasUniqueOperator_u = hasUniqueOperator_w<WT>::value;
+
+namespace detail {
+template<class T>
+struct isFunctionImpl : Bool_t<false> {};
+
+template<class R, class... Args>
+struct isFunctionImpl<R(Args...)> : Bool_t<true> {};
+
+template<class R, class... Args>
+struct isFunctionImpl<R(Args...) noexcept> : Bool_t<true> {};
+
+template<class R, class... Args>
+struct isFunctionImpl<R (*)(Args...)> : Bool_t<true> {};
+
+template<class R, class... Args>
+struct isFunctionImpl<R (*)(Args...) noexcept> : Bool_t<true> {};
+} // namespace detail
+
+template<class T>
+struct isFunction_t : detail::isFunctionImpl<T> {};
+
+template<class T>
+constexpr bool isFunction = isFunction_t<T>::value;
+
+template<class WT>
+struct isFunction_w : isFunction_t<typename WT::type> {};
+
+template<class WT>
+constexpr bool isFunction_u = isFunction_w<WT>::value;
+
+template<auto f>
+struct isUniqueFunctionF_t : detail::isFunctionImpl<Values::TypeOf<f>> {};
+
+template<auto f>
+constexpr bool isUniqueFunctionF = isUniqueFunctionF_t<f>::value;
+
+template<class WF>
+struct isUniqueFunctionF_w : isUniqueFunctionF_t<WF::value> {};
+
+template<class WF>
+constexpr bool isUniqueFunctionF_u = isUniqueFunctionF_w<WF>::value;
+
+template<class T>
+struct isUniquelyCallable_t : Or_w<isFunction_t<T>, hasUniqueOperator_t<T>> {};
+
+template<class T>
+constexpr bool isUniquelyCallable = isUniquelyCallable_t<T>::value;
+
+template<class WT>
+struct isUniquelyCallable_w : isUniquelyCallable_t<typename WT::type> {};
+
+template<class WT>
+constexpr bool isUniquelyCallable_u = isUniquelyCallable_w<WT>::value;
+
+template<class FList>
+struct ExtractArgs_t {
+  using type = TL::NoDuplicates<TL::Join<TL::Map<Fun::ArgsOf, FList>>>;
+};
+
+template<class FList>
+using ExtractArgs = typename ExtractArgs_t<FList>::type;
+} // namespace FunL
+
+namespace DSL {
+
+namespace detail {
+constexpr bool always_true() noexcept {
+  return true;
+}
+
+constexpr void do_nothing() noexcept {
+}
+} // namespace detail
+
+template<class F, class S, class E, class G, class A, class D, class S1>
+struct Edge {
+  G guard;
+  A action;
+};
+
+namespace detail {
+template<class E, auto edge>
+struct PackInTypeImpl {
+  static_assert(Logic::False<E>,
+                "The argument of PackInType MUST be and Edge<...>!");
+};
+
+template<class F, class S, class E, class G, class A, class D, class S1,
+         Edge<F, S, E, G, A, D, S1> edge>
+struct PackInTypeImpl<Edge<F, S, E, G, A, D, S1>, edge> {
+  using value_type =
+      TL::List<F, S, E, Value_t<G, edge.guard>, Value_t<A, edge.action>, D, S1>;
+  static constexpr auto value = value_type{};
+};
+} // namespace detail
+
+template<auto edge>
+struct PackInType : detail::PackInTypeImpl<Values::TypeOf<edge>, edge> {};
+
+template<class F, class S>
+struct State;
+
+template<class F, class S, class E, class G, class A>
+struct StateEventArrow {
+  template<class D, class S1>
+  constexpr Edge<F, S, E, G, A, D, S1> operator=(State<D, S1>) const noexcept {
+    return {guard, action};
+  }
+  G guard;
+  A action;
+};
+
+template<class F, class S, class E, class G>
+struct StateEventCond {
+  template<class A>
+  constexpr StateEventArrow<F, S, E, G, A> operator/(A action) const noexcept {
+    return {guard, action};
+  }
+  template<class D, class S1>
+  constexpr Edge<F, S, E, G, void (*)(), D, S1>
+  operator=(State<D, S1>) const noexcept {
+    return {guard, &detail::do_nothing};
+  }
+  G guard;
+};
+
+template<class F, class S, class E>
+struct StateEvent {
+  template<class G>
+  constexpr StateEventCond<F, S, E, G> operator[](G guard) const noexcept {
+    return {guard};
+  }
+  template<class A>
+  constexpr StateEventArrow<F, S, E, bool (*)(), A>
+  operator/(A action) const noexcept {
+    return {&detail::always_true, action};
+  }
+  template<class D, class S1>
+  constexpr Edge<F, S, E, bool (*)(), void (*)(), D, S1>
+  operator=(State<D, S1>) const noexcept {
+    return {&detail::always_true, &detail::do_nothing};
+  }
+};
+
+struct Initial;
+struct Final;
+struct Regular;
+
+using StateStatusList = TL::List<Initial, Final, Regular>;
+
+template<class E>
+struct Event {};
+
+template<class E>
+constexpr Event<E> event = {};
+
+template<class F, class S>
+struct State {
+  constexpr State<F, Initial> operator*() const noexcept {
+    return State<F, Initial>{};
+  }
+  template<class E>
+  constexpr StateEvent<F, S, E> operator()(Event<E>) const noexcept {
+    return StateEvent<F, S, E>{};
+  }
+  template<class G>
+  constexpr StateEventCond<F, S, void, G> operator[](G guard) const noexcept {
+    return {guard};
+  }
+  template<class A>
+  constexpr StateEventArrow<F, S, void, bool (*)(), A>
+  operator/(A action) const noexcept {
+    return {&detail::always_true, action};
+  }
+  template<class D, class S1>
+  constexpr Edge<F, S, void, bool (*)(), void (*)(), D, S1>
+  operator=(State<D, S1>) const noexcept {
+    return {&detail::always_true, &detail::do_nothing};
+  }
+};
+
+template<class F, class Status = Regular>
+constexpr State<F, Regular> state = {};
+
+template<class Fr, class S>
+constexpr State<Fr, Final> F(State<Fr, S>) {
+  return State<Fr, Final>{};
+}
+} // namespace DSL
+
+using DSL::event;
+using DSL::state;
+
+// 0 -- Source, 1 -- Source Status, 2 -- Event, 3 -- Guard_t, 4 -- Action_t,
+// 5 -- Destination, 6 -- Destination Status
+// Edge<class F, class S, class E, class G, class A, class D, class S1>
+
+namespace EdgeOp {
+template<class List>
+using SourceOf_t = TL::At_t<List, 0>;
+
+template<class List>
+using SourceOf = typename SourceOf_t<List>::type;
+
+template<class List>
+using SourceStatusOf_t = TL::At_t<List, 1>;
+
+template<class List>
+using SourceStatusOf = typename SourceStatusOf_t<List>::type;
+
+template<class List>
+using EventOf_t = TL::At_t<List, 2>;
+
+template<class List>
+using EventOf = typename EventOf_t<List>::type;
+
+template<class List>
+using GuardNode_t = TL::At_t<List, 3>;
+
+template<class List>
+using GuardNode = typename GuardNode_t<List>::type;
+
+template<class List>
+using GuardTypeOf_t = Type_t<typename GuardNode<List>::value_type>;
+
+template<class List>
+using GuardTypeOf = typename GuardTypeOf_t<List>::type;
+
+template<class List>
+using guard_of_t = GuardNode<List>;
+
+template<class List>
+constexpr auto guard_of = guard_of_t<List>::value;
+
+template<class List>
+using ActionNode_t = TL::At_t<List, 4>;
+
+template<class List>
+using ActionNode = typename ActionNode_t<List>::type;
+
+template<class List>
+using ActionTypeOf_t = Type_t<typename ActionNode<List>::value_type>;
+
+template<class List>
+using ActionTypeOf = typename ActionTypeOf_t<List>::type;
+
+template<class List>
+using action_of_t = ActionNode<List>;
+
+template<class List>
+constexpr auto action_of = action_of_t<List>::value;
+
+template<class List>
+using TargetOf_t = TL::At_t<List, 5>;
+
+template<class List>
+using TargetOf = typename TargetOf_t<List>::type;
+
+template<class List>
+using TargetStatusOf_t = TL::At_t<List, 6>;
+
+template<class List>
+using TargetStatusOf = typename TargetStatusOf_t<List>::type;
+} // namespace EdgeOp
+
+namespace detail {
+template<class T>
+struct RemoveCVRecImpl;
+}
+
+template<class T>
+struct RemoveCVRec_t : detail::RemoveCVRecImpl<T> {};
+
+template<class T>
+using RemoveCVRec = typename RemoveCVRec_t<T>::type;
+
+template<class WT>
+struct RemoveCVRec_w : RemoveCVRec_t<typename WT::type> {};
+
+template<class WT>
+using RemoveCVRec_u = typename RemoveCVRec_w<WT>::type;
+
+namespace detail {
+template<class T>
+struct RemoveCVRecImpl {
+  using type = std::remove_cv_t<T>;
+};
+
+template<template<class...> class TList, class... Ts>
+struct RemoveCVRecImpl<const TList<Ts...>> {
+  using type = TList<RemoveCVRec<Ts>...>;
+};
+
+template<template<class...> class TList, class... Ts>
+struct RemoveCVRecImpl<TList<Ts...>> {
+  using type = TList<RemoveCVRec<Ts>...>;
+};
+} // namespace detail
+
+template<class Edge>
+struct isAutoEdge_t : areSame2_t<EdgeOp::EventOf<Edge>, void> {};
+
+template<class Edge>
+constexpr bool isAutoEdge = isAutoEdge_t<Edge>::value;
+
+template<class T>
+struct isInitial_t : std::is_same<std::remove_cv_t<T>, DSL::Initial> {};
+template<class T>
+struct isRegular_t : std::is_same<std::remove_cv_t<T>, DSL::Regular> {};
+template<class T>
+struct isFinal_t : std::is_same<std::remove_cv_t<T>, DSL::Final> {};
+
+template<class T>
+struct hasInitialSource : isInitial_t<EdgeOp::SourceStatusOf<T>> {};
+template<class T>
+struct hasInitialTarget : isInitial_t<EdgeOp::TargetStatusOf<T>> {};
+
+template<class T>
+struct hasFinalSource : isFinal_t<EdgeOp::SourceStatusOf<T>> {};
+template<class T>
+struct hasFinalTarget : isFinal_t<EdgeOp::TargetStatusOf<T>> {};
+
+template<class Table>
+struct ExtractInitV_t {
+  using ListInitS =
+      TL::Map<EdgeOp::SourceOf, TL::Filter<hasInitialSource, Table>>;
+  using ListInitT =
+      TL::Map<EdgeOp::TargetOf, TL::Filter<hasInitialTarget, Table>>;
+  using type = TL::NoDuplicates<TL::Merge2<ListInitS, ListInitT>>;
+};
+
+template<class Table>
+using ExtractInitV = typename ExtractInitV_t<Table>::type;
+
+template<class Table>
+struct ExtractFinalV_t {
+  using ListFinalS =
+      TL::Map<EdgeOp::SourceOf, TL::Filter<hasFinalSource, Table>>;
+  using ListFinalT =
+      TL::Map<EdgeOp::TargetOf, TL::Filter<hasFinalTarget, Table>>;
+  using type = TL::NoDuplicates<TL::Merge2<ListFinalS, ListFinalT>>;
+};
+
+template<class Table>
+using ExtractFinalV = typename ExtractFinalV_t<Table>::type;
+
+template<class Table>
+struct ExtractVertices_t {
+  using ListSources = TL::NoDuplicates<TL::Map<EdgeOp::SourceOf, Table>>;
+  using ListTargets = TL::NoDuplicates<TL::Map<EdgeOp::TargetOf, Table>>;
+  using type = TL::NoDuplicates<TL::Merge2<ListSources, ListTargets>>;
+};
+
+template<class Table>
+using ExtractVertices = typename ExtractVertices_t<Table>::type;
+
+template<class Table>
+struct ExtractGuards_t {
+  using type =
+      AL::FromTList<TL::NoDuplicates<TL::Map<EdgeOp::guard_of_t, Table>>>;
+};
+
+template<class Table>
+using ExtractGuards = typename ExtractGuards_t<Table>::type;
+
+template<class Table>
+struct ExtractGuardTypes_t {
+  using type = TL::NoDuplicates<TL::Map<EdgeOp::GuardTypeOf, Table>>;
+};
+
+template<class Table>
+using ExtractGuardTypes = typename ExtractGuardTypes_t<Table>::type;
+
+template<class Table>
+struct ExtractGuardArgs_t {
+  using Guards = ExtractGuardTypes<Table>;
+  using type = FunL::ExtractArgs<Guards>;
+};
+
+template<class Table>
+using ExtractGuardArgs = typename ExtractGuardArgs_t<Table>::type;
+
+template<class Table>
+struct ExtractActions_t {
+  using type =
+      AL::FromTList<TL::NoDuplicates<TL::Map<EdgeOp::action_of_t, Table>>>;
+};
+
+template<class Table>
+using ExtractActions = typename ExtractActions_t<Table>::type;
+
+template<class Table>
+struct ExtractActionTypes_t {
+  using type = TL::NoDuplicates<TL::Map<EdgeOp::ActionTypeOf, Table>>;
+};
+
+template<class Table>
+using ExtractActionTypes = typename ExtractActionTypes_t<Table>::type;
+
+template<class Table>
+struct ExtractActionArgs_t {
+  using Actions = ExtractActionTypes<Table>;
+  using type = FunL::ExtractArgs<Actions>;
+};
+
+template<class Table>
+using ExtractActionArgs = typename ExtractActionArgs_t<Table>::type;
+
+template<class Table>
+struct ExtractArgs_t {
+  using GuardTypeList = ExtractGuardTypes<Table>;
+  using ActionTypeList = ExtractActionTypes<Table>;
+  using FList = TL::Merge2<GuardTypeList, ActionTypeList>;
+  using type = FunL::ExtractArgs<FList>;
+};
+
+template<class Table>
+using ExtractArgs = typename ExtractArgs_t<Table>::type;
+
+template<class TList>
+struct MakeNonConstLRef_t {
+  using NoCVRefList = TL::Map<std::remove_cvref_t, TList>;
+  using RefList = TL::Map<std::add_lvalue_reference_t, NoCVRefList>;
+  using type = TL::NoDuplicates<RefList>;
+};
+
+template<class TList>
+using MakeNonConstLRef = typename MakeNonConstLRef_t<TList>::type;
+
+template<class Table>
+using ExtractArgRefs = MakeNonConstLRef<ExtractArgs<Table>>;
+
+template<class Table>
+using ExtractGuardLRefArgs = MakeNonConstLRef<ExtractGuardArgs<Table>>;
+
+template<class Table>
+using ExtractActionLRefArgs = MakeNonConstLRef<ExtractActionArgs<Table>>;
+
+//////
+
+////////
+///
+///
+///
+
+namespace detail {
+template<class Edge>
+struct isEdgeImpl {
+  using IsList = TL::isList_t<Edge>;
+  using IsCorrectSize = isEqual_w<TL::Size_t<Edge>, Int_t<7>>;
+  using IsSourceStatusCorrect = TL::Contains_w<Type_t<DSL::StateStatusList>,
+                                               EdgeOp::SourceStatusOf_t<Edge>>;
+  using IsTargetStatusCorrect = TL::Contains_w<Type_t<DSL::StateStatusList>,
+                                               EdgeOp::TargetStatusOf_t<Edge>>;
+  using IsGuardCorrect =
+      And_w<Values::isValue_w<EdgeOp::GuardNode_t<Edge>>,
+            FunL::isUniquelyCallable_w<EdgeOp::GuardTypeOf_t<Edge>>>;
+  using IsActionCorrect =
+      And_w<Values::isValue_w<EdgeOp::ActionNode_t<Edge>>,
+            FunL::isUniquelyCallable_w<EdgeOp::ActionTypeOf_t<Edge>>>;
+  using IsCorrect =
+      And_w<IsList, IsCorrectSize, IsSourceStatusCorrect, IsTargetStatusCorrect,
+            IsGuardCorrect, IsActionCorrect>;
+  using value_type = bool;
+  static constexpr value_type value = IsCorrect::value;
+};
+} // namespace detail
+
+template<class Edge>
+struct isEdge_t : detail::isEdgeImpl<Edge> {};
+
+template<class Edge>
+constexpr bool isEdge = isEdge_t<Edge>::value;
+
+template<class WEdge>
+struct isEdge_w : isEdge_t<typename WEdge::type> {};
+
+template<class WEdge>
+constexpr bool isEdge_u = isEdge_w<WEdge>::value;
+
+template<class TList>
+struct isEdgeList_t : TL::ifAll_t<isEdge_t, TList> {};
+
+template<class TList>
+constexpr bool isEdgeList = isEdgeList_t<TList>::value;
+
+template<class WList>
+struct isEdgeList_w : isEdgeList_t<typename WList::type> {};
+
+template<class WList>
+constexpr bool isEdgeList_u = isEdgeList_w<WList>::value;
+
+template<class Table>
+struct hasUniqueInitial_t
+    : isEqual_w<TL::Size_w<ExtractInitV_t<Table>>, Int_t<1>> {};
+
+template<class Table>
+constexpr bool hasUniqueInitial = hasUniqueInitial_t<Table>::value;
+
+template<class WTable>
+struct hasUniqueInitial_w : hasUniqueInitial_t<typename WTable::type> {};
+
+template<class WTable>
+constexpr bool hasUniqueInitial_u = hasUniqueInitial_w<WTable>::value;
+
+template<class Table>
+struct hasFinal_t : TL::Not_w<TL::isEmpty_w<ExtractFinalV_t<Table>>> {};
+
+template<class Table>
+constexpr bool hasFinal = hasFinal_t<Table>::value;
+
+template<class WTable>
+struct hasFinal_w : hasFinal_t<typename WTable::type> {};
+
+template<class WTable>
+constexpr bool hasFinal_u = hasFinal_w<WTable>::value;
+
+namespace detail {
+
+template<class TList, class V>
+struct EdgesFromCheckImpl {
+  using IsCorrect = isEdgeList_t<TList>;
+  using value_type = bool;
+  static constexpr value_type value = IsCorrect::value;
+};
+
+template<class TList, class V>
+constexpr bool EdgesFromCheck = EdgesFromCheckImpl<TList, V>::value;
+
+template<class TList, class V, bool isCorrect = EdgesFromCheck<TList, V>>
+struct EdgesFromImpl {
+  static_assert(isEdgeList<TList>,
+                "The first argument of EdgesFrom MUST be an edge list!");
+};
+
+template<class TList, class V>
+struct EdgesFromImpl<TList, V, true> {
+  template<class Edge>
+  using isSourceV_t = areSame2_t<EdgeOp::SourceOf<Edge>, V>;
+  using type = TL::Filter<isSourceV_t, TList>;
+};
+} // namespace detail
+
+template<class TList, class V>
+struct EdgesFrom_t : detail::EdgesFromImpl<TList, V> {};
+
+template<class TList, class V>
+using EdgesFrom = typename EdgesFrom_t<TList, V>::type;
+
+template<class WList, class WV>
+struct EdgesFrom_w : EdgesFrom_t<typename WList::type, typename WV::type> {};
+
+template<class WList, class WV>
+using EdgesFrom_u = typename EdgesFrom_w<WList, WV>::type;
+
+namespace detail {
+template<class TList, class E, bool isCorrect = isEdgeList<TList>>
+struct EdgesByImpl {
+  static_assert(isEdgeList<TList>,
+                "The first argument of EdgesBy MUST be an edge list!");
+};
+
+template<class TList, class E>
+struct EdgesByImpl<TList, E, true> {
+  template<class Edge>
+  using isEventE_t = areSame2_t<EdgeOp::EventOf<Edge>, E>;
+  using type = TL::Filter<isEventE_t, TList>;
+};
+} // namespace detail
+
+template<class TList, class E>
+struct EdgesBy_t : detail::EdgesByImpl<TList, E> {};
+
+template<class TList, class E>
+using EdgesBy = typename EdgesBy_t<TList, E>::type;
+
+template<class WList, class WE>
+struct EdgesBy_w : EdgesBy_t<typename WList::type, typename WE::type> {};
+
+template<class WList, class WE>
+using EdgesBy_u = typename EdgesBy_w<WList, WE>::type;
+
+template<class TList, class S, class E>
+struct EdgesFromBy_t : EdgesBy_t<EdgesFrom<TList, S>, E> {};
+
+template<class TList, class S, class E>
+using EdgesFromBy = typename EdgesFromBy_t<TList, S, E>::type;
+
+template<class WList, class WS, class WE>
+struct EdgesFromBy_w : EdgesFromBy_t<typename WList::type, typename WS::type,
+                                     typename WE::type> {};
+
+template<class WList, class WS, class WE>
+using EdgesFromBy_u = typename EdgesFromBy_w<WList, WS, WE>::type;
+
+template<class FTable, class S, class E>
+struct FromByAutoArgs_t {
+  using Vertices = ExtractVertices<FTable>;
+  using AutoEdges = TL::Filter<isAutoEdge_t, FTable>;
+  using EdgesFromSByE = EdgesFromBy<FTable, S, E>;
+  using AllArgs = ExtractArgs<TL::Merge2<EdgesFromSByE, AutoEdges>>;
+  using type = TL::Diff<AllArgs, Vertices>;
+};
+
+template<class FTable, class S, class E>
+using FromByAutoArgs = typename FromByAutoArgs_t<FTable, S, E>::type;
+
+template<class FTable, class S, class E>
+struct FromByAutoArgRefs_t {
+  using ArgList = FromByAutoArgs<FTable, S, E>;
+  using type = MakeNonConstLRef<ArgList>;
+};
+
+template<class FTable, class S, class E>
+using FromByAutoArgRefs = typename FromByAutoArgRefs_t<FTable, S, E>::type;
+
+template<class FTable>
+struct AllAutoArgs_t {
+  using Vertices = ExtractVertices<FTable>;
+  using AutoEdges = TL::Filter<isAutoEdge_t, FTable>;
+  using AllArgs = ExtractArgs<AutoEdges>;
+  using type = TL::Diff<AllArgs, Vertices>;
+};
+
+template<class FTable>
+using AllAutoArgs = typename AllAutoArgs_t<FTable>::type;
+
+template<class FTable>
+struct AllAutoArgRefs_t {
+  using ArgList = AllAutoArgs<FTable>;
+  using type = MakeNonConstLRef<ArgList>;
+};
+template<class FTable>
+using AllAutoArgRefs = typename AllAutoArgRefs_t<FTable>::type;
+
+namespace detail {
+
+template<class Table, class S, class Visited = TL::List<>>
+struct hasNoCycleFrom_t {
+  static constexpr bool isSVisited = TL::Contains<Visited, S>;
+
+  template<class S1, class Visited1>
+  struct hasNoCycleFromNonVis_t {
+    using EdgesFromS = EdgesFrom<Table, S1>;
+    using Visited2 = TL::Append<Visited1, S1>;
+    template<class Edge>
+    using hasNoCycleAfter_t =
+        hasNoCycleFrom_t<Table, EdgeOp::TargetOf<Edge>, Visited2>;
+    using value_type = bool;
+    static constexpr value_type value =
+        TL::ifAll<hasNoCycleAfter_t, EdgesFromS>;
+  };
+  using value_type = bool;
+  static constexpr value_type value =
+      IfElse_v<isSVisited, Bool_t<false>, hasNoCycleFromNonVis_t<S, Visited>>;
+};
+
+template<class Table, class S>
+constexpr bool hasNoCycleFrom = hasNoCycleFrom_t<Table, S>::value;
+
+template<class Table, bool isCorrect = isEdgeList<Table>>
+struct isDAGImpl {
+  static_assert(isEdgeList<Table>,
+                "The argument of isDAG MUST be a list of edges!");
+};
+
+template<class Table>
+struct isDAGImpl<Table, true> {
+  using Vertices = ExtractVertices<Table>;
+  using value_type = bool;
+  template<class S>
+  using hasNoCycleFromT = hasNoCycleFrom_t<Table, S>;
+  static constexpr value_type value = TL::ifAll<hasNoCycleFromT, Vertices>;
+};
+} // namespace detail
+
+template<class Table>
+struct isDAG_t : detail::isDAGImpl<Table> {};
+
+template<class Table>
+constexpr bool isDAG = isDAG_t<Table>::value;
+
+template<class WTable>
+struct isDAG_w : isDAG_t<typename WTable::type> {};
+
+template<class WTable>
+constexpr bool isDAG_u = isDAG_w<WTable>::value;
+
+//////
+
+// MUST be private in a state machine class
+struct EmptyState {};
+
+template<class TList, bool isCorrect = TL::isList<TList>>
+struct AnyStateImpl {
+  static_assert(TL::isList<TList>,
+                "The artument of AnyState MUST be a list of vertices!");
+};
+
+template<class TList>
+struct AnyStateImpl<TList, true> {
+  using type = TL::Convert<TL::PushFront1<EmptyState, TList>, std::variant>;
+};
+
+template<class TList>
+using AnyState = typename AnyStateImpl<TList>::type;
+///////
+// Transition
+///////
+
+template<class Table>
+struct ExtractTransitionTable_t {
+  using type =
+      TL::ConvertToList<RemoveCVRec<Apply_t<DSL::PackInType, Table{}()>>>;
+};
+
+template<class Table>
+using ExtractTransitionTable = typename ExtractTransitionTable_t<Table>::type;
+
+template<class... Edges>
+constexpr Tuple<Edges...> transition(Edges... edges) noexcept {
+  using T = Tuple<Edges...>;
+  return T(edges...);
+}
+
+///////
+// Auto Transition
+///////
+
+template<class S, class Edge, class ArgList>
+struct AutoEdgeTransitionImpl;
+
+template<class S, class Edge, class ArgList, class AutoEdges, class Visited>
+struct AutoEdgeFullTransitionImpl;
+
+template<class S, class F, class AutoEdges, class Visited>
+struct AutoFullTransitionImpl;
+
+template<class S, class Edge, class ArgList>
+constexpr auto AutoEdgeTransition =
+    AutoEdgeTransitionImpl<S, Edge, ArgList>::value;
+
+template<class S, class Edge, class ArgList, class AutoEdges, class Visited>
+constexpr auto AutoEdgeFullTransition =
+    AutoEdgeFullTransitionImpl<S, Edge, ArgList, AutoEdges, Visited>::value;
+
+template<class S, class F, class AutoEdges, class Visited = TL::List<>>
+constexpr auto AutoFullTransition =
+    AutoFullTransitionImpl<S, F, AutoEdges, Visited>::value;
+
+template<class S, class Edge, class ArgList>
+struct AutoEdgeTransitionUnPack {
+  static_assert(False<S>, "Internall Error of AutoEdgeTransition!");
+};
+
+template<class S, class Edge, class... Args, template<class...> class List>
+struct AutoEdgeTransitionUnPack<S, Edge, List<Args...>> {
+
+  using F = EdgeOp::SourceOf<Edge>;
+  using D = EdgeOp::TargetOf<Edge>;
+
+  using GuardType = EdgeOp::GuardTypeOf<Edge>;
+  static constexpr auto guard = EdgeOp::guard_of<Edge>;
+  using ActionType = EdgeOp::ActionTypeOf<Edge>;
+  static constexpr auto action = EdgeOp::action_of<Edge>;
+
+  static void leave_state(S& current) {
+    current = EmptyState{};
+  }
+  template<class R>
+  static void enter_state(S& current) { // need ctor args here
+    current = R{};
+  }
+
+  static bool exec(S& current, Args... args) {
+    assert(std::get_if<F>(&current));
+    if (auto_call(guard, *std::get_if<F>(&current),
+                  std::forward<Args>(args)...)) {
+      leave_state(current);
+      auto_call(action, std::forward<Args>(args)...);
+      // auto_call(enter_state<D>, current, std::forward<Args>(args)...);
+      // will need later when ctor args will be added
+      enter_state<D>(current);
+      return true;
+    }
+    return false;
+  }
+};
+
+template<class S, class Edge, class ArgList>
+struct AutoEdgeTransitionImpl {
+  static constexpr auto value =
+      AutoEdgeTransitionUnPack<S, Edge, ArgList>::exec;
+  using value_type = Values::TypeOf<value>;
+};
+
+template<class S, class Edge, class ArgList, class AutoEdges, class Visited>
+struct AutoEdgeFullTransitionUnpack {
+  static_assert(False<S>, "Internal error of AutoEdgeFullTransition!");
+};
+
+template<class S, class Edge, class... Args, template<class...> class TList,
+         class AutoEdges, class Visited>
+struct AutoEdgeFullTransitionUnpack<S, Edge, TList<Args...>, AutoEdges,
+                                    Visited> {
+  using ArgList = TList<Args...>;
+  using D = EdgeOp::TargetOf<Edge>;
+
+  static bool exec(S& current, Args... args) {
+    if (AutoEdgeTransition<S, Edge, ArgList>(current,
+                                             std::forward<Args>(args)...)) {
+      AutoFullTransition<S, D, AutoEdges>(current, std::forward<Args>(args)...);
+      return true;
+    }
+    return false;
+  }
+};
+template<class S, class Edge, class ArgList, class AutoEdges, class Visited>
+struct AutoEdgeFullTransitionImpl {
+  static constexpr auto value =
+      AutoEdgeFullTransitionUnpack<S, Edge, ArgList, AutoEdges, Visited>::exec;
+  using value_type = Values::TypeOf<value>;
+};
+
+template<class S, class ArgList, class FList>
+struct AutoFullTransitionUpack {
+  static_assert(False<S>, "Internal error of AutoFullTransition!");
+};
+
+template<class S, class... Args, template<class...> class ArgList, class FList>
+struct AutoFullTransitionUpack<S, ArgList<Args...>, FList> {
+  static int exec(S& current, Args... args) {
+    return cascade_call<FList>(current, std::forward<Args>(args)...);
+  }
+};
+
+template<class S, class F, class AutoEdges, class Visited>
+struct AutoFullTransitionImpl {
+  static_assert(!TL::Contains<Visited, F>,
+                "There MUST be NO loops among auto edges!");
+  // TO DO
+  // Need an intelegent way of choosing const T& or T&
+  using ArgList = AllAutoArgRefs<AutoEdges>;
+  // ArgList does not contain the current state.
+  // It will be read from a separate argument.
+  using EdgesFromS = EdgesFromBy<AutoEdges, F, void>;
+  template<class Edge>
+  using MakeEdgeFullTransitFunction_t =
+      AutoEdgeFullTransitionImpl<S, Edge, ArgList, AutoEdges, Visited>;
+  using TransitionsFromS_T = TL::Map<MakeEdgeFullTransitFunction_t, EdgesFromS>;
+  using TransitionsFromS = AL::FromTList<TransitionsFromS_T>;
+
+  static constexpr auto value =
+      AutoFullTransitionUpack<S, ArgList, TransitionsFromS>::exec;
+  using value_type = Values::TypeOf<value>;
+};
+
+///////
+// Event Transition
+///////
+
+template<class S, class Edge, class ArgList>
+struct EdgeTransitionImpl;
+
+template<class S, class Edge, class ArgList, class AutoEdges>
+struct EdgeFullTransitionImpl;
+
+template<class S, class F, class E, class FTable>
+struct FullTransitionImpl;
+
+template<class S, class Edge, class ArgList>
+constexpr auto EdgeTransition = EdgeTransitionImpl<S, Edge, ArgList>::value;
+
+template<class S, class Edge, class ArgList, class AutoEdges>
+constexpr auto EdgeFullTransition =
+    EdgeFullTransitionImpl<S, Edge, ArgList, AutoEdges>::value;
+
+template<class S, class F, class E, class FTable>
+constexpr auto FullTransition = FullTransitionImpl<S, F, E, FTable>::value;
+
+template<class S, class Edge, class ArgList>
+struct EdgeTransitionUnpack {
+  static_assert(False<S>, "Internal error of EdgeTransition!");
+};
+
+template<class S, class Edge, template<class...> class List, class... Args>
+struct EdgeTransitionUnpack<S, Edge, List<Args...>> {
+
+  using F = EdgeOp::SourceOf<Edge>;
+  using D = EdgeOp::TargetOf<Edge>;
+
+  using GuardType = EdgeOp::GuardTypeOf<Edge>;
+  static constexpr auto guard = EdgeOp::guard_of<Edge>;
+  using ActionType = EdgeOp::ActionTypeOf<Edge>;
+  static constexpr auto action = EdgeOp::action_of<Edge>;
+
+  static void leave_state(S& current) {
+    current = EmptyState{};
+  }
+  template<class R>
+  static void enter_state(S& current) { // need ctor args here
+    current = R{};
+  }
+
+  static bool exec(S& current, Args... args) {
+    assert(std::get_if<F*>(&current));
+    if (auto_call(guard, *std::get_if<F>(&current),
+                  std::forward<Args>(args)...)) {
+      leave_state(current);
+      auto_call(action, std::forward<Args>(args)...);
+      // auto_call(enter_state<D>, current, std::forward<Args>(args)...);
+      // will need later when ctor args will be added
+      enter_state<D>(current);
+      return true;
+    }
+    return false;
+  }
+};
+
+template<class S, class Edge, class ArgList>
+struct EdgeTransitionImpl {
+  // ArgList не содержит state данных, их надо читать напрямую
+
+  static constexpr auto value = EdgeTransitionUnpack<S, Edge, ArgList>::exec;
+  using value_type = Values::TypeOf<value>;
+};
+
+template<class S, class Edge, class ArgList, class AutoEdges>
+struct EdgeFullTransitionUnpack {
+  static_assert(False<S>, "Internal error of EdgeFullTransition!");
+};
+
+template<class S, class Edge, template<class...> class List, class... Args,
+         class AutoEdges>
+struct EdgeFullTransitionUnpack<S, Edge, List<Args...>, AutoEdges> {
+  using ArgList = List<Args...>;
+  using D = EdgeOp::TargetOf<Edge>;
+
+  static bool exec(S& current, Args... args) {
+    if (EdgeTransition<S, Edge, ArgList>(current,
+                                         std::forward<Args>(args)...)) {
+      (void)auto_call(AutoFullTransition<S, D, AutoEdges>, current,
+                      std::forward<Args>(args)...);
+      return true;
+    }
+    return false;
+  }
+};
+
+template<class S, class Edge, class ArgList, class AutoEdges>
+struct EdgeFullTransitionImpl {
+  static constexpr auto value =
+      EdgeFullTransitionUnpack<S, Edge, ArgList, AutoEdges>::exec;
+  using value_type = Values::TypeOf<value>;
+};
+
+template<class S, class ArgList, class FList>
+struct FullTransitionUnPack {
+  static_assert(False<S>, "Internal error of FullTransition!");
+};
+
+template<class S, template<class...> class List, class... Args, class FList>
+struct FullTransitionUnPack<S, List<Args...>, FList> {
+  static int exec(S& current, Args... args) {
+    return cascade_call<FList>(current, std::forward<Args>(args)...);
+  }
+};
+
+template<class S, class F, class E, class FTable>
+struct FullTransitionImpl {
+  static_assert(!areSame2<E, void>,
+                "Cannot call FullTransition with (void) Event!");
+  using EdgesFromSByE = EdgesFromBy<FTable, F, E>;
+  using EdgesFromSAuto = EdgesFromBy<FTable, F, void>;
+  using EdgesOut = TL::Merge<EdgesFromSAuto, EdgesFromSByE>;
+  // TO DO
+  // Need an intelegent way of choosing const T& or T&
+  using ArgList = FromByAutoArgRefs<FTable, F, E>;
+  using AutoTable = TL::Filter<isAutoEdge_t, FTable>;
+  template<class Edge>
+  using MakeTransitFunction_t =
+      EdgeFullTransitionImpl<S, Edge, ArgList, AutoTable>;
+  using TransitionsFromSByE_T = TL::Map<MakeTransitFunction_t, EdgesOut>;
+  using TransitionsFromSByE = AL::FromTList<TransitionsFromSByE_T>;
+
+  static constexpr auto value =
+      FullTransitionUnPack<S, ArgList, TransitionsFromSByE>::exec;
+  using value_type = Values::TypeOf<value>;
+};
+
+///////
+
+template<size_t>
+struct S {};
+
+template<size_t>
+struct E {};
+
+template<>
+struct E<2> {
+  int x;
+};
+
+constexpr bool is_odd(E<2> value) noexcept {
+  std::cout << "is_odd(" << value.x << ")\n";
+  return value.x % 2;
+}
+
+constexpr bool is_even(E<2> value) noexcept {
+  std::cout << "is_even(" << value.x << ")\n";
+  return !is_odd(value);
+}
+
+bool state_guard1(S<1>) {
+  std::cout << "state_guard1\n";
+  return true;
+}
+
+bool state_guard0(S<0>) {
+  std::cout << "state_guard0\n";
+  return true;
+}
+
+namespace v1 {
+struct SmTable {
+  constexpr auto operator()() const noexcept {
+    return transition((*state<S<0>>)[state_guard0] = state<S<1>>, /**/
+                      state<S<1>>[state_guard1] = state<S<3>>,    /**/
+                      state<S<1>>(event<E<1>>) = state<S<2>>,     /**/
+                      state<S<2>>(event<E<2>>) = state<S<3>>,
+                      state<S<3>>(event<E<2>>)[is_odd] = state<S<1>>,
+                      state<S<3>>(event<E<2>>)[is_even] = state<S<2>>,
+                      state<S<2>>(event<E<3>>) = F(state<S<4>>), /**/
+                      state<S<3>>(event<E<3>>) = state<S<4>>);
+  }
+};
+} // namespace v1
+
+namespace v2 {
+struct SmTable {
+  constexpr auto operator()() const noexcept {
+    return transition((*state<S<0>>) = state<S<1>>, /**/
+                      state<S<1>> = state<S<2>>,    /**/
+                      state<S<2>> = state<S<0>>,    /**/
+                      state<S<2>> = state<S<4>>,    /**/
+                      state<S<3>> = state<S<4>>);
+  }
+};
+
+} // namespace v2
+using SmTable = v1::SmTable;
+
+using FullTable = ExtractTransitionTable<SmTable>;
+using AutoTable = TL::Filter<isAutoEdge_t, FullTable>;
+
+using ListInit = ExtractInitV<FullTable>;
+using ListFinal = ExtractFinalV<FullTable>;
+using Vertices = ExtractVertices<FullTable>;
+
+using InternalState = AnyState<Vertices>;
+
+template<class Table, class E>
+struct StateVisitor {
+  using AutoTable = TL::Filter<isAutoEdge_t, Table>;
+  using Vertices = ExtractVertices<Table>;
+  using AState = AnyState<Vertices>;
+
+  StateVisitor(AState& astate, E& event) : astate(astate), event(event) {
+  }
+  template<class F>
+  int operator()(F&) const {
+    // return lambda callable instead of making action
+    return auto_call(FullTransition<AState, F, E, Table>, astate, event);
+    ;
+  }
+  int operator()(EmptyState& state) const {
+    return -1;
+  }
+
+  AState& astate;
+  E& event;
+};
+
+using CurrentState = S<3>;
+using TargetState = S<4>;
+using CurrentEvent = E<3>;
+static InternalState s = CurrentState{};
+static CurrentEvent e{};
+
+void test() {
+  int res = -1;
+  res = std::visit(StateVisitor<FullTable, CurrentEvent>(s, e), s);
+  TargetState* ptr = std::get_if<TargetState>(&s);
+  std::cout << "res = " << res << '\n';
+  std::cout << "ptr = " << ptr << '\n';
+}
+
+} // namespace Edges
+
 int main() {
   GeneralTest::test();
   MapTest::test();
@@ -2576,6 +3697,7 @@ int main() {
   ALIfAllExistsNone::test();
   ArgDispatch2::test();
   Cascade::test();
-  Graph::test();
+  // Graph::test();
+  Edges::test();
   return 0;
 }
