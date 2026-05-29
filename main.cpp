@@ -2928,14 +2928,22 @@ template<class Table>
 using ExtractFinalV = typename ExtractFinalV_t<Table>::type;
 
 template<class Table>
-struct ExtractVertices_t {
+struct ExtractStates_t {
   using ListSources = TL::NoDuplicates<TL::Map<EdgeOp::SourceOf, Table>>;
   using ListTargets = TL::NoDuplicates<TL::Map<EdgeOp::TargetOf, Table>>;
   using type = TL::NoDuplicates<TL::Merge2<ListSources, ListTargets>>;
 };
 
 template<class Table>
-using ExtractVertices = typename ExtractVertices_t<Table>::type;
+using ExtractStates = typename ExtractStates_t<Table>::type;
+
+template<class Table>
+struct ExtractEvents_t {
+  using type = TL::NoDuplicates<TL::Map<EdgeOp::EventOf, Table>>;
+};
+
+template<class Table>
+using ExtractEvents = typename ExtractEvents_t<Table>::type;
 
 template<class Table>
 struct ExtractGuards_t {
@@ -2999,6 +3007,30 @@ struct ExtractArgs_t {
 
 template<class Table>
 using ExtractArgs = typename ExtractArgs_t<Table>::type;
+
+// namespace detail {
+// template<class TList>
+// struct Bind {
+//   template<class T>
+//   struct Apply_t {
+//     using Type = std::remove_cvref_t<T>;
+//     using Ref = std::add_lvalue_reference_t<Type>;
+//     using cRef = std::add_lvalue_reference_t<Ref>;
+//     using type = IfElse<TL::Contains<TList, cRef>, cRef, Ref>;
+//   };
+//   template<class T>
+//   using Apply = typename Apply_t<T>::type;
+// };
+// } // namespace detail
+
+// template<class TList>
+// struct MakeRefs_t {
+//   using RefList = TL::Map<detail::Bind<TList>::template Apply, TList>;
+//   using type = TL::NoDuplicates<RefList>;
+// };
+
+// template<class TList>
+// using MakeRefs = typename MakeRefs_t<TList>::type;
 
 template<class TList>
 struct MakeNonConstLRef_t {
@@ -3119,7 +3151,8 @@ struct EdgesFromImpl {
 template<class TList, class V>
 struct EdgesFromImpl<TList, V, true> {
   template<class Edge>
-  using isSourceV_t = areSame2_t<EdgeOp::SourceOf<Edge>, V>;
+  using isSourceV_t =
+      areSame2_t<std::remove_cvref_t<EdgeOp::SourceOf<Edge>>, V>;
   using type = TL::Filter<isSourceV_t, TList>;
 };
 } // namespace detail
@@ -3146,7 +3179,7 @@ struct EdgesByImpl {
 template<class TList, class E>
 struct EdgesByImpl<TList, E, true> {
   template<class Edge>
-  using isEventE_t = areSame2_t<EdgeOp::EventOf<Edge>, E>;
+  using isEventE_t = areSame2_t<std::remove_cvref_t<EdgeOp::EventOf<Edge>>, E>;
   using type = TL::Filter<isEventE_t, TList>;
 };
 } // namespace detail
@@ -3176,13 +3209,67 @@ struct EdgesFromBy_w : EdgesFromBy_t<typename WList::type, typename WS::type,
 template<class WList, class WS, class WE>
 using EdgesFromBy_u = typename EdgesFromBy_w<WList, WS, WE>::type;
 
+template<class T, class U>
+struct areSimilar_t
+    : areSame2_t<std::remove_cvref_t<T>, std::remove_cvref_t<U>> {};
+
+template<class T, class U>
+constexpr bool areSimilar = areSimilar_t<T, U>::value;
+
+template<class WT, class WU>
+struct areSimilar_w : areSimilar_t<typename WT::type, typename WU::type> {};
+
+template<class WT, class WU>
+constexpr bool areSimilar_u = areSimilar_w<WT, WU>::value;
+
+namespace detail {
+template<class TList, class T, bool isCorrect = TL::isList<TList>>
+struct ContainsSimilarImpl {
+  static_assert(TL::isList<TList>,
+                "The first argument of ConainsSimilar MUST be a type list!");
+};
+
+template<class TList, class T>
+struct ContainsSimilarImpl<TList, T, true> {
+  template<class V>
+  struct Bind {
+    template<class U>
+    struct isSimilarToV : areSimilar_t<V, U> {};
+  };
+  using value_type = bool;
+  static constexpr value_type value =
+      TL::ifExists<Bind<T>::template isSimilarToV, TList>;
+};
+} // namespace detail
+
+template<class TList, class T>
+struct ContainsSimilar_t : detail::ContainsSimilarImpl<TList, T> {};
+
+template<class TList, class T>
+constexpr bool ContainsSimilar = ContainsSimilar_t<TList, T>::value;
+
+template<class WList, class WT>
+struct ContainsSimilar_w
+    : ContainsSimilar_t<typename WList::type, typename WT::type> {};
+
+template<class WList, class WT>
+constexpr bool ContainsSimilar_u = ContainsSimilar_w<WList, WT>::value;
+
 template<class FTable, class S, class E>
 struct FromByAutoArgs_t {
-  using Vertices = ExtractVertices<FTable>;
+  using Vertices = ExtractStates<FTable>;
   using AutoEdges = TL::Filter<isAutoEdge_t, FTable>;
   using EdgesFromSByE = EdgesFromBy<FTable, S, E>;
-  using AllArgs = ExtractArgs<TL::Merge2<EdgesFromSByE, AutoEdges>>;
-  using type = TL::Diff<AllArgs, Vertices>;
+  using AllArgs = ExtractArgs<TL::Merge2<AutoEdges, EdgesFromSByE>>;
+  template<class V>
+  struct Bind {
+    template<class U>
+    struct isSimilarToV : areSimilar_t<V, U> {};
+  };
+  template<class V>
+  using hasNoSimilar_t = TL::ifNone_t<Bind<V>::template isSimilarToV, Vertices>;
+
+  using type = TL::Filter<hasNoSimilar_t, AllArgs>;
 };
 
 template<class FTable, class S, class E>
@@ -3192,6 +3279,7 @@ template<class FTable, class S, class E>
 struct FromByAutoArgRefs_t {
   using ArgList = FromByAutoArgs<FTable, S, E>;
   using type = MakeNonConstLRef<ArgList>;
+  // using type = MakeRefs<ArgList>;
 };
 
 template<class FTable, class S, class E>
@@ -3199,10 +3287,18 @@ using FromByAutoArgRefs = typename FromByAutoArgRefs_t<FTable, S, E>::type;
 
 template<class FTable>
 struct AllAutoArgs_t {
-  using Vertices = ExtractVertices<FTable>;
+  using Vertices = ExtractStates<FTable>;
   using AutoEdges = TL::Filter<isAutoEdge_t, FTable>;
   using AllArgs = ExtractArgs<AutoEdges>;
-  using type = TL::Diff<AllArgs, Vertices>;
+  template<class V>
+  struct Bind {
+    template<class U>
+    struct isSimilarToV : areSimilar_t<V, U> {};
+  };
+  template<class V>
+  using hasNoSimilar_t = TL::ifNone_t<Bind<V>::template isSimilarToV, Vertices>;
+
+  using type = TL::Filter<hasNoSimilar_t, AllArgs>;
 };
 
 template<class FTable>
@@ -3212,6 +3308,7 @@ template<class FTable>
 struct AllAutoArgRefs_t {
   using ArgList = AllAutoArgs<FTable>;
   using type = MakeNonConstLRef<ArgList>;
+  // using type = MakeRefs<ArgList>;
 };
 template<class FTable>
 using AllAutoArgRefs = typename AllAutoArgRefs_t<FTable>::type;
@@ -3249,7 +3346,7 @@ struct isDAGImpl {
 
 template<class Table>
 struct isDAGImpl<Table, true> {
-  using Vertices = ExtractVertices<Table>;
+  using Vertices = ExtractStates<Table>;
   using value_type = bool;
   template<class S>
   using hasNoCycleFromT = hasNoCycleFrom_t<Table, S>;
@@ -3573,8 +3670,150 @@ struct FullTransitionImpl {
 
 ///////
 
-template<size_t>
-struct S {};
+namespace detail {
+template<class State>
+struct IsStateVisitor {
+  template<class S>
+  bool operator()(S&&) const {
+    return areSimilar<State, S>;
+  }
+};
+
+template<class Table, class AState, class E>
+struct ProcessVisitor {
+  ProcessVisitor(AState& astate, E& event) : astate(astate), event(event) {
+  }
+  template<class F>
+  int operator()(F&) const {
+    return auto_call(FullTransition<AState, F, E, Table>, astate, event);
+  }
+  int operator()(EmptyState&) const {
+    return -1;
+  }
+
+  AState& astate;
+  E& event;
+};
+
+template<class Finals>
+struct IsCompleteVisitor {
+  template<class S>
+  bool operator()(S&) const {
+    if constexpr (ContainsSimilar<Finals, S>) {
+      return true;
+    } else {
+      return false;
+    }
+  }
+};
+
+template<class Table, class AutoTable>
+struct CheckTableImpl {
+  using HasUniqueInitial = hasUniqueInitial_t<Table>;
+  using HasFinal = hasFinal_t<Table>;
+  using NoAutoLoops = isDAG_t<AutoTable>;
+  using IsCorrect = And_w<HasUniqueInitial, HasFinal, NoAutoLoops>;
+  using value_type = bool;
+  static constexpr value_type value = IsCorrect::value;
+};
+
+template<class Table, class AutoTable>
+constexpr bool CheckTable = CheckTableImpl<Table, AutoTable>::value;
+
+template<class Table, class AutoTable = TL::Filter<isAutoEdge_t, Table>,
+         bool isCorrect = CheckTable<Table, AutoTable>>
+class SMImpl {
+  static_assert(hasUniqueInitial<Table>,
+                "The transition table MUST contain exactly on initial state!");
+  static_assert(hasFinal<Table>,
+                "The transition table MUST contain at least one final state!");
+  static_assert(
+      isDAG<AutoTable>,
+      "There MUST bo NO loops among edges with no events (automatic edges)!");
+};
+
+template<class Table, class AutoTable>
+class SMImpl<Table, AutoTable, true> {
+  using FullTable = Table;
+  using States = ExtractStates<FullTable>;
+  using Events = ExtractEvents<FullTable>;
+  using InnerState = AnyState<States>;
+  using Initial = TL::Front<ExtractInitV<FullTable>>;
+  using FinalList = ExtractFinalV<FullTable>;
+  using AState = AnyState<States>;
+
+public:
+  template<class Event>
+  int process(Event&& event) {
+    using PEvent = std::remove_cvref_t<Event>;
+    if (!isStarted())
+      return -1;
+    if (isComplete())
+      return -1;
+    if constexpr (ContainsSimilar<Events, PEvent>) {
+      return std::visit(
+          ProcessVisitor<FullTable, AState, PEvent>(state_, event), state_);
+    } else {
+      return -1;
+    }
+  }
+
+  template<class State>
+  bool isState() const {
+    using PState = std::remove_cvref_t<State>;
+    return std::visit(IsStateVisitor<PState>{}, state_);
+  }
+
+  template<class State>
+  int start(State&& s) {
+    using PState = std::remove_cvref_t<State>;
+    if constexpr (ContainsSimilar<States, PState>) {
+      state_ = std::forward<State>(s);
+      return processAutoTransition<PState>();
+    } else {
+      return -1;
+    }
+  }
+
+  template<class State>
+  int start() {
+    using PState = std::remove_cvref_t<State>;
+    return start<PState>(PState{});
+  }
+
+  int start() {
+    return start<Initial>();
+  }
+
+  bool isComplete() const {
+    return std::visit(IsCompleteVisitor<FinalList>{}, state_);
+  }
+
+  bool isStarted() const {
+    return !holds_alternative<EmptyState>(state_);
+  }
+
+private:
+  template<class State>
+  int processAutoTransition() {
+    using PState = std::remove_cvref_t<State>;
+    return auto_call(AutoFullTransition<AState, PState, AutoTable>, state_);
+  }
+
+  AState state_ = EmptyState{};
+};
+} // namespace detail
+
+template<class SmTable>
+using SM = detail::SMImpl<ExtractTransitionTable<SmTable>>;
+
+///////
+template<size_t x>
+struct S {
+  S() {
+    std::cout << "S<" << x << ">\n";
+  }
+};
 
 template<size_t>
 struct E {};
@@ -3584,14 +3823,14 @@ struct E<2> {
   int x;
 };
 
-constexpr bool is_odd(E<2> value) noexcept {
+constexpr bool is_odd(const E<2>& value, S<3>&) noexcept {
   std::cout << "is_odd(" << value.x << ")\n";
   return value.x % 2;
 }
 
-constexpr bool is_even(E<2> value) noexcept {
+constexpr bool is_even(const S<3>&, E<2> value) noexcept {
   std::cout << "is_even(" << value.x << ")\n";
-  return !is_odd(value);
+  return !(value.x % 2);
 }
 
 bool state_guard1(S<1>) {
@@ -3638,14 +3877,14 @@ using AutoTable = TL::Filter<isAutoEdge_t, FullTable>;
 
 using ListInit = ExtractInitV<FullTable>;
 using ListFinal = ExtractFinalV<FullTable>;
-using Vertices = ExtractVertices<FullTable>;
+using Vertices = ExtractStates<FullTable>;
 
 using InternalState = AnyState<Vertices>;
 
 template<class Table, class E>
 struct StateVisitor {
   using AutoTable = TL::Filter<isAutoEdge_t, Table>;
-  using Vertices = ExtractVertices<Table>;
+  using Vertices = ExtractStates<Table>;
   using AState = AnyState<Vertices>;
 
   StateVisitor(AState& astate, E& event) : astate(astate), event(event) {
@@ -3665,17 +3904,44 @@ struct StateVisitor {
 };
 
 using CurrentState = S<3>;
-using TargetState = S<4>;
-using CurrentEvent = E<3>;
+using TargetState = S<3>;
+using CurrentEvent = E<2>;
 static InternalState s = CurrentState{};
-static CurrentEvent e{};
+static CurrentEvent e{1};
 
 void test() {
   int res = -1;
-  res = std::visit(StateVisitor<FullTable, CurrentEvent>(s, e), s);
+  res = std::visit(
+      detail::ProcessVisitor<FullTable, InternalState, CurrentEvent>(s, e), s);
   TargetState* ptr = std::get_if<TargetState>(&s);
+  std::cout << "\nTest\n";
   std::cout << "res = " << res << '\n';
   std::cout << "ptr = " << ptr << '\n';
+
+  SM<SmTable> sm;
+  std::cout << "isStarted = " << sm.isStarted() << '\n';
+  sm.start();
+  std::cout << "isStarted = " << sm.isStarted() << '\n';
+  sm.start();
+  sm.start<S<2>>(S<2>{});
+  std::cout << "isState = " << sm.isState<S<2>>() << '\n';
+  res = sm.process(E<2>{2});
+  std::cout << "is accepted = " << res << '\n';
+  std::cout << "isState = " << sm.isState<S<3>>() << '\n';
+  std::cout << "isComplete = " << sm.isComplete() << '\n';
+  res = sm.process(E<2>{2});
+  std::cout << "is accepted = " << res << '\n';
+  std::cout << "isState = " << sm.isState<S<2>>() << '\n';
+  std::cout << "isComplete = " << sm.isComplete() << '\n';
+  res = sm.process(E<3>{});
+  std::cout << "is accepted = " << res << '\n';
+  std::cout << "isState = " << sm.isState<S<4>>() << '\n';
+  std::cout << "isComplete = " << sm.isComplete() << '\n';
+  res = sm.process(E<3>{});
+  std::cout << "is accepted = " << res << '\n';
+  std::cout << "isState = " << sm.isState<S<4>>() << '\n';
+  std::cout << "isComplete = " << sm.isComplete() << '\n';
+  std::cout << "isStarted = " << sm.isStarted() << '\n';
 }
 
 } // namespace Edges
