@@ -117,5 +117,20 @@ struct TypeOf_w : TypeOf_t<WE::value> {};
 
 template<class WE>
 using TypeOf_u = typename TypeOf_w<WE>::type;
+//--------------------------------------------------------------------------------
+// MakeValue
+//--------------------------------------------------------------------------------
+
+template<auto v>
+using MakeValue = Value_t<decltype(v), v>;
+
+template<auto v>
+struct MakeValue_t : Type_t<MakeValue<v>> {};
+
+template<class WV>
+struct MakeValue_w : MakeValue_t<WV::value> {};
+
+template<class WV>
+using MakeValue_u = typename MakeValue_w<WV>::type;
 } // namespace Values
 } // namespace ext
