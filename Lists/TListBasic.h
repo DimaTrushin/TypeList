@@ -1578,6 +1578,55 @@ struct ifNone_w : ifNone_t<WP::template type, typename WList::type> {};
 template<class WP, class WList>
 constexpr bool ifNone_u = ifNone_w<WP, WList>::value;
 //--------------------------------------------------------------------------------
+// Join
+//--------------------------------------------------------------------------------
+
+namespace detail {
+
+template<class TList>
+struct JoinCheck_t {
+  using IsList = isList_t<TList>;
+  using AreElementsLists = ifAll_t<isList_t, TList>;
+  template<class T>
+  using isLikeMainList = areSame2Lists_t<T, TList>;
+  using AreAllListsSame = ifAll_t<isLikeMainList, TList>;
+  using IsCorrect = And_w<IsList, AreElementsLists, AreAllListsSame>;
+  using value_type = bool;
+  static constexpr value_type value = IsCorrect::value;
+};
+
+template<class TList>
+constexpr bool JoinCheck = JoinCheck_t<TList>::value;
+
+template<class TList, bool isCorrect = JoinCheck<TList>>
+struct JoinImpl {
+  static_assert(isList<TList>, "The argument of Join MUST be a type list!");
+  static_assert(Imply_u<isList_t<TList>, ifAll_t<isList_t, TList>>,
+                "The argument of Join MUST be a list of type lists!");
+  static_assert(Imply_u<And_w<isList_t<TList>, ifAll_t<isList_t, TList>>,
+                        typename JoinCheck_t<TList>::AreAllListsSame>,
+                "The elements of the argument of Join MUST be type lists of "
+                "the same type as the argument of Join!");
+};
+
+template<class TList>
+struct JoinImpl<TList, true> {
+  using type = FoldL<Merge2, EmptyLike<TList>, TList>;
+};
+} // namespace detail
+
+template<class TList>
+struct Join_t : detail::JoinImpl<TList> {};
+
+template<class TList>
+using Join = typename Join_t<TList>::type;
+
+template<class WList>
+struct Join_w : Join_t<typename WList::type> {};
+
+template<class WList>
+using Join_u = typename Join_w<WList>::type;
+//--------------------------------------------------------------------------------
 // EraseFirst
 //--------------------------------------------------------------------------------
 
