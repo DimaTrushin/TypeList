@@ -2401,12 +2401,12 @@ struct E<2> {
   int x;
 };
 
-constexpr bool is_odd(E<2> value) noexcept {
+bool is_odd(E<2> value) noexcept {
   std::cout << "is_odd(" << value.x << ")\n";
   return value.x % 2;
 }
 
-constexpr bool is_even(E<2> value) noexcept {
+bool is_even(E<2> value) noexcept {
   std::cout << "is_even(" << value.x << ")\n";
   return !is_odd(value);
 }
@@ -3439,7 +3439,7 @@ constexpr bool hasValidAutoEdges_u = hasValidAutoEdges_w<WTable>::value;
 //////
 
 // MUST be private in a state machine class
-struct EmptyState {};
+struct IdleState {};
 
 template<class TList, bool isCorrect = TL::isList<TList>>
 struct AnyStateImpl {
@@ -3450,7 +3450,7 @@ struct AnyStateImpl {
 template<class TList>
 struct AnyStateImpl<TList, true> {
   using ClearList = TL::Map<std::remove_cvref_t, TList>;
-  using ExtendList = TL::PushFront1<EmptyState, ClearList>;
+  using ExtendList = TL::PushFront1<IdleState, ClearList>;
   using WrapList = TL::Map<DSL::IntState, ExtendList>;
   using type = TL::Convert<WrapList, std::variant>;
 };
@@ -3518,7 +3518,7 @@ struct AutoEdgeTransitionUnPack<S, Edge, List<Args...>> {
   static constexpr auto action = EdgeOp::action_of<Edge>;
 
   static void leave_state(S& current) {
-    current = DSL::IntState<EmptyState>{};
+    current = DSL::IntState<IdleState>{};
   }
   template<class R>
   static void enter_state(S& current) { // need ctor args here
@@ -3648,7 +3648,7 @@ struct EdgeTransitionUnpack<S, Edge, List<Args...>> {
   static constexpr auto action = EdgeOp::action_of<Edge>;
 
   static void leave_state(S& current) {
-    current = DSL::IntState<EmptyState>{};
+    current = DSL::IntState<IdleState>{};
   }
   template<class R>
   static void enter_state(S& current) { // need ctor args here
@@ -3764,7 +3764,7 @@ struct ProcessVisitor {
     using PF = typename IPF::state_type;
     return auto_call(FullTransition<AState, PF, E, Table>, astate, event);
   }
-  int operator()(DSL::IntState<EmptyState>&) const {
+  int operator()(DSL::IntState<IdleState>&) const {
     return -1;
   }
 
@@ -3827,9 +3827,7 @@ public:
   template<class Event>
   int process(Event&& event) {
     using PEvent = std::remove_cvref_t<Event>;
-    if (!isStarted())
-      return -1;
-    if (isComplete())
+    if (!isRunning())
       return -1;
     if constexpr (ContainsSimilar<Events, PEvent>) {
       return std::visit(
@@ -3872,7 +3870,11 @@ public:
   }
 
   bool isStarted() const {
-    return !holds_alternative<DSL::IntState<EmptyState>>(state_);
+    return !holds_alternative<DSL::IntState<IdleState>>(state_);
+  }
+
+  bool isRunning() const {
+    return isStarted() && !isComplete();
   }
 
 private:
@@ -3882,7 +3884,7 @@ private:
     return auto_call(AutoFullTransition<AState, PState, AutoTable>, state_);
   }
 
-  AState state_ = DSL::IntState<EmptyState>{};
+  AState state_ = DSL::IntState<IdleState>{};
 };
 } // namespace detail
 
@@ -3905,12 +3907,12 @@ struct E<2> {
   int x;
 };
 
-constexpr bool is_odd(const E<2>& value, S<3>&) noexcept {
+bool is_odd(const E<2>& value, S<3>&) noexcept {
   std::cout << "is_odd(" << value.x << ")\n";
   return value.x % 2;
 }
 
-constexpr bool is_even(const S<3>&, E<2> value) noexcept {
+bool is_even(const S<3>&, E<2> value) noexcept {
   std::cout << "is_even(" << value.x << ")\n";
   return !(value.x % 2);
 }
