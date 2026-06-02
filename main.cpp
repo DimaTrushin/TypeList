@@ -1115,43 +1115,43 @@ void test() {
   std::cout << EList3{} << '\n';
   std::cout
       << "index = "
-      << EL::IndexOfFirstIfF<EList1, [](int x) { return x % 2 == 0; }> << '\n';
-  std::cout << "index = " << EL::IndexOfFirstIfT<EList1, isEven_t> << '\n';
-  std::cout << "index = " << EL::IndexOfFirstIfC<EList1, IsEven> << '\n';
+      << EL::IndexOfFirstIfF<[](int x) { return x % 2 == 0; }, EList1> << '\n';
+  std::cout << "index = " << EL::IndexOfFirstIfT<isEven_t, EList1> << '\n';
+  std::cout << "index = " << EL::IndexOfFirstIfC<IsEven, EList1> << '\n';
   std::cout
       << "index = "
-      << EL::IndexOfLastIfF<EList1, [](int x) { return x % 2 == 0; }> << '\n';
-  std::cout << "index = " << EL::IndexOfLastIfT<EList1, isEven_t> << '\n';
-  std::cout << "index = " << EL::IndexOfLastIfC<EList1, IsEven> << '\n';
+      << EL::IndexOfLastIfF<[](int x) { return x % 2 == 0; }, EList1> << '\n';
+  std::cout << "index = " << EL::IndexOfLastIfT<isEven_t, EList1> << '\n';
+  std::cout << "index = " << EL::IndexOfLastIfC<IsEven, EList1> << '\n';
   std::cout << "indices = "
-            << EL::IndicesOfIfF<EList1, [](int x) { return x % 2 == 0; }>{}
+            << EL::IndicesOfIfF<[](int x) { return x % 2 == 0; }, EList1>{}
             << '\n';
-  std::cout << "indices = " << EL::IndicesOfIfT<EList1, isEven_t>{} << '\n';
-  std::cout << "indices = " << EL::IndicesOfIfC<EList1, IsEven>{} << '\n';
+  std::cout << "indices = " << EL::IndicesOfIfT<isEven_t, EList1>{} << '\n';
+  std::cout << "indices = " << EL::IndicesOfIfC<IsEven, EList1>{} << '\n';
   std::cout
       << "filtered = "
       << AL::FilterF<[](auto x) { return std::is_same_v<decltype(x), int>; },
                      AList1>{}
       << '\n';
   std::cout << "indexOfFirstT = "
-            << AL::IndexOfFirstIfT<AList1, isIntAndEven_t> << '\n';
+            << AL::IndexOfFirstIfT<isIntAndEven_t, AList1> << '\n';
   std::cout << "indexOfFirstC = "
-            << AL::IndexOfFirstIfC<AList1, IsIntAndEven> << '\n';
+            << AL::IndexOfFirstIfC<IsIntAndEven, AList1> << '\n';
   std::cout << "indexOfLastT = "
-            << AL::IndexOfLastIfT<AList1, isIntAndEven_t> << '\n';
+            << AL::IndexOfLastIfT<isIntAndEven_t, AList1> << '\n';
   std::cout << "indexOfLastC = "
-            << AL::IndexOfLastIfC<AList1, IsIntAndEven> << '\n';
-  std::cout << "indices = " << AL::IndicesOfIfT<AList1, isIntAndEven_t>{}
+            << AL::IndexOfLastIfC<IsIntAndEven, AList1> << '\n';
+  std::cout << "indices = " << AL::IndicesOfIfT<isIntAndEven_t, AList1>{}
             << '\n';
-  std::cout << "indices = " << AL::IndicesOfIfC<AList1, IsIntAndEven>{} << '\n';
+  std::cout << "indices = " << AL::IndicesOfIfC<IsIntAndEven, AList1>{} << '\n';
 
-  std::cout << "index = " << TL::IndexOfFirstIf<TList1, IsConst> << '\n';
-  std::cout << "index = " << TL::IndexOfLastIf<TList1, IsConst> << '\n';
-  std::cout << "indices = " << TL::IndicesOfIf<TList1, IsConst>{} << '\n';
+  std::cout << "index = " << TL::IndexOfFirstIf<IsConst, TList1> << '\n';
+  std::cout << "index = " << TL::IndexOfLastIf<IsConst, TList1> << '\n';
+  std::cout << "indices = " << TL::IndicesOfIf<IsConst, TList1>{} << '\n';
   std::cout << AList1{} << '\n';
   using SList = AL::MapT<Values::ToStringLiteral_t, AList1>;
   std::cout << AL::List<>{} << '\n';
-  std::cout << "indices! = " << TL::IndicesOfIf<List1, IsIntegral>{} << '\n';
+  std::cout << "indices! = " << TL::IndicesOfIf<IsIntegral, List1>{} << '\n';
 }
 } // namespace FindFix
 namespace Macro {
@@ -1922,7 +1922,7 @@ struct EdgesOf_t {
   template<class List1, class Event1>
   struct EdgeOfState_t {
     static constexpr int ev_ind =
-        TL::IndexOfFirstIf<List1, Bind4<Event1>::template isKeyAs>;
+        TL::IndexOfFirstIf<Bind4<Event1>::template isKeyAs, List1>;
     using type = Logic::IfElse_u<ev_ind == -1, Type_t<TL::List<>>,
                                  Val_w<TL::At_t<List1, ev_ind>>>;
   };
@@ -1931,7 +1931,7 @@ struct EdgesOf_t {
       : EdgeOfState_t<typename WList1::type, typename WEvent1::type> {};
 
   static constexpr int st_ind =
-      TL::IndexOfFirstIf<List, Bind4<State>::template isKeyAs>;
+      TL::IndexOfFirstIf<Bind4<State>::template isKeyAs, List>;
   using type = Logic::IfElse_u<
       st_ind == -1, Type_t<TL::List<>>,
       EdgeOfState_w<Val_w<TL::At_t<List, st_ind>>, Type_t<Event>>>;
@@ -2678,7 +2678,7 @@ struct PackInTypeImpl<Edge<F, S, E, G, A, D, S1>, edge> {
 } // namespace detail
 
 template<auto edge>
-struct PackInType : detail::PackInTypeImpl<Values::TypeOf<edge>, edge> {};
+struct PackInType : detail::PackInTypeImpl<decltype(edge), edge> {};
 
 template<class F, class S>
 struct State;
@@ -4021,6 +4021,42 @@ void test() {
 
 } // namespace Edges
 
+namespace TupleTest {
+using namespace ext;
+using Values::Forward;
+using Values::ForwardAsTuple;
+using Values::Get;
+using Values::Tuple;
+using Values::TypeAt;
+
+template<class T>
+void print_one(T&& x) {
+  std::cout << "x = " << Get<0>(x) << '\n';
+}
+template<class... Ts>
+void print(Ts&&... args) {
+  using T = Tuple<Ts&&...>;
+  print_one(T(Forward<Ts>(args)...));
+}
+
+void test() {
+  int w = 1;
+  double u = 2.2;
+  print(2, u);
+
+  Tuple<> x;
+  Tuple<int&> yy{w};
+  Tuple<int> y(2);
+  Tuple<int, double> z(1, 2.1);
+  std::cout << "z(0) = " << Get<0>(z) << '\n';
+  std::cout << "z(1) = " << Get<1>(z) << '\n';
+  std::cout << "y(0) = " << Get<0>(y) << '\n';
+  using T1 = Tuple<int, double, char>;
+  // std::cout << "y(1) = " << Get<1>(y) << '\n';
+  // Print<TypeAt<T1, 0>>;
+}
+} // namespace TupleTest
+
 int main() {
   GeneralTest::test();
   MapTest::test();
@@ -4040,5 +4076,6 @@ int main() {
   Cascade::test();
   // Graph::test();
   Edges::test();
+  TupleTest::test();
   return 0;
 }
