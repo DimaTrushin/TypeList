@@ -28,7 +28,7 @@ struct SplitImpl<TList<T, Es...>, true> {
 } // namespace detail
 
 template<class TList>
-struct Split_t : detail::SplitImpl<TList> {};
+struct Split_t : detail::SplitImpl<std::remove_cv_t<TList>> {};
 
 template<class TList>
 using Split = typename Split_t<TList>::type;
@@ -114,7 +114,8 @@ struct FromTList0Impl<TList<Ts...>, TList1, true> {
 } // namespace detail
 
 template<class TList, template<class U, U...> class TList1>
-struct FromTList0_t : detail::FromTList0Impl<TList, TList1> {};
+struct FromTList0_t : detail::FromTList0Impl<std::remove_cv_t<TList>, TList1> {
+};
 
 template<class TList, template<class U, U...> class TList1>
 using FromTList0 = typename FromTList0_t<TList, TList1>::type;
@@ -173,7 +174,8 @@ struct FromTListImpl<TList<Ts...>, TList1, T, true> {
 } // namespace detail
 
 template<class TList, template<class U, U...> class TList1, class T>
-struct FromTList_t : detail::FromTListImpl<TList, TList1, T> {};
+struct FromTList_t : detail::FromTListImpl<std::remove_cv_t<TList>, TList1, T> {
+};
 
 template<class TList, template<class U, U...> class TList1, class T>
 using FromTList = typename FromTList_t<TList, TList1, T>::type;
@@ -222,7 +224,8 @@ struct FromAList0Impl<TList<Es...>, TList1, true> {
 } // namespace detail
 
 template<class TList, template<class U, U...> class TList1>
-struct FromAList0_t : detail::FromAList0Impl<TList, TList1> {};
+struct FromAList0_t : detail::FromAList0Impl<std::remove_cv_t<TList>, TList1> {
+};
 
 template<class TList, template<class U, U...> class TList1>
 using FromAList0 = typename FromAList0_t<TList, TList1>::type;
@@ -274,7 +277,8 @@ struct FromAListImpl<TList<Es...>, TList1, T, true> {
 } // namespace detail
 
 template<class TList, template<class U, U...> class TList1, class T>
-struct FromAList_t : detail::FromAListImpl<TList, TList1, T> {};
+struct FromAList_t : detail::FromAListImpl<std::remove_cv_t<TList>, TList1, T> {
+};
 
 template<class TList, template<class U, U...> class TList1, class T>
 using FromAList = typename FromAList_t<TList, TList1, T>::type;
@@ -344,7 +348,8 @@ public:
 } // namespace detail
 
 template<class TList1, class TList2>
-struct Zip_t : detail::ZipImpl<TList1, TList2> {};
+struct Zip_t
+    : detail::ZipImpl<std::remove_cv_t<TList1>, std::remove_cv_t<TList2>> {};
 
 template<class TList1, class TList2>
 using Zip = typename Zip_t<TList1, TList2>::type;
@@ -377,7 +382,7 @@ public:
 } // namespace detail
 
 template<class TList>
-struct Enum_t : detail::EnumImpl<TList> {};
+struct Enum_t : detail::EnumImpl<std::remove_cv_t<TList>> {};
 
 template<class TList>
 using Enum = typename Enum_t<TList>::type;
@@ -398,7 +403,7 @@ struct PowerSetImpl;
 } // namespace detail
 
 template<class TList>
-struct PowerSet_t : detail::PowerSetImpl<TList> {};
+struct PowerSet_t : detail::PowerSetImpl<std::remove_cv_t<TList>> {};
 
 template<class TList>
 using PowerSet = typename PowerSet_t<TList>::type;
@@ -450,7 +455,7 @@ struct PairSetImpl;
 } // namespace detail
 
 template<class TList>
-struct PairSet_t : detail::PairSetImpl<TList> {};
+struct PairSet_t : detail::PairSetImpl<std::remove_cv_t<TList>> {};
 
 template<class TList>
 using PairSet = typename PairSet_t<TList>::type;
@@ -508,7 +513,7 @@ struct SymPairSetImpl;
 }
 
 template<class TList>
-struct SymPairSet_t : detail::SymPairSetImpl<TList> {};
+struct SymPairSet_t : detail::SymPairSetImpl<std::remove_cv_t<TList>> {};
 
 template<class TList>
 using SymPairSet = typename SymPairSet_t<TList>::type;
@@ -616,7 +621,8 @@ struct EraseAtImpl<TList, IList, true> {
 };
 } // namespace detail
 template<class TList, class IList>
-struct EraseAt_t : detail::EraseAtImpl<TList, IList> {};
+struct EraseAt_t
+    : detail::EraseAtImpl<std::remove_cv_t<TList>, std::remove_cv_t<IList>> {};
 
 template<class TList, class IList>
 using EraseAt = typename EraseAt_t<TList, IList>::type;
@@ -681,7 +687,8 @@ struct SliceImpl<TList, EList<int, inds...>, true> {
 } // namespace detail
 
 template<class TList, class IList>
-struct Slice_t : detail::SliceImpl<TList, IList> {};
+struct Slice_t
+    : detail::SliceImpl<std::remove_cv_t<TList>, std::remove_cv_t<IList>> {};
 
 template<class TList, class IList>
 using Slice = typename Slice_t<TList, IList>::type;
@@ -709,7 +716,7 @@ struct SplitImpl<TList<Es...>, true> {
 } // namespace detail
 
 template<class TList>
-struct Split_t : detail::SplitImpl<TList> {};
+struct Split_t : detail::SplitImpl<std::remove_cv_t<TList>> {};
 
 template<class TList>
 using Split = typename Split_t<TList>::type;
@@ -739,7 +746,7 @@ struct FromEListImpl<TList<T, Es...>, TList1> {
 } // namespace detail
 
 template<class TList, template<auto...> class TList1 = List>
-struct FromEList_t : detail::FromEListImpl<TList, TList1> {};
+struct FromEList_t : detail::FromEListImpl<std::remove_cv_t<TList>, TList1> {};
 
 template<class TList, template<auto...> class TList1 = List>
 using FromEList = typename FromEList_t<TList, TList1>::type;
@@ -792,7 +799,7 @@ struct FromTListImpl<TList<Ts...>, TList1, true> {
 } // namespace detail
 
 template<class TList, template<auto...> class TList1 = List>
-struct FromTList_t : detail::FromTListImpl<TList, TList1> {};
+struct FromTList_t : detail::FromTListImpl<std::remove_cv_t<TList>, TList1> {};
 
 template<class TList, template<auto...> class TList1 = List>
 using FromTList = typename FromTList_t<TList, TList1>::type;
@@ -873,7 +880,7 @@ public:
 } // namespace detail
 
 template<class TList, auto f>
-struct IndicesOfIfF_t : detail::IndicesOfIfFImpl<TList, f> {};
+struct IndicesOfIfF_t : detail::IndicesOfIfFImpl<std::remove_cv_t<TList>, f> {};
 
 template<class TList, auto f>
 using IndicesOfIfF = typename IndicesOfIfF_t<TList, f>::type;
@@ -885,7 +892,7 @@ template<class WList, class WF>
 using IndicesOfIfF_u = typename IndicesOfIfF_w<WList, WF>::type;
 
 template<class TList, template<auto> class F>
-struct IndicesOfIfT_t : detail::IndicesOfIfTImpl<TList, F> {};
+struct IndicesOfIfT_t : detail::IndicesOfIfTImpl<std::remove_cv_t<TList>, F> {};
 
 template<class TList, template<auto> class F>
 using IndicesOfIfT = typename IndicesOfIfT_t<TList, F>::type;
@@ -898,7 +905,7 @@ template<class WList, class WF>
 using IndicesOfIfT_u = typename IndicesOfIfT_w<WList, WF>::type;
 
 template<class TList, class F>
-struct IndicesOfIfC_t : detail::IndicesOfIfCImpl<TList, F> {};
+struct IndicesOfIfC_t : detail::IndicesOfIfCImpl<std::remove_cv_t<TList>, F> {};
 
 template<class TList, class F>
 using IndicesOfIfC = typename IndicesOfIfC_t<TList, F>::type;
@@ -937,7 +944,7 @@ public:
 } // namespace detail
 
 template<class TList, auto E>
-struct IndicesOf_t : detail::IndicesOfImpl<TList, E> {};
+struct IndicesOf_t : detail::IndicesOfImpl<std::remove_cv_t<TList>, E> {};
 
 template<class TList, auto E>
 using IndicesOf = typename IndicesOf_t<TList, E>::type;
@@ -1005,7 +1012,8 @@ public:
 } // namespace detail
 
 template<class TList1, class TList2>
-struct Zip_t : detail::ZipImpl<TList1, TList2> {};
+struct Zip_t
+    : detail::ZipImpl<std::remove_cv_t<TList1>, std::remove_cv_t<TList2>> {};
 
 template<class TList1, class TList2>
 using Zip = typename Zip_t<TList1, TList2>::type;
@@ -1038,7 +1046,7 @@ public:
 } // namespace detail
 
 template<class TList>
-struct Enum_t : detail::EnumImpl<TList> {};
+struct Enum_t : detail::EnumImpl<std::remove_cv_t<TList>> {};
 
 template<class TList>
 using Enum = typename Enum_t<TList>::type;
@@ -1059,7 +1067,7 @@ struct PowerSetImpl;
 } // namespace detail
 
 template<class TList>
-struct PowerSet_t : detail::PowerSetImpl<TList> {};
+struct PowerSet_t : detail::PowerSetImpl<std::remove_cv_t<TList>> {};
 
 template<class TList>
 using PowerSet = typename PowerSet_t<TList>::type;
@@ -1107,7 +1115,7 @@ struct PairSetImpl;
 }
 
 template<class TList>
-struct PairSet_t : detail::PairSetImpl<TList> {};
+struct PairSet_t : detail::PairSetImpl<std::remove_cv_t<TList>> {};
 
 template<class TList>
 using PairSet = typename PairSet_t<TList>::type;
@@ -1161,7 +1169,7 @@ struct SymPairSetImpl;
 }
 
 template<class TList>
-struct SymPairSet_t : detail::SymPairSetImpl<TList> {};
+struct SymPairSet_t : detail::SymPairSetImpl<std::remove_cv_t<TList>> {};
 
 template<class TList>
 using SymPairSet = typename SymPairSet_t<TList>::type;
@@ -1260,7 +1268,8 @@ struct SliceImpl<TList, EList<int, inds...>, true> {
 } // namespace detail
 
 template<class TList, class IList>
-struct Slice_t : detail::SliceImpl<TList, IList> {};
+struct Slice_t
+    : detail::SliceImpl<std::remove_cv_t<TList>, std::remove_cv_t<IList>> {};
 
 template<class TList, class IList>
 using Slice = typename Slice_t<TList, IList>::type;
@@ -1331,7 +1340,8 @@ struct EraseAtImpl<TList, IList, true> {
 };
 } // namespace detail
 template<class TList, class IList>
-struct EraseAt_t : detail::EraseAtImpl<TList, IList> {};
+struct EraseAt_t
+    : detail::EraseAtImpl<std::remove_cv_t<TList>, std::remove_cv_t<IList>> {};
 
 template<class TList, class IList>
 using EraseAt = typename EraseAt_t<TList, IList>::type;
@@ -1362,7 +1372,7 @@ struct FromEListImpl<TList<T, Es...>, TList1> {
 } // namespace detail
 
 template<class TList, template<class...> class TList1 = List>
-struct FromEList_t : detail::FromEListImpl<TList, TList1> {};
+struct FromEList_t : detail::FromEListImpl<std::remove_cv_t<TList>, TList1> {};
 
 template<class TList, template<class...> class TList1 = List>
 using FromEList = typename FromEList_t<TList, TList1>::type;
@@ -1394,7 +1404,7 @@ struct FromAListImpl<TList<Es...>, TList1> {
 } // namespace detail
 
 template<class TList, template<class...> class TList1 = List>
-struct FromAList_t : detail::FromAListImpl<TList, TList1> {};
+struct FromAList_t : detail::FromAListImpl<std::remove_cv_t<TList>, TList1> {};
 
 template<class TList, template<class...> class TList1 = List>
 using FromAList = typename FromAList_t<TList, TList1>::type;
@@ -1426,7 +1436,8 @@ struct MapFromALImpl<F, AList<Es...>, TList, true> {
 
 template<template<auto> class F, class AList,
          template<class...> class TList = TL::List>
-struct MapFromAL_t : detail::MapFromALImpl<F, AList, TList> {};
+struct MapFromAL_t : detail::MapFromALImpl<F, std::remove_cv_t<AList>, TList> {
+};
 
 template<template<auto> class F, class AList,
          template<class...> class TList = TL::List>
@@ -1468,7 +1479,7 @@ public:
 } // namespace detail
 
 template<class TList, template<class> class P>
-struct IndicesOfIf_t : detail::IndicesOfIfImpl<TList, P> {};
+struct IndicesOfIf_t : detail::IndicesOfIfImpl<std::remove_cv_t<TList>, P> {};
 
 template<class TList, template<class> class P>
 using IndicesOfIf = typename IndicesOfIf_t<TList, P>::type;
@@ -1508,7 +1519,7 @@ public:
 } // namespace detail
 
 template<class TList, class T>
-struct IndicesOf_t : detail::IndicesOfImpl<TList, T> {};
+struct IndicesOf_t : detail::IndicesOfImpl<std::remove_cv_t<TList>, T> {};
 
 template<class TList, class T>
 using IndicesOf = typename IndicesOf_t<TList, T>::type;
@@ -1576,7 +1587,8 @@ public:
 } // namespace detail
 
 template<class TList1, class TList2>
-struct Zip_t : detail::ZipImpl<TList1, TList2> {};
+struct Zip_t
+    : detail::ZipImpl<std::remove_cv_t<TList1>, std::remove_cv_t<TList2>> {};
 
 template<class TList1, class TList2>
 using Zip = typename Zip_t<TList1, TList2>::type;
@@ -1609,7 +1621,7 @@ public:
 } // namespace detail
 
 template<class TList>
-struct Enum_t : detail::EnumImpl<TList> {};
+struct Enum_t : detail::EnumImpl<std::remove_cv_t<TList>> {};
 
 template<class TList>
 using Enum = typename Enum_t<TList>::type;

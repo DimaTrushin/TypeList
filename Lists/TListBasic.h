@@ -90,7 +90,7 @@ struct isListImpl<TList<Ts...>> : Bool_t<true> {};
 } // namespace detail
 
 template<class TList>
-struct isList_t : detail::isListImpl<TList> {};
+struct isList_t : detail::isListImpl<std::remove_cv_t<TList>> {};
 
 template<class TList>
 constexpr bool isList = isList_t<TList>::value;
@@ -119,7 +119,7 @@ struct EmptyLikeImpl<TList<Ts...>> {
 } // namespace detail
 
 template<class TList>
-struct EmptyLike_t : detail::EmptyLikeImpl<TList> {};
+struct EmptyLike_t : detail::EmptyLikeImpl<std::remove_cv_t<TList>> {};
 
 template<class TList>
 using EmptyLike = typename EmptyLike_t<TList>::type;
@@ -144,7 +144,8 @@ struct areSame2ListsImpl<TList<T1s...>, TList<T2s...>> : Bool_t<true> {};
 } // namespace detail
 
 template<class TList1, class TList2>
-struct areSame2Lists_t : detail::areSame2ListsImpl<TList1, TList2> {};
+struct areSame2Lists_t : detail::areSame2ListsImpl<std::remove_cv_t<TList1>,
+                                                   std::remove_cv_t<TList2>> {};
 
 template<class TList1, class TList2>
 constexpr bool areSame2Lists = areSame2Lists_t<TList1, TList2>::value;
@@ -181,7 +182,8 @@ struct areSameListsImpl<> : Bool_t<true> {};
 } // namespace detail
 
 template<class... TLists>
-struct areSameLists_t : detail::areSameListsImpl<TLists...> {};
+struct areSameLists_t : detail::areSameListsImpl<std::remove_cv_t<TLists>...> {
+};
 
 template<class... TLists>
 constexpr bool areSameLists = areSameLists_t<TLists...>::value;
@@ -211,7 +213,7 @@ struct ListTemplateImpl<TList<Ts...>> {
 } // namespace detail
 
 template<class TList>
-struct ListTemplate_t : detail::ListTemplateImpl<TList> {};
+struct ListTemplate_t : detail::ListTemplateImpl<std::remove_cv_t<TList>> {};
 
 template<class WList>
 struct ListTemplate_w : ListTemplate_t<typename WList::type> {};
@@ -235,7 +237,7 @@ struct ConvertImpl<TList<Ts...>, TList1> {
 } // namespace detail
 
 template<class TList, template<class...> class TList1>
-struct Convert_t : detail::ConvertImpl<TList, TList1> {};
+struct Convert_t : detail::ConvertImpl<std::remove_cv_t<TList>, TList1> {};
 
 template<class TList, template<class...> class TList1>
 using Convert = typename Convert_t<TList, TList1>::type;
@@ -302,10 +304,11 @@ struct SizeImpl {
 
 template<template<class...> class TList, class... Ts>
 struct SizeImpl<TList<Ts...>> : Int_t<sizeof...(Ts)> {};
+
 } // namespace detail
 
 template<class TList>
-struct Size_t : detail::SizeImpl<TList> {};
+struct Size_t : detail::SizeImpl<std::remove_cv_t<TList>> {};
 
 template<class TList>
 constexpr int Size = Size_t<TList>::value;
@@ -332,7 +335,7 @@ struct isEmptyImpl<TList, true> : Bool_t<(Size<TList> == 0)> {};
 } // namespace detail
 
 template<class TList>
-struct isEmpty_t : detail::isEmptyImpl<TList> {};
+struct isEmpty_t : detail::isEmptyImpl<std::remove_cv_t<TList>> {};
 
 template<class TList>
 constexpr bool isEmpty = isEmpty_t<TList>::value;
@@ -386,7 +389,7 @@ struct FrontImpl<TList<T1, Ts...>, true> {
 } // namespace detail
 
 template<class TList>
-struct Front_t : detail::FrontImpl<TList> {};
+struct Front_t : detail::FrontImpl<std::remove_cv_t<TList>> {};
 
 template<class TList>
 using Front = typename Front_t<TList>::type;
@@ -417,7 +420,7 @@ struct PopFront1Impl<TList<T1, Ts...>, true> {
 } // namespace detail
 
 template<class TList>
-struct PopFront1_t : detail::PopFront1Impl<TList> {};
+struct PopFront1_t : detail::PopFront1Impl<std::remove_cv_t<TList>> {};
 
 template<class TList>
 using PopFront1 = typename PopFront1_t<TList>::type;
@@ -447,7 +450,7 @@ struct PopFrontImpl;
 } // namespace detail
 
 template<class TList, int size = 1>
-struct PopFront_t : detail::PopFrontImpl<TList, size> {};
+struct PopFront_t : detail::PopFrontImpl<std::remove_cv_t<TList>, size> {};
 
 template<class TList, int size = 1>
 using PopFront = typename PopFront_t<TList, size>::type;
@@ -501,7 +504,7 @@ struct AppendImpl<TList<Ts...>, T1s...> {
 } // namespace detail
 
 template<class TList, class... Ts>
-struct Append_t : detail::AppendImpl<TList, Ts...> {};
+struct Append_t : detail::AppendImpl<std::remove_cv_t<TList>, Ts...> {};
 
 template<class TList, class... Ts>
 using Append = typename Append_t<TList, Ts...>::type;
@@ -534,7 +537,7 @@ struct ReverseImpl;
 }
 
 template<class TList>
-struct Reverse_t : detail::ReverseImpl<TList> {};
+struct Reverse_t : detail::ReverseImpl<std::remove_cv_t<TList>> {};
 
 template<class TList>
 using Reverse = typename Reverse_t<TList>::type;
@@ -576,7 +579,7 @@ struct Prepend1Impl<T, TList, true> {
 } // namespace detail
 
 template<class T, class TList>
-struct Prepend1_t : detail::Prepend1Impl<T, TList> {};
+struct Prepend1_t : detail::Prepend1Impl<T, std::remove_cv_t<TList>> {};
 
 template<class T, class TList>
 using Prepend1 = typename Prepend1_t<T, TList>::type;
@@ -637,6 +640,11 @@ template<template<class...> class TList, class... Ts>
 struct PrependImpl<TList<Ts...>> {
   using type = TList<Ts...>;
 };
+
+template<template<class...> class TList, class... Ts>
+struct PrependImpl<const TList<Ts...>> {
+  using type = TList<Ts...>;
+};
 } // namespace detail
 
 template<class... Ts>
@@ -674,7 +682,8 @@ struct Merge2Impl<TList<T1s...>, TList<T2s...>> {
 } // namespace detail
 
 template<class TList1, class TList2>
-struct Merge2_t : detail::Merge2Impl<TList1, TList2> {};
+struct Merge2_t
+    : detail::Merge2Impl<std::remove_cv_t<TList1>, std::remove_cv_t<TList2>> {};
 
 template<class TList1, class TList2>
 using Merge2 = typename Merge2_t<TList1, TList2>::type;
@@ -701,7 +710,8 @@ struct MergeImpl;
 } // namespace detail
 
 template<class... TLists>
-struct Merge_t : detail::MergeImpl<detail::MergeCheck<TLists...>, TLists...> {};
+struct Merge_t : detail::MergeImpl<detail::MergeCheck<TLists...>,
+                                   std::remove_cv_t<TLists>...> {};
 
 template<class... TLists>
 using Merge = typename Merge_t<TLists...>::type;
@@ -758,7 +768,7 @@ struct BackImpl<TList, true> {
 } // namespace detail
 
 template<class TList>
-struct Back_t : detail::BackImpl<TList> {};
+struct Back_t : detail::BackImpl<std::remove_cv_t<TList>> {};
 
 template<class TList>
 using Back = typename Back_t<TList>::type;
@@ -788,7 +798,7 @@ struct PopBack1Impl<TList, true> {
 } // namespace detail
 
 template<class TList>
-struct PopBack1_t : detail::PopBack1Impl<TList> {};
+struct PopBack1_t : detail::PopBack1Impl<std::remove_cv_t<TList>> {};
 
 template<class TList>
 using PopBack1 = typename PopBack1_t<TList>::type;
@@ -823,7 +833,7 @@ struct PopBackImpl<TList, size, true> {
 } // namespace detail
 
 template<class TList, int size = 1>
-struct PopBack_t : detail::PopBackImpl<TList, size> {};
+struct PopBack_t : detail::PopBackImpl<std::remove_cv_t<TList>, size> {};
 
 template<class TList, int size = 1>
 using PopBack = typename PopBack_t<TList, size>::type;
@@ -907,7 +917,7 @@ public:
 } // namespace detail
 
 template<class TList, int size>
-struct Head_t : detail::HeadImpl<TList, size> {};
+struct Head_t : detail::HeadImpl<std::remove_cv_t<TList>, size> {};
 
 template<class TList, int size>
 using Head = typename Head_t<TList, size>::type;
@@ -937,7 +947,7 @@ struct TailImpl<TList, size, true> {
 } // namespace detail
 
 template<class TList, int size>
-struct Tail_t : detail::TailImpl<TList, size> {};
+struct Tail_t : detail::TailImpl<std::remove_cv_t<TList>, size> {};
 
 template<class TList, int size>
 using Tail = typename Tail_t<TList, size>::type;
@@ -976,7 +986,7 @@ struct AtImpl<TList, index, true> {
 } // namespace detail
 
 template<class TList, int index>
-struct At_t : detail::AtImpl<TList, index> {};
+struct At_t : detail::AtImpl<std::remove_cv_t<TList>, index> {};
 
 template<class TList, int index>
 using At = typename At_t<TList, index>::type;
@@ -1029,7 +1039,7 @@ struct MapImpl<F, TList<Ts...>> {
 } // namespace detail
 
 template<template<class> class TF, class TList>
-struct Map_t : detail::MapImpl<TF, TList> {};
+struct Map_t : detail::MapImpl<TF, std::remove_cv_t<TList>> {};
 
 template<template<class> class TF, class TList>
 using Map = typename Map_t<TF, TList>::type;
@@ -1054,7 +1064,7 @@ struct FoldL0Impl;
 } // namespace detail
 
 template<template<class, class> class Op, class E0, class TList>
-struct FoldL_t : detail::FoldLImpl<Op, E0, TList> {};
+struct FoldL_t : detail::FoldLImpl<Op, E0, std::remove_cv_t<TList>> {};
 
 template<template<class, class> class Op, class E0, class TList>
 using FoldL = typename FoldL_t<Op, E0, TList>::type;
@@ -1067,7 +1077,7 @@ template<class WOp, class WE0, class WList>
 using FoldL_u = typename FoldL_w<WOp, WE0, WList>::type;
 
 template<template<class, class> class Op, class TList>
-struct FoldL0_t : detail::FoldL0Impl<Op, TList> {};
+struct FoldL0_t : detail::FoldL0Impl<Op, std::remove_cv_t<TList>> {};
 
 template<template<class, class> class Op, class TList>
 using FoldL0 = typename FoldL0_t<Op, TList>::type;
@@ -1138,7 +1148,7 @@ struct FoldR0Impl;
 } // namespace detail
 
 template<template<class, class> class Op, class TList, class Tn>
-struct FoldR_t : detail::FoldRImpl<Op, TList, Tn> {};
+struct FoldR_t : detail::FoldRImpl<Op, std::remove_cv_t<TList>, Tn> {};
 
 template<template<class, class> class Op, class TList, class Tn>
 using FoldR = typename FoldR_t<Op, TList, Tn>::type;
@@ -1234,7 +1244,7 @@ public:
 } // namespace detail
 
 template<class TList, class T>
-struct Count_t : detail::CountImpl<TList, T> {};
+struct Count_t : detail::CountImpl<std::remove_cv_t<TList>, T> {};
 
 template<class TList, class T>
 constexpr int Count = Count_t<TList, T>::value;
@@ -1261,7 +1271,7 @@ struct ContainsImpl<TList, T, true> : Bool_t<(Count<TList, T> > 0)> {};
 } // namespace detail
 
 template<class TList, class T>
-struct Contains_t : detail::ContainsImpl<TList, T> {};
+struct Contains_t : detail::ContainsImpl<std::remove_cv_t<TList>, T> {};
 
 template<class TList, class T>
 constexpr bool Contains = Contains_t<TList, T>::value;
@@ -1282,7 +1292,8 @@ struct IndexOfFirstIfImpl;
 }
 
 template<class TList, template<class> class P>
-struct IndexOfFirstIf_t : detail::IndexOfFirstIfImpl<TList, P> {};
+struct IndexOfFirstIf_t
+    : detail::IndexOfFirstIfImpl<std::remove_cv_t<TList>, P> {};
 
 template<class TList, template<class> class P>
 constexpr int IndexOfFirstIf = IndexOfFirstIf_t<TList, P>::value;
@@ -1344,7 +1355,8 @@ public:
 } // namespace detail
 
 template<class TList, template<class> class P>
-struct IndexOfLastIf_t : detail::IndexOfLastIfImpl<TList, P> {};
+struct IndexOfLastIf_t : detail::IndexOfLastIfImpl<std::remove_cv_t<TList>, P> {
+};
 
 template<class TList, template<class> class P>
 constexpr int IndexOfLastIf = IndexOfLastIf_t<TList, P>::value;
@@ -1366,7 +1378,7 @@ struct IndexOfFirstImpl;
 }
 
 template<class TList, class T>
-struct IndexOfFirst_t : detail::IndexOfFirstImpl<TList, T> {};
+struct IndexOfFirst_t : detail::IndexOfFirstImpl<std::remove_cv_t<TList>, T> {};
 
 template<class TList, class T>
 constexpr int IndexOfFirst = IndexOfFirst_t<TList, T>::value;
@@ -1428,7 +1440,7 @@ public:
 } // namespace detail
 
 template<class TList, class T>
-struct IndexOfLast_t : detail::IndexOfLastImpl<TList, T> {};
+struct IndexOfLast_t : detail::IndexOfLastImpl<std::remove_cv_t<TList>, T> {};
 
 template<class TList, class T>
 constexpr int IndexOfLast = IndexOfLast_t<TList, T>::value;
@@ -1478,7 +1490,7 @@ struct FilterImpl<P, TList<>, true> {
 } // namespace detail
 
 template<template<class> class P, class TList>
-struct Filter_t : detail::FilterImpl<P, TList> {};
+struct Filter_t : detail::FilterImpl<P, std::remove_cv_t<TList>> {};
 
 template<template<class> class P, class TList>
 using Filter = typename Filter_t<P, TList>::type;
@@ -1506,7 +1518,7 @@ struct ifAllImpl<P, TList, true>
 } // namespace detail
 
 template<template<class> class P, class TList>
-struct ifAll_t : detail::ifAllImpl<P, TList> {};
+struct ifAll_t : detail::ifAllImpl<P, std::remove_cv_t<TList>> {};
 
 template<template<class> class P, class TList>
 constexpr bool ifAll = ifAll_t<P, TList>::value;
@@ -1533,7 +1545,7 @@ struct ifExistsImpl<P, TList, true>
 } // namespace detail
 
 template<template<class> class P, class TList>
-struct ifExists_t : detail::ifExistsImpl<P, TList> {};
+struct ifExists_t : detail::ifExistsImpl<P, std::remove_cv_t<TList>> {};
 
 template<template<class> class P, class TList>
 constexpr bool ifExists = ifExists_t<P, TList>::value;
@@ -1567,7 +1579,7 @@ struct ifNoneImpl<P, TList, true>
 } // namespace detail
 
 template<template<class> class P, class TList>
-struct ifNone_t : detail::ifNoneImpl<P, TList> {};
+struct ifNone_t : detail::ifNoneImpl<P, std::remove_cv_t<TList>> {};
 
 template<template<class> class P, class TList>
 constexpr bool ifNone = ifNone_t<P, TList>::value;
@@ -1616,7 +1628,7 @@ struct JoinImpl<TList, true> {
 } // namespace detail
 
 template<class TList>
-struct Join_t : detail::JoinImpl<TList> {};
+struct Join_t : detail::JoinImpl<std::remove_cv_t<TList>> {};
 
 template<class TList>
 using Join = typename Join_t<TList>::type;
@@ -1637,7 +1649,7 @@ struct EraseFirstImpl;
 }
 
 template<class TList, class T>
-struct EraseFirst_t : detail::EraseFirstImpl<TList, T> {};
+struct EraseFirst_t : detail::EraseFirstImpl<std::remove_cv_t<TList>, T> {};
 
 template<class TList, class T>
 using EraseFirst = typename EraseFirst_t<TList, T>::type;
@@ -1689,7 +1701,7 @@ struct EraseLastImpl<TList, T, true> {
 } // namespace detail
 
 template<class TList, class T>
-struct EraseLast_t : detail::EraseLastImpl<TList, T> {};
+struct EraseLast_t : detail::EraseLastImpl<std::remove_cv_t<TList>, T> {};
 
 template<class TList, class T>
 using EraseLast = typename EraseLast_t<TList, T>::type;
@@ -1723,7 +1735,7 @@ public:
 } // namespace detail
 
 template<class TList, class T>
-struct EraseAll_t : detail::EraseAllImpl<TList, T> {};
+struct EraseAll_t : detail::EraseAllImpl<std::remove_cv_t<TList>, T> {};
 
 template<class TList, class T>
 using EraseAll = typename EraseAll_t<TList, T>::type;
@@ -1756,7 +1768,7 @@ struct Erase1AtImpl<TList, ind, true> {
 } // namespace detail
 
 template<class TList, int ind>
-struct Erase1At_t : detail::Erase1AtImpl<TList, ind> {};
+struct Erase1At_t : detail::Erase1AtImpl<std::remove_cv_t<TList>, ind> {};
 
 template<class TList, int ind>
 using Erase1At = typename Erase1At_t<TList, ind>::type;
@@ -1786,7 +1798,8 @@ struct DiffImpl;
 } // namespace detail
 
 template<class TList, class RList>
-struct Diff_t : detail::DiffImpl<TList, RList> {};
+struct Diff_t
+    : detail::DiffImpl<std::remove_cv_t<TList>, std::remove_cv_t<RList>> {};
 
 template<class TList, class RList>
 using Diff = typename Diff_t<TList, RList>::type;
@@ -1841,7 +1854,7 @@ struct NoDuplicatesImpl;
 }
 
 template<class TList>
-struct NoDuplicates_t : detail::NoDuplicatesImpl<TList> {};
+struct NoDuplicates_t : detail::NoDuplicatesImpl<std::remove_cv_t<TList>> {};
 
 template<class TList>
 using NoDuplicates = typename NoDuplicates_t<TList>::type;
@@ -1885,7 +1898,8 @@ struct ReplaceFirstImpl;
 }
 
 template<class TList, class T, class U>
-struct ReplaceFirst_t : detail::ReplaceFirstImpl<TList, T, U> {};
+struct ReplaceFirst_t
+    : detail::ReplaceFirstImpl<std::remove_cv_t<TList>, T, U> {};
 
 template<class TList, class T, class U>
 using ReplaceFirst = typename ReplaceFirst_t<TList, T, U>::type;
@@ -1940,7 +1954,8 @@ struct ReplaceLastImpl<TList, T, U, true> {
 } // namespace detail
 
 template<class TList, class T, class U>
-struct ReplaceLast_t : detail::ReplaceLastImpl<TList, T, U> {};
+struct ReplaceLast_t : detail::ReplaceLastImpl<std::remove_cv_t<TList>, T, U> {
+};
 
 template<class TList, class T, class U>
 using ReplaceLast = typename ReplaceLast_t<TList, T, U>::type;
@@ -1977,7 +1992,7 @@ public:
 } // namespace detail
 
 template<class TList, class T, class U>
-struct ReplaceAll_t : detail::ReplaceAllImpl<TList, T, U> {};
+struct ReplaceAll_t : detail::ReplaceAllImpl<std::remove_cv_t<TList>, T, U> {};
 
 template<class TList, class T, class U>
 using ReplaceAll = typename ReplaceAll_t<TList, T, U>::type;
@@ -2033,7 +2048,7 @@ struct SortImpl;
 } // namespace detail
 
 template<template<class, class> class P, class TList>
-struct Sort_t : detail::SortImpl<P, TList> {};
+struct Sort_t : detail::SortImpl<P, std::remove_cv_t<TList>> {};
 
 template<template<class, class> class P, class TList>
 using Sort = typename Sort_t<P, TList>::type;
@@ -2087,7 +2102,7 @@ struct SplitImpl<TList<Ts...>, true> {
 } // namespace detail
 
 template<class TList>
-struct Split_t : detail::SplitImpl<TList> {};
+struct Split_t : detail::SplitImpl<std::remove_cv_t<TList>> {};
 
 template<class TList>
 using Split = typename Split_t<TList>::type;
@@ -2108,7 +2123,7 @@ struct PowerSetImpl;
 }
 
 template<class TList>
-struct PowerSet_t : detail::PowerSetImpl<TList> {};
+struct PowerSet_t : detail::PowerSetImpl<std::remove_cv_t<TList>> {};
 
 template<class TList>
 using PowerSet = typename PowerSet_t<TList>::type;
@@ -2160,7 +2175,7 @@ struct PairSetImpl;
 }
 
 template<class TList>
-struct PairSet_t : detail::PairSetImpl<TList> {};
+struct PairSet_t : detail::PairSetImpl<std::remove_cv_t<TList>> {};
 
 template<class TList>
 using PairSet = typename PairSet_t<TList>::type;
@@ -2216,7 +2231,7 @@ struct SymPairSetImpl;
 }
 
 template<class TList>
-struct SymPairSet_t : detail::SymPairSetImpl<TList> {};
+struct SymPairSet_t : detail::SymPairSetImpl<std::remove_cv_t<TList>> {};
 
 template<class TList>
 using SymPairSet = typename SymPairSet_t<TList>::type;
