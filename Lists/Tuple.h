@@ -14,57 +14,200 @@ namespace Values {
 // arguments, because of the private data. Therefore I need my own version of
 // tuple
 
+namespace detail {
+template<int ind, class T>
+struct Node {
+  using value_type = int;
+  static constexpr value_type value = ind;
+  using type = T;
+  type data;
+};
+
+template<class List, class... Ts>
+struct TupleImpl {
+  static_assert(Logic::False<List>, "Internal error of Tuple!");
+};
+
+template<template<class U, U...> class List, int... inds, class... Ts>
+struct TupleImpl<List<int, inds...>, Ts...> : Node<inds, Ts>... {
+  TupleImpl() = default;
+  template<class... Args,
+           class = std::enable_if_t<(sizeof...(Args) == sizeof...(Ts))>>
+  constexpr TupleImpl(Args&&... args)
+      : Node<inds, Ts>{std::forward<Ts>(args)}... {
+  }
+};
+
+template<template<class U, U...> class List>
+struct TupleImpl<List<int>> {};
+} // namespace detail
+
 template<class... Ts>
-struct Tuple;
+struct Tuple : detail::TupleImpl<EL::MakeList<int, 0, sizeof...(Ts)>, Ts...> {
+  using Base = detail::TupleImpl<EL::MakeList<int, 0, sizeof...(Ts)>, Ts...>;
+  using Base::Base;
+  static constexpr int size = sizeof...(Ts);
+};
+//--------------------------------------------------------------------------------
+// isTuple
+//--------------------------------------------------------------------------------
+
+namespace detail {
+template<class T>
+struct isTupleImpl : Bool_t<false> {};
+
+template<class... Ts>
+struct isTupleImpl<Tuple<Ts...>> : Bool_t<true> {};
+} // namespace detail
 
 template<class T>
-struct Tuple<T> {
-  constexpr Tuple(T value) : data(value) {
-  }
-  T data;
-};
+struct isTuple_t : detail::isTupleImpl<std::remove_cv_t<T>> {};
 
-template<class T, class... Ts>
-struct Tuple<T, Ts...> : Tuple<Ts...> {
-  using Base = Tuple<Ts...>;
-  constexpr Tuple(T value, Ts... values) : Base(values...), data(value) {
-  }
-  T data;
-};
+template<class T>
+constexpr bool isTuple = isTuple_t<T>::value;
+
+template<class WT>
+struct isTuple_w : isTuple_t<typename WT::type> {};
+
+template<class WT>
+constexpr bool isTuple_u = isTuple_w<WT>::value;
 //--------------------------------------------------------------------------------
 // Get
 //--------------------------------------------------------------------------------
 
 namespace detail {
-template<class T, class... Ts>
-constexpr Tuple<Ts...> DropFirst(const Tuple<T, Ts...>& t) {
-  return t;
-}
-template<class T, class... Ts>
-constexpr Tuple<Ts...> DropFirst(Tuple<T, Ts...>&& t) {
-  return std::move(t);
+template<int ind, class T>
+constexpr T& Get_Impl(detail::Node<ind, T>& t) noexcept {
+  return t.data;
 }
 
-template<int ind>
-struct GetImpl {
-  template<class T>
-  constexpr auto operator()(T&& t) const noexcept {
-    return GetImpl<ind - 1>()(DropFirst(std::forward<T>(t)));
-  }
+template<int ind, class T>
+constexpr const T& Get_Impl(const detail::Node<ind, T>& t) noexcept {
+  return t.data;
+}
+
+template<int ind, class T>
+constexpr T&& Get_Impl(detail::Node<ind, T>&& t) noexcept {
+  return std::move(t).data;
+}
+
+template<int ind, class T>
+constexpr const T&& Get_Impl(const detail::Node<ind, T>&& t) noexcept {
+  return std::move(t).data;
+}
+
+template<int ind, class T>
+constexpr T&& Get_Impl(detail::Node<ind, T&&>&& t) noexcept {
+  return std::move(t.data);
+}
+
+template<int ind, class T>
+constexpr T& Get_Impl(detail::Node<ind, T&>&& t) noexcept {
+  return t.data;
+}
+} // namespace detail
+
+template<int ind, class... Ts>
+constexpr auto& Get(Tuple<Ts...>& t) noexcept {
+  static_assert(0 <= ind, "The index of Get MUST be non-negative!");
+  static_assert(ind < Tuple<Ts...>::size,
+                "The index of Get MUST be in range of the Tuple!");
+  return detail::Get_Impl<ind>(t);
+}
+
+template<int ind, class... Ts>
+constexpr const auto& Get(const Tuple<Ts...>& t) noexcept {
+  static_assert(0 <= ind, "The index of Get MUST be non-negative!");
+  static_assert(ind < Tuple<Ts...>::size,
+                "The index of Get MUST be in range of the Tuple!");
+  return detail::Get_Impl<ind>(t);
+}
+
+template<int ind, class... Ts>
+constexpr auto&& Get(Tuple<Ts...>&& t) noexcept {
+  static_assert(0 <= ind, "The index of Get MUST be non-negative!");
+  static_assert(ind < Tuple<Ts...>::size,
+                "The index of Get MUST be in range of the Tuple!");
+  return detail::Get_Impl<ind>(std::move(t));
+}
+
+template<int ind, class... Ts>
+constexpr const auto&& Get(const Tuple<Ts...>&& t) noexcept {
+  static_assert(0 <= ind, "The index of Get MUST be non-negative!");
+  static_assert(ind < Tuple<Ts...>::size,
+                "The index of Get MUST be in range of the Tuple!");
+  return detail::Get_Impl<ind>(std::move(t));
+}
+//--------------------------------------------------------------------------------
+// TypeAt
+//--------------------------------------------------------------------------------
+
+namespace detail {
+template<int ind, class T>
+consteval T Type_At_Impl(detail::Node<ind, T> t) noexcept {
+  return t.data;
+}
+
+template<class T, int ind>
+struct TypeAtCheck_t {
+  using IsTuple = isTuple_t<T>;
+  using IsNonNegative = Bool_t<ind >= 0>;
+  using IsBounded = Logic::isLess_w<Int_t<ind>, TL::Size_t<T>>;
+  using value_type = bool;
+  static constexpr value_type value =
+      Logic::And_u<IsTuple, IsNonNegative, IsBounded>;
 };
 
-template<>
-struct GetImpl<0> {
-  template<class T>
-  constexpr auto operator()(T&& t) const noexcept {
-    return std::forward<T>(t).data;
-  }
+template<class T, int ind>
+constexpr bool TypeAtCheck = TypeAtCheck_t<T, ind>::value;
+
+template<class T, int ind, bool isCorrect = TypeAtCheck<T, ind>>
+struct TypeAtImpl {
+  static_assert(isTuple<T>, "The first argument of TypeAt MUST be a Tuple!");
+  static_assert(ind >= 0,
+                "The second argument of TypeAt MUST be non-negative!");
+  static_assert(
+      Logic::Imply_u<isTuple_t<T>, Logic::isLess_w<Int_t<ind>, TL::Size_t<T>>>,
+      "The second argument of TypeAt MUST be less than the amount of types in "
+      "the Tuple!");
+  using type = void;
+};
+
+template<class T, int ind>
+struct TypeAtImpl<T, ind, true> {
+  using type = decltype(Type_At_Impl<ind>(std::declval<T>()));
 };
 } // namespace detail
 
-template<int ind, class T>
-constexpr auto Get(T&& t) noexcept {
-  return detail::GetImpl<ind>()(std::forward<T>(t));
+template<class T, int ind>
+struct TypeAt_t : detail::TypeAtImpl<std::remove_cv_t<T>, ind> {};
+
+template<class T, int ind>
+using TypeAt = typename TypeAt_t<T, ind>::type;
+
+template<class WT, class Wind>
+struct TypeAt_w : TypeAt_t<typename WT::type, Wind::value> {};
+
+template<class WT, class Wind>
+using TypeAt_u = typename TypeAt_w<WT, Wind>::type;
+//--------------------------------------------------------------------------------
+// Forward, ForwardAsTuple
+//--------------------------------------------------------------------------------
+
+template<class T>
+constexpr T&& Forward(std::remove_reference_t<T>& t) noexcept {
+  return static_cast<T&&>(t);
+}
+
+template<class T>
+constexpr T&& Forward(std::remove_reference_t<T>&& t) noexcept {
+  return static_cast<T&&>(t);
+}
+
+template<class... Args>
+auto ForwardAsTuple(Args&&... args) {
+  using T = Tuple<Args&&...>;
+  return T(Forward<Args>(args)...);
 }
 //--------------------------------------------------------------------------------
 // Apply
