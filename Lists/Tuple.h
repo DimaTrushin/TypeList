@@ -225,6 +225,7 @@ template<template<auto> class F, template<class...> class Tuple, auto t,
 struct ApplyByIndicesImpl<F, EL::List<int, es...>, Tuple, t> {
   static constexpr auto value =
       Tuple<decltype(F<Get<es>(t)>::value)...>(F<Get<es>(t)>::value...);
+  using value_type = std::remove_cv_t<decltype(value)>;
 };
 
 template<template<auto> class F, class Ind, template<class...> class Tuple,
@@ -248,9 +249,66 @@ struct ApplyImpl<F, Tuple<Ts...>, t> {
 } // namespace detail
 
 template<template<auto> class F, auto t>
-constexpr auto Apply = detail::ApplyImpl<F, decltype(t), t>::value;
+constexpr auto Apply =
+    detail::ApplyImpl<F, std::remove_cv_t<decltype(t)>, t>::value;
 
 template<template<auto> class F, auto t>
-using Apply_t = typename detail::ApplyImpl<F, decltype(t), t>::type;
+using Apply_t =
+    typename detail::ApplyImpl<F, std::remove_cv_t<decltype(t)>, t>::type;
+
+//--------------------------------------------------------------------------------
+// Filter
+//--------------------------------------------------------------------------------
+
+namespace detail {
+template<auto x>
+struct Identity {
+  using value_type = decltype(x);
+  static constexpr value_type value = x;
+};
+
+template<template<auto> class F, class Ind, template<class...> class Tuple,
+         auto t>
+struct FilterByIndicesImpl {
+  static_assert(EL::isList<Ind>, "Internal error of Filter!");
+};
+
+template<template<auto> class F, template<class...> class Tuple, auto t,
+         int... es>
+struct FilterByIndicesImpl<F, EL::List<int, es...>, Tuple, t> {
+  using DIList = EL::List<int, (F<Get<es>(t)>::value ? es : -1)...>;
+  using IList = EL::EraseAll<DIList, -1>;
+  using FT = ApplyByIndicesImpl<Identity, IList, Tuple, t>;
+  static constexpr auto value = FT::value;
+  using value_type = FT::value_type;
+};
+
+template<template<auto> class F, class Ind, template<class...> class Tuple,
+         auto t>
+constexpr auto FilterByIndices = FilterByIndicesImpl<F, Ind, Tuple, t>::value;
+
+template<template<auto> class F, class T, auto t>
+struct FilterImpl {
+  static_assert(TL::isList<T>,
+                "The second element of Filter MUST be of Tuple-like type!");
+};
+
+template<template<auto> class F, class... Ts, template<class...> class Tuple,
+         Tuple<Ts...> t>
+struct FilterImpl<F, Tuple<Ts...>, t> {
+  using Indices = EL::MakeList<int, 0, TL::Size<Tuple<Ts...>>>;
+  static constexpr auto value = FilterByIndices<F, Indices, Tuple, t>;
+  using value_type = TypeOf<value>;
+  using type = value_type;
+};
+} // namespace detail
+
+template<template<auto> class F, auto t>
+constexpr auto Filter =
+    detail::FilterImpl<F, std::remove_cv_t<decltype(t)>, t>::value;
+
+template<template<auto> class F, auto t>
+using Filter_t =
+    typename detail::FilterImpl<F, std::remove_cv_t<decltype(t)>, t>::type;
 } // namespace Values
 } // namespace ext
