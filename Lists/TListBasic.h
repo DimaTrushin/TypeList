@@ -981,7 +981,8 @@ struct AtImpl {
 
 template<class TList, int index>
 struct AtImpl<TList, index, true> {
-  using type = Front<PopFront<TList, index>>;
+  using List = Convert<TList, TL::List>;
+  using type = Front<PopFront<List, index>>;
 };
 } // namespace detail
 
