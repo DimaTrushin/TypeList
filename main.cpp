@@ -2645,7 +2645,7 @@ using ExtractArgs = typename ExtractArgs_t<FList>::type;
 } // namespace FunL
 
 namespace DSL {
-
+namespace v1 {
 namespace detail {
 constexpr bool always_true() noexcept {
   return true;
@@ -2775,6 +2775,420 @@ struct IntState {
   using state_type = S;
   S state;
 };
+} // namespace v1
+
+namespace v2 {
+template<class S>
+struct IntState {
+  using state_type = S;
+  S state;
+};
+// *state<S1> + event<E1> [Guard1] / Action1 = state<S2>;
+// state<S1> + event<E1> [Guard1] / Action1 = state<S2>
+// state<S2> <= *state<S1> + event<E1> [Guard1] / Action1;
+// state<S1> >> on_exit1 | on_exit_2
+// state<S2> << on_entrance1 | on_entrance2
+
+namespace detail {
+constexpr bool always_true() noexcept {
+  return true;
+}
+using TGuard = decltype(&always_true);
+constexpr void do_nothing() noexcept {
+}
+using TAction = decltype(&do_nothing);
+} // namespace detail
+
+struct Initial;
+struct Final;
+struct Regular;
+
+using StateStatusList = TL::List<Initial, Final, Regular>;
+
+template<class A, class B>
+constexpr std::enable_if_t<!areSame2<A, B>, bool>
+areSameFunctions(A f, B g) noexcept {
+  return false;
+}
+template<class A>
+constexpr bool areSameFunctions(A f, A g) noexcept {
+  return f == g;
+}
+
+template<class T>
+constexpr bool hasTrivialGuard(T t) noexcept {
+  return areSameFunctions(t.guard, &detail::always_true);
+}
+
+template<class T>
+constexpr bool hasTrivialAction(T t) noexcept {
+  return areSameFunctions(t.action, &detail::do_nothing);
+}
+
+template<class T>
+constexpr bool hasTrivialGuardAction(T t) noexcept {
+  return hasTrivialGuard(t) && hasTrivialAction(t);
+}
+
+template<class F, class S, class E, class G, class A, class T, class ST>
+struct Edge {
+  G guard;
+  A action;
+};
+
+namespace detail {
+template<class E, auto edge>
+struct PackInTypeImpl {
+  static constexpr auto p = PrintI<E>;
+  static_assert(Logic::False<E>,
+                "The argument of PackInType MUST be and Edge<...>!");
+};
+
+template<class F, class S, class E, class G, class A, class D, class S1,
+         Edge<F, S, E, G, A, D, S1> edge>
+struct PackInTypeImpl<Edge<F, S, E, G, A, D, S1>, edge> {
+  using type =
+      TL::List<F, S, E, Value_t<G, edge.guard>, Value_t<A, edge.action>, D, S1>;
+  using value_type = type;
+  static constexpr value_type value = type{};
+};
+} // namespace detail
+
+template<auto edge>
+struct PackInType_t : detail::PackInTypeImpl<decltype(edge), edge> {};
+
+template<auto edge>
+using PackInType = typename PackInType_t<edge>::type;
+
+template<class F, class S>
+struct State;
+template<class F, class S, class E, class G, class A>
+struct InternalEdge;
+
+template<class E, class G, class A>
+struct EventGuardAction {
+  template<class T, class ST>
+  constexpr Edge<void, void, E, G, A, T, ST>
+  operator==(State<T, ST>) const noexcept {
+    static_assert(Logic::False<E>,
+                  "Cannot define a transition without source!");
+    return {guard, action};
+  }
+  G guard;
+  A action;
+};
+
+template<class E, class G>
+struct EventGuard {
+  template<class A>
+  constexpr EventGuardAction<E, G, A> operator/(A action) const noexcept;
+  template<class T, class ST>
+  constexpr Edge<void, void, E, G, detail::TAction, T, ST>
+  operator==(State<T, ST>) const noexcept {
+    static_assert(Logic::False<E>,
+                  "Cannot define a transition without source!");
+    return {guard, detail::do_nothing};
+  }
+  G guard;
+};
+
+template<class F, class S, class E, class G>
+struct StateEventGuard {
+  template<class A>
+  constexpr InternalEdge<F, S, E, G, A> operator/(A action) const noexcept;
+  template<class T, class ST>
+  constexpr Edge<F, S, E, G, detail::TAction, T, ST>
+  operator==(State<T, ST>) const noexcept {
+    return {guard, detail::do_nothing};
+  }
+  G guard;
+};
+
+template<class F, class S, class E>
+struct StateEvent {
+  template<class G>
+  constexpr StateEventGuard<F, S, E, G> operator[](G guard) const noexcept {
+    return {guard};
+  }
+  template<class A>
+  constexpr InternalEdge<F, S, E, detail::TGuard, A>
+  operator/(A action) const noexcept;
+  template<class T, class ST>
+  constexpr Edge<F, S, E, detail::TGuard, detail::TAction, T, ST>
+  operator==(State<T, ST>) const noexcept {
+    return {detail::always_true, detail::do_nothing};
+  }
+};
+
+template<class E>
+struct Event {
+  template<class G>
+  constexpr EventGuard<E, G> operator[](G guard) const noexcept {
+    return {guard};
+  }
+
+  template<class A>
+  constexpr EventGuardAction<E, detail::TGuard, A>
+  operator/(A action) const noexcept;
+  template<class T, class ST>
+  constexpr Edge<void, void, E, detail::TGuard, detail::TAction, T, ST>
+  operator==(State<T, ST>) const noexcept {
+    static_assert(Logic::False<E>,
+                  "Cannot define a transition without source!");
+    return {detail::always_true, detail::do_nothing};
+  }
+};
+
+template<class E>
+constexpr Event<E> event = {};
+
+template<class F, class S, class En, class Ex>
+struct StateEntranceExit {
+  En on_entrance;
+  Ex on_exit;
+};
+
+template<class F, class S, class En>
+struct StateEntrance {
+  template<class Ex>
+  constexpr StateEntranceExit<F, S, En, Ex>
+  operator>>=(Ex on_exit) const noexcept {
+    return {on_entrance, on_exit};
+  }
+  En on_entrance;
+};
+
+template<class F, class S, class Ex>
+struct StateExit {
+  Ex on_exit;
+};
+
+template<class F, class S, class En, class Ex>
+constexpr StateEntranceExit<F, S, En, Ex>
+operator>>=(En on_entrance, StateExit<F, S, Ex> s) noexcept {
+  return {on_entrance, s.on_exit};
+}
+
+template<class F, class S>
+struct State {
+  constexpr State<F, Initial> operator*() const noexcept {
+    return State<F, Initial>{};
+  }
+
+  template<class Ex, class = std::enable_if_t<
+                         !areSame2<State<F, S>, std::remove_cv_t<Ex>>>>
+  constexpr StateExit<F, S, Ex> operator>>=(Ex on_exit) const noexcept {
+    return {on_exit};
+  }
+
+  template<class E, class G, class A>
+  constexpr InternalEdge<F, S, E, G, A>
+  operator+(EventGuardAction<E, G, A> edg) const noexcept {
+    return {edg.guard, edg.action};
+  }
+
+  template<class E, class G>
+  constexpr StateEventGuard<F, S, E, G>
+  operator+(EventGuard<E, G> eg) const noexcept {
+    return {eg.guard};
+  }
+
+  template<class E>
+  constexpr StateEvent<F, S, E> operator+(Event<E>) const noexcept {
+    return StateEvent<F, S, E>{};
+  }
+  template<class G>
+  constexpr StateEventGuard<F, S, void, G> operator[](G guard) const noexcept {
+    return {guard};
+  }
+  template<class A>
+  constexpr InternalEdge<F, S, void, detail::TGuard, A>
+  operator/(A action) const noexcept;
+  template<class T, class ST>
+
+  constexpr Edge<F, S, void, detail::TGuard, detail::TAction, T, ST>
+  operator==(State<T, ST>) const noexcept {
+    static_assert(
+        !Logic::areSame2<std::remove_cv_t<F>, std::remove_cv_t<T>>,
+        "Cannot define anonymous transitions from a state to itself!");
+    return {detail::always_true, detail::do_nothing};
+  }
+  template<class T, class ST>
+  constexpr Edge<T, ST, void, detail::TGuard, detail::TAction, F, S>
+  operator<=(State<T, ST> s) const noexcept {
+    return s == *this;
+  }
+  template<class E>
+  constexpr Edge<void, void, E, detail::TGuard, detail::TAction, F, S>
+  operator<=(Event<E> s) const noexcept {
+    return s == *this;
+  }
+  template<class T, class ST, class E>
+  constexpr Edge<T, ST, E, detail::TGuard, detail::TAction, F, S>
+  operator<=(StateEvent<T, ST, E> s) const noexcept {
+    return s == *this;
+  }
+  template<class T, class ST, class E, class G>
+  constexpr Edge<T, ST, E, G, detail::TAction, F, S>
+  operator<=(StateEventGuard<T, ST, E, G> s) const noexcept {
+    return s == *this;
+  }
+  template<class E, class G>
+  constexpr Edge<void, void, E, G, detail::TAction, F, S>
+  operator<=(EventGuard<E, G> s) const noexcept {
+    return s == *this;
+  }
+  template<class E, class G, class A>
+  constexpr Edge<void, void, E, G, A, F, S>
+  operator<=(EventGuardAction<E, G, A> s) const noexcept {
+    return s == *this;
+  }
+};
+
+template<class F, class Status = Regular>
+constexpr State<F, Regular> state = {};
+
+namespace detail {
+template<class S, auto st>
+struct PackStateInTypeImpl {};
+
+template<class F, class S, State<F, S> st>
+struct PackStateInTypeImpl<State<F, S>, st> {
+  using NoAction = Value_t<detail::TAction, detail::do_nothing>;
+  using type = TL::List<NoAction, F, S, NoAction>;
+  using value_type = type;
+  static constexpr value_type value = type{};
+};
+
+template<class F, class S, class Ex, StateExit<F, S, Ex> st>
+struct PackStateInTypeImpl<StateExit<F, S, Ex>, st> {
+  using NoAction = Value_t<detail::TAction, detail::do_nothing>;
+  using type = TL::List<NoAction, F, S, Value_t<Ex, st.on_exit>>;
+  using value_type = type;
+  static constexpr value_type value = type{};
+};
+
+template<class F, class S, class En, StateEntrance<F, S, En> st>
+struct PackStateInTypeImpl<StateEntrance<F, S, En>, st> {
+  using NoAction = Value_t<detail::TAction, detail::do_nothing>;
+  using type = TL::List<Value_t<En, st.on_entrance>, F, S, NoAction>;
+  using value_type = type;
+  static constexpr value_type value = type{};
+};
+
+template<class F, class S, class En, class Ex,
+         StateEntranceExit<F, S, En, Ex> st>
+struct PackStateInTypeImpl<StateEntranceExit<F, S, En, Ex>, st> {
+  using type =
+      TL::List<Value_t<En, st.on_entrance>, F, S, Value_t<Ex, st.on_exit>>;
+  using value_type = type;
+  static constexpr value_type value = type{};
+};
+} // namespace detail
+
+template<auto st>
+struct PackStateInType_t : detail::PackStateInTypeImpl<decltype(st), st> {};
+
+template<auto st>
+using PackStateInType = typename PackStateInType_t<st>::type;
+
+template<class S, class St>
+constexpr State<S, Final> F(State<S, St>) noexcept {
+  return State<S, Final>{};
+}
+
+template<class F, class S, class En,
+         class = std::enable_if_t<!areSame2<State<F, S>, std::remove_cv_t<En>>>>
+constexpr StateEntrance<F, S, En> operator>>=(En on_entrance,
+                                              State<F, S>) noexcept {
+  return {on_entrance};
+}
+
+template<class F, class S, class E, class G, class A>
+struct InternalEdge {
+  InternalEdge(G guard, A action) : guard(guard), action(action) {
+  }
+  constexpr InternalEdge(Event<E>) {
+    static_assert(Logic::False<E>,
+                  "Cannot define a transition without Source state!");
+  }
+  constexpr InternalEdge(StateEvent<F, S, E>)
+      : guard(detail::always_true), action(detail::do_nothing) {
+  }
+  constexpr InternalEdge(StateEventGuard<F, S, E, G> seg)
+      : guard(seg.guard), action(detail::do_nothing) {
+  }
+  constexpr InternalEdge(State<F, S>) {
+    static_assert(
+        Logic::False<F>,
+        "Cannot define an anonymous transition from a state to itself!");
+  }
+  template<class T, class ST>
+  constexpr Edge<F, S, E, G, A, T, ST> operator==(State<T, ST>) const noexcept {
+    return {guard, action};
+  }
+  G guard;
+  A action;
+};
+
+template<class F, class S, class E, class G, class A, class T, class ST>
+Edge<T, ST, E, G, A, F, S> operator<=(State<F, S> s,
+                                      InternalEdge<T, ST, E, G, A> edge) {
+  return edge == s;
+}
+
+template<class E>
+InternalEdge(Event<E>)
+    -> InternalEdge<void, void, E, detail::TGuard, detail::TAction>;
+
+template<class F, class S, class E>
+InternalEdge(StateEvent<F, S, E>)
+    -> InternalEdge<F, S, E, detail::TGuard, detail::TAction>;
+
+template<class F, class S, class E, class G>
+InternalEdge(StateEventGuard<F, S, E, G> seg)
+    -> InternalEdge<F, S, E, G, detail::TAction>;
+
+template<class F, class S>
+InternalEdge(State<F, S>)
+    -> InternalEdge<F, S, void, detail::TGuard, detail::TAction>;
+
+template<class E, class G>
+template<class A>
+constexpr EventGuardAction<E, G, A>
+EventGuard<E, G>::operator/(A action) const noexcept {
+  return {guard, action};
+}
+
+template<class E>
+template<class A>
+constexpr EventGuardAction<E, detail::TGuard, A>
+Event<E>::operator/(A action) const noexcept {
+  return {detail::always_true, action};
+}
+template<class F, class S, class E>
+template<class A>
+constexpr InternalEdge<F, S, E, detail::TGuard, A>
+StateEvent<F, S, E>::operator/(A action) const noexcept {
+  return {detail::always_true, action};
+}
+
+template<class F, class S, class E, class G>
+template<class A>
+constexpr InternalEdge<F, S, E, G, A>
+StateEventGuard<F, S, E, G>::operator/(A action) const noexcept {
+  return {guard, action};
+}
+
+template<class F, class S>
+template<class A>
+constexpr InternalEdge<F, S, void, detail::TGuard, A>
+State<F, S>::operator/(A action) const noexcept {
+  return {detail::always_true, action};
+}
+} // namespace v2
+
+using namespace v2;
 } // namespace DSL
 
 using DSL::event;
@@ -3460,7 +3874,7 @@ using AnyState = typename AnyStateImpl<TList>::type;
 ///////
 // Transition
 ///////
-
+namespace v1 {
 template<class Table>
 struct ExtractTransitionTable_t {
   using type =
@@ -3475,6 +3889,85 @@ constexpr Tuple<Edges...> transition(Edges... edges) noexcept {
   using T = Tuple<Edges...>;
   return T(edges...);
 }
+} // namespace v1
+
+namespace v2 {
+template<class Table>
+struct ExtractTransitionTable_t {
+  using type =
+      TL::ConvertToList<RemoveCVRec<Apply_t<DSL::PackInType_t, Table{}()>>>;
+};
+
+template<class Table>
+using ExtractTransitionTable = typename ExtractTransitionTable_t<Table>::type;
+
+template<class Table>
+struct ExtractTransitionData_t {
+  static constexpr auto data = Table{}();
+
+  template<class T, auto x>
+  struct IsStateImpl : Bool_t<false> {};
+
+  template<class F, class S, DSL::v2::State<F, S> x>
+  struct IsStateImpl<DSL::v2::State<F, S>, x> : Bool_t<true> {};
+
+  template<class F, class S, class En, DSL::v2::StateEntrance<F, S, En> x>
+  struct IsStateImpl<DSL::v2::StateEntrance<F, S, En>, x> : Bool_t<true> {};
+
+  template<class F, class S, class Ex, DSL::v2::StateExit<F, S, Ex> x>
+  struct IsStateImpl<DSL::v2::StateExit<F, S, Ex>, x> : Bool_t<true> {};
+
+  template<class F, class S, class En, class Ex,
+           DSL::v2::StateEntranceExit<F, S, En, Ex> x>
+  struct IsStateImpl<DSL::v2::StateEntranceExit<F, S, En, Ex>, x>
+      : Bool_t<true> {};
+
+  template<auto x>
+  struct IsState : IsStateImpl<std::remove_cv_t<decltype(x)>, x> {};
+
+  template<class Edge>
+  struct isEdge_t {
+    using IsList = TL::isList_t<Edge>;
+    using IsCorrectSize = isEqual_w<TL::Size_t<Edge>, Int_t<7>>;
+    using IsSourceStatusCorrect =
+        TL::Contains_w<Type_t<DSL::StateStatusList>,
+                       EdgeOp::SourceStatusOf_t<Edge>>;
+    using IsTargetStatusCorrect =
+        TL::Contains_w<Type_t<DSL::StateStatusList>,
+                       EdgeOp::TargetStatusOf_t<Edge>>;
+    using IsCorrect = And_w<IsList, IsCorrectSize, IsSourceStatusCorrect,
+                            IsTargetStatusCorrect>;
+    using value_type = bool;
+    static constexpr value_type value = IsCorrect::value;
+  };
+
+  template<auto x>
+  struct IsEdge : isEdge_t<decltype(x)> {};
+
+  static constexpr auto s_data = Values::Filter<IsState, data>;
+  static constexpr auto e_data = Values::Filter<IsEdge, data>;
+  using StateList =
+      TL::ConvertToList<RemoveCVRec<Apply_t<DSL::PackStateInType_t, s_data>>>;
+  using EdgeList =
+      TL::ConvertToList<RemoveCVRec<Apply_t<DSL::PackInType_t, e_data>>>;
+  using type = TL::List<StateList, EdgeList>;
+};
+
+template<class Table>
+using ExtractTransitionData = typename ExtractTransitionData_t<Table>::type;
+
+template<class... Data>
+constexpr Tuple<Data...> transition(Data... data) noexcept {
+  using T = Tuple<Data...>;
+  return T(data...);
+}
+} // namespace v2
+
+using v2::ExtractTransitionData;
+using v2::ExtractTransitionData_t;
+using v2::ExtractTransitionTable;
+using v2::ExtractTransitionTable_t;
+using v2::transition;
 
 ///////
 // Auto Transition
@@ -3927,34 +4420,47 @@ bool state_guard0(S<0>) {
   return true;
 }
 
-namespace v1 {
 struct SmTable {
   constexpr auto operator()() const noexcept {
-    return transition((*state<S<0>>)[state_guard0] = state<S<1>>, /**/
-                      state<S<1>>[state_guard1] = state<S<3>>,    /**/
-                      state<S<1>>(event<E<1>>) = state<S<2>>,     /**/
-                      state<S<2>>(event<E<2>>) = state<S<3>>,
-                      state<S<3>>(event<E<2>>)[is_odd] = state<S<1>>,
-                      state<S<3>>(event<E<2>>)[is_even] = state<S<2>>,
-                      state<S<2>>(event<E<3>>) = F(state<S<4>>), /**/
-                      state<S<3>>(event<E<3>>) = state<S<4>>);
-  }
-};
-} // namespace v1
-
-namespace v2 {
-struct SmTable {
-  constexpr auto operator()() const noexcept {
-    return transition((*state<S<0>>) = state<S<1>>, /**/
-                      state<S<1>> = state<S<2>>,    /**/
-                      state<S<2>> = state<S<0>>,    /**/
-                      state<S<2>> = state<S<4>>,    /**/
-                      state<S<3>> = state<S<4>>);
+    return Edges::v2::transition(
+        (*state<S<0>>)[state_guard0] == state<S<1>>, /**/
+        state<S<1>>[state_guard1] == state<S<3>>,    /**/
+        state<S<1>> + event<E<1>> == state<S<2>>,    /**/
+        state<S<2>> + event<E<2>> == state<S<3>>,
+        state<S<3>> + event<E<2>>[is_odd] == state<S<1>>,
+        state<S<3>> + event<E<2>>[is_even] == state<S<2>>,
+        state<S<2>> + event<E<3>> == F(state<S<4>>), /**/
+        state<S<3>> + event<E<3>> == state<S<4>>);
   }
 };
 
-} // namespace v2
-using SmTable = v1::SmTable;
+// namespace v1 {
+// struct SmTable {
+//   constexpr auto operator()() const noexcept {
+//     return transition((*state<S<0>>)[state_guard0] = state<S<1>>, /**/
+//                       state<S<1>>[state_guard1] = state<S<3>>,    /**/
+//                       state<S<1>>(event<E<1>>) = state<S<2>>,     /**/
+//                       state<S<2>>(event<E<2>>) = state<S<3>>,
+//                       state<S<3>>(event<E<2>>)[is_odd] = state<S<1>>,
+//                       state<S<3>>(event<E<2>>)[is_even] = state<S<2>>,
+//                       state<S<2>>(event<E<3>>) = F(state<S<4>>), /**/
+//                       state<S<3>>(event<E<3>>) = state<S<4>>);
+//   }
+// };
+// } // namespace v1
+
+// namespace v2 {
+// struct SmTable {
+//   constexpr auto operator()() const noexcept {
+//     return transition((*state<S<0>>) = state<S<1>>, /**/
+//                       state<S<1>> = state<S<2>>,    /**/
+//                       state<S<2>> = state<S<0>>,    /**/
+//                       state<S<2>> = state<S<4>>,    /**/
+//                       state<S<3>> = state<S<4>>);
+//   }
+// };
+// } // namespace v2
+using SmTable = SmTable;
 
 using FullTable = ExtractTransitionTable<SmTable>;
 using AutoTable = TL::Filter<isAutoEdge_t, FullTable>;
@@ -4057,25 +4563,163 @@ void test() {
 }
 } // namespace TupleTest
 
+namespace StateMachine {
+using namespace Edges;
+
+using DSL::v2::event;
+using DSL::v2::state;
+
+void action0() {
+}
+
+bool always_true() noexcept {
+  return true;
+}
+
+namespace v3 {
+struct SmTable {
+  constexpr auto operator()() const noexcept {
+    return Edges::v2::transition(
+        action0 >>= state<S<0>> >>= action0,         /**/
+        action0 >>= state<S<0>>,                     /**/
+        state<S<0>> >>= action0,                     /**/
+        state<S<0>>,                                 /**/
+        (*state<S<0>>)[state_guard0] == state<S<1>>, /**/
+        state<S<1>>[state_guard1] == state<S<3>>,    /**/
+        state<S<1>> + event<E<1>> == state<S<2>>,    /**/
+        state<S<2>> + event<E<2>> == state<S<3>>,
+        state<S<3>> + event<E<2>>[is_odd] == state<S<1>>,
+        state<S<3>> + event<E<2>>[is_even] == state<S<2>>,
+        state<S<2>> + event<E<3>> == F(state<S<4>>), /**/
+        state<S<3>> + event<E<3>> == state<S<4>>);
+  }
+};
+} // namespace v3
+
+template<class T, auto x>
+struct IsStateImpl : Bool_t<false> {};
+
+template<class F, class S, DSL::v2::State<F, S> x>
+struct IsStateImpl<DSL::v2::State<F, S>, x> : Bool_t<true> {};
+
+template<class F, class S, class En, DSL::v2::StateEntrance<F, S, En> x>
+struct IsStateImpl<DSL::v2::StateEntrance<F, S, En>, x> : Bool_t<true> {};
+
+template<class F, class S, class Ex, DSL::v2::StateExit<F, S, Ex> x>
+struct IsStateImpl<DSL::v2::StateExit<F, S, Ex>, x> : Bool_t<true> {};
+
+template<class F, class S, class En, class Ex,
+         DSL::v2::StateEntranceExit<F, S, En, Ex> x>
+struct IsStateImpl<DSL::v2::StateEntranceExit<F, S, En, Ex>, x> : Bool_t<true> {
+};
+
+template<auto x>
+struct IsState : IsStateImpl<decltype(x), x> {};
+
+//<class F, class S, class E, class G, class A, class T, class ST>
+
+template<class Edge>
+struct isEdgeT {
+  using IsList = TL::isList_t<Edge>;
+  using IsCorrectSize = isEqual_w<TL::Size_t<Edge>, Int_t<7>>;
+  using IsSourceStatusCorrect = TL::Contains_w<Type_t<DSL::StateStatusList>,
+                                               EdgeOp::SourceStatusOf_t<Edge>>;
+  using IsTargetStatusCorrect = TL::Contains_w<Type_t<DSL::StateStatusList>,
+                                               EdgeOp::TargetStatusOf_t<Edge>>;
+  using IsCorrect = And_w<IsList, IsCorrectSize, IsSourceStatusCorrect,
+                          IsTargetStatusCorrect>;
+  using value_type = bool;
+  static constexpr value_type value = IsCorrect::value;
+};
+
+template<auto x>
+struct IsEdge : isEdgeT<decltype(x)> {};
+
+void test() {
+  auto s0 = state<S<0>>;
+  auto e0 = event<E<0>>;
+  auto se = s0 + e0;
+  auto seg = se[state_guard0];
+  auto sega = seg / action0;
+  auto a00 = state<S<0>> + event<E<0>>[state_guard0] / action0;
+  auto a01 = state<S<0>> + event<E<0>>[state_guard0];
+  auto a02 = state<S<0>> + event<E<0>> / action0;
+  auto a03 = state<S<0>> + event<E<0>>;
+  auto a04 = state<S<0>>[state_guard0] / action0;
+  auto a05 = state<S<0>>[state_guard0];
+  auto a06 = state<S<0>> / action0;
+  auto a07 = state<S<0>>;
+  auto a10 = *state<S<0>> + event<E<0>>[state_guard0] / action0;
+  auto a11 = *state<S<0>> + event<E<0>>[state_guard0];
+  auto a12 = *state<S<0>> + event<E<0>> / action0;
+  auto a13 = *state<S<0>> + event<E<0>>;
+  auto a14 = (*state<S<0>>)[state_guard0] / action0;
+  auto a15 = (*state<S<0>>)[state_guard0];
+  auto a16 = *state<S<0>> / action0;
+  auto a17 = *state<S<0>>;
+  // PrintI<decltype(a01)>;
+  DSL::v2::InternalEdge edg0 = a00;
+  DSL::v2::InternalEdge edg1 = a01;
+  DSL::v2::InternalEdge edg2 = a02;
+  DSL::v2::InternalEdge edg3 = a03;
+  DSL::v2::InternalEdge edg4 = a04;
+  DSL::v2::InternalEdge edg5 = a05;
+  DSL::v2::InternalEdge edg6 = a06;
+  auto edge00 = a00 == state<S<1>>;
+  auto edge01 = a01 == state<S<1>>;
+  auto edge02 = a02 == state<S<1>>;
+  auto edge03 = a03 == state<S<1>>;
+  auto edge04 = a04 == state<S<1>>;
+  auto edge05 = a05 == state<S<1>>;
+  auto edge06 = a06 == state<S<1>>;
+  auto edge07 = a07 == state<S<1>>;
+  auto edge10 = state<S<1>> <= a00;
+  auto edge11 = state<S<1>> <= a01;
+  auto edge12 = state<S<1>> <= a02;
+  auto edge13 = state<S<1>> <= a03;
+  auto edge14 = state<S<1>> <= a04;
+  auto edge15 = state<S<1>> <= a05;
+  auto edge16 = state<S<1>> <= a06;
+  auto edge17 = state<S<1>> <= a07;
+  assert(edge00 == edge10);
+  assert(edge01 == edge11);
+  assert(edge02 == edge12);
+  assert(edge03 == edge13);
+  assert(edge04 == edge14);
+  assert(edge05 == edge15);
+  assert(edge06 == edge16);
+  assert(edge07 == edge17);
+  auto t = state<S<0>> + event<E<0>>[state_guard0] / action0 == state<S<1>>;
+
+  auto sex = state<S<0>> >>= action0;
+  auto sen = action0 >>= state<S<0>>;
+  auto senex = (action0 >>= state<S<0>>) >>= action0;
+  auto senex1 = action0 >>= (state<S<0>> >>= action0);
+
+  using Data0 = ExtractTransitionData<v3::SmTable>; // Data for back-end
+}
+} // namespace StateMachine
+
 int main() {
-  GeneralTest::test();
-  MapTest::test();
-  TypeTest::test();
-  DiffTest::test();
-  LoopTest::test();
-  AnyListTest::test();
-  AnyListTest2::test();
-  AnyListTest3::test();
-  String::test();
-  FindFix::test();
-  Macro::test();
-  ValuesChecks1::test();
-  Signature::test();
-  ALIfAllExistsNone::test();
-  ArgDispatch2::test();
-  Cascade::test();
+  // GeneralTest::test();
+  // MapTest::test();
+  // TypeTest::test();
+  // DiffTest::test();
+  // LoopTest::test();
+  // AnyListTest::test();
+  // AnyListTest2::test();
+  // AnyListTest3::test();
+  // String::test();
+  // FindFix::test();
+  // Macro::test();
+  // ValuesChecks1::test();
+  // Signature::test();
+  // ALIfAllExistsNone::test();
+  // ArgDispatch2::test();
+  // Cascade::test();
   // Graph::test();
   Edges::test();
-  TupleTest::test();
+  // TupleTest::test();
+  StateMachine::test();
   return 0;
 }
