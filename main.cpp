@@ -4591,45 +4591,6 @@ struct SmTable {
 };
 } // namespace v3
 
-template<class T, auto x>
-struct IsStateImpl : Bool_t<false> {};
-
-template<class F, class S, DSL::v2::State<F, S> x>
-struct IsStateImpl<DSL::v2::State<F, S>, x> : Bool_t<true> {};
-
-template<class F, class S, class En, DSL::v2::StateEntrance<F, S, En> x>
-struct IsStateImpl<DSL::v2::StateEntrance<F, S, En>, x> : Bool_t<true> {};
-
-template<class F, class S, class Ex, DSL::v2::StateExit<F, S, Ex> x>
-struct IsStateImpl<DSL::v2::StateExit<F, S, Ex>, x> : Bool_t<true> {};
-
-template<class F, class S, class En, class Ex,
-         DSL::v2::StateEntranceExit<F, S, En, Ex> x>
-struct IsStateImpl<DSL::v2::StateEntranceExit<F, S, En, Ex>, x> : Bool_t<true> {
-};
-
-template<auto x>
-struct IsState : IsStateImpl<decltype(x), x> {};
-
-//<class F, class S, class E, class G, class A, class T, class ST>
-
-template<class Edge>
-struct isEdgeT {
-  using IsList = TL::isList_t<Edge>;
-  using IsCorrectSize = isEqual_w<TL::Size_t<Edge>, Int_t<7>>;
-  using IsSourceStatusCorrect = TL::Contains_w<Type_t<DSL::StateStatusList>,
-                                               EdgeOp::SourceStatusOf_t<Edge>>;
-  using IsTargetStatusCorrect = TL::Contains_w<Type_t<DSL::StateStatusList>,
-                                               EdgeOp::TargetStatusOf_t<Edge>>;
-  using IsCorrect = And_w<IsList, IsCorrectSize, IsSourceStatusCorrect,
-                          IsTargetStatusCorrect>;
-  using value_type = bool;
-  static constexpr value_type value = IsCorrect::value;
-};
-
-template<auto x>
-struct IsEdge : isEdgeT<decltype(x)> {};
-
 template<class T>
 [[nodiscard]] int printme() {
   return 0;
@@ -4641,6 +4602,357 @@ struct Init;
 struct Fin;
 
 namespace StateMachine {
+using RenameList = TL::List<TL::List<DSL::v2::Regular, ::Reg>,
+                            TL::List<DSL::v2::Initial, ::Init>,
+                            TL::List<DSL::v2::Final, ::Fin>>;
+
+namespace detail {
+
+namespace helper {
+template<class Data>
+using StateList = TL::At<Data, 0>;
+
+template<class Data>
+using EdgeList = TL::At<Data, 1>;
+
+namespace StateOp {
+template<class Node>
+using State = TL::At<Node, 1>;
+
+template<class Node>
+using Status = TL::At<Node, 2>;
+
+template<class Node>
+using OnEntranceW = TL::At<Node, 0>;
+
+template<class Node>
+using OnEntranceType = typename OnEntranceW<Node>::value_type;
+
+template<class Node>
+constexpr auto OnEntrance = OnEntranceW<Node>::value;
+
+template<class Node>
+using OnExitW = TL::At<Node, 3>;
+
+template<class Node>
+using OnExitType = typename OnExitW<Node>::value_type;
+
+template<class Node>
+constexpr auto OnExit = OnExitW<Node>::value;
+
+template<class T>
+struct Bind {
+  template<class Node>
+  using is_t = Logic::areSame2_t<T, Status<Node>>;
+  template<class Node>
+  static constexpr bool is = is_t<Node>::value;
+
+  template<class Node>
+  using isSame_t = Logic::areSame2_t<T, State<Node>>;
+  template<class Node>
+  static constexpr bool isSame = isSame_t<Node>::value;
+};
+} // namespace StateOp
+
+namespace EdgeOp {
+template<class Edge>
+using Source = TL::At<Edge, 0>;
+
+template<class Edge>
+using SourceStatus = TL::At<Edge, 1>;
+
+template<class Edge>
+using Event = TL::At<Edge, 2>;
+
+template<class Edge>
+using GuardW = TL::At<Edge, 3>;
+
+template<class Edge>
+using GuardType = typename GuardW<Edge>::value_type;
+
+template<class Edge>
+constexpr auto Guard = GuardW<Edge>::value;
+
+template<class Edge>
+using ActionW = TL::At<Edge, 4>;
+
+template<class Edge>
+using ActionType = typename ActionW<Edge>::value_type;
+
+template<class Edge>
+constexpr auto Action = ActionW<Edge>::value;
+
+template<class Edge>
+using Target = TL::At<Edge, 5>;
+
+template<class Edge>
+using TargetStatus = TL::At<Edge, 6>;
+
+template<class T>
+struct Bind {
+  template<class Edge>
+  using isSource_t = Logic::areSame2_t<T, std::remove_cv_t<SourceStatus<Edge>>>;
+  template<class Edge>
+  static constexpr bool isSource = isSource_t<Edge>::value;
+
+  template<class Edge>
+  using isSourceSame_t = Logic::areSame2_t<T, std::remove_cv_t<Source<Edge>>>;
+  template<class Edge>
+  static constexpr bool isSourceSame = isSourceSame_t<Edge>::value;
+
+  template<class Edge>
+  using isTarget_t = Logic::areSame2_t<T, std::remove_cv_t<TargetStatus<Edge>>>;
+  template<class Edge>
+  static constexpr bool isTarget = isTarget_t<Edge>::value;
+
+  template<class Edge>
+  using isTargetSame_t = Logic::areSame2_t<T, std::remove_cv_t<Target<Edge>>>;
+  template<class Edge>
+  static constexpr bool isTargetSame = isTargetSame_t<Edge>::value;
+};
+} // namespace EdgeOp
+} // namespace helper
+
+// TO DO
+// need to implement the required check
+template<class TList, bool isCorrect = TL::isList<TList>>
+struct ExtractStatesImpl {
+  static_assert(
+      TL::isList<TList>,
+      "The argument of ExtractStates MUST be a list of transition data!");
+};
+
+template<class TList>
+struct ExtractStatesImpl<TList, true> {
+  using StList = helper::StateList<TList>;
+  using EdgeList = helper::EdgeList<TList>;
+  using StStates = TL::NoDuplicates<TL::Map<helper::StateOp::State, StList>>;
+  using EdgeSources =
+      TL::NoDuplicates<TL::Map<helper::EdgeOp::Source, EdgeList>>;
+  using EdgeTargets =
+      TL::EraseAll<TL::NoDuplicates<TL::Map<helper::EdgeOp::Target, EdgeList>>,
+                   void>;
+  using type = TL::NoDuplicates<TL::Merge<StStates, EdgeSources, EdgeTargets>>;
+};
+} // namespace detail
+
+template<class TList>
+struct ExtractStates_t : detail::ExtractStatesImpl<TList> {};
+
+template<class TList>
+using ExtractStates = typename ExtractStates_t<TList>::type;
+
+template<class WList>
+struct ExtractStates_w : ExtractStates_t<typename WList::type> {};
+
+template<class WList>
+using ExtractStates_u = typename ExtractStates_w<WList>::type;
+
+namespace detail {
+// TO DO
+// need a proper check
+template<class TList, bool isCorrect = TL::isList<TList>>
+struct ExtractInitialStatesImpl {
+  static_assert(TL::isList<TList>, "The argument of ExtractInitialStates MUST "
+                                   "be a list of transition data!");
+};
+
+template<class TList>
+struct ExtractInitialStatesImpl<TList, true> {
+  using StList = helper::StateList<TList>;
+  using EdgeList = helper::EdgeList<TList>;
+
+  using InitStList = TL::NoDuplicates<TL::Map<
+      helper::StateOp::State,
+      TL::Filter<helper::StateOp::Bind<DSL::Initial>::template is_t, StList>>>;
+
+  using InitSourceList = TL::NoDuplicates<TL::Map<
+      helper::EdgeOp::Source,
+      TL::Filter<helper::EdgeOp::Bind<DSL::Initial>::template isSource_t,
+                 EdgeList>>>;
+  using InitTargetList = TL::NoDuplicates<TL::Map<
+      helper::EdgeOp::Target,
+      TL::Filter<helper::EdgeOp::Bind<DSL::Initial>::template isTarget_t,
+                 EdgeList>>>;
+
+  using type =
+      TL::NoDuplicates<TL::Merge<InitStList, InitSourceList, InitTargetList>>;
+};
+} // namespace detail
+
+template<class TList>
+struct ExtractInitialStates_t : detail::ExtractInitialStatesImpl<TList> {};
+
+template<class TList>
+using ExtractInitialStates = typename ExtractInitialStates_t<TList>::type;
+
+template<class WList>
+struct ExtractInitialStates_w : ExtractInitialStates_t<typename WList::type> {};
+
+template<class WList>
+using ExtractInitialStates_u = typename ExtractInitialStates_w<WList>::type;
+
+namespace detail {
+template<class Edges, class States, class Current,
+         class Visited = TL::EmptyLike<Edges>,
+         bool isCorrect = TL::isList<Edges>&& TL::isList<States>&&
+             TL::isList<Current>&& TL::isList<Visited>>
+struct ExtractReachableImpl;
+}
+
+template<class Edges, class States, class Initial>
+struct ExtractReachable_t
+    : detail::ExtractReachableImpl<Edges, States, Initial> {};
+
+template<class Edges, class States, class Initial>
+using ExtractReachable =
+    typename ExtractReachable_t<Edges, States, Initial>::type;
+
+template<class WEdges, class WStates, class WInitial>
+struct ExtractReachable_w
+    : ExtractReachable_t<typename WEdges::type, typename WStates::type,
+                         typename WInitial::type> {};
+
+template<class WEdges, class WStates, class WInitial>
+using ExtractReachable_u =
+    typename ExtractReachable_w<WEdges, WStates, WInitial>::type;
+
+namespace detail {
+
+template<class Edges, class States, class Current, class Visited,
+         bool isCorrect>
+struct ExtractReachableImpl {
+  static_assert(
+      TL::isList<Edges>,
+      "The first argument of ExtractReachable MUST be a list of edges!");
+  static_assert(
+      TL::isList<States>,
+      "The second argument of ExtractReachable MUST be a list of states!");
+  static_assert(
+      TL::isList<Current>,
+      "The third argument of ExtractReachable MUST be a list of states!");
+};
+
+template<class Edges, class States, class Current, class Visited>
+struct ExtractReachableImpl<Edges, States, Current, Visited, true> {
+
+  template<class T>
+  struct FindNewNeighbours_t {
+    using EdgesFromT =
+        TL::Filter<helper::StateOp::Bind<T>::template isSame_t, Edges>;
+    using NeighboursOfT =
+        TL::NoDuplicates<TL::Map<helper::EdgeOp::Target, EdgesFromT>>;
+    using NewNeighboursOfT = TL::Diff<NeighboursOfT, Visited>;
+    using type = NewNeighboursOfT;
+  };
+  template<class T>
+  using FindNewNeighbours = typename FindNewNeighbours_t<T>::type;
+
+  using Next = TL::NoDuplicates<TL::Join<TL::Map<FindNewNeighbours, Current>>>;
+  using NVisited = TL::NoDuplicates<TL::Merge2<Current, Visited>>;
+
+  using type = Logic::IfElse_u<
+      TL::isEmpty<Next>, Values::Type_t<NVisited>,
+      ExtractReachableImpl<Edges, States, Next, NVisited, true>>;
+};
+} // namespace detail
+
+namespace detail {
+
+template<class Data, bool isCorrect = TL::isList<Data>>
+struct ExtractFinalStatesImpl {
+  static_assert(TL::isList<Data>,
+                "The argument of ExtractFinalStates MUST be a list of edges!");
+};
+
+template<class Data>
+struct ExtractFinalStatesImpl<Data, true> {
+  // TO DO
+  // Need intersection operation
+  using StList = helper::StateList<Data>;
+  using EdgeList = helper::EdgeList<Data>;
+
+  using FinStList = TL::NoDuplicates<TL::Map<
+      helper::StateOp::State,
+      TL::Filter<helper::StateOp::Bind<DSL::Final>::template is_t, StList>>>;
+  using FinSourceList = TL::NoDuplicates<
+      TL::Map<helper::EdgeOp::Source,
+              TL::Filter<helper::EdgeOp::Bind<DSL::Final>::template isSource_t,
+                         EdgeList>>>;
+  using FinTargetList = TL::NoDuplicates<
+      TL::Map<helper::EdgeOp::Target,
+              TL::Filter<helper::EdgeOp::Bind<DSL::Final>::template isTarget_t,
+                         EdgeList>>>;
+  using FinalList =
+      TL::NoDuplicates<TL::Merge<FinStList, FinSourceList, FinTargetList>>;
+  using type = FinalList;
+};
+} // namespace detail
+
+template<class Data>
+struct ExtractFinalStates_t : detail::ExtractFinalStatesImpl<Data> {};
+
+template<class Data>
+using ExtractFinalStates = typename ExtractFinalStates_t<Data>::type;
+
+template<class WData>
+struct ExtractFinalStates_w : ExtractFinalStates_t<typename WData::type> {};
+
+template<class Data>
+using ExtractFinalStates_u = typename ExtractFinalStates_w<Data>::type;
+
+namespace detail {
+template<class Edges, bool isCorrect = TL::isList<Edges>>
+struct ExtractEventsImpl {
+  static_assert(TL::isList<Edges>,
+                "The argument of ExtractEvents MUST be a list of edges!");
+};
+
+template<class Edges>
+struct ExtractEventsImpl<Edges, true> {
+  using type =
+      TL::EraseAll<TL::NoDuplicates<TL::Map<helper::EdgeOp::Event, Edges>>,
+                   void>;
+};
+} // namespace detail
+template<class Edges>
+struct ExtractEvents_t : detail::ExtractEventsImpl<Edges> {};
+
+template<class Edges>
+using ExtractEvents = typename ExtractEvents_t<Edges>::type;
+
+template<class WEdges>
+struct ExtractEvents_w : ExtractEvents_t<typename WEdges::type> {};
+
+template<class WEdges>
+using ExtractEvents_u = typename ExtractEvents_w<WEdges>::type;
+
+namespace detail {
+template<class Edge>
+struct TrimEdge_t : TL::Slice_t<Edge, EL::List<int, 0, 2, 3, 4, 5>> {};
+template<class Edge>
+using TrimEdge = typename TrimEdge_t<Edge>::type;
+
+template<class Edges, bool isCorrect = TL::isList<Edges>>
+struct TrimEdgesImpl {};
+
+template<class Edges>
+struct TrimEdgesImpl<Edges, true> {
+  using type = TL::Map<TrimEdge, Edges>;
+};
+} // namespace detail
+
+template<class Edges>
+struct TrimEdges_t : detail::TrimEdgesImpl<Edges> {};
+
+template<class Edges>
+using TrimEdges = typename TrimEdges_t<Edges>::type;
+
+template<class WEdges>
+struct TrimEdges_w : TrimEdges_t<typename WEdges::type> {};
+
+template<class WEdges>
+using TrimEdges_u = typename TrimEdges_w<WEdges>::type;
 
 void test() {
   auto s0 = state<S<0>>;
@@ -4704,11 +5016,21 @@ void test() {
   auto senex1 = action0 >>= (state<S<0>> >>= action0);
 
   using Data0 = ExtractTransitionData<v3::SmTable>; // Data for back-end
-  // PrintI<Data0>;
-  using RenameList = TL::List<TL::List<DSL::v2::Regular, ::Reg>,
-                              TL::List<DSL::v2::Initial, ::Init>,
-                              TL::List<DSL::v2::Final, ::Fin>>;
-  printme<ext::detail::ReNameAllR<const Data0, RenameList>>();
+  using Edges = TL::At<Data0, 1>;
+  using States = ExtractStates<Data0>;
+  using InitStates = ExtractInitialStates<Data0>;
+
+  using Data0 = ExtractTransitionData<v3::SmTable>; // Data for back-end
+  using Edges = TL::At<Data0, 1>;
+  using States = ExtractStates<Data0>;
+  using InitStates = ExtractInitialStates<Data0>;
+  using ReachableStates = ExtractReachable<Edges, States, InitStates>;
+  using FinalStates = ExtractFinalStates<Data0>;
+  using Events = ExtractEvents<Edges>;
+  using TEdges = TrimEdges<Edges>;
+
+  print<TEdges, RenameList>();
+
   // PrintR<const Data0, RenameList>;
   // printme<ext::detail::ReNameAllR<const DSL::v2::Regular&, RenameList>>();
 }
