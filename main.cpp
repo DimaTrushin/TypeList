@@ -4641,6 +4641,7 @@ struct Init;
 struct Fin;
 
 namespace StateMachine {
+
 void test() {
   auto s0 = state<S<0>>;
   auto e0 = event<E<0>>;
@@ -4713,6 +4714,72 @@ void test() {
 }
 } // namespace StateMachine
 
+namespace TypeName {
+using namespace ext;
+using Values::StringLiteral;
+
+namespace detail {
+template<class T, int... inds>
+constexpr auto get_type_name(const char* ptr, EL::List<int, inds...>) {
+  static const char str[sizeof...(inds) + 1] = {ptr[inds]..., '\0'};
+  return str;
+}
+} // namespace detail
+
+template<class T>
+constexpr const char* get_type_name() {
+#if defined(__GNUC__)
+  static constexpr int cexpr_l = 9;
+  static constexpr int ret_l = 11;
+  static constexpr int namesp_l = 8;
+  static constexpr int fname_l = 15;
+  static constexpr int withT_l = 9;
+  static constexpr int indentation =
+      cexpr_l + 1 + ret_l + 1 + namesp_l + 2 + fname_l + 1 + withT_l + 1;
+  return detail::get_type_name<T>(
+      __PRETTY_FUNCTION__,
+      ext::EL::MakeList<int, indentation,
+                        (static_cast<int>(sizeof(__PRETTY_FUNCTION__)) - 2)>{});
+#else
+  return "";
+#endif
+}
+// #if defined(_MSC_VER) && !defined(__clang__)
+// return detail::get_type_name<T, 65>(
+//     __FUNCSIG__, make_index_sequence<sizeof(__FUNCSIG__) - 65 - 8>{});
+// #elif defined(__clang__) && (__clang_major__ >= 12)
+// return detail::get_type_name<T, 50>(
+//     __PRETTY_FUNCTION__,
+//     make_index_sequence<sizeof(__PRETTY_FUNCTION__) - 50 - 2>{});
+// #elif defined(__clang__)
+// return detail::get_type_name<T, 63>(
+//     __PRETTY_FUNCTION__,
+//     make_index_sequence<sizeof(__PRETTY_FUNCTION__) - 63 - 2>{});
+// #elif defined(__GNUC__)
+// return detail::get_type_name<T, 69>(
+//     __PRETTY_FUNCTION__,
+//     make_index_sequence<sizeof(__PRETTY_FUNCTION__) - 69 - 2>{});
+// #elif defined(__ICCARM__)
+// return detail::get_type_name<T, 72>(
+//     __PRETTY_FUNCTION__,
+//     make_index_sequence<sizeof(__PRETTY_FUNCTION__) - 72 - 2>{});
+// #endif
+
+class A {};
+
+template<StringLiteral str>
+struct B {};
+
+void test() {
+  static constexpr const char str[] = "Hello";
+  std::cout << "length = " << std::char_traits<char>::length(str) << '\n';
+  // using Z = B<get_type_name<A>()>;
+  // Z b;
+  const char* p = get_type_name<A>();
+  std::cout << "Type Name = \"" << p << "\"";
+}
+} // namespace TypeName
+
 int main() {
   // GeneralTest::test();
   // MapTest::test();
@@ -4734,5 +4801,6 @@ int main() {
   Edges::test();
   // TupleTest::test();
   StateMachine::test();
+  // TypeName::test();
   return 0;
 }
