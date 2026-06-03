@@ -3048,50 +3048,6 @@ struct State {
 template<class F, class Status = Regular>
 constexpr State<F, Regular> state = {};
 
-namespace detail {
-template<class S, auto st>
-struct PackStateInTypeImpl {};
-
-template<class F, class S, State<F, S> st>
-struct PackStateInTypeImpl<State<F, S>, st> {
-  using NoAction = Value_t<detail::TAction, detail::do_nothing>;
-  using type = TL::List<NoAction, F, S, NoAction>;
-  using value_type = type;
-  static constexpr value_type value = type{};
-};
-
-template<class F, class S, class Ex, StateExit<F, S, Ex> st>
-struct PackStateInTypeImpl<StateExit<F, S, Ex>, st> {
-  using NoAction = Value_t<detail::TAction, detail::do_nothing>;
-  using type = TL::List<NoAction, F, S, Value_t<Ex, st.on_exit>>;
-  using value_type = type;
-  static constexpr value_type value = type{};
-};
-
-template<class F, class S, class En, StateEntrance<F, S, En> st>
-struct PackStateInTypeImpl<StateEntrance<F, S, En>, st> {
-  using NoAction = Value_t<detail::TAction, detail::do_nothing>;
-  using type = TL::List<Value_t<En, st.on_entrance>, F, S, NoAction>;
-  using value_type = type;
-  static constexpr value_type value = type{};
-};
-
-template<class F, class S, class En, class Ex,
-         StateEntranceExit<F, S, En, Ex> st>
-struct PackStateInTypeImpl<StateEntranceExit<F, S, En, Ex>, st> {
-  using type =
-      TL::List<Value_t<En, st.on_entrance>, F, S, Value_t<Ex, st.on_exit>>;
-  using value_type = type;
-  static constexpr value_type value = type{};
-};
-} // namespace detail
-
-template<auto st>
-struct PackStateInType_t : detail::PackStateInTypeImpl<decltype(st), st> {};
-
-template<auto st>
-using PackStateInType = typename PackStateInType_t<st>::type;
-
 template<class S, class St>
 constexpr State<S, Final> F(State<S, St>) noexcept {
   return State<S, Final>{};
@@ -3152,6 +3108,51 @@ InternalEdge(StateEventGuard<F, S, E, G> seg)
 template<class F, class S>
 InternalEdge(State<F, S>)
     -> InternalEdge<F, S, void, detail::TGuard, detail::TAction>;
+
+namespace detail {
+template<class S, auto st>
+struct PackStateInTypeImpl {};
+
+template<class F, class S, State<F, S> st>
+struct PackStateInTypeImpl<State<F, S>, st> {
+  using NoAction = Value_t<detail::TAction, detail::do_nothing>;
+  using type = TL::List<NoAction, F, S, NoAction>;
+  using value_type = type;
+  static constexpr value_type value = type{};
+};
+
+template<class F, class S, class Ex, StateExit<F, S, Ex> st>
+struct PackStateInTypeImpl<StateExit<F, S, Ex>, st> {
+  using NoAction = Value_t<detail::TAction, detail::do_nothing>;
+  using type = TL::List<NoAction, F, S, Value_t<Ex, st.on_exit>>;
+  using value_type = type;
+  static constexpr value_type value = type{};
+};
+
+template<class F, class S, class En, StateEntrance<F, S, En> st>
+struct PackStateInTypeImpl<StateEntrance<F, S, En>, st> {
+  using NoAction = Value_t<detail::TAction, detail::do_nothing>;
+  using type = TL::List<Value_t<En, st.on_entrance>, F, S, NoAction>;
+  using value_type = type;
+  static constexpr value_type value = type{};
+};
+
+template<class F, class S, class En, class Ex,
+         StateEntranceExit<F, S, En, Ex> st>
+struct PackStateInTypeImpl<StateEntranceExit<F, S, En, Ex>, st> {
+  using type =
+      TL::List<Value_t<En, st.on_entrance>, F, S, Value_t<Ex, st.on_exit>>;
+  using value_type = type;
+  static constexpr value_type value = type{};
+};
+} // namespace detail
+
+template<auto st>
+struct PackStateInType_t
+    : detail::PackStateInTypeImpl<std::remove_cv_t<decltype(st)>, st> {};
+
+template<auto st>
+using PackStateInType = typename PackStateInType_t<st>::type;
 
 template<class E, class G>
 template<class A>
@@ -3924,25 +3925,19 @@ struct ExtractTransitionData_t {
 
   template<auto x>
   struct IsState : IsStateImpl<std::remove_cv_t<decltype(x)>, x> {};
+  // template<class F, class S, class E, class G, class A, class T, class ST>
+  // struct
+  template<class T>
+  struct isEdge_t : Bool_t<false> {};
 
-  template<class Edge>
-  struct isEdge_t {
-    using IsList = TL::isList_t<Edge>;
-    using IsCorrectSize = isEqual_w<TL::Size_t<Edge>, Int_t<7>>;
-    using IsSourceStatusCorrect =
-        TL::Contains_w<Type_t<DSL::StateStatusList>,
-                       EdgeOp::SourceStatusOf_t<Edge>>;
-    using IsTargetStatusCorrect =
-        TL::Contains_w<Type_t<DSL::StateStatusList>,
-                       EdgeOp::TargetStatusOf_t<Edge>>;
-    using IsCorrect = And_w<IsList, IsCorrectSize, IsSourceStatusCorrect,
-                            IsTargetStatusCorrect>;
-    using value_type = bool;
-    static constexpr value_type value = IsCorrect::value;
-  };
+  template<class F, class S, class E, class G, class A, class T, class ST>
+  struct isEdge_t<DSL::v2::Edge<F, S, E, G, A, T, ST>> : Bool_t<true> {};
+
+  template<class F, class S, class E, class G, class A>
+  struct isEdge_t<DSL::v2::InternalEdge<F, S, E, G, A>> : Bool_t<true> {};
 
   template<auto x>
-  struct IsEdge : isEdge_t<decltype(x)> {};
+  struct IsEdge : isEdge_t<std::remove_cv_t<decltype(x)>> {};
 
   static constexpr auto s_data = Values::Filter<IsState, data>;
   static constexpr auto e_data = Values::Filter<IsEdge, data>;
@@ -4635,6 +4630,17 @@ struct isEdgeT {
 template<auto x>
 struct IsEdge : isEdgeT<decltype(x)> {};
 
+template<class T>
+[[nodiscard]] int printme() {
+  return 0;
+}
+} // namespace StateMachine
+
+struct Reg;
+struct Init;
+struct Fin;
+
+namespace StateMachine {
 void test() {
   auto s0 = state<S<0>>;
   auto e0 = event<E<0>>;
@@ -4697,6 +4703,13 @@ void test() {
   auto senex1 = action0 >>= (state<S<0>> >>= action0);
 
   using Data0 = ExtractTransitionData<v3::SmTable>; // Data for back-end
+  // PrintI<Data0>;
+  using RenameList = TL::List<TL::List<DSL::v2::Regular, ::Reg>,
+                              TL::List<DSL::v2::Initial, ::Init>,
+                              TL::List<DSL::v2::Final, ::Fin>>;
+  printme<ext::detail::ReNameAllR<const Data0, RenameList>>();
+  // PrintR<const Data0, RenameList>;
+  // printme<ext::detail::ReNameAllR<const DSL::v2::Regular&, RenameList>>();
 }
 } // namespace StateMachine
 
