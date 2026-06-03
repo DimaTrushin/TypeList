@@ -2273,5 +2273,72 @@ public:
       IfElse_u<isEmpty<TList>, EmptyLike_t<TList>, SymPairSetNonEmpty_t<TList>>;
 };
 } // namespace detail
+//--------------------------------------------------------------------------------
+// RemoveCVRec
+//--------------------------------------------------------------------------------
+
+namespace detail {
+template<class T>
+struct RemoveCVRecImpl;
+}
+
+template<class T>
+struct RemoveCVRec_t : detail::RemoveCVRecImpl<T> {};
+
+template<class T>
+using RemoveCVRec = typename RemoveCVRec_t<T>::type;
+
+template<class WT>
+struct RemoveCVRec_w : RemoveCVRec_t<typename WT::type> {};
+
+template<class WT>
+using RemoveCVRec_u = typename RemoveCVRec_w<WT>::type;
+
+namespace detail {
+template<class T>
+struct RemoveCVRecImpl {
+  using type = std::remove_cv_t<T>;
+};
+
+template<template<class...> class TList, class... Ts>
+struct RemoveCVRecImpl<const TList<Ts...>> {
+  using type = TList<RemoveCVRec<Ts>...>;
+};
+
+template<template<class...> class TList, class... Ts>
+struct RemoveCVRecImpl<TList<Ts...>> {
+  using type = TList<RemoveCVRec<Ts>...>;
+};
+
+template<template<class...> class TList, class... Ts>
+struct RemoveCVRecImpl<const volatile TList<Ts...>> {
+  using type = TList<RemoveCVRec<Ts>...>;
+};
+
+template<template<class...> class TList, class... Ts>
+struct RemoveCVRecImpl<volatile TList<Ts...>> {
+  using type = TList<RemoveCVRec<Ts>...>;
+};
+
+template<template<class U, U...> class TList, class T, T... Es>
+struct RemoveCVRecImpl<const TList<T, Es...>> {
+  using type = TList<RemoveCVRec<T>, Es...>;
+};
+
+template<template<class U, U...> class TList, class T, T... Es>
+struct RemoveCVRecImpl<TList<T, Es...>> {
+  using type = TList<RemoveCVRec<T>, Es...>;
+};
+
+template<template<class U, U...> class TList, class T, T... Es>
+struct RemoveCVRecImpl<const volatile TList<T, Es...>> {
+  using type = TList<RemoveCVRec<T>, Es...>;
+};
+
+template<template<class U, U...> class TList, class T, T... Es>
+struct RemoveCVRecImpl<volatile TList<T, Es...>> {
+  using type = TList<RemoveCVRec<T>, Es...>;
+};
+} // namespace detail
 } // namespace TL
 } // namespace ext
