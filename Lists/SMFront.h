@@ -39,7 +39,7 @@ namespace DSL {
 // state<S1> + event<E1> [Guard1] / Action1 = state<S2>
 // state<S2> <= *state<S1> + event<E1> [Guard1] / Action1;
 // state<S1> >>= on_exit1 | on_exit_2
-// state<S2> <<= on_entrance1 | on_entrance2
+// state<S2> <<= on_enter1 | on_enter2
 //--------------------------------------------------------------------------------
 // Trivial Guard and Action
 //--------------------------------------------------------------------------------
@@ -95,7 +95,7 @@ struct Regular;
 using StateStatusList = TL::List<Initial, Final, Regular>;
 //--------------------------------------------------------------------------------
 // DSL Nodes:
-// State, StateExit, StateEntrance, StateEntranceExit,
+// State, StateExit, StateEnter, StateEnterExit,
 // StateEvent, StateEventGuard,
 // Event, EventGuard, EventGuardAction,
 // InternalEdge, Edge
@@ -190,19 +190,19 @@ template<class E>
 constexpr Event<E> event = {};
 
 template<class F, class S, class En, class Ex>
-struct StateEntranceExit {
-  En on_entrance;
+struct StateEnterExit {
+  En on_enter;
   Ex on_exit;
 };
 
 template<class F, class S, class En>
-struct StateEntrance {
+struct StateEnter {
   template<class Ex>
-  constexpr StateEntranceExit<F, S, En, Ex>
+  constexpr StateEnterExit<F, S, En, Ex>
   operator>>=(Ex on_exit) const noexcept {
-    return {on_entrance, on_exit};
+    return {on_enter, on_exit};
   }
-  En on_entrance;
+  En on_enter;
 };
 
 template<class F, class S, class Ex>
@@ -211,9 +211,9 @@ struct StateExit {
 };
 
 template<class F, class S, class En, class Ex>
-constexpr StateEntranceExit<F, S, En, Ex>
-operator>>=(En on_entrance, StateExit<F, S, Ex> s) noexcept {
-  return {on_entrance, s.on_exit};
+constexpr StateEnterExit<F, S, En, Ex>
+operator>>=(En on_enter, StateExit<F, S, Ex> s) noexcept {
+  return {on_enter, s.on_exit};
 }
 
 template<class F, class S>
@@ -302,9 +302,8 @@ constexpr State<S, Final> F(State<S, St>) noexcept {
 
 template<class F, class S, class En,
          class = std::enable_if_t<!areSame2<State<F, S>, std::remove_cv_t<En>>>>
-constexpr StateEntrance<F, S, En> operator>>=(En on_entrance,
-                                              State<F, S>) noexcept {
-  return {on_entrance};
+constexpr StateEnter<F, S, En> operator>>=(En on_enter, State<F, S>) noexcept {
+  return {on_enter};
 }
 
 template<class F, class S, class E, class G, class A>
@@ -458,20 +457,20 @@ template<class F, class S, class Ex>
 struct isStateExitImpl<StateExit<F, S, Ex>> : Bool_t<true> {};
 
 template<class T>
-struct isStateEntranceImpl : Bool_t<false> {};
+struct isStateEnterImpl : Bool_t<false> {};
 
 template<class F, class S, class En>
-struct isStateEntranceImpl<StateEntrance<F, S, En>> : Bool_t<true> {};
+struct isStateEnterImpl<StateEnter<F, S, En>> : Bool_t<true> {};
 
 template<class T>
-struct isStateEntranceExit : Bool_t<false> {};
+struct isStateEnterExit : Bool_t<false> {};
 
 template<class F, class S, class En, class Ex>
-struct isStateEntranceExit<StateEntranceExit<F, S, En, Ex>> : Bool_t<true> {};
+struct isStateEnterExit<StateEnterExit<F, S, En, Ex>> : Bool_t<true> {};
 
 template<class T>
 struct isAnyStateImpl : Or_w<isStateImpl<T>, isStateExitImpl<T>,
-                             isStateEntranceImpl<T>, isStateEntranceExit<T>> {};
+                             isStateEnterImpl<T>, isStateEnterExit<T>> {};
 
 } // namespace detail
 
@@ -488,7 +487,7 @@ template<class WT>
 constexpr bool isAnyState_u = isAnyState_w<WT>::value;
 //--------------------------------------------------------------------------------
 // Access State Node:
-// State, Status, OnEntranceType, OnEntrance, OnExitType, OnExit
+// State, Status, OnEnterType, OnEnter, OnExitType, OnExit
 // Bind<T>:: is, isSame
 //--------------------------------------------------------------------------------
 
@@ -500,13 +499,13 @@ template<class Node>
 using Status = TL::At<Node, 2>;
 
 template<class Node>
-using OnEntranceW = TL::At<Node, 0>;
+using OnEnterW = TL::At<Node, 0>;
 
 template<class Node>
-using OnEntranceType = typename OnEntranceW<Node>::value_type;
+using OnEnterType = typename OnEnterW<Node>::value_type;
 
 template<class Node>
-constexpr auto OnEntrance = OnEntranceW<Node>::value;
+constexpr auto OnEnter = OnEnterW<Node>::value;
 
 template<class Node>
 using OnExitW = TL::At<Node, 3>;
@@ -529,6 +528,54 @@ struct Bind {
   template<class Node>
   static constexpr bool isSame = isSame_t<Node>::value;
 };
+
+namespace detail {
+// TO DO
+// checks
+template<class Node, bool isCorrect = TL::isList<Node>>
+struct isOnEnterTrivialImpl {};
+
+template<class Node>
+struct isOnEnterTrivialImpl<Node, true>
+    : Bool_t<DSL::detail::areSameFunctions(OnEnter<Node>,
+                                           DSL::detail::do_nothing)> {};
+} // namespace detail
+
+template<class Node>
+struct isOnEnterTrivial_t : detail::isOnEnterTrivialImpl<Node> {};
+
+template<class Node>
+constexpr bool isOnEnterTrivial = isOnEnterTrivial_t<Node>::value;
+
+template<class WNode>
+struct isOnEnterTrivial_w : isOnEnterTrivial_t<typename WNode::type> {};
+
+template<class WNode>
+constexpr bool isOnEnterTrivial_u = isOnEnterTrivial_w<WNode>::value;
+
+namespace detail {
+// TO DO
+// checks
+template<class Node, bool isCorrect = TL::isList<Node>>
+struct isOnExitTrivialImpl {};
+
+template<class Node>
+struct isOnExitTrivialImpl<Node, true>
+    : Bool_t<DSL::detail::areSameFunctions(OnExit<Node>,
+                                           DSL::detail::do_nothing)> {};
+} // namespace detail
+
+template<class Node>
+struct isOnExitTrivial_t : detail::isOnExitTrivialImpl<Node> {};
+
+template<class Node>
+constexpr bool isOnExitTrivial = isOnExitTrivial_t<Node>::value;
+
+template<class WNode>
+struct isOnExitTrivial_w : isOnExitTrivial_t<typename WNode::type> {};
+
+template<class WNode>
+constexpr bool isOnExitTrivial_u = isOnExitTrivial_w<WNode>::value;
 } // namespace StateOp
 //--------------------------------------------------------------------------------
 // Access Edge Node:

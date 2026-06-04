@@ -4,6 +4,8 @@
 #include "SMFront.h"
 #include "Tuple.h"
 
+#include "Print.h"
+
 namespace ext {
 namespace SM {
 //--------------------------------------------------------------------------------
@@ -35,7 +37,7 @@ template<class S, auto st>
 struct PackStateInTypeImpl {
   static_assert(False<S>,
                 "The argument of PackStateInType MUST be a state from DSL: "
-                "State, StateExit, StateEntrance, StateEntranceExit!");
+                "State, StateExit, StateEnter, StateEnterExit!");
 };
 
 template<class F, class S, DSL::State<F, S> st>
@@ -54,19 +56,19 @@ struct PackStateInTypeImpl<DSL::StateExit<F, S, Ex>, st> {
   static constexpr value_type value = type{};
 };
 
-template<class F, class S, class En, DSL::StateEntrance<F, S, En> st>
-struct PackStateInTypeImpl<DSL::StateEntrance<F, S, En>, st> {
+template<class F, class S, class En, DSL::StateEnter<F, S, En> st>
+struct PackStateInTypeImpl<DSL::StateEnter<F, S, En>, st> {
   using NoAction = Value_t<DSL::detail::TAction, DSL::detail::do_nothing>;
-  using type = TL::List<Value_t<En, st.on_entrance>, F, S, NoAction>;
+  using type = TL::List<Value_t<En, st.on_enter>, F, S, NoAction>;
   using value_type = type;
   static constexpr value_type value = type{};
 };
 
 template<class F, class S, class En, class Ex,
-         DSL::StateEntranceExit<F, S, En, Ex> st>
-struct PackStateInTypeImpl<DSL::StateEntranceExit<F, S, En, Ex>, st> {
+         DSL::StateEnterExit<F, S, En, Ex> st>
+struct PackStateInTypeImpl<DSL::StateEnterExit<F, S, En, Ex>, st> {
   using type =
-      TL::List<Value_t<En, st.on_entrance>, F, S, Value_t<Ex, st.on_exit>>;
+      TL::List<Value_t<En, st.on_enter>, F, S, Value_t<Ex, st.on_exit>>;
   using value_type = type;
   static constexpr value_type value = type{};
 };
@@ -414,6 +416,65 @@ struct TrimEdges_w : TrimEdges_t<typename WEdges::type> {};
 
 template<class WEdges>
 using TrimEdges_u = typename TrimEdges_w<WEdges>::type;
+//--------------------------------------------------------------------------------
+// TransfromStates
+//--------------------------------------------------------------------------------
+
+namespace detail {
+
+template<class TList, class States,
+         bool isCorrect = TL::isList<TList>&& TL::isList<States>>
+struct ExtractEnterExitImpl {};
+
+template<class TList, class States>
+struct ExtractEnterExitImpl<TList, States, true> {
+  template<class St>
+  using IsOnEnterNonTrivial =
+      Logic::Not_w<DSL::StateOp::isOnEnterTrivial_t<St>>;
+
+  template<class St>
+  using OnEnterList = TL::NoDuplicates<
+      TL::Map<DSL::StateOp::OnEnterW,
+              TL::Filter<IsOnEnterNonTrivial,
+                         TL::Filter<DSL::StateOp::Bind<St>::template isSame_t,
+                                    TList>>>>;
+  using OnEnterActions = TL::Map<OnEnterList, States>;
+
+  template<class St>
+  using IsOnExitNonTrivial = Logic::Not_w<DSL::StateOp::isOnExitTrivial_t<St>>;
+
+  template<class St>
+  using OnExitList = TL::NoDuplicates<
+      TL::Map<DSL::StateOp::OnExitW,
+              TL::Filter<IsOnExitNonTrivial,
+                         TL::Filter<DSL::StateOp::Bind<St>::template isSame_t,
+                                    TList>>>>;
+  using OnExitActions = TL::Map<OnExitList, States>;
+
+  using NoAction = Value_t<DSL::detail::TAction, DSL::detail::do_nothing>;
+  template<class List>
+  using AddTrivialAction =
+      Logic::IfElse_u<TL::isEmpty<List>, TL::MakeLike_t<NoAction, List>,
+                      TL::Slice_t<List, EL::List<int, 0>>>;
+  using OnEnterActionList = TL::Map<AddTrivialAction, OnEnterActions>;
+  using OnExitActionList = TL::Map<AddTrivialAction, OnExitActions>;
+  using type = TL::Map<TL::Join, TL::Zip<TL::Zip<OnEnterActionList, States>,
+                                         TL::Map<TL::List, OnExitActionList>>>;
+};
+} // namespace detail
+
+template<class TList, class States>
+struct ExtractEnterExit_t : detail::ExtractEnterExitImpl<TList, States> {};
+
+template<class TList, class States>
+using ExtractEnterExit = typename ExtractEnterExit_t<TList, States>::type;
+
+template<class WList, class WStates>
+struct ExtractEnterExit_w
+    : ExtractEnterExit_t<typename WList::type, typename WStates::type> {};
+
+template<class WList, class WStates>
+using TransfromStates_u = typename ExtractEnterExit_w<WList, WStates>::type;
 } // namespace Convert
 } // namespace SM
 } // namespace ext

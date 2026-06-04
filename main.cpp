@@ -2724,6 +2724,7 @@ void test() {
   using Data0 =
       Convert::ExtractTransitionData<v3::SmTable>; // Data for back-end
   using Edges = Convert::EdgeList<Data0>;
+  using StateList = Convert::StateList<Data0>;
   using States = Convert::ExtractStates<Data0>;
   using InitStates = Convert::ExtractInitialStates<Data0>;
 
@@ -2736,8 +2737,9 @@ void test() {
   using FinalStates = Convert::ExtractFinalStates<Data0>;
   using Events = Convert::ExtractEvents<Edges>;
   using TEdges = Convert::TrimEdges<Edges>;
+  using TStates = Convert::ExtractEnterExit<StateList, States>;
 
-  print<TEdges, RenameList>();
+  // print<StateList, RenameList>();
 }
 } // namespace StateMachine
 
