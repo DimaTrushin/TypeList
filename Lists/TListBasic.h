@@ -1747,6 +1747,40 @@ struct EraseAll_w : EraseAll_t<typename WList::type, typename WT::type> {};
 template<class WList, class WT>
 using EraseAll_u = typename EraseAll_w<WList, WT>::type;
 //--------------------------------------------------------------------------------
+// EraseAllIf
+//--------------------------------------------------------------------------------
+
+namespace detail {
+
+template<template<class> class P, class TList, bool isCorrect = isList<TList>>
+struct EraseAllIfImpl {
+  static_assert(isList<TList>,
+                "First argument of EraseAllIf MUST be a type list!");
+};
+
+template<template<class> class P, class TList>
+struct EraseAllIfImpl<P, TList, true> {
+private:
+  template<class U>
+  using NotP_t = Not_w<P<U>>;
+
+public:
+  using type = Filter<NotP_t, TList>;
+};
+} // namespace detail
+
+template<template<class> class P, class TList>
+struct EraseAllIf_t : detail::EraseAllIfImpl<P, std::remove_cv_t<TList>> {};
+
+template<template<class> class P, class TList>
+using EraseAllIf = typename EraseAllIf_t<P, TList>::type;
+
+template<class WP, class WList>
+struct EraseAllIf_w : EraseAllIf_t<WP::template type, typename WList::type> {};
+
+template<class WP, class WList>
+using EraseAllIf_u = typename EraseAllIf_w<WP, WList>::type;
+//--------------------------------------------------------------------------------
 // Erase1At
 //--------------------------------------------------------------------------------
 
