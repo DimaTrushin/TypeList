@@ -1,10 +1,10 @@
 #pragma once
 
-#include "TListBasic.h"
-#include "ValuesBasic.h"
+#include "SMCore.h"
 
 namespace ext {
 namespace SM {
+namespace DSL {
 //--------------------------------------------------------------------------------
 // Aliases
 //--------------------------------------------------------------------------------
@@ -30,7 +30,6 @@ using Logic::False;
 using Values::Bool_t;
 using Values::Value_t;
 
-namespace DSL {
 //--------------------------------------------------------------------------------
 // DSL Description
 //--------------------------------------------------------------------------------
@@ -41,58 +40,23 @@ namespace DSL {
 // state<S1> >>= on_exit1 | on_exit_2
 // state<S2> <<= on_enter1 | on_enter2
 //--------------------------------------------------------------------------------
-// Trivial Guard and Action
+// hasTrivialGuard, hasTrivialAction, hasTrivialGuardAction
 //--------------------------------------------------------------------------------
-
-namespace detail {
-constexpr bool always_true() noexcept {
-  return true;
-}
-
-using TGuard = decltype(&always_true);
-
-constexpr void do_nothing() noexcept {
-}
-
-using TAction = decltype(&do_nothing);
-
-// TO DO
-// Move to the same spot where areSame2/areSame are located
-template<class A, class B>
-constexpr std::enable_if_t<!areSame2<A, B>, bool> areSameFunctions(A,
-                                                                   B) noexcept {
-  return false;
-}
-
-template<class A>
-constexpr bool areSameFunctions(A f, A g) noexcept {
-  return f == g;
-}
 
 template<class T>
 constexpr bool hasTrivialGuard(T t) noexcept {
-  return areSameFunctions(t.guard, &detail::always_true);
+  return Core::areSameFunctions(t.guard, &Core::always_true);
 }
 
 template<class T>
 constexpr bool hasTrivialAction(T t) noexcept {
-  return areSameFunctions(t.action, &detail::do_nothing);
+  return Core::areSameFunctions(t.action, &Core::do_nothing);
 }
 
 template<class T>
 constexpr bool hasTrivialGuardAction(T t) noexcept {
   return hasTrivialGuard(t) && hasTrivialAction(t);
 }
-} // namespace detail
-//--------------------------------------------------------------------------------
-// Status
-//--------------------------------------------------------------------------------
-
-struct Initial;
-struct Final;
-struct Regular;
-
-using StateStatusList = TL::List<Initial, Final, Regular>;
 //--------------------------------------------------------------------------------
 // DSL Nodes:
 // State, StateExit, StateEnter, StateEnterExit,
@@ -132,10 +96,10 @@ struct EventGuard {
   template<class A>
   constexpr EventGuardAction<E, G, A> operator/(A action) const noexcept;
   template<class T, class ST>
-  constexpr Edge<void, void, E, G, detail::TAction, T, ST>
+  constexpr Edge<void, void, E, G, Core::TAction, T, ST>
   operator==(State<T, ST>) const noexcept {
     static_assert(False<E>, "Cannot define a transition without source!");
-    return {guard, detail::do_nothing};
+    return {guard, Core::do_nothing};
   }
   G guard;
 };
@@ -145,9 +109,9 @@ struct StateEventGuard {
   template<class A>
   constexpr InternalEdge<F, S, E, G, A> operator/(A action) const noexcept;
   template<class T, class ST>
-  constexpr Edge<F, S, E, G, detail::TAction, T, ST>
+  constexpr Edge<F, S, E, G, Core::TAction, T, ST>
   operator==(State<T, ST>) const noexcept {
-    return {guard, detail::do_nothing};
+    return {guard, Core::do_nothing};
   }
   G guard;
 };
@@ -159,12 +123,12 @@ struct StateEvent {
     return {guard};
   }
   template<class A>
-  constexpr InternalEdge<F, S, E, detail::TGuard, A>
+  constexpr InternalEdge<F, S, E, Core::TGuard, A>
   operator/(A action) const noexcept;
   template<class T, class ST>
-  constexpr Edge<F, S, E, detail::TGuard, detail::TAction, T, ST>
+  constexpr Edge<F, S, E, Core::TGuard, Core::TAction, T, ST>
   operator==(State<T, ST>) const noexcept {
-    return {detail::always_true, detail::do_nothing};
+    return {Core::always_true, Core::do_nothing};
   }
 };
 
@@ -176,13 +140,13 @@ struct Event {
   }
 
   template<class A>
-  constexpr EventGuardAction<E, detail::TGuard, A>
+  constexpr EventGuardAction<E, Core::TGuard, A>
   operator/(A action) const noexcept;
   template<class T, class ST>
-  constexpr Edge<void, void, E, detail::TGuard, detail::TAction, T, ST>
+  constexpr Edge<void, void, E, Core::TGuard, Core::TAction, T, ST>
   operator==(State<T, ST>) const noexcept {
     static_assert(False<E>, "Cannot define a transition without source!");
-    return {detail::always_true, detail::do_nothing};
+    return {Core::always_true, Core::do_nothing};
   }
 };
 
@@ -218,8 +182,8 @@ operator>>=(En on_enter, StateExit<F, S, Ex> s) noexcept {
 
 template<class F, class S>
 struct State {
-  constexpr State<F, Initial> operator*() const noexcept {
-    return State<F, Initial>{};
+  constexpr State<F, Core::Initial> operator*() const noexcept {
+    return State<F, Core::Initial>{};
   }
 
   template<class Ex, class = std::enable_if_t<
@@ -249,39 +213,39 @@ struct State {
     return {guard};
   }
   template<class A>
-  constexpr InternalEdge<F, S, void, detail::TGuard, A>
+  constexpr InternalEdge<F, S, void, Core::TGuard, A>
   operator/(A action) const noexcept;
   template<class T, class ST>
 
-  constexpr Edge<F, S, void, detail::TGuard, detail::TAction, T, ST>
+  constexpr Edge<F, S, void, Core::TGuard, Core::TAction, T, ST>
   operator==(State<T, ST>) const noexcept {
     static_assert(
         !areSame2<std::remove_cv_t<F>, std::remove_cv_t<T>>,
         "Cannot define anonymous transitions from a state to itself!");
-    return {detail::always_true, detail::do_nothing};
+    return {Core::always_true, Core::do_nothing};
   }
   template<class T, class ST>
-  constexpr Edge<T, ST, void, detail::TGuard, detail::TAction, F, S>
+  constexpr Edge<T, ST, void, Core::TGuard, Core::TAction, F, S>
   operator<=(State<T, ST> s) const noexcept {
     return s == *this;
   }
   template<class E>
-  constexpr Edge<void, void, E, detail::TGuard, detail::TAction, F, S>
+  constexpr Edge<void, void, E, Core::TGuard, Core::TAction, F, S>
   operator<=(Event<E> s) const noexcept {
     return s == *this;
   }
   template<class T, class ST, class E>
-  constexpr Edge<T, ST, E, detail::TGuard, detail::TAction, F, S>
+  constexpr Edge<T, ST, E, Core::TGuard, Core::TAction, F, S>
   operator<=(StateEvent<T, ST, E> s) const noexcept {
     return s == *this;
   }
   template<class T, class ST, class E, class G>
-  constexpr Edge<T, ST, E, G, detail::TAction, F, S>
+  constexpr Edge<T, ST, E, G, Core::TAction, F, S>
   operator<=(StateEventGuard<T, ST, E, G> s) const noexcept {
     return s == *this;
   }
   template<class E, class G>
-  constexpr Edge<void, void, E, G, detail::TAction, F, S>
+  constexpr Edge<void, void, E, G, Core::TAction, F, S>
   operator<=(EventGuard<E, G> s) const noexcept {
     return s == *this;
   }
@@ -292,12 +256,12 @@ struct State {
   }
 };
 
-template<class F, class Status = Regular>
-constexpr State<F, Regular> state = {};
+template<class F, class Status = Core::Regular>
+constexpr State<F, Core::Regular> state = {};
 
 template<class S, class St>
-constexpr State<S, Final> F(State<S, St>) noexcept {
-  return State<S, Final>{};
+constexpr State<S, Core::Final> F(State<S, St>) noexcept {
+  return State<S, Core::Final>{};
 }
 
 template<class F, class S, class En,
@@ -314,10 +278,10 @@ struct InternalEdge {
     static_assert(False<E>, "Cannot define a transition without Source state!");
   }
   constexpr InternalEdge(StateEvent<F, S, E>)
-      : guard(detail::always_true), action(detail::do_nothing) {
+      : guard(Core::always_true), action(Core::do_nothing) {
   }
   constexpr InternalEdge(StateEventGuard<F, S, E, G> seg)
-      : guard(seg.guard), action(detail::do_nothing) {
+      : guard(seg.guard), action(Core::do_nothing) {
   }
   constexpr InternalEdge(State<F, S>) {
     static_assert(
@@ -340,19 +304,19 @@ Edge<T, ST, E, G, A, F, S> operator<=(State<F, S> s,
 
 template<class E>
 InternalEdge(Event<E>)
-    -> InternalEdge<void, void, E, detail::TGuard, detail::TAction>;
+    -> InternalEdge<void, void, E, Core::TGuard, Core::TAction>;
 
 template<class F, class S, class E>
 InternalEdge(StateEvent<F, S, E>)
-    -> InternalEdge<F, S, E, detail::TGuard, detail::TAction>;
+    -> InternalEdge<F, S, E, Core::TGuard, Core::TAction>;
 
 template<class F, class S, class E, class G>
 InternalEdge(StateEventGuard<F, S, E, G> seg)
-    -> InternalEdge<F, S, E, G, detail::TAction>;
+    -> InternalEdge<F, S, E, G, Core::TAction>;
 
 template<class F, class S>
 InternalEdge(State<F, S>)
-    -> InternalEdge<F, S, void, detail::TGuard, detail::TAction>;
+    -> InternalEdge<F, S, void, Core::TGuard, Core::TAction>;
 
 template<class E, class G>
 template<class A>
@@ -363,15 +327,15 @@ EventGuard<E, G>::operator/(A action) const noexcept {
 
 template<class E>
 template<class A>
-constexpr EventGuardAction<E, detail::TGuard, A>
+constexpr EventGuardAction<E, Core::TGuard, A>
 Event<E>::operator/(A action) const noexcept {
-  return {detail::always_true, action};
+  return {Core::always_true, action};
 }
 template<class F, class S, class E>
 template<class A>
-constexpr InternalEdge<F, S, E, detail::TGuard, A>
+constexpr InternalEdge<F, S, E, Core::TGuard, A>
 StateEvent<F, S, E>::operator/(A action) const noexcept {
-  return {detail::always_true, action};
+  return {Core::always_true, action};
 }
 
 template<class F, class S, class E, class G>
@@ -383,9 +347,9 @@ StateEventGuard<F, S, E, G>::operator/(A action) const noexcept {
 
 template<class F, class S>
 template<class A>
-constexpr InternalEdge<F, S, void, detail::TGuard, A>
+constexpr InternalEdge<F, S, void, Core::TGuard, A>
 State<F, S>::operator/(A action) const noexcept {
-  return {detail::always_true, action};
+  return {Core::always_true, action};
 }
 //--------------------------------------------------------------------------------
 // Node checks: isEdge, isInternalEdge, isAnyState
@@ -537,8 +501,7 @@ struct isOnEnterTrivialImpl {};
 
 template<class Node>
 struct isOnEnterTrivialImpl<Node, true>
-    : Bool_t<DSL::detail::areSameFunctions(OnEnter<Node>,
-                                           DSL::detail::do_nothing)> {};
+    : Bool_t<Core::areSameFunctions(OnEnter<Node>, Core::do_nothing)> {};
 } // namespace detail
 
 template<class Node>
@@ -561,8 +524,7 @@ struct isOnExitTrivialImpl {};
 
 template<class Node>
 struct isOnExitTrivialImpl<Node, true>
-    : Bool_t<DSL::detail::areSameFunctions(OnExit<Node>,
-                                           DSL::detail::do_nothing)> {};
+    : Bool_t<Core::areSameFunctions(OnExit<Node>, Core::do_nothing)> {};
 } // namespace detail
 
 template<class Node>

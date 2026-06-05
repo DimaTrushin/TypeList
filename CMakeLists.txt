@@ -24,6 +24,8 @@ add_executable(CppPlayground4 main.cpp
     Lists/CascadeCall.h
     Lists/SMFront.h
     Lists/SMConverter.h
+    Lists/SMBack.h
+    Lists/SMCore.h
 )
 
 target_compile_features(CppPlayground4 PRIVATE cxx_std_23)

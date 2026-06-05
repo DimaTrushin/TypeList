@@ -12,12 +12,6 @@ namespace SM {
 // Aliases
 //--------------------------------------------------------------------------------
 using Values::Tuple;
-
-using Values::Apply;
-using Values::Apply_t;
-
-using Values::Filter;
-using Values::Filter_t;
 //--------------------------------------------------------------------------------
 // transition
 //--------------------------------------------------------------------------------
@@ -28,6 +22,21 @@ constexpr Tuple<Data...> transition(Data... data) noexcept {
   return T(data...);
 }
 namespace Convert {
+//--------------------------------------------------------------------------------
+// Aliases
+//--------------------------------------------------------------------------------
+using Values::Tuple;
+
+using Logic::False;
+
+using Values::Bool_t;
+using Values::Value_t;
+
+using Values::Apply;
+using Values::Apply_t;
+
+using Values::Filter;
+using Values::Filter_t;
 //--------------------------------------------------------------------------------
 // Transformation of values to types
 //--------------------------------------------------------------------------------
@@ -42,24 +51,21 @@ struct PackStateInTypeImpl {
 
 template<class F, class S, DSL::State<F, S> st>
 struct PackStateInTypeImpl<DSL::State<F, S>, st> {
-  using NoAction = Value_t<DSL::detail::TAction, DSL::detail::do_nothing>;
-  using type = TL::List<NoAction, F, S, NoAction>;
+  using type = TL::List<Core::NoAction, F, S, Core::NoAction>;
   using value_type = type;
   static constexpr value_type value = type{};
 };
 
 template<class F, class S, class Ex, DSL::StateExit<F, S, Ex> st>
 struct PackStateInTypeImpl<DSL::StateExit<F, S, Ex>, st> {
-  using NoAction = Value_t<DSL::detail::TAction, DSL::detail::do_nothing>;
-  using type = TL::List<NoAction, F, S, Value_t<Ex, st.on_exit>>;
+  using type = TL::List<Core::NoAction, F, S, Value_t<Ex, st.on_exit>>;
   using value_type = type;
   static constexpr value_type value = type{};
 };
 
 template<class F, class S, class En, DSL::StateEnter<F, S, En> st>
 struct PackStateInTypeImpl<DSL::StateEnter<F, S, En>, st> {
-  using NoAction = Value_t<DSL::detail::TAction, DSL::detail::do_nothing>;
-  using type = TL::List<Value_t<En, st.on_enter>, F, S, NoAction>;
+  using type = TL::List<Value_t<En, st.on_enter>, F, S, Core::NoAction>;
   using value_type = type;
   static constexpr value_type value = type{};
 };
@@ -214,16 +220,16 @@ struct ExtractInitialStatesImpl<TList, true> {
 
   using InitStList = TL::NoDuplicates<TL::Map<
       DSL::StateOp::State,
-      TL::Filter<DSL::StateOp::Bind<SM::DSL::Initial>::template is_t, StList>>>;
+      TL::Filter<DSL::StateOp::Bind<Core::Initial>::template is_t, StList>>>;
 
-  using InitSourceList = TL::NoDuplicates<TL::Map<
-      DSL::EdgeOp::Source,
-      TL::Filter<DSL::EdgeOp::Bind<SM::DSL::Initial>::template isSource_t,
-                 EdgeList>>>;
-  using InitTargetList = TL::NoDuplicates<TL::Map<
-      DSL::EdgeOp::Target,
-      TL::Filter<DSL::EdgeOp::Bind<SM::DSL::Initial>::template isTarget_t,
-                 EdgeList>>>;
+  using InitSourceList = TL::NoDuplicates<
+      TL::Map<DSL::EdgeOp::Source,
+              TL::Filter<DSL::EdgeOp::Bind<Core::Initial>::template isSource_t,
+                         EdgeList>>>;
+  using InitTargetList = TL::NoDuplicates<
+      TL::Map<DSL::EdgeOp::Target,
+              TL::Filter<DSL::EdgeOp::Bind<Core::Initial>::template isTarget_t,
+                         EdgeList>>>;
 
   using type =
       TL::NoDuplicates<TL::Merge<InitStList, InitSourceList, InitTargetList>>;
@@ -330,14 +336,14 @@ struct ExtractFinalStatesImpl<Data, true> {
 
   using FinStList = TL::NoDuplicates<TL::Map<
       DSL::StateOp::State,
-      TL::Filter<DSL::StateOp::Bind<SM::DSL::Final>::template is_t, StList>>>;
+      TL::Filter<DSL::StateOp::Bind<Core::Final>::template is_t, StList>>>;
   using FinSourceList = TL::NoDuplicates<
       TL::Map<DSL::EdgeOp::Source,
-              TL::Filter<DSL::EdgeOp::Bind<SM::DSL::Final>::template isSource_t,
+              TL::Filter<DSL::EdgeOp::Bind<Core::Final>::template isSource_t,
                          EdgeList>>>;
   using FinTargetList = TL::NoDuplicates<
       TL::Map<DSL::EdgeOp::Target,
-              TL::Filter<DSL::EdgeOp::Bind<SM::DSL::Final>::template isTarget_t,
+              TL::Filter<DSL::EdgeOp::Bind<Core::Final>::template isTarget_t,
                          EdgeList>>>;
   using type =
       TL::NoDuplicates<TL::Merge<FinStList, FinSourceList, FinTargetList>>;
@@ -451,10 +457,9 @@ struct ExtractEnterExitImpl<TList, States, true> {
                                     TList>>>>;
   using OnExitActions = TL::Map<OnExitList, States>;
 
-  using NoAction = Value_t<DSL::detail::TAction, DSL::detail::do_nothing>;
   template<class List>
   using AddTrivialAction =
-      Logic::IfElse_u<TL::isEmpty<List>, TL::MakeLike_t<NoAction, List>,
+      Logic::IfElse_u<TL::isEmpty<List>, TL::MakeLike_t<Core::NoAction, List>,
                       TL::Slice_t<List, EL::List<int, 0>>>;
   using OnEnterActionList = TL::Map<AddTrivialAction, OnEnterActions>;
   using OnExitActionList = TL::Map<AddTrivialAction, OnExitActions>;
