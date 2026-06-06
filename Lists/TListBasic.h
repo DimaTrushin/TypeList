@@ -2357,19 +2357,19 @@ struct RemoveCVRecImpl<const TList<T, Es...>> {
   using type = TList<RemoveCVRec<T>, Es...>;
 };
 
-template<template<class U, U...> class TList, class T, T... Es>
-struct RemoveCVRecImpl<TList<T, Es...>> {
-  using type = TList<RemoveCVRec<T>, Es...>;
+template<template<class U, U...> class TList, class T, T E, T... Es>
+struct RemoveCVRecImpl<TList<T, E, Es...>> {
+  using type = TList<RemoveCVRec<T>, E, Es...>;
 };
 
-template<template<class U, U...> class TList, class T, T... Es>
-struct RemoveCVRecImpl<const volatile TList<T, Es...>> {
-  using type = TList<RemoveCVRec<T>, Es...>;
+template<template<class U, U...> class TList, class T, T E, T... Es>
+struct RemoveCVRecImpl<const volatile TList<T, E, Es...>> {
+  using type = TList<RemoveCVRec<T>, E, Es...>;
 };
 
-template<template<class U, U...> class TList, class T, T... Es>
-struct RemoveCVRecImpl<volatile TList<T, Es...>> {
-  using type = TList<RemoveCVRec<T>, Es...>;
+template<template<class U, U...> class TList, class T, T E, T... Es>
+struct RemoveCVRecImpl<volatile TList<T, E, Es...>> {
+  using type = TList<RemoveCVRec<T>, E, Es...>;
 };
 } // namespace detail
 } // namespace TL
