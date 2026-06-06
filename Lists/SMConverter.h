@@ -4,8 +4,6 @@
 #include "SMFront.h"
 #include "Tuple.h"
 
-#include "Print.h"
-
 namespace ext {
 namespace SM {
 //--------------------------------------------------------------------------------

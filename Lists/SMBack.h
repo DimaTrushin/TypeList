@@ -5,7 +5,6 @@
 #include "Signature.h"
 
 #include <cassert>
-#include <iostream>
 #include <variant>
 
 namespace ext {
@@ -818,26 +817,75 @@ template<class WArgList, class WSList>
 using RemoveSimilarFrom_u =
     typename RemoveSimilarFrom_w<WArgList, WSList>::type;
 //--------------------------------------------------------------------------------
-// Transitions
+// Force Transition
 //--------------------------------------------------------------------------------
 
+namespace detail {
+template<class AState, class Source, class Target, class ArgList,
+         class EnExList>
+struct ForceTransitionImpl;
+}
+
+template<class AState, class Source, class Target, class ArgList,
+         class EnExList>
+constexpr auto ForceTransition =
+    detail::ForceTransitionImpl<AState, Source, Target, ArgList,
+                                EnExList>::value;
+
+namespace detail {
+template<class AState, class Source, class Target, class ArgList,
+         class EnExList>
+struct ForceTransitionUnPack {
+  static_assert(False<AState>, "Internall Error of EdgeTransition!");
+};
+
+template<class AState, class Source, class Target, class... Args,
+         template<class...> class List, class EnExList>
+struct ForceTransitionUnPack<AState, Source, Target, List<Args&...>, EnExList> {
+  using SourceExit = void;
+  using TargetEntry = void;
+  using SourceNode = TL::Front<
+      TL::Filter<StateOp::Bind<Source>::template isSimilar_t, EnExList>>;
+  using TargetNode = TL::Front<
+      TL::Filter<StateOp::Bind<Target>::template isSimilar_t, EnExList>>;
+  static constexpr auto on_exit = StateOp::OnExit<SourceNode>;
+  static constexpr auto on_entry = StateOp::OnEntry<TargetNode>;
+
+  static bool exec(AState& current, Target& target, Args&... args) {
+    assert(std::get_if<Source>(&current));
+    Source& source = *std::get_if<Source>(&current);
+    Fun::auto_call(on_exit, source, args...);
+    Fun::auto_call(on_entry, target, args...);
+    current = std::move(target);
+    return true;
+  }
+};
+
+template<class AState, class Source, class Target, class ArgList,
+         class EnExList>
+struct ForceTransitionImpl {
+  static constexpr auto value =
+      ForceTransitionUnPack<AState, Source, Target, ArgList, EnExList>::exec;
+  using value_type = Values::TypeOf<value>;
+};
+} // namespace detail
+//--------------------------------------------------------------------------------
+// Edge Transition
+//--------------------------------------------------------------------------------
+
+namespace detail {
 template<class AState, class Edge, class ArgList, class SourceExit,
          class TargetEntry>
 struct EdgeTransitionImpl;
-
-template<class AState, class Source, class Event, class Edges,
-         class AStatesEnEx>
-struct TransitionFromImpl;
+}
 
 template<class AState, class Edge, class ArgList, class SourceExit,
          class TargetEntry>
 constexpr auto EdgeTransition =
-    EdgeTransitionImpl<AState, Edge, ArgList, SourceExit, TargetEntry>::value;
+    detail::EdgeTransitionImpl<AState, Edge, ArgList, SourceExit,
+                               TargetEntry>::value;
 
-template<class AState, class Source, class Event, class Edges, class StatesEnEx>
-constexpr auto TransitionFrom =
-    TransitionFromImpl<AState, Source, Event, Edges, StatesEnEx>::value;
-
+namespace detail {
 template<class AState, class Edge, class ArgList, class SourceExit,
          class TargetEntry>
 struct EdgeTransitionUnPack {
@@ -862,17 +910,11 @@ struct EdgeTransitionUnPack<AState, Edge, List<Args&...>, SourceExit,
   static constexpr bool isLoop = areSimilar<Source, Target> || isSelfTransition;
 
   static bool exec(AState& current, Args&... args) {
-    std::cout << "edge transition\n";
     assert(std::get_if<Source>(&current));
     Source& source = *std::get_if<Source>(&current);
-    if (!Fun::auto_call(guard, source, args...)) {
-      std::cout << "guard block!\n";
+    if (!Fun::auto_call(guard, source, args...))
       return false;
-    }
-    std::cout << "isSelfTransition = " << isSelfTransition << '\n';
-    std::cout << "isLoop = " << isLoop << '\n';
     if constexpr (!isLoop) {
-      std::cout << "!Loop!\n";
       Target target;
       Fun::auto_call(on_exit, source, args...);
       Fun::auto_call(action, source, target, args...);
@@ -880,7 +922,6 @@ struct EdgeTransitionUnPack<AState, Edge, List<Args&...>, SourceExit,
       current = std::move(target);
       return true;
     } else if constexpr (!isSelfTransition) {
-      std::cout << "!isSelfTransition!\n";
       // Loop
       Fun::auto_call(on_exit, source, args...);
       Fun::auto_call(action, source, args...);
@@ -888,7 +929,6 @@ struct EdgeTransitionUnPack<AState, Edge, List<Args&...>, SourceExit,
       return true;
     } else {
       // SelfTranstion
-      std::cout << "isSelfTransition!\n";
       Fun::auto_call(action, source, args...);
       return true;
     }
@@ -903,7 +943,22 @@ struct EdgeTransitionImpl {
                            TargetEntry>::exec;
   using value_type = Values::TypeOf<value>;
 };
+} // namespace detail
+//--------------------------------------------------------------------------------
+// Transition from State
+//--------------------------------------------------------------------------------
 
+namespace detail {
+template<class AState, class Source, class Event, class Edges,
+         class AStatesEnEx>
+struct TransitionFromImpl;
+}
+
+template<class AState, class Source, class Event, class Edges, class StatesEnEx>
+constexpr auto TransitionFrom =
+    detail::TransitionFromImpl<AState, Source, Event, Edges, StatesEnEx>::value;
+
+namespace detail {
 template<class AState, class Source, class ArgList, class EdgesOut,
          class EnExList>
 struct TransitionFromUnPack {
@@ -940,7 +995,6 @@ struct TransitionFromUnPack<AState, Source, TList<Args&...>, EdgesOut,
   using FList = AL::FromTList<FListT>;
 
   static bool exec(AState& current, Args&... args) {
-    std::cout << "transit from state\n";
     return Fun::cascade_call<FList>(current, args...) != -1;
   }
 };
@@ -965,6 +1019,7 @@ struct TransitionFromImpl {
       TransitionFromUnPack<AState, Source, ArgList, EdgesOut, EnExList>::exec;
   using value_type = Values::TypeOf<value>;
 };
+} // namespace detail
 //--------------------------------------------------------------------------------
 // isDAG
 //--------------------------------------------------------------------------------
