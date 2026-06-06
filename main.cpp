@@ -2475,7 +2475,7 @@ struct SmTable {
         state<S<2>> + event<E<2>> == state<S<3>>,
         state<S<3>> + event<E<2>>[is_odd] == state<S<1>>,
         state<S<3>> + event<E<2>>[is_even] == state<S<2>>,
-        state<S<2>> + event<E<3>> == F(state<S<4>>), /**/
+        state<S<2>> + event<E<3>> == !state<S<4>>, /**/
         state<S<3>> + event<E<3>> == state<S<4>>);
   }
 };
@@ -2698,20 +2698,28 @@ bool state_guard0(S<0>) {
   return true;
 }
 
+bool state_guard2(S<2>) {
+  std::cout << "state_guard2\n";
+  return true;
+}
 namespace v3 {
 struct SmTable {
   constexpr auto operator()() const noexcept {
     return SM::transition(action0 >>= state<S<0>> >>= action0,         /**/
                           action0 >>= state<S<0>>,                     /**/
                           state<S<0>> >>= action0,                     /**/
+                          action0 <<= state<S<0>> <<= action0,         /**/
+                          action0 <<= state<S<0>>,                     /**/
+                          state<S<0>> <<= action0,                     /**/
                           state<S<0>>,                                 /**/
                           (*state<S<0>>)[state_guard0] == state<S<1>>, /**/
                           state<S<1>>[state_guard1] == state<S<3>>,    /**/
                           state<S<1>> + event<E<1>> == state<S<2>>,    /**/
                           state<S<2>> + event<E<2>> == state<S<3>>,
+                          state<S<2>> + event<E<1>>[state_guard2] / action0,
                           state<S<3>> + event<E<2>>[is_odd] == state<S<1>>,
                           state<S<3>> + event<E<2>>[is_even] == state<S<2>>,
-                          state<S<2>> + event<E<3>> == F(state<S<4>>), /**/
+                          state<S<2>> + event<E<3>> == !state<S<4>>, /**/
                           state<S<3>> + event<E<3>> == state<S<4>>);
   }
 };
@@ -3059,12 +3067,36 @@ void test() {
   using Events = Convert::ExtractEvents<Edges>;
   using TEdges = Convert::TrimEdges<Edges>;
   using TStatesEnEx = Convert::ExtractEnterExit<StateList, States>;
-  using Node = TL::At<StateList, 0>;
+
   using SM = SMImpl<TEdges, TStatesEnEx, InitStates, FinalStates, Events>;
   SM sm;
-  sm.start();
-  std::cout << "process\n";
-  sm.process(E<2>{2});
+
+  bool res;
+  sm.start<S<2>>();
+  sm.process(E<1>{});
+  // std::cout << "isStarted = " << sm.isStarted() << '\n';
+  // sm.start();
+  // std::cout << "isStarted = " << sm.isStarted() << '\n';
+  // sm.start();
+  // sm.start<S<2>>(S<2>{});
+  // std::cout << "isState = " << sm.isAt<S<2>>() << '\n';
+  // res = sm.process(E<2>{2});
+  // std::cout << "is accepted = " << res << '\n';
+  // std::cout << "isState = " << sm.isAt<S<3>>() << '\n';
+  // std::cout << "isComplete = " << sm.isComplete() << '\n';
+  // res = sm.process(E<2>{2});
+  // std::cout << "is accepted = " << res << '\n';
+  // std::cout << "isState = " << sm.isAt<S<2>>() << '\n';
+  // std::cout << "isComplete = " << sm.isComplete() << '\n';
+  // res = sm.process(E<3>{});
+  // std::cout << "is accepted = " << res << '\n';
+  // std::cout << "isState = " << sm.isAt<S<4>>() << '\n';
+  // std::cout << "isComplete = " << sm.isComplete() << '\n';
+  // res = sm.process(E<3>{});
+  // std::cout << "is accepted = " << res << '\n';
+  // std::cout << "isState = " << sm.isAt<S<4>>() << '\n';
+  // std::cout << "isComplete = " << sm.isComplete() << '\n';
+  // std::cout << "isStarted = " << sm.isStarted() << '\n';
   // {
   //   // class InitStates, class TFinalStates,
   //   //     class TEvents>

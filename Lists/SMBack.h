@@ -20,6 +20,17 @@ using Logic::areSame2_t;
 using Logic::areSame;
 using Logic::areSame_t;
 
+using Logic::IfElse;
+using Logic::IfElse_t;
+using Logic::IfElse_u;
+using Logic::IfElse_v;
+using Logic::IfElse_w;
+
+using Logic::Imply;
+using Logic::Imply_t;
+using Logic::Imply_u;
+using Logic::Imply_w;
+
 using Logic::And;
 using Logic::And_t;
 using Logic::And_u;
@@ -858,6 +869,8 @@ struct EdgeTransitionUnPack<AState, Edge, List<Args&...>, SourceExit,
       std::cout << "guard block!\n";
       return false;
     }
+    std::cout << "isSelfTransition = " << isSelfTransition << '\n';
+    std::cout << "isLoop = " << isLoop << '\n';
     if constexpr (!isLoop) {
       std::cout << "!Loop!\n";
       Target target;
@@ -939,19 +952,148 @@ struct TransitionFromImpl {
   using EnExList =
       TL::Filter<StateOp::Bind<States>::template Contains_t, StatesEnEx>;
 
-  using AnonymousArgs = ExtractAllArgs<EdgesOut, EnExList>;
-  using AnonymousRefs = detail::MakeNonConstLRef<AnonymousArgs>;
-  using AnonymousRefsNoStates = RemoveSimilarFrom<AnonymousRefs, States>;
+  using Args = ExtractAllArgs<EdgesOut, EnExList>;
+  using Refs = detail::MakeNonConstLRef<Args>;
+  using RefsNoStates = RemoveSimilarFrom<Refs, States>;
   static constexpr bool isAnonymous = areSimilar<Event, void>;
 
-  using ArgList = Logic::IfElse_u<
-      isAnonymous, Type_t<AnonymousRefsNoStates>,
-      TL::NoDuplicates_w<TL::PushFront1_w<std::add_lvalue_reference<Event>,
-                                          Type_t<AnonymousRefsNoStates>>>>;
+  using ArgList =
+      IfElse_u<isAnonymous, Type_t<RefsNoStates>,
+               TL::NoDuplicates_w<TL::PushFront1_w<
+                   std::add_lvalue_reference<Event>, Type_t<RefsNoStates>>>>;
   static constexpr auto value =
       TransitionFromUnPack<AState, Source, ArgList, EdgesOut, EnExList>::exec;
   using value_type = Values::TypeOf<value>;
 };
+//--------------------------------------------------------------------------------
+// isDAG
+//--------------------------------------------------------------------------------
+
+namespace detail {
+
+template<class Edges, class S, class Visited = TL::List<>>
+struct hasNoCycleFrom_t {
+  static constexpr bool isSVisited = TL::Contains<Visited, S>;
+
+  template<class S1, class Visited1>
+  struct hasNoCycleFromNonVis_t {
+    using EdgesFromS = EdgesFrom<Edges, S1>;
+    using Visited2 = TL::Append<Visited1, S1>;
+    template<class Edge>
+    using hasNoCycleAfter_t =
+        hasNoCycleFrom_t<Edges, EdgeOp::Target<Edge>, Visited2>;
+    using value_type = bool;
+    static constexpr value_type value =
+        TL::ifAll<hasNoCycleAfter_t, EdgesFromS>;
+  };
+
+  using value_type = bool;
+  static constexpr value_type value =
+      IfElse_v<isSVisited, Bool_t<false>, hasNoCycleFromNonVis_t<S, Visited>>;
+};
+
+template<class Edges, class S>
+constexpr bool hasNoCycleFrom = hasNoCycleFrom_t<Edges, S>::value;
+
+template<class Edges, bool isCorrect = isEdgeList<Edges>>
+struct isDAGImpl {
+  static_assert(isEdgeList<Edges>,
+                "The argument of isDAG MUST be a list of edges!");
+};
+
+template<class Edges>
+struct isDAGImpl<Edges, true> {
+  using Vertices = ExtractStates<Edges, TL::EmptyLike<Edges>>;
+  template<class S>
+  using hasNoCycleFromT = hasNoCycleFrom_t<Edges, S>;
+
+  using value_type = bool;
+  static constexpr value_type value = TL::ifAll<hasNoCycleFromT, Vertices>;
+};
+} // namespace detail
+
+template<class Edges>
+struct isDAG_t : detail::isDAGImpl<Edges> {};
+
+template<class Edges>
+constexpr bool isDAG = isDAG_t<Edges>::value;
+
+template<class WEdges>
+struct isDAG_w : isDAG_t<typename WEdges::type> {};
+
+template<class WEdges>
+constexpr bool isDAG_u = isDAG_w<WEdges>::value;
+//--------------------------------------------------------------------------------
+// areAnonymousValidAt
+//--------------------------------------------------------------------------------
+
+namespace detail {
+template<class Edges, class F, bool isCorrect = isEdgeList<Edges>>
+struct areAnonymousValidAtImpl {
+  static_assert(
+      isEdgeList<Edges>,
+      "The first argument of areAnonymousValidAt MUST be a list of edges!");
+};
+
+template<class Edges, class F>
+struct areAnonymousValidAtImpl<Edges, F, true> {
+  using AnonymousEdgesAt = EdgesFromBy<Edges, F, void>;
+
+  template<class Edge>
+  struct hasNonTrivialGuard_t {
+    using Guard_t = EdgeOp::GuardW<Edge>;
+    using value_type = bool;
+    static constexpr value_type value = areSame2<Guard_t, Core::NoGuard>;
+  };
+  using value_type = bool;
+  static constexpr bool value =
+      Imply<(TL::Size<AnonymousEdgesAt> > 1),
+            TL::ifAll<hasNonTrivialGuard_t, AnonymousEdgesAt>>;
+};
+} // namespace detail
+
+template<class Edges, class F>
+struct areAnonymousValidAt_t : detail::areAnonymousValidAtImpl<Edges, F> {};
+
+template<class Edges, class F>
+constexpr bool areAnonymousValidAt = areAnonymousValidAt_t<Edges, F>::value;
+
+template<class WEdges, class WF>
+struct areAnonymousValidAt_w
+    : areAnonymousValidAt_t<typename WEdges::type, typename WF::type> {};
+
+template<class WEdges, class WF>
+constexpr bool areAnonymousValidAt_u = areAnonymousValidAt_w<WEdges, WF>::value;
+//--------------------------------------------------------------------------------
+// areAnonymousValid
+//--------------------------------------------------------------------------------
+
+namespace detail {
+template<class Edges, bool isCorrect = isEdgeList<Edges>>
+struct areAnonymousValidImpl {};
+
+template<class Edges>
+struct areAnonymousValidImpl<Edges, true> {
+  using States = ExtractStates<Edges, TL::List<>>;
+  template<class S>
+  using hasValidEdgesAt = areAnonymousValidAt_t<Edges, S>;
+
+  using value_type = bool;
+  static constexpr value_type value = TL::ifAll<hasValidEdgesAt, States>;
+};
+} // namespace detail
+
+template<class Edges>
+struct areAnonymousValid_t : detail::areAnonymousValidImpl<Edges> {};
+
+template<class Edges>
+constexpr bool areAnonymousValid = areAnonymousValid_t<Edges>::value;
+
+template<class WEdges>
+struct areAnonymousValid_w : areAnonymousValid_t<typename WEdges::type> {};
+
+template<class WEdges>
+constexpr bool areAnonymousValid_u = areAnonymousValid_w<WEdges>::value;
 } // namespace Back
 } // namespace SM
 } // namespace ext
