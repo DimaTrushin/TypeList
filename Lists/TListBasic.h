@@ -2017,9 +2017,7 @@ template<class TList, class T, class U>
 struct ReplaceAllImpl<TList, T, U, true> {
 private:
   template<class Y>
-  struct ReplaceEToN {
-    using type = IfElse<areSame2<Y, T>, U, Y>;
-  };
+  using ReplaceEToN = IfElse<areSame2<Y, T>, U, Y>;
 
 public:
   using type = Map<ReplaceEToN, TList>;
