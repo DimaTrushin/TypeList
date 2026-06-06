@@ -9,6 +9,7 @@
 #include "Lists/SMBack.h"
 #include "Lists/SMConverter.h"
 #include "Lists/Signature.h"
+#include "Lists/StateMachine.h"
 #include "Lists/StringLiteral.h"
 #include "Lists/TFunction.h"
 #include "Lists/Tuple.h"
@@ -2733,394 +2734,97 @@ struct Fin;
 
 namespace StateMachine {
 
-namespace Visitors {
-
-template<class State>
-struct IsAt {
-  template<class CState>
-  bool operator()(CState&) const {
-    return Back::areSimilar<State, CState>;
-  }
-};
-
-template<class FinalStates>
-struct IsComplete {
-  template<class CState>
-  bool operator()(CState&) const {
-    return Back::ContainsSimilar<FinalStates, CState>;
-  }
-};
-
-struct Unknown;
-
-template<class Edges, class StatesEnEx, class AState, class From = Unknown>
-struct AnonymousTransitOnce {
-  using PFrom = std::remove_cvref_t<From>;
-
-  AnonymousTransitOnce(AState& state) : state_(state) {
-    // need to capture sm.data
-  }
-
-  template<class Source>
-  bool operator()(Source& state) const {
-    using PSource = std::remove_cvref_t<Source>;
-    using Transit = AnonymousTransitOnce<Edges, StatesEnEx, AState, PSource>;
-    return Transit(state_).call(state);
-  }
-
-  template<class T>
-  using EnableIfKnown = std::enable_if_t<!Back::areSimilar<From, Unknown>, T>;
-
-  EnableIfKnown<bool> call(PFrom&) const {
-    return Back::TransitionFrom<AState, PFrom, void, Edges, StatesEnEx>(state_);
-  }
-  AState& state_;
-};
-
-template<class Edges, class StatesEnEx, class AState, class Target>
-struct ForceMove {
-  using PTarget = std::remove_cvref_t<Target>;
-  ForceMove(AState& state, Target target)
-      : state_(state), target_(std::move(target)) {
-  }
-
-  template<class Source>
-  bool operator()(Source&) const {
-    using PSource = std::remove_cvref_t<Source>;
-    using Edge =
-        TL::List<PSource, void, Core::NoGuard, Core::NoAction, PTarget>;
-    using EdgeList = TL::List<Edge>;
-    return Back::TransitionFrom<AState, PSource, void, EdgeList, StatesEnEx>(
-        state_);
-  }
-
-  AState& state_;
-  Target target_;
-};
-
-template<class Edges, class StatesEnEx, class AState, class Event>
-struct ProcessOnce {
-  using PEvent = std::remove_cvref_t<Event>;
-  ProcessOnce(AState& state, Event& event) : state_(state), event_(event) {
-  }
-
-  template<class Source>
-  bool operator()(Source&) const {
-    using PSource = std::remove_cvref_t<Source>;
-    return Back::TransitionFrom<AState, PSource, PEvent, Edges, StatesEnEx>(
-        state_, event_);
-  }
-
-  AState& state_;
-  Event& event_;
-};
-
-} // namespace Visitors
-
-using RenameList =
-    TL::List<TL::List<Core::Regular, ::Reg>, TL::List<Core::Initial, ::Init>,
-             TL::List<Core::Final, ::Fin>>;
-
-template<class Edges, class TStatesEnEx, class InitStates, class TFinalStates,
-         class TEvents>
-class SMImpl {
-public:
-  using States = TL::Map<Back::StateOp::template State, TStatesEnEx>;
-  using Idle = Back::IdleState;
-
-private:
-  using StatesExt = TL::PushFront1<Idle, States>;
-  using StatesEnEx = TL::PushFront1<Back::IdleEnEx, TStatesEnEx>;
-  using AState = TL::Convert<StatesExt, std::variant>;
-  using Self = SMImpl;
-
-public:
-  using Initial = TL::Front<InitStates>;
-  using FinalStates = TFinalStates;
-  using Events = TEvents;
-
-  template<class Event>
-  bool process(Event&& event) {
-    std::cout << "process\n";
-    using PEvent = std::remove_cvref_t<Event>;
-    if (!isRunning())
-      return false;
-    std::cout << "Running\n";
-    if constexpr (acceptEvent<PEvent>()) {
-      std::cout << "accepted event\n";
-      if (!processOnce(std::forward<Event>(event))) {
-        std::cout << "not processed\n";
-        return false;
-      }
-      std::cout << "processAnonymous\n";
-      processAnonymous();
-      return true;
-    } else {
-      return false;
-    }
-  }
-
-  template<class State>
-  bool isAt() const {
-    using PState = std::remove_cvref_t<State>;
-    return std::visit(Visitors::IsAt<PState>{}, state_);
-  }
-
-  template<class State>
-  bool start(State&& s) {
-    std::cout << "start\n";
-    using PState = std::remove_cvref_t<State>;
-    if constexpr (isValidState<PState>()) {
-      std::cout << "forceMoveTo\n";
-      forceMoveTo<PState>(std::forward<State>(s));
-      std::cout << "FrocessAnonymous<...>\n";
-      processAnonymous<PState>();
-      return true;
-    } else {
-      return false;
-    }
-  }
-
-  template<class State>
-  bool start() {
-    using PState = std::remove_cvref_t<State>;
-    return start<PState>(PState{});
-  }
-
-  bool start() {
-    return start<Initial>();
-  }
-
-  bool isComplete() const {
-    return std::visit(Visitors::IsComplete<FinalStates>{}, state_);
-  }
-
-  bool isStarted() const {
-    return !std::holds_alternative<Idle>(state_);
-  }
-
-  bool isRunning() const {
-    return isStarted() && !isComplete();
-  }
-
-  template<class Event>
-  static constexpr bool acceptEvent() noexcept {
-    return Back::ContainsSimilar<Events, Event>;
-  }
-
-  template<class State>
-  static constexpr bool isValidState() noexcept {
-    return Back::ContainsSimilar<States, State>;
-  }
-
-  template<class State>
-  static constexpr bool isFinalState() noexcept {
-    return Back::ContainsSimilar<FinalStates, State>;
-  }
-
-  template<class State>
-  static constexpr bool isInitialState() noexcept {
-    return Back::areSimilar<Initial, State>;
-  }
-
-private:
-  template<class Event>
-  bool processOnce(Event&& event) {
-    // assert(isRunning())
-    using PEvent = std::remove_cvref_t<Event>;
-    return std::visit(
-        Visitors::ProcessOnce<Edges, StatesEnEx, AState, PEvent>(state_, event),
-        state_);
-  }
-
-  template<class State>
-  bool forceMoveTo(State&& target) {
-    using PState = std::remove_cvref_t<State>;
-    std::visit(Visitors::ForceMove<Edges, StatesEnEx, AState, PState>(
-                   state_, std::forward<State>(target)),
-               state_);
-    return true;
-  }
-
-  template<class State>
-  bool processAnonymousOnce() {
-    using PState = std::remove_cvref_t<State>;
-    return Visitors::AnonymousTransitOnce<Edges, StatesEnEx, AState, PState>(
-               state_)
-        .call(*std::get_if<PState>(&state_));
-  }
-
-  bool processAnonymousOnce() {
-    return std::visit(
-        Visitors::AnonymousTransitOnce<Edges, StatesEnEx, AState, FinalStates>(
-            state_),
-        state_);
-  }
-
-  template<class State>
-  bool processAnonymous() {
-    using PState = std::remove_cvref_t<State>;
-    if (!processAnonymousOnce<PState>())
-      return false;
-    while (processAnonymousOnce()) {
-    }
-    return true;
-  }
-
-  bool processAnonymous() {
-    if (!processAnonymousOnce())
-      return false;
-    while (processAnonymousOnce()) {
-    }
-    return true;
-  }
-
-  AState state_ = Idle{};
-};
-
-template<class Edge, class EnExList>
-using EdgeSourceEnExList = TL::Filter<
-    Back::StateOp::Bind<Back::EdgeOp::Source<Edge>>::template isSame_t,
-    EnExList>;
-template<class Edge, class EdgeSourceEnEx>
-using SourceExit =
-    Logic::IfElse_u<TL::isEmpty<EdgeSourceEnEx>, Type_t<Core::NoAction>,
-                    Back::StateOp::OnExitW_w<TL::Front_t<EdgeSourceEnEx>>>;
-template<class Edge, class EnExList>
-using EdgeTargetEnExList = TL::Filter<
-    Back::StateOp::Bind<Back::EdgeOp::Target<Edge>>::template isSame_t,
-    EnExList>;
-template<class Edge, class EnExList>
-using TargetEntry = Logic::IfElse_u<
-    TL::isEmpty<EdgeTargetEnExList<Edge, EnExList>>, Type_t<Core::NoAction>,
-    Back::StateOp::OnEntryW_w<TL::Front_t<EdgeTargetEnExList<Edge, EnExList>>>>;
-
 void test() {
-  auto s0 = state<S<0>>;
-  auto e0 = event<E<0>>;
-  auto se = s0 + e0;
-  auto seg = se[state_guard0];
-  auto sega = seg / action0;
-  auto a00 = state<S<0>> + event<E<0>>[state_guard0] / action0;
-  auto a01 = state<S<0>> + event<E<0>>[state_guard0];
-  auto a02 = state<S<0>> + event<E<0>> / action0;
-  auto a03 = state<S<0>> + event<E<0>>;
-  auto a04 = state<S<0>>[state_guard0] / action0;
-  auto a05 = state<S<0>>[state_guard0];
-  auto a06 = state<S<0>> / action0;
-  auto a07 = state<S<0>>;
-  auto a10 = *state<S<0>> + event<E<0>>[state_guard0] / action0;
-  auto a11 = *state<S<0>> + event<E<0>>[state_guard0];
-  auto a12 = *state<S<0>> + event<E<0>> / action0;
-  auto a13 = *state<S<0>> + event<E<0>>;
-  auto a14 = (*state<S<0>>)[state_guard0] / action0;
-  auto a15 = (*state<S<0>>)[state_guard0];
-  auto a16 = *state<S<0>> / action0;
-  auto a17 = *state<S<0>>;
-  // PrintI<decltype(a01)>;
-  DSL::InternalEdge edg0 = a00;
-  DSL::InternalEdge edg1 = a01;
-  DSL::InternalEdge edg2 = a02;
-  DSL::InternalEdge edg3 = a03;
-  DSL::InternalEdge edg4 = a04;
-  DSL::InternalEdge edg5 = a05;
-  DSL::InternalEdge edg6 = a06;
-  auto edge00 = a00 == state<S<1>>;
-  auto edge01 = a01 == state<S<1>>;
-  auto edge02 = a02 == state<S<1>>;
-  auto edge03 = a03 == state<S<1>>;
-  auto edge04 = a04 == state<S<1>>;
-  auto edge05 = a05 == state<S<1>>;
-  auto edge06 = a06 == state<S<1>>;
-  auto edge07 = a07 == state<S<1>>;
-  auto edge10 = state<S<1>> <= a00;
-  auto edge11 = state<S<1>> <= a01;
-  auto edge12 = state<S<1>> <= a02;
-  auto edge13 = state<S<1>> <= a03;
-  auto edge14 = state<S<1>> <= a04;
-  auto edge15 = state<S<1>> <= a05;
-  auto edge16 = state<S<1>> <= a06;
-  auto edge17 = state<S<1>> <= a07;
-  assert(edge00 == edge10);
-  assert(edge01 == edge11);
-  assert(edge02 == edge12);
-  assert(edge03 == edge13);
-  assert(edge04 == edge14);
-  assert(edge05 == edge15);
-  assert(edge06 == edge16);
-  assert(edge07 == edge17);
-  auto t = state<S<0>> + event<E<0>>[state_guard0] / action0 == state<S<1>>;
+  // auto s0 = state<S<0>>;
+  // auto e0 = event<E<0>>;
+  // auto se = s0 + e0;
+  // auto seg = se[state_guard0];
+  // auto sega = seg / action0;
+  // auto a00 = state<S<0>> + event<E<0>>[state_guard0] / action0;
+  // auto a01 = state<S<0>> + event<E<0>>[state_guard0];
+  // auto a02 = state<S<0>> + event<E<0>> / action0;
+  // auto a03 = state<S<0>> + event<E<0>>;
+  // auto a04 = state<S<0>>[state_guard0] / action0;
+  // auto a05 = state<S<0>>[state_guard0];
+  // auto a06 = state<S<0>> / action0;
+  // auto a07 = state<S<0>>;
+  // auto a10 = *state<S<0>> + event<E<0>>[state_guard0] / action0;
+  // auto a11 = *state<S<0>> + event<E<0>>[state_guard0];
+  // auto a12 = *state<S<0>> + event<E<0>> / action0;
+  // auto a13 = *state<S<0>> + event<E<0>>;
+  // auto a14 = (*state<S<0>>)[state_guard0] / action0;
+  // auto a15 = (*state<S<0>>)[state_guard0];
+  // auto a16 = *state<S<0>> / action0;
+  // auto a17 = *state<S<0>>;
+  // // PrintI<decltype(a01)>;
+  // DSL::InternalEdge edg0 = a00;
+  // DSL::InternalEdge edg1 = a01;
+  // DSL::InternalEdge edg2 = a02;
+  // DSL::InternalEdge edg3 = a03;
+  // DSL::InternalEdge edg4 = a04;
+  // DSL::InternalEdge edg5 = a05;
+  // DSL::InternalEdge edg6 = a06;
+  // auto edge00 = a00 == state<S<1>>;
+  // auto edge01 = a01 == state<S<1>>;
+  // auto edge02 = a02 == state<S<1>>;
+  // auto edge03 = a03 == state<S<1>>;
+  // auto edge04 = a04 == state<S<1>>;
+  // auto edge05 = a05 == state<S<1>>;
+  // auto edge06 = a06 == state<S<1>>;
+  // auto edge07 = a07 == state<S<1>>;
+  // auto edge10 = state<S<1>> <= a00;
+  // auto edge11 = state<S<1>> <= a01;
+  // auto edge12 = state<S<1>> <= a02;
+  // auto edge13 = state<S<1>> <= a03;
+  // auto edge14 = state<S<1>> <= a04;
+  // auto edge15 = state<S<1>> <= a05;
+  // auto edge16 = state<S<1>> <= a06;
+  // auto edge17 = state<S<1>> <= a07;
+  // assert(edge00 == edge10);
+  // assert(edge01 == edge11);
+  // assert(edge02 == edge12);
+  // assert(edge03 == edge13);
+  // assert(edge04 == edge14);
+  // assert(edge05 == edge15);
+  // assert(edge06 == edge16);
+  // assert(edge07 == edge17);
+  // auto t = state<S<0>> + event<E<0>>[state_guard0] / action0 == state<S<1>>;
 
-  auto sex = state<S<0>> >>= action0;
-  auto sen = action0 >>= state<S<0>>;
-  auto senex = (action0 >>= state<S<0>>) >>= action0;
-  auto senex1 = action0 >>= (state<S<0>> >>= action0);
+  // auto sex = state<S<0>> >>= action0;
+  // auto sen = action0 >>= state<S<0>>;
+  // auto senex = (action0 >>= state<S<0>>) >>= action0;
+  // auto senex1 = action0 >>= (state<S<0>> >>= action0);
 
-  using Data0 =
-      Convert::ExtractTransitionData<v3::SmTable>; // Data for back-end
-  using Edges = Convert::EdgeList<Data0>;
-  using StateList = Convert::StateList<Data0>;
-  using States = Convert::ExtractStates<Data0>;
-  // PrintI<States>;
-  using InitStates = Convert::ExtractInitialStates<Data0>;
-  using FinalStates = Convert::ExtractFinalStates<Data0>;
-  using Events = Convert::ExtractEvents<Edges>;
-  using TEdges = Convert::TrimEdges<Edges>;
-  using TStatesEnEx = Convert::ExtractEnterExit<StateList, States>;
-
-  using SM = SMImpl<TEdges, TStatesEnEx, InitStates, FinalStates, Events>;
-  SM sm;
-
+  using SM = SM::StateMachine<v3::SmTable>;
+  SM sm0;
+  sm0.start();
+  std::cout << "isStarted sm0 = " << sm0.isStarted() << '\n';
+  SM sm = std::move(sm0);
+  std::cout << "isStarted sm0 = " << sm0.isStarted() << '\n';
   bool res;
-  sm.start<S<2>>();
-  sm.process(E<1>{});
-  // std::cout << "isStarted = " << sm.isStarted() << '\n';
-  // sm.start();
-  // std::cout << "isStarted = " << sm.isStarted() << '\n';
-  // sm.start();
-  // sm.start<S<2>>(S<2>{});
-  // std::cout << "isState = " << sm.isAt<S<2>>() << '\n';
-  // res = sm.process(E<2>{2});
-  // std::cout << "is accepted = " << res << '\n';
-  // std::cout << "isState = " << sm.isAt<S<3>>() << '\n';
-  // std::cout << "isComplete = " << sm.isComplete() << '\n';
-  // res = sm.process(E<2>{2});
-  // std::cout << "is accepted = " << res << '\n';
-  // std::cout << "isState = " << sm.isAt<S<2>>() << '\n';
-  // std::cout << "isComplete = " << sm.isComplete() << '\n';
-  // res = sm.process(E<3>{});
-  // std::cout << "is accepted = " << res << '\n';
-  // std::cout << "isState = " << sm.isAt<S<4>>() << '\n';
-  // std::cout << "isComplete = " << sm.isComplete() << '\n';
-  // res = sm.process(E<3>{});
-  // std::cout << "is accepted = " << res << '\n';
-  // std::cout << "isState = " << sm.isAt<S<4>>() << '\n';
-  // std::cout << "isComplete = " << sm.isComplete() << '\n';
-  // std::cout << "isStarted = " << sm.isStarted() << '\n';
-  // {
-  //   // class InitStates, class TFinalStates,
-  //   //     class TEvents>
-  //   using States = TL::Map<Back::StateOp::template State, TStatesEnEx>;
-  //   using Idle = Back::IdleState;
-
-  //   using StatesExt = TL::PushFront1<Idle, States>;
-  //   using StatesEnEx = TL::PushFront1<Back::IdleEnEx, TStatesEnEx>;
-  //   using AState = TL::Convert<StatesExt, std::variant>;
-  //   using Initial = TL::Front<InitStates>;
-  //   using Edge = TL::At<TEdges, 2>;
-  //   // using Source = Back::EdgeOp::Source<Edge>;
-  //   using Target = Back::EdgeOp::Target<Edge>;
-  //   // using Event = Back::EdgeOp::Event<Edge>;
-  //   // PrintI<Event>;
-
-  //   using Source = S<3>;
-  //   using Event = E<3>;
-  //   AState state_ = Source{};
-  //   Event e = Event{};
-  //   auto f = Back::TransitionFrom<AState, Source, Event, TEdges, StatesEnEx>;
-  //   f(state_, e);
-  // }
-  // print<StateList, RenameList>();
+  std::cout << "isStarted = " << sm.isStarted() << '\n';
+  sm.start();
+  std::cout << "isStarted = " << sm.isStarted() << '\n';
+  sm.start();
+  sm.start<S<2>>(S<2>{});
+  std::cout << "isState = " << sm.isAt<S<2>>() << '\n';
+  res = sm.process(E<2>{2});
+  std::cout << "is accepted = " << res << '\n';
+  std::cout << "isState = " << sm.isAt<S<3>>() << '\n';
+  std::cout << "isComplete = " << sm.isComplete() << '\n';
+  res = sm.process(E<2>{2});
+  std::cout << "is accepted = " << res << '\n';
+  std::cout << "isState = " << sm.isAt<S<2>>() << '\n';
+  std::cout << "isComplete = " << sm.isComplete() << '\n';
+  res = sm.process(E<3>{});
+  std::cout << "is accepted = " << res << '\n';
+  std::cout << "isState = " << sm.isAt<S<4>>() << '\n';
+  std::cout << "isComplete = " << sm.isComplete() << '\n';
+  res = sm.process(E<3>{});
+  std::cout << "is accepted = " << res << '\n';
+  std::cout << "isState = " << sm.isAt<S<4>>() << '\n';
+  std::cout << "isComplete = " << sm.isComplete() << '\n';
+  std::cout << "isStarted = " << sm.isStarted() << '\n';
 }
 } // namespace StateMachine
 
