@@ -2495,7 +2495,7 @@ using InternalState = AnyState<Vertices>;
 using CurrentState = S<3>;
 using TargetState = S<3>;
 using CurrentEvent = E<2>;
-static InternalState s = IntState<CurrentState>{};
+static InternalState s; // = IntState<CurrentState>{};
 static CurrentEvent e{1};
 
 template<int ind>
@@ -2717,6 +2717,7 @@ struct SmTable {
                           state<S<1>>[state_guard1] == state<S<3>>,    /**/
                           state<S<1>> + event<E<1>> == state<S<2>>,    /**/
                           state<S<2>> + event<E<2>> == state<S<3>>,
+                          event<E<1>>, /**/
                           state<S<2>> + event<E<1>>[state_guard2] / action0,
                           state<S<3>> + event<E<2>>[is_odd] == state<S<1>>,
                           state<S<3>> + event<E<2>>[is_even] == state<S<2>>,
@@ -2734,67 +2735,64 @@ struct Fin;
 
 namespace StateMachine {
 
+template<class TList1, class TList2>
+struct ProdImpl {
+  template<class T>
+  struct Pairs_t {
+    template<class U>
+    using PairWithU = TL::List<T, U>;
+    using type = TL::Map<PairWithU, TList2>;
+  };
+  template<class T>
+  using Pairs = typename Pairs_t<T>::type;
+  using type = TL::Join<TL::Map<Pairs, TList1>>;
+};
+template<class TList1, class TList2>
+using Prod = typename ProdImpl<TList1, TList2>::type;
+
+using Loop::From;
+using Loop::Step;
+using Loop::To;
+
+template<class Pair>
+struct IsConvertible : std::is_convertible<TL::First<Pair>, TL::Second<Pair>> {
+};
+
 void test() {
-  // auto s0 = state<S<0>>;
-  // auto e0 = event<E<0>>;
-  // auto se = s0 + e0;
-  // auto seg = se[state_guard0];
-  // auto sega = seg / action0;
-  // auto a00 = state<S<0>> + event<E<0>>[state_guard0] / action0;
-  // auto a01 = state<S<0>> + event<E<0>>[state_guard0];
-  // auto a02 = state<S<0>> + event<E<0>> / action0;
-  // auto a03 = state<S<0>> + event<E<0>>;
-  // auto a04 = state<S<0>>[state_guard0] / action0;
-  // auto a05 = state<S<0>>[state_guard0];
-  // auto a06 = state<S<0>> / action0;
-  // auto a07 = state<S<0>>;
-  // auto a10 = *state<S<0>> + event<E<0>>[state_guard0] / action0;
-  // auto a11 = *state<S<0>> + event<E<0>>[state_guard0];
-  // auto a12 = *state<S<0>> + event<E<0>> / action0;
-  // auto a13 = *state<S<0>> + event<E<0>>;
-  // auto a14 = (*state<S<0>>)[state_guard0] / action0;
-  // auto a15 = (*state<S<0>>)[state_guard0];
-  // auto a16 = *state<S<0>> / action0;
-  // auto a17 = *state<S<0>>;
-  // // PrintI<decltype(a01)>;
-  // DSL::InternalEdge edg0 = a00;
-  // DSL::InternalEdge edg1 = a01;
-  // DSL::InternalEdge edg2 = a02;
-  // DSL::InternalEdge edg3 = a03;
-  // DSL::InternalEdge edg4 = a04;
-  // DSL::InternalEdge edg5 = a05;
-  // DSL::InternalEdge edg6 = a06;
-  // auto edge00 = a00 == state<S<1>>;
-  // auto edge01 = a01 == state<S<1>>;
-  // auto edge02 = a02 == state<S<1>>;
-  // auto edge03 = a03 == state<S<1>>;
-  // auto edge04 = a04 == state<S<1>>;
-  // auto edge05 = a05 == state<S<1>>;
-  // auto edge06 = a06 == state<S<1>>;
-  // auto edge07 = a07 == state<S<1>>;
-  // auto edge10 = state<S<1>> <= a00;
-  // auto edge11 = state<S<1>> <= a01;
-  // auto edge12 = state<S<1>> <= a02;
-  // auto edge13 = state<S<1>> <= a03;
-  // auto edge14 = state<S<1>> <= a04;
-  // auto edge15 = state<S<1>> <= a05;
-  // auto edge16 = state<S<1>> <= a06;
-  // auto edge17 = state<S<1>> <= a07;
-  // assert(edge00 == edge10);
-  // assert(edge01 == edge11);
-  // assert(edge02 == edge12);
-  // assert(edge03 == edge13);
-  // assert(edge04 == edge14);
-  // assert(edge05 == edge15);
-  // assert(edge06 == edge16);
-  // assert(edge07 == edge17);
-  // auto t = state<S<0>> + event<E<0>>[state_guard0] / action0 == state<S<1>>;
+  constexpr auto a00 = state<S<0>> + event<E<0>>[state_guard0] / action0;
+  constexpr auto a01 = state<S<0>> + event<E<0>>[state_guard0];
+  constexpr auto a02 = state<S<0>> + event<E<0>> / action0;
+  constexpr auto a03 = state<S<0>> + event<E<0>>;
+  constexpr auto a04 = state<S<0>>[state_guard0] / action0;
+  constexpr auto a05 = state<S<0>>[state_guard0];
+  constexpr auto a06 = state<S<0>> / action0;
+  constexpr auto a07 = state<S<0>>;
+  constexpr auto a10 = *state<S<0>> + event<E<0>>[state_guard0] / action0;
+  constexpr auto a11 = *state<S<0>> + event<E<0>>[state_guard0];
+  constexpr auto a12 = *state<S<0>> + event<E<0>> / action0;
+  constexpr auto a13 = *state<S<0>> + event<E<0>>;
+  constexpr auto a14 = (*state<S<0>>)[state_guard0] / action0;
+  constexpr auto a15 = (*state<S<0>>)[state_guard0];
+  constexpr auto a16 = *state<S<0>> / action0;
+  constexpr auto a17 = *state<S<0>>;
+  constexpr auto ev0 = event<E<0>>[state_guard0] / action0;
+  constexpr auto ev1 = event<E<0>>[state_guard0];
+  constexpr auto ev2 = event<E<0>> / action0;
+  constexpr auto ev3 = event<E<0>>;
+  using ListS =
+      TL::List<Values::TypeOf<a00>, Values::TypeOf<a01>, Values::TypeOf<a02>,
+               Values::TypeOf<a03>, Values::TypeOf<a04>, Values::TypeOf<a05>,
+               Values::TypeOf<a06>, Values::TypeOf<a07>>;
+  using ListE = TL::List<Values::TypeOf<ev0>, Values::TypeOf<ev1>,
+                         Values::TypeOf<ev2>, Values::TypeOf<ev3>>;
+  using ProdList = Prod<ListE, ListE>;
+  print<ProdList, TL::List<>>();
+  using ResList = AL::FromTList<TL::Map<IsConvertible, ProdList>>;
+  std::cout << "ResList = \n" << ResList{} << '\n';
+  // using pr = TL::Front<ProdSE>;
+  // print<pr, TL::List<>>();
 
-  // auto sex = state<S<0>> >>= action0;
-  // auto sen = action0 >>= state<S<0>>;
-  // auto senex = (action0 >>= state<S<0>>) >>= action0;
-  // auto senex1 = action0 >>= (state<S<0>> >>= action0);
-
+  // print<ProdSE, TL::List<>>();
   using SM = SM::StateMachine<v3::SmTable>;
   SM sm0;
   sm0.start();
@@ -2816,6 +2814,10 @@ void test() {
   std::cout << "is accepted = " << res << '\n';
   std::cout << "isState = " << sm.isAt<S<2>>() << '\n';
   std::cout << "isComplete = " << sm.isComplete() << '\n';
+  res = sm.process(E<1>{});
+  std::cout << "is accepted = " << res << '\n';
+  std::cout << "isState = " << sm.isAt<S<2>>() << '\n';
+  std::cout << "isComplete = " << sm.isComplete() << '\n';
   res = sm.process(E<3>{});
   std::cout << "is accepted = " << res << '\n';
   std::cout << "isState = " << sm.isAt<S<4>>() << '\n';
@@ -2827,6 +2829,50 @@ void test() {
   std::cout << "isStarted = " << sm.isStarted() << '\n';
 }
 } // namespace StateMachine
+
+namespace SM2 {
+using namespace ext;
+using namespace ext::SM;
+
+template<int x>
+struct S {
+  S() {
+    std::cout << "S<" << x << ">()\n";
+  }
+  S(const S&) {
+    std::cout << "S<" << x << ">(const S&)\n";
+  }
+  S(S&&) noexcept {
+    std::cout << "S<" << x << ">(S&&) noexcept\n";
+  }
+  S& operator=(const S&) {
+    std::cout << "operator=(const S<" << x << ">&)\n";
+    return *this;
+  }
+  S& operator=(S&&) noexcept {
+    std::cout << "operator=(S<" << x << ">&&) noexcept\n";
+    return *this;
+  }
+  ~S() {
+    std::cout << "~S<" << x << ">()\n";
+  }
+};
+
+template<int>
+struct E {};
+
+struct SmTable {
+  constexpr auto operator()() const noexcept {
+    return SM::transition(*state<S<0>>);
+  }
+};
+
+void test() {
+  using SM = SM::StateMachine<SmTable>;
+  SM sm;
+  sm.start();
+}
+} // namespace SM2
 
 int main() {
   // GeneralTest::test();
@@ -2841,9 +2887,10 @@ int main() {
   // ALIfAllExistsNone::test();
   // ArgDispatch2::test();
   // Cascade::test();
-  Edges::test();
+  // Edges::test();
   // TupleTest::test();
   // TypeName::test();
-  StateMachine::test();
+  // StateMachine::test();
+  SM2::test();
   return 0;
 }
