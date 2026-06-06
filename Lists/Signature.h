@@ -5,13 +5,24 @@
 namespace ext {
 namespace Fun {
 //--------------------------------------------------------------------------------
+// Aliases
+//--------------------------------------------------------------------------------
+using Logic::False;
+using Logic::Or;
+using Logic::Or_t;
+using Logic::Or_u;
+using Logic::Or_w;
+
+using Values::Bool_t;
+using Values::ForgetV;
+//--------------------------------------------------------------------------------
 // sig
 //--------------------------------------------------------------------------------
 
 namespace detail {
 template<class signature>
 struct Sig {
-  static_assert(Logic::False<signature>,
+  static_assert(False<signature>,
                 "The template argument of sig MUST be a correct signature of "
                 "the form R(Args...) or R(Args...) const!");
 };
@@ -166,7 +177,7 @@ namespace detail {
 template<class F, class = void>
 struct SigOfImpl {
   static_assert(
-      Logic::False<F>,
+      False<F>,
       "The argument of SigOf MUST be a function with no overloads, or "
       "a function with specified signature via sig template, or "
       "a callable object with a unique operator()!");
@@ -213,7 +224,7 @@ struct SigOfImpl<R (T::*)(Args...) const noexcept, void> {
 };
 
 template<class F>
-struct SigOfImpl<F, Values::ForgetV<&F::operator()>> {
+struct SigOfImpl<F, ForgetV<&F::operator()>> {
   using type = typename SigOfImpl<decltype(&F::operator())>::type;
 };
 
@@ -292,5 +303,102 @@ struct ArgsOfF_w : ArgsOfF_t<WF::value> {};
 
 template<class WF>
 using ArgsOfF_u = typename ArgsOfF_w<WF>::type;
+//--------------------------------------------------------------------------------
+// isFunction
+//--------------------------------------------------------------------------------
+
+namespace detail {
+template<class T>
+struct isFunctionImpl : Bool_t<false> {};
+
+template<class R, class... Args>
+struct isFunctionImpl<R(Args...)> : Bool_t<true> {};
+
+template<class R, class... Args>
+struct isFunctionImpl<R(Args...) noexcept> : Bool_t<true> {};
+
+template<class R, class... Args>
+struct isFunctionImpl<R (*)(Args...)> : Bool_t<true> {};
+
+template<class R, class... Args>
+struct isFunctionImpl<R (*)(Args...) noexcept> : Bool_t<true> {};
+} // namespace detail
+
+template<class T>
+struct isFunction_t : detail::isFunctionImpl<std::remove_cv_t<T>> {};
+
+template<class T>
+constexpr bool isFunction = isFunction_t<T>::value;
+
+template<class WT>
+struct isFunction_w : isFunction_t<typename WT::type> {};
+
+template<class WT>
+constexpr bool isFunction_u = isFunction_w<WT>::value;
+
+template<auto f>
+struct isFunctionF_t : detail::isFunctionImpl<std::remove_cv_t<decltype(f)>> {};
+
+template<auto f>
+constexpr bool isFunctionF = isFunctionF_t<f>::value;
+
+template<class WF>
+struct isFunctionF_w : isFunctionF_t<WF::value> {};
+
+template<class WF>
+constexpr bool isFunctionF_u = isFunctionF_w<WF>::value;
+//--------------------------------------------------------------------------------
+// hasUniqueOperator
+//--------------------------------------------------------------------------------
+
+namespace detail {
+template<class T, class Flag = void>
+struct hasUniqueOperatorImpl : Bool_t<false> {};
+
+template<class T>
+struct hasUniqueOperatorImpl<T, ForgetV<&T::operator()>> : Bool_t<true> {};
+
+} // namespace detail
+
+template<class T>
+struct hasUniqueOperator_t
+    : detail::hasUniqueOperatorImpl<std::remove_cvref_t<T>> {};
+
+template<class T>
+constexpr bool hasUniqueOperator = hasUniqueOperator_t<T>::value;
+
+template<class WT>
+struct hasUniqueOperator_w : hasUniqueOperator_t<typename WT::type> {};
+
+template<class WT>
+constexpr bool hasUniqueOperator_u = hasUniqueOperator_w<WT>::value;
+
+template<auto f>
+struct hasUniqueOperatorF_t
+    : hasUniqueOperator_t<std::remove_cv_t<decltype(f)>> {};
+
+template<auto f>
+constexpr bool hasUniqueOperatorF = hasUniqueOperatorF_t<f>::value;
+
+template<class WF>
+struct hasUniqueOperatorF_w : hasUniqueOperatorF_t<WF::value> {};
+
+template<class WF>
+constexpr bool hasUniqueOperatorF_u = hasUniqueOperatorF_w<WF>::value;
+//--------------------------------------------------------------------------------
+// isUniquelyCallable
+//--------------------------------------------------------------------------------
+
+template<class T>
+struct isUniquelyCallable_t : Or_w<isFunction_t<T>, hasUniqueOperator_t<T>> {};
+
+template<class T>
+constexpr bool isUniquelyCallable = isUniquelyCallable_t<T>::value;
+
+template<class WT>
+struct isUniquelyCallable_w : isUniquelyCallable_t<typename WT::type> {};
+
+template<class WT>
+constexpr bool isUniquelyCallable_u = isUniquelyCallable_w<WT>::value;
 } // namespace Fun
 } // namespace ext
