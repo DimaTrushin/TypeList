@@ -3,8 +3,6 @@
 #include "SMBack.h"
 #include "SMConverter.h"
 
-#include <iostream>
-
 namespace ext {
 namespace SM {
 namespace Visitors {
@@ -70,8 +68,7 @@ struct AnonymousTransitOnce {
 template<class Edges, class StatesEnEx, class AState, class Target>
 struct ForceMove {
   using PTarget = std::remove_cvref_t<Target>;
-  ForceMove(AState& state, Target target)
-      : state_(state), target_(std::move(target)) {
+  ForceMove(AState& state, Target& target) : state_(state), target_(target) {
   }
 
   template<class Source>
@@ -82,7 +79,7 @@ struct ForceMove {
   }
 
   AState& state_;
-  Target target_;
+  Target& target_;
 };
 //--------------------------------------------------------------------------------
 // ProcessOnce
@@ -140,13 +137,12 @@ public:
   using FinalStates = TFinalStates;
   using Events = TEvents;
 
+  // I do not know what is the correct behaviour!
   SM() = default;
-  SM(const SM&) = default;
+  SM(const SM&) = delete;
   SM(SM&& other) noexcept : state_(std::exchange(other.state_, Idle{})) {
   }
-  SM& operator=(const SM& other) {
-    return *this = SM(other);
-  }
+  SM& operator=(const SM& other) = delete;
   SM& operator=(SM&& other) noexcept {
     SM tmp = std::move(other);
     std::swap(state_, tmp.state_);
@@ -246,12 +242,14 @@ private:
         state_);
   }
 
+  // Force move should not trigger on_entry and on_exit actions
+  // It MUST be allowed to use for transition between pseudostates
   template<class State>
   bool forceMoveTo(State&& target) {
     using PState = std::remove_cvref_t<State>;
-    std::visit(Visitors::ForceMove<Edges, StatesEnEx, AState, PState>(
-                   state_, std::forward<State>(target)),
-               state_);
+    std::visit(
+        Visitors::ForceMove<Edges, StatesEnEx, AState, PState>(state_, target),
+        state_);
     return true;
   }
 
