@@ -121,8 +121,6 @@ using PackEdgeInType = typename PackEdgeInType_t<edge>::type;
 // ExtractTransitionData
 //--------------------------------------------------------------------------------
 
-// TO DO
-// maybe it should be moved to Front-to-Back section
 template<class Table>
 struct ExtractTransitionData_t {
   static constexpr auto data = Table{}();
@@ -135,10 +133,18 @@ struct ExtractTransitionData_t {
 
   static constexpr auto s_data = Filter<IsState, data>;
   static constexpr auto e_data = Filter<IsEdge, data>;
-  using StateList =
-      TL::ConvertToList<TL::RemoveCVRec<Apply_t<PackStateInType_t, s_data>>>;
-  using EdgeList =
-      TL::ConvertToList<TL::RemoveCVRec<Apply_t<PackEdgeInType_t, e_data>>>;
+  using TFullList = TL::RemoveCVRec<std::remove_cv_t<decltype(data)>>;
+  using TSList = TL::RemoveCVRec<std::remove_cv_t<decltype(s_data)>>;
+  using TEList = TL::RemoveCVRec<std::remove_cv_t<decltype(e_data)>>;
+  using TSEList = TL::Merge2<TSList, TEList>;
+  using TUnList = TL::Diff<TFullList, TSEList>;
+
+  static_assert(TL::isEmpty<TUnList>, "Unsupported entry of transition table!");
+
+  using StateList = TL::NoDuplicates<
+      TL::ConvertToList<TL::RemoveCVRec<Apply_t<PackStateInType_t, s_data>>>>;
+  using EdgeList = TL::NoDuplicates<
+      TL::ConvertToList<TL::RemoveCVRec<Apply_t<PackEdgeInType_t, e_data>>>>;
   using type = TL::List<StateList, EdgeList>;
 };
 
