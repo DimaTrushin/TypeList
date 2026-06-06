@@ -33,12 +33,121 @@ using Values::Value_t;
 //--------------------------------------------------------------------------------
 // DSL Description
 //--------------------------------------------------------------------------------
-// TO DO
-// *state<S1> + event<E1> [Guard1] / Action1 = state<S2>;
-// state<S1> + event<E1> [Guard1] / Action1 = state<S2>
-// state<S2> <= *state<S1> + event<E1> [Guard1] / Action1;
-// state<S1> >>= on_exit1
-// state<S2> <<= on_entry1
+// Example of Syntax:
+// *state<S1> + event<Event> [Guard] / Action == state<S2>
+// state<S1> + event<Event> [Guard] == !state<S2>
+// state<S2> <= state<S1> [Guard] / Action
+// *state<S1> >>= on_exit
+// &state<S2> <<= on_entry
+
+// Transition table is constructed using SM::transition function as follows:
+// struct SmTable {
+//   constexpr auto operator()() const noexcept {
+//     return transition(Entry1, Entry2, Entry3, ... );
+//   }
+// };
+// The operator of the struct MUST be constexpr! Entry fields describing the
+// transition table MUST be presented in a comma separated list.
+
+// The following entry operations are allowed.
+// (I) One node operations:
+// 1) Set initial state:
+// *state<S1>
+// can be used as a separate entry as well as a part of a different entry.
+// There MUST be exactly ONE initial state.
+//
+// 2) Set final (terminal) state:
+// !state<S1>
+// can be used as a separate entry as well as a part of a different entry.
+//
+// 3) Set additional entry point to start from:
+// &state<S1>
+// TBA
+//
+// The State Machine uses types of the arguments to automatically deliver
+// the data for the arguments of all actions. The State Machine does not
+// distinguish between types: S, S&, const S, const S&. Each action MUST
+// be a function with distinct arguments (up to std::remove_cvrev) otherwise
+// the delivery mechanism will not work.
+//
+// (II) Entry/Exit actions.
+// 1) Set on_entry action.
+// There are two different forms:
+//   state<S1> <<= on_entry
+//   on_entry >>= state<S1>
+// Any method obtaining S1 (and probably other data) is allowed.
+// The same action can be specified several times provided it is
+// exactly the same function in each case.
+//
+// 2) Set on_exit action.
+// There are two different forms:
+//   state<S1> >>= on_exit
+//   on_exit <<= state<S1>
+// Any method obtaining S1 (and probably other data) is allowed.
+// The same action can be specified several times provided it is
+// exactly the same function in each case.
+//
+// (II) Set transition:
+// 1) There are two different forms:
+//   *state<S1> + event<Event> [Guard] / Action == state<S2>
+//   state<S2> <= *state<S1> + event<Event> [Guard] / Action
+// The order of execution:
+// (before) State Machine is in the state S<1>
+// (execute)
+//   a) check Guard(S1, Event)
+//       if false: return false and stop
+//       if true: proceed
+//   b) create S2
+//   c) on_exit(S1)
+//   d) Action(S1, S2, Event)
+//   e) on_entry(S2)
+//   f) replace S1 by S2 and return true
+// (after) State Machine is either still in S<1> or transfered to S<2>
+//
+// 2) Allowed short forms:
+//   state<S1> + event<Event> [Guard] == state<S2>
+//   state<S1> + event<Event> / Action == state<S2>
+//   state<S1> + event<Event>  == state<S2>
+//   state<S1> [Guard] / Action == state<S2>
+//   state<S1> [Guard]  == state<S2>
+//   state<S1> / Action == state<S2>
+// If a Guard is skipped then it says always true. If the Action is skipped
+// then it does nothing.
+//
+// 3) Internal transitions. If a self transition S<1> -> S<1> is an internal
+// transition, then it does not trigger on_entry and on_exit actions.
+// To specify the internal transition you need to avoid setting the target:
+//   state<S1> + event<Event> [Guard] / Action
+//   state<S1> + event<Event> / Action
+//   state<S1> [Guard] / Action
+// Internal transitions without actins do not make any sense (State Machine
+// is deterministic, if Guard fires once it will keep firing till eternaty).
+// Internal transition without Event and without Guard is prohibited because
+// it will trigger the transition infinitely many times.
+//
+// 4) Transitions without an Event are called Anonymous transitions. They
+// are executed immideatelly after on_entry action of the node:
+//   state<S1>[Guard] / Action == state<S2>
+//   state<S1>[Guard] == state<S2>
+//   state<S1> / Action == state<S2>
+//   state<S1> / Action == state<S2>
+//   state<S1>[Guard] / Action
+//
+// The State Machine can be created as follows:
+//   using SM1 = SM::StateMachine<SmTable>;
+//   SM1 sm;
+//
+// Each State Machine has an additional Idle state. Each State Machine is
+// created in the Idle state. It does not react to events in Idle or final
+// (terminal) states. You should start it manually
+//   sm.start();
+//
+// Event handling
+//   bool res = sm.process(E<0>);
+// The result is true if the event was accepted and Machine made a transition
+// (probably followed by several anonymous ones). The result is false
+// if the event was not accepted and Machine did not make any actions.
+//
 //--------------------------------------------------------------------------------
 // hasTrivialGuard, hasTrivialAction, hasTrivialGuardAction
 //--------------------------------------------------------------------------------
