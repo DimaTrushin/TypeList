@@ -63,18 +63,18 @@ struct PackStateInTypeImpl<DSL::StateExit<F, S, Ex>, st> {
   static constexpr value_type value = type{};
 };
 
-template<class F, class S, class En, DSL::StateEnter<F, S, En> st>
-struct PackStateInTypeImpl<DSL::StateEnter<F, S, En>, st> {
-  using type = TL::List<Value_t<En, st.on_enter>, F, S, Core::NoAction>;
+template<class F, class S, class En, DSL::StateEntry<F, S, En> st>
+struct PackStateInTypeImpl<DSL::StateEntry<F, S, En>, st> {
+  using type = TL::List<Value_t<En, st.on_entry>, F, S, Core::NoAction>;
   using value_type = type;
   static constexpr value_type value = type{};
 };
 
 template<class F, class S, class En, class Ex,
-         DSL::StateEnterExit<F, S, En, Ex> st>
-struct PackStateInTypeImpl<DSL::StateEnterExit<F, S, En, Ex>, st> {
+         DSL::StateEntryExit<F, S, En, Ex> st>
+struct PackStateInTypeImpl<DSL::StateEntryExit<F, S, En, Ex>, st> {
   using type =
-      TL::List<Value_t<En, st.on_enter>, F, S, Value_t<Ex, st.on_exit>>;
+      TL::List<Value_t<En, st.on_entry>, F, S, Value_t<Ex, st.on_exit>>;
   using value_type = type;
   static constexpr value_type value = type{};
 };

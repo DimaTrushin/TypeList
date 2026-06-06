@@ -37,8 +37,8 @@ using Values::Value_t;
 // *state<S1> + event<E1> [Guard1] / Action1 = state<S2>;
 // state<S1> + event<E1> [Guard1] / Action1 = state<S2>
 // state<S2> <= *state<S1> + event<E1> [Guard1] / Action1;
-// state<S1> >>= on_exit1 | on_exit_2
-// state<S2> <<= on_enter1 | on_enter2
+// state<S1> >>= on_exit1
+// state<S2> <<= on_entry1
 //--------------------------------------------------------------------------------
 // hasTrivialGuard, hasTrivialAction, hasTrivialGuardAction
 //--------------------------------------------------------------------------------
@@ -154,36 +154,57 @@ template<class E>
 constexpr Event<E> event = {};
 
 template<class F, class S, class En, class Ex>
-struct StateEnterExit {
-  En on_enter;
+struct StateEntryExit {
+  En on_entry;
   Ex on_exit;
 };
 
+template<class F, class S, class Ex>
+struct StateExit;
+
+template<class F, class S, class En, class Ex>
+constexpr StateEntryExit<F, S, En, Ex>
+operator>>=(En on_entry, StateExit<F, S, Ex> s) noexcept;
+
 template<class F, class S, class En>
-struct StateEnter {
+struct StateEntry {
   template<class Ex>
-  constexpr StateEnterExit<F, S, En, Ex>
+  constexpr StateEntryExit<F, S, En, Ex>
   operator>>=(Ex on_exit) const noexcept {
-    return {on_enter, on_exit};
+    return {on_entry, on_exit};
   }
-  En on_enter;
+  En on_entry;
 };
+
+template<class F, class S, class En, class Ex>
+constexpr StateEntryExit<F, S, En, Ex>
+operator<<=(Ex on_exit, StateEntry<F, S, En> s) noexcept {
+  return s >>= on_exit;
+}
 
 template<class F, class S, class Ex>
 struct StateExit {
+  template<class En>
+  constexpr StateEntryExit<F, S, En, Ex>
+  operator<<=(En on_entry) const noexcept {
+    return on_entry >>= *this;
+  }
   Ex on_exit;
 };
 
 template<class F, class S, class En, class Ex>
-constexpr StateEnterExit<F, S, En, Ex>
-operator>>=(En on_enter, StateExit<F, S, Ex> s) noexcept {
-  return {on_enter, s.on_exit};
+constexpr StateEntryExit<F, S, En, Ex>
+operator>>=(En on_entry, StateExit<F, S, Ex> s) noexcept {
+  return {on_entry, s.on_exit};
 }
 
 template<class F, class S>
 struct State {
   constexpr State<F, Core::Initial> operator*() const noexcept {
     return State<F, Core::Initial>{};
+  }
+  constexpr State<F, Core::Final> operator!() const noexcept {
+    return State<F, Core::Final>{};
   }
 
   template<class Ex, class = std::enable_if_t<
@@ -192,6 +213,11 @@ struct State {
     return {on_exit};
   }
 
+  template<class En, class = std::enable_if_t<
+                         !areSame2<State<F, S>, std::remove_cv_t<En>>>>
+  constexpr StateEntry<F, S, En> operator<<=(En on_entry) const noexcept {
+    return on_entry >>= *this;
+  }
   template<class E, class G, class A>
   constexpr InternalEdge<F, S, E, G, A>
   operator+(EventGuardAction<E, G, A> edg) const noexcept {
@@ -259,20 +285,21 @@ struct State {
 template<class F, class Status = Core::Regular>
 constexpr State<F, Core::Regular> state = {};
 
-template<class S, class St>
-constexpr State<S, Core::Final> F(State<S, St>) noexcept {
-  return State<S, Core::Final>{};
-}
-
 template<class F, class S, class En,
          class = std::enable_if_t<!areSame2<State<F, S>, std::remove_cv_t<En>>>>
-constexpr StateEnter<F, S, En> operator>>=(En on_enter, State<F, S>) noexcept {
-  return {on_enter};
+constexpr StateEntry<F, S, En> operator>>=(En on_entry, State<F, S>) noexcept {
+  return {on_entry};
+}
+
+template<class F, class S, class Ex,
+         class = std::enable_if_t<!areSame2<State<F, S>, std::remove_cv_t<Ex>>>>
+constexpr StateExit<F, S, Ex> operator<<=(Ex on_exit, State<F, S> s) noexcept {
+  return s >>= on_exit;
 }
 
 template<class F, class S, class E, class G, class A>
 struct InternalEdge {
-  InternalEdge(G guard, A action) : guard(guard), action(action) {
+  constexpr InternalEdge(G guard, A action) : guard(guard), action(action) {
   }
   constexpr InternalEdge(Event<E>) {
     static_assert(False<E>, "Cannot define a transition without Source state!");
@@ -424,13 +451,13 @@ template<class T>
 struct isStateEnterImpl : Bool_t<false> {};
 
 template<class F, class S, class En>
-struct isStateEnterImpl<StateEnter<F, S, En>> : Bool_t<true> {};
+struct isStateEnterImpl<StateEntry<F, S, En>> : Bool_t<true> {};
 
 template<class T>
 struct isStateEnterExit : Bool_t<false> {};
 
 template<class F, class S, class En, class Ex>
-struct isStateEnterExit<StateEnterExit<F, S, En, Ex>> : Bool_t<true> {};
+struct isStateEnterExit<StateEntryExit<F, S, En, Ex>> : Bool_t<true> {};
 
 template<class T>
 struct isAnyStateImpl : Or_w<isStateImpl<T>, isStateExitImpl<T>,
