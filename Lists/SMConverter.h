@@ -248,76 +248,6 @@ struct ExtractInitialStates_w : ExtractInitialStates_t<typename WList::type> {};
 template<class WList>
 using ExtractInitialStates_u = typename ExtractInitialStates_w<WList>::type;
 //--------------------------------------------------------------------------------
-// ExtractReachable
-//--------------------------------------------------------------------------------
-
-namespace detail {
-// TO DO
-// implement propper checks
-template<class Edges, class States, class Current,
-         class Visited = TL::EmptyLike<Edges>,
-         bool isCorrect = TL::isList<Edges>&& TL::isList<States>&&
-             TL::isList<Current>&& TL::isList<Visited>>
-struct ExtractReachableImpl;
-} // namespace detail
-
-template<class Edges, class States, class Initial>
-struct ExtractReachable_t
-    : detail::ExtractReachableImpl<Edges, States, Initial> {};
-
-template<class Edges, class States, class Initial>
-using ExtractReachable =
-    typename ExtractReachable_t<Edges, States, Initial>::type;
-
-template<class WEdges, class WStates, class WInitial>
-struct ExtractReachable_w
-    : ExtractReachable_t<typename WEdges::type, typename WStates::type,
-                         typename WInitial::type> {};
-
-template<class WEdges, class WStates, class WInitial>
-using ExtractReachable_u =
-    typename ExtractReachable_w<WEdges, WStates, WInitial>::type;
-
-namespace detail {
-
-template<class Edges, class States, class Current, class Visited,
-         bool isCorrect>
-struct ExtractReachableImpl {
-  static_assert(
-      TL::isList<Edges>,
-      "The first argument of ExtractReachable MUST be a list of edges!");
-  static_assert(
-      TL::isList<States>,
-      "The second argument of ExtractReachable MUST be a list of states!");
-  static_assert(
-      TL::isList<Current>,
-      "The third argument of ExtractReachable MUST be a list of states!");
-};
-
-template<class Edges, class States, class Current, class Visited>
-struct ExtractReachableImpl<Edges, States, Current, Visited, true> {
-
-  template<class T>
-  struct FindNewNeighbours_t {
-    using EdgesFromT =
-        TL::Filter<DSL::StateOp::Bind<T>::template isSame_t, Edges>;
-    using NeighboursOfT =
-        TL::NoDuplicates<TL::Map<DSL::EdgeOp::Target, EdgesFromT>>;
-    using NewNeighboursOfT = TL::Diff<NeighboursOfT, Visited>;
-    using type = NewNeighboursOfT;
-  };
-  template<class T>
-  using FindNewNeighbours = typename FindNewNeighbours_t<T>::type;
-
-  using Next = TL::NoDuplicates<TL::Join<TL::Map<FindNewNeighbours, Current>>>;
-  using NVisited = TL::NoDuplicates<TL::Merge2<Current, Visited>>;
-
-  using type = Logic::IfElse_u<
-      TL::isEmpty<Next>, Values::Type_t<NVisited>,
-      ExtractReachableImpl<Edges, States, Next, NVisited, true>>;
-};
-} // namespace detail
-//--------------------------------------------------------------------------------
 // ExtractFinalStates
 //--------------------------------------------------------------------------------
 
@@ -423,7 +353,7 @@ struct TrimEdges_w : TrimEdges_t<typename WEdges::type> {};
 template<class WEdges>
 using TrimEdges_u = typename TrimEdges_w<WEdges>::type;
 //--------------------------------------------------------------------------------
-// TransfromStates
+// ExtractEnterExit
 //--------------------------------------------------------------------------------
 
 namespace detail {
@@ -434,21 +364,22 @@ struct ExtractEnterExitImpl {};
 
 template<class TList, class States>
 struct ExtractEnterExitImpl<TList, States, true> {
-  template<class St>
+  template<class Node>
   using IsOnEnterNonTrivial =
-      Logic::Not_w<DSL::StateOp::isOnEnterTrivial_t<St>>;
-
+      Logic::Not_w<DSL::StateOp::isOnEnterTrivial_t<Node>>;
   template<class St>
   using OnEnterList = TL::NoDuplicates<
       TL::Map<DSL::StateOp::OnEnterW,
               TL::Filter<IsOnEnterNonTrivial,
                          TL::Filter<DSL::StateOp::Bind<St>::template isSame_t,
                                     TList>>>>;
+  using Empty = TL::EmptyLike<TList>;
+  using LNoAction = TL::MakeLike<Core::NoAction, Empty>;
+
   using OnEnterActions = TL::Map<OnEnterList, States>;
 
   template<class St>
   using IsOnExitNonTrivial = Logic::Not_w<DSL::StateOp::isOnExitTrivial_t<St>>;
-
   template<class St>
   using OnExitList = TL::NoDuplicates<
       TL::Map<DSL::StateOp::OnExitW,
@@ -461,8 +392,8 @@ struct ExtractEnterExitImpl<TList, States, true> {
   using AddTrivialAction =
       Logic::IfElse_u<TL::isEmpty<List>, TL::MakeLike_t<Core::NoAction, List>,
                       TL::Slice_t<List, EL::List<int, 0>>>;
-  using OnEnterActionList = TL::Map<AddTrivialAction, OnEnterActions>;
-  using OnExitActionList = TL::Map<AddTrivialAction, OnExitActions>;
+  using OnEnterActionList = TL::Join<TL::Map<AddTrivialAction, OnEnterActions>>;
+  using OnExitActionList = TL::Join<TL::Map<AddTrivialAction, OnExitActions>>;
   using type = TL::Map<TL::Join, TL::Zip<TL::Zip<OnEnterActionList, States>,
                                          TL::Map<TL::List, OnExitActionList>>>;
 };
