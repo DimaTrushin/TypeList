@@ -2706,23 +2706,24 @@ bool state_guard2(S<2>) {
 namespace v3 {
 struct SmTable {
   constexpr auto operator()() const noexcept {
-    return SM::transition(action0 >>= state<S<0>> >>= action0,         /**/
-                          action0 >>= state<S<0>>,                     /**/
-                          state<S<0>> >>= action0,                     /**/
-                          action0 <<= state<S<0>> <<= action0,         /**/
-                          action0 <<= state<S<0>>,                     /**/
-                          state<S<0>> <<= action0,                     /**/
-                          state<S<0>>,                                 /**/
-                          (*state<S<0>>)[state_guard0] == state<S<1>>, /**/
-                          state<S<1>>[state_guard1] == state<S<3>>,    /**/
-                          state<S<1>> + event<E<1>> == state<S<2>>,    /**/
-                          state<S<2>> + event<E<2>> == state<S<3>>,
-                          event<E<1>>, /**/
+    return SM::transition(action0 >>= state<S<0>> >>= action0,      /**/
+                          action0 >>= state<S<0>>,                  /**/
+                          state<S<0>> >>= action0,                  /**/
+                          action0 <<= state<S<0>> <<= action0,      /**/
+                          action0 <<= state<S<0>>,                  /**/
+                          state<S<0>> <<= action0,                  /**/
+                          state<S<0>>,                              /**/
+                          state<S<1>>[state_guard1] == state<S<3>>, /**/
+                          state<S<1>> + event<E<1>> == state<S<2>>, /**/
+                          state<S<2>> + event<E<2>> == state<S<3>>, /**/
+                          // event<E<1>>,                              /**/
                           state<S<2>> + event<E<1>>[state_guard2] / action0,
                           state<S<3>> + event<E<2>>[is_odd] == state<S<1>>,
                           state<S<3>> + event<E<2>>[is_even] == state<S<2>>,
                           state<S<2>> + event<E<3>> == !state<S<4>>, /**/
-                          state<S<3>> + event<E<3>> == state<S<4>>);
+                          state<S<3>> + event<E<3>> == state<S<4>>,
+                          (*state<S<0>>)[state_guard0] == state<S<1>> /**/
+    );
   }
 };
 } // namespace v3
@@ -2786,7 +2787,7 @@ void test() {
   using ListE = TL::List<Values::TypeOf<ev0>, Values::TypeOf<ev1>,
                          Values::TypeOf<ev2>, Values::TypeOf<ev3>>;
   using ProdList = Prod<ListE, ListE>;
-  print<ProdList, TL::List<>>();
+  // print<ProdList, TL::List<>>();
   using ResList = AL::FromTList<TL::Map<IsConvertible, ProdList>>;
   std::cout << "ResList = \n" << ResList{} << '\n';
   // using pr = TL::Front<ProdSE>;
@@ -2858,8 +2859,188 @@ struct S {
   }
 };
 
-template<int>
-struct E {};
+template<int x>
+struct E {
+  E() {
+    std::cout << "E<" << x << ">()\n";
+  }
+  E(const E&) {
+    std::cout << "E<" << x << ">(const E&)\n";
+  }
+  E(E&&) noexcept {
+    std::cout << "E<" << x << ">(E&&) noexcept\n";
+  }
+  E& operator=(const E&) {
+    std::cout << "operator=(const E<" << x << ">&)\n";
+    return *this;
+  }
+  E& operator=(E&&) noexcept {
+    std::cout << "operator=(E<" << x << ">&&) noexcept\n";
+    return *this;
+  }
+  ~E() {
+    std::cout << "~E<" << x << ">()\n";
+  }
+};
+
+static int entry_cnt = 0;
+static int exit_cnt = 0;
+
+template<int x>
+void on_exit() {
+  ++exit_cnt;
+  std::cout << "on_exit S<" << x << ">()\n";
+}
+template<int x>
+void on_entry() {
+  ++entry_cnt;
+  std::cout << "on_entry S<" << x << ">()\n";
+}
+template<int from, int to, int event>
+bool pass() {
+  std::cout << "Guard: S<" << from << "> -> S<" << to << "> by E<" << event
+            << ">: true\n";
+  return true;
+}
+template<int from, int to, int event>
+bool abort() {
+  std::cout << "Guard: S<" << from << "> -> S<" << to << "> by E<" << event
+            << ">: false\n";
+  return false;
+}
+template<int from, int to, int event>
+void action() {
+  std::cout << "Action: S<" << from << "> -> S<" << to << "> by E<" << event
+            << ">\n";
+}
+
+struct SmTable {
+  constexpr auto operator()() const noexcept {
+    return SM::transition(
+        state<S<0>> <<= on_entry<0>, state<S<0>> >>= on_exit<0>,
+        state<S<1>> <<= on_entry<1>, state<S<1>> >>= on_exit<1>, *state<S<0>>,
+        state<S<0>> + event<E<0>>[abort<0, 1, 0>] / action<0, 1, 0> ==
+            state<S<1>>,
+        state<S<0>> + event<E<1>>[pass<0, 1, 1>] / action<0, 1, 1> ==
+            state<S<1>>);
+  }
+};
+
+void test() {
+  {
+    using SM = SM::StateMachine<SmTable>;
+    SM sm;
+    std::cout << "start() ->\n";
+    sm.start();
+    std::cout << "start() <-\n";
+    // std::cout << "start() ->\n";
+    // sm.start();
+    // std::cout << "start() <-\n";
+    std::cout << "process() ->\n";
+    sm.process(E<0>{});
+    std::cout << "process() <-\n";
+    std::cout << "process() ->\n";
+    sm.process(E<1>{});
+    std::cout << "process() <-\n";
+    std::cout << "operations ->\n";
+    SM sm1;
+    std::cout << "start() <-\n";
+    sm1.start();
+    std::cout << "start() ->\n";
+    sm1 = std::move(sm);
+    std::cout << "operations <-\n";
+  }
+  std::cout << "entry_cnt = " << entry_cnt << '\n';
+  std::cout << "exit_cnt = " << exit_cnt << '\n';
+}
+} // namespace SM2
+
+namespace SM3 {
+using namespace ext;
+using namespace ext::SM;
+
+using RenameList =
+    TL::List<TL::List<Core::Regular, ::Reg>, TL::List<Core::Initial, ::Init>,
+             TL::List<Core::Final, ::Fin>>;
+
+template<int x>
+struct S {
+  S() {
+    std::cout << "S<" << x << ">()\n";
+  }
+  S(const S&) {
+    std::cout << "S<" << x << ">(const S&)\n";
+  }
+  S(S&&) noexcept {
+    std::cout << "S<" << x << ">(S&&) noexcept\n";
+  }
+  S& operator=(const S&) {
+    std::cout << "operator=(const S<" << x << ">&)\n";
+    return *this;
+  }
+  S& operator=(S&&) noexcept {
+    std::cout << "operator=(S<" << x << ">&&) noexcept\n";
+    return *this;
+  }
+  ~S() {
+    std::cout << "~S<" << x << ">()\n";
+  }
+};
+
+template<int x>
+struct E {
+  E() {
+    std::cout << "E<" << x << ">()\n";
+  }
+  E(const E&) {
+    std::cout << "E<" << x << ">(const E&)\n";
+  }
+  E(E&&) noexcept {
+    std::cout << "E<" << x << ">(E&&) noexcept\n";
+  }
+  E& operator=(const E&) {
+    std::cout << "operator=(const E<" << x << ">&)\n";
+    return *this;
+  }
+  E& operator=(E&&) noexcept {
+    std::cout << "operator=(E<" << x << ">&&) noexcept\n";
+    return *this;
+  }
+  ~E() {
+    std::cout << "~E<" << x << ">()\n";
+  }
+};
+
+static int entry_cnt = 0;
+static int exit_cnt = 0;
+
+template<int x>
+void on_exit() {
+  ++exit_cnt;
+  std::cout << "on_exit S<" << x << ">()\n";
+}
+template<int x>
+void on_entry() {
+  ++entry_cnt;
+  std::cout << "on_entry S<" << x << ">()\n";
+}
+template<int from, int to, int event>
+bool pass() {
+  std::cout << "Guard: S<" << from << "> -> S<" << to << "> by E<" << event
+            << ">: true\n";
+  return true;
+}
+template<int from, int to, int event>
+bool abort() {
+  std::cout << "Guard: S<" << from << "> -> S<" << to << "> by E<" << event
+            << ">: false\n";
+  return false;
+}
+template<int from, int to, int event>
+void action() {
+  std::cout << "Action: S<" << from << "> -> S<" << to << "> by E<" << event
+            << ">\n";
+}
 
 struct SmTable {
   constexpr auto operator()() const noexcept {
@@ -2867,12 +3048,186 @@ struct SmTable {
   }
 };
 
+using ListV = AL::List<state<S<0>>, event<E<0>>, pass<0, 1, 0>, action<0, 1, 0>,
+                       state<S<1>>>;
+using ListT = TL::Map<TL::List, TL::FromAList<ListV>>;
+using PListT = TL::Map<TL::PowerSet, ListT>;
+
+using List1 =
+    TL::Map<TL::PowerSet,
+            TL::Map<TL::List, TL::List<int, float, char, double, bool>>>;
+
+template<class TList1, class TList2>
+struct ProdImpl {
+  template<class T>
+  struct Pairs_t {
+    template<class U>
+    using PairWithU = TL::List<T, U>;
+    using type = TL::Map<PairWithU, TList2>;
+  };
+  template<class T>
+  using Pairs = typename Pairs_t<T>::type;
+  using type = TL::Join<TL::Map<Pairs, TList1>>;
+};
+template<class TList1, class TList2>
+using Prod = typename ProdImpl<TList1, TList2>::type;
+
+template<class A, class B>
+struct BinProd_t {
+  using type = TL::Map<TL::Join, Prod<A, TL::Map<TL::List, B>>>;
+};
+template<class A, class B>
+using BinProd = typename BinProd_t<A, B>::type;
+using UList = TL::PowerSet<TL::List<>>;
+
+// using Res = TL::FoldL<BinProd, UList, List1>;
+
+using ArgList = TL::FoldL<BinProd, UList, PListT>;
+using Node = TL::Front<ArgList>;
+
+using EPart = TL::Slice<Node, EL::List<int, 1, 2, 3>>;
+
+template<class E, class G>
+struct AttachG {
+  static_assert(TL::isNonEmptyList<E>, "UPS!");
+
+  template<class E1, class G1>
+  struct AttachG_T {
+    static constexpr auto event = TL::Front<E1>::value;
+    static constexpr auto guard = TL::Front<G1>::value;
+    using type = TL::List<Values::MakeValue<event[guard]>>;
+  };
+  using type = Logic::IfElse_u<TL::isEmpty<G>, Type_t<E>, AttachG_T<E, G>>;
+};
+
+template<class EG, class A>
+struct AttachA {
+  static_assert(TL::isNonEmptyList<EG>, "UPS!");
+
+  template<class EG1, class A1>
+  struct AttachA_T {
+    static constexpr auto eg = TL::Front<EG1>::value;
+    static constexpr auto action = TL::Front<A1>::value;
+    using type = TL::List<Values::MakeValue<eg / action>>;
+  };
+  using type = Logic::IfElse_u<TL::isEmpty<A>, Type_t<EG>, AttachA_T<EG, A>>;
+};
+
+template<class Triple>
+struct AttachToLeft {
+  using SE = TL::At<Triple, 0>;
+  static_assert(!TL::isEmpty<SE>, "UPS!");
+  using G = TL::At<Triple, 1>;
+  using A = TL::At<Triple, 2>;
+  using SEG = typename AttachG<SE, G>::type;
+  using SEGA = typename AttachA<SEG, A>::type;
+  using type = SEGA;
+};
+
+template<class S, class EGA>
+struct AttachS {
+  static_assert(TL::isNonEmptyList<EGA>, "UPS!");
+  template<class S1, class EGA1>
+  struct AttachS_T {
+    static constexpr auto s = TL::Front<S1>::value;
+    static constexpr auto ega = TL::Front<EGA1>::value;
+    using type = TL::List<Values::MakeValue<s + ega>>;
+  };
+
+  using type = Logic::IfElse_u<TL::isEmpty<S>, Type_t<EGA>, AttachS_T<S, EGA>>;
+};
+
+template<class SEGA, class T>
+struct AttachT {
+  static_assert(TL::isNonEmptyList<SEGA>, "UPS!");
+  template<class SEGA1, class T1>
+  struct AttachT_T {
+    static constexpr auto sega = TL::Front<SEGA1>::value;
+    static constexpr auto t = TL::Front<T1>::value;
+    using type = TL::List<Values::MakeValue<sega == t>>;
+  };
+  using type =
+      Logic::IfElse_u<TL::isEmpty<T>, Type_t<SEGA>, AttachT_T<SEGA, T>>;
+};
+
+template<class Node, bool isEventEmpty = TL::isEmpty<TL::At<Node, 1>>>
+struct Compose_t {
+  static_assert(!TL::isEmpty<TL::At<Node, 1>>, "UPS!");
+  using ENode = TL::Slice<Node, EL::List<int, 1, 2, 3>>;
+  using EGA = typename AttachToLeft<ENode>::type;
+  using S = TL::At<Node, 0>;
+  using SEGA = typename AttachS<S, EGA>::type;
+  using T = TL::At<Node, 4>;
+  using type = typename AttachT<SEGA, T>::type;
+};
+
+template<class Node>
+struct Compose_t<Node, true> {
+  static_assert(TL::isEmpty<TL::At<Node, 1>>, "UPS!");
+  using SNode = TL::Slice<Node, EL::List<int, 0, 2, 3>>;
+  using SGA = typename AttachToLeft<SNode>::type;
+  using T = TL::At<Node, 4>;
+  using type = typename AttachT<SGA, T>::type;
+};
+
+template<class Node>
+using Compose = typename Compose_t<Node>::type;
+
+template<class Node, bool isEventEmpty = TL::isEmpty<TL::At<Node, 1>>>
+struct SemiCompose_t {
+  static_assert(!TL::isEmpty<TL::At<Node, 1>>, "UPS!");
+  using ENode = TL::Slice<Node, EL::List<int, 1, 2, 3>>;
+  using EGA = typename AttachToLeft<ENode>::type;
+  using S = TL::At<Node, 0>;
+  using SEGA = typename AttachS<S, EGA>::type;
+  using type = SEGA;
+};
+
+template<class Node>
+struct SemiCompose_t<Node, true> {
+  static_assert(TL::isEmpty<TL::At<Node, 1>>, "UPS!");
+  using SNode = TL::Slice<Node, EL::List<int, 0, 2, 3>>;
+  using SGA = typename AttachToLeft<SNode>::type;
+  using type = SGA;
+};
+
+template<class Node>
+using SemiCompose = typename SemiCompose_t<Node>::type;
+
+template<class Node>
+struct IsCorrect
+    : Logic::And_w<TL::isList_t<Node>,
+                   Logic::Or_w<TL::isNonEmptyList_w<TL::At_t<Node, 0>>,
+                               TL::isNonEmptyList_w<TL::At_t<Node, 1>>>> {};
+
+template<class Node>
+struct IsCorrect1 : Logic::And_w<TL::isList_t<Node>,
+                                 TL::isNonEmptyList_w<TL::At_t<Node, 0>>> {};
+
+using ArgList1G = TL::Filter<IsCorrect1, ArgList>;
+using ExprList1 = TL::NoDuplicates<TL::Join<TL::Map<Compose, ArgList1G>>>;
+using AExprList1 = AL::FromTList<ExprList1>;
+
+using ArgListG = TL::Filter<IsCorrect, ArgList>;
+using ExprList = TL::NoDuplicates<TL::Join<TL::Map<SemiCompose, ArgListG>>>;
+using AExprList = AL::FromTList<ExprList>;
+
 void test() {
-  using SM = SM::StateMachine<SmTable>;
-  SM sm;
-  sm.start();
+  std::cout << "AExprList1.size = " << AL::Size<AExprList1> << '\n';
+  std::cout << "AExprList.size = " << AL::Size<AExprList> << '\n';
+  // PrintI<Values::MakeValue<state<S<0>>>>;
+  print<AExprList1, RenameList>();
+  {
+    using SM = SM::StateMachine<SmTable>;
+    SM sm;
+    std::cout << "start() ->\n";
+    sm.start();
+    std::cout << "start() <-\n";
+  }
+  std::cout << "entry_cnt = " << entry_cnt << '\n';
+  std::cout << "exit_cnt = " << exit_cnt << '\n';
 }
-} // namespace SM2
+} // namespace SM3
 
 int main() {
   // GeneralTest::test();
@@ -2891,6 +3246,7 @@ int main() {
   // TupleTest::test();
   // TypeName::test();
   // StateMachine::test();
-  SM2::test();
+  // SM2::test();
+  SM3::test();
   return 0;
 }
