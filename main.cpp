@@ -6,6 +6,7 @@
 #include "Lists/Loop.h"
 #include "Lists/MTList.h"
 #include "Lists/Print.h"
+#include "Lists/SMBack.h"
 #include "Lists/SMConverter.h"
 #include "Lists/Signature.h"
 #include "Lists/StringLiteral.h"
@@ -1448,11 +1449,11 @@ template<class Edge>
 constexpr bool isAutoEdge = isAutoEdge_t<Edge>::value;
 
 template<class T>
-struct isInitial_t : std::is_same<std::remove_cv_t<T>, SM::DSL::Initial> {};
+struct isInitial_t : std::is_same<std::remove_cv_t<T>, Core::Initial> {};
 template<class T>
-struct isRegular_t : std::is_same<std::remove_cv_t<T>, SM::DSL::Regular> {};
+struct isRegular_t : std::is_same<std::remove_cv_t<T>, Core::Regular> {};
 template<class T>
-struct isFinal_t : std::is_same<std::remove_cv_t<T>, SM::DSL::Final> {};
+struct isFinal_t : std::is_same<std::remove_cv_t<T>, Core::Final> {};
 
 template<class T>
 struct hasInitialSource : isInitial_t<EdgeOp::SourceStatusOf<T>> {};
@@ -1600,9 +1601,9 @@ template<class Edge>
 struct isEdgeImpl {
   using IsList = TL::isList_t<Edge>;
   using IsCorrectSize = isEqual_w<TL::Size_t<Edge>, Int_t<7>>;
-  using IsSourceStatusCorrect = TL::Contains_w<Type_t<DSL::StateStatusList>,
+  using IsSourceStatusCorrect = TL::Contains_w<Type_t<Core::StateStatusList>,
                                                EdgeOp::SourceStatusOf_t<Edge>>;
-  using IsTargetStatusCorrect = TL::Contains_w<Type_t<DSL::StateStatusList>,
+  using IsTargetStatusCorrect = TL::Contains_w<Type_t<Core::StateStatusList>,
                                                EdgeOp::TargetStatusOf_t<Edge>>;
   using IsGuardCorrect =
       And_w<Values::isValue_w<EdgeOp::GuardNode_t<Edge>>,
@@ -1849,6 +1850,7 @@ struct AllAutoArgRefs_t {
 template<class FTable>
 using AllAutoArgRefs = typename AllAutoArgRefs_t<FTable>::type;
 
+// TO DO
 namespace detail {
 
 template<class Table, class S, class Visited = TL::List<>>
@@ -1918,7 +1920,7 @@ struct hasValidAutoEdgesAtImpl<Table, F, true> {
   template<class Edge>
   struct hasNonTrivialGuard_t {
     using Guard_t = EdgeOp::guard_of_t<Edge>;
-    using TrGuard_t = Values::MakeValue<DSL::detail::always_true>;
+    using TrGuard_t = Values::MakeValue<Core::always_true>;
     static constexpr value_type value = areSame2<Guard_t, TrGuard_t>;
   };
   static constexpr bool value =
@@ -2581,6 +2583,72 @@ void test() {
 }
 } // namespace TupleTest
 
+namespace TypeName {
+using namespace ext;
+using Values::StringLiteral;
+
+namespace detail {
+template<class T, int... inds>
+constexpr auto get_type_name(const char* ptr, EL::List<int, inds...>) {
+  static const char str[sizeof...(inds) + 1] = {ptr[inds]..., '\0'};
+  return str;
+}
+} // namespace detail
+
+template<class T>
+constexpr const char* get_type_name() {
+#if defined(__GNUC__)
+  static constexpr int cexpr_l = 9;
+  static constexpr int ret_l = 11;
+  static constexpr int namesp_l = 8;
+  static constexpr int fname_l = 15;
+  static constexpr int withT_l = 9;
+  static constexpr int indentation =
+      cexpr_l + 1 + ret_l + 1 + namesp_l + 2 + fname_l + 1 + withT_l + 1;
+  return detail::get_type_name<T>(
+      __PRETTY_FUNCTION__,
+      ext::EL::MakeList<int, indentation,
+                        (static_cast<int>(sizeof(__PRETTY_FUNCTION__)) - 2)>{});
+#else
+  return "";
+#endif
+}
+// #if defined(_MSC_VER) && !defined(__clang__)
+// return detail::get_type_name<T, 65>(
+//     __FUNCSIG__, make_index_sequence<sizeof(__FUNCSIG__) - 65 - 8>{});
+// #elif defined(__clang__) && (__clang_major__ >= 12)
+// return detail::get_type_name<T, 50>(
+//     __PRETTY_FUNCTION__,
+//     make_index_sequence<sizeof(__PRETTY_FUNCTION__) - 50 - 2>{});
+// #elif defined(__clang__)
+// return detail::get_type_name<T, 63>(
+//     __PRETTY_FUNCTION__,
+//     make_index_sequence<sizeof(__PRETTY_FUNCTION__) - 63 - 2>{});
+// #elif defined(__GNUC__)
+// return detail::get_type_name<T, 69>(
+//     __PRETTY_FUNCTION__,
+//     make_index_sequence<sizeof(__PRETTY_FUNCTION__) - 69 - 2>{});
+// #elif defined(__ICCARM__)
+// return detail::get_type_name<T, 72>(
+//     __PRETTY_FUNCTION__,
+//     make_index_sequence<sizeof(__PRETTY_FUNCTION__) - 72 - 2>{});
+// #endif
+
+class A {};
+
+template<StringLiteral str>
+struct B {};
+
+void test() {
+  static constexpr const char str[] = "Hello";
+  std::cout << "length = " << std::char_traits<char>::length(str) << '\n';
+  // using Z = B<get_type_name<A>()>;
+  // Z b;
+  const char* p = get_type_name<A>();
+  std::cout << "Type Name = \"" << p << "\"";
+}
+} // namespace TypeName
+
 namespace StateMachine {
 using namespace ext;
 using namespace ext::SM;
@@ -2656,9 +2724,268 @@ struct Init;
 struct Fin;
 
 namespace StateMachine {
+
+namespace Visitors {
+
+template<class State>
+struct IsAt {
+  template<class CState>
+  bool operator()(CState&) const {
+    return Back::areSimilar<State, CState>;
+  }
+};
+
+template<class FinalStates>
+struct IsComplete {
+  template<class CState>
+  bool operator()(CState&) const {
+    return Back::ContainsSimilar<FinalStates, CState>;
+  }
+};
+
+struct Unknown;
+
+template<class Edges, class StatesEnEx, class AState, class From = Unknown>
+struct AnonymousTransitOnce {
+  using PFrom = std::remove_cvref_t<From>;
+
+  AnonymousTransitOnce(AState& state) : state_(state) {
+    // need to capture sm.data
+  }
+
+  template<class Source>
+  bool operator()(Source& state) const {
+    using PSource = std::remove_cvref_t<Source>;
+    using Transit = AnonymousTransitOnce<Edges, StatesEnEx, AState, PSource>;
+    return Transit(state_).call(state);
+  }
+
+  template<class T>
+  using EnableIfKnown = std::enable_if_t<!Back::areSimilar<From, Unknown>, T>;
+
+  EnableIfKnown<bool> call(PFrom&) const {
+    return Back::TransitionFrom<AState, PFrom, void, Edges, StatesEnEx>(state_);
+  }
+  AState& state_;
+};
+
+template<class Edges, class StatesEnEx, class AState, class Target>
+struct ForceMove {
+  using PTarget = std::remove_cvref_t<Target>;
+  ForceMove(AState& state, Target target)
+      : state_(state), target_(std::move(target)) {
+  }
+
+  template<class Source>
+  bool operator()(Source&) const {
+    using PSource = std::remove_cvref_t<Source>;
+    using Edge =
+        TL::List<PSource, void, Core::NoGuard, Core::NoAction, PTarget>;
+    using EdgeList = TL::List<Edge>;
+    return Back::TransitionFrom<AState, PSource, void, EdgeList, StatesEnEx>(
+        state_);
+  }
+
+  AState& state_;
+  Target target_;
+};
+
+template<class Edges, class StatesEnEx, class AState, class Event>
+struct ProcessOnce {
+  using PEvent = std::remove_cvref_t<Event>;
+  ProcessOnce(AState& state, Event& event) : state_(state), event_(event) {
+  }
+
+  template<class Source>
+  bool operator()(Source&) const {
+    using PSource = std::remove_cvref_t<Source>;
+    return Back::TransitionFrom<AState, PSource, PEvent, Edges, StatesEnEx>(
+        state_, event_);
+  }
+
+  AState& state_;
+  Event& event_;
+};
+
+} // namespace Visitors
+
 using RenameList =
-    TL::List<TL::List<DSL::Regular, ::Reg>, TL::List<DSL::Initial, ::Init>,
-             TL::List<DSL::Final, ::Fin>>;
+    TL::List<TL::List<Core::Regular, ::Reg>, TL::List<Core::Initial, ::Init>,
+             TL::List<Core::Final, ::Fin>>;
+
+template<class Edges, class TStatesEnEx, class InitStates, class TFinalStates,
+         class TEvents>
+class SMImpl {
+public:
+  using States = TL::Map<Back::StateOp::template State, TStatesEnEx>;
+  using Idle = Back::IdleState;
+
+private:
+  using StatesExt = TL::PushFront1<Idle, States>;
+  using StatesEnEx = TL::PushFront1<Back::IdleEnEx, TStatesEnEx>;
+  using AState = TL::Convert<StatesExt, std::variant>;
+  using Self = SMImpl;
+
+public:
+  using Initial = TL::Front<InitStates>;
+  using FinalStates = TFinalStates;
+  using Events = TEvents;
+
+  template<class Event>
+  bool process(Event&& event) {
+    std::cout << "process\n";
+    using PEvent = std::remove_cvref_t<Event>;
+    if (!isRunning())
+      return false;
+    std::cout << "Running\n";
+    if constexpr (acceptEvent<PEvent>()) {
+      std::cout << "accepted event\n";
+      if (!processOnce(std::forward<Event>(event))) {
+        std::cout << "not processed\n";
+        return false;
+      }
+      std::cout << "processAnonymous\n";
+      processAnonymous();
+      return true;
+    } else {
+      return false;
+    }
+  }
+
+  template<class State>
+  bool isAt() const {
+    using PState = std::remove_cvref_t<State>;
+    return std::visit(Visitors::IsAt<PState>{}, state_);
+  }
+
+  template<class State>
+  bool start(State&& s) {
+    std::cout << "start\n";
+    using PState = std::remove_cvref_t<State>;
+    if constexpr (isValidState<PState>()) {
+      std::cout << "forceMoveTo\n";
+      forceMoveTo<PState>(std::forward<State>(s));
+      std::cout << "FrocessAnonymous<...>\n";
+      processAnonymous<PState>();
+      return true;
+    } else {
+      return false;
+    }
+  }
+
+  template<class State>
+  bool start() {
+    using PState = std::remove_cvref_t<State>;
+    return start<PState>(PState{});
+  }
+
+  bool start() {
+    return start<Initial>();
+  }
+
+  bool isComplete() const {
+    return std::visit(Visitors::IsComplete<FinalStates>{}, state_);
+  }
+
+  bool isStarted() const {
+    return !std::holds_alternative<Idle>(state_);
+  }
+
+  bool isRunning() const {
+    return isStarted() && !isComplete();
+  }
+
+  template<class Event>
+  static constexpr bool acceptEvent() noexcept {
+    return Back::ContainsSimilar<Events, Event>;
+  }
+
+  template<class State>
+  static constexpr bool isValidState() noexcept {
+    return Back::ContainsSimilar<States, State>;
+  }
+
+  template<class State>
+  static constexpr bool isFinalState() noexcept {
+    return Back::ContainsSimilar<FinalStates, State>;
+  }
+
+  template<class State>
+  static constexpr bool isInitialState() noexcept {
+    return Back::areSimilar<Initial, State>;
+  }
+
+private:
+  template<class Event>
+  bool processOnce(Event&& event) {
+    // assert(isRunning())
+    using PEvent = std::remove_cvref_t<Event>;
+    return std::visit(
+        Visitors::ProcessOnce<Edges, StatesEnEx, AState, PEvent>(state_, event),
+        state_);
+  }
+
+  template<class State>
+  bool forceMoveTo(State&& target) {
+    using PState = std::remove_cvref_t<State>;
+    std::visit(Visitors::ForceMove<Edges, StatesEnEx, AState, PState>(
+                   state_, std::forward<State>(target)),
+               state_);
+    return true;
+  }
+
+  template<class State>
+  bool processAnonymousOnce() {
+    using PState = std::remove_cvref_t<State>;
+    return Visitors::AnonymousTransitOnce<Edges, StatesEnEx, AState, PState>(
+               state_)
+        .call(*std::get_if<PState>(&state_));
+  }
+
+  bool processAnonymousOnce() {
+    return std::visit(
+        Visitors::AnonymousTransitOnce<Edges, StatesEnEx, AState, FinalStates>(
+            state_),
+        state_);
+  }
+
+  template<class State>
+  bool processAnonymous() {
+    using PState = std::remove_cvref_t<State>;
+    if (!processAnonymousOnce<PState>())
+      return false;
+    while (processAnonymousOnce()) {
+    }
+    return true;
+  }
+
+  bool processAnonymous() {
+    if (!processAnonymousOnce())
+      return false;
+    while (processAnonymousOnce()) {
+    }
+    return true;
+  }
+
+  AState state_ = Idle{};
+};
+
+template<class Edge, class EnExList>
+using EdgeSourceEnExList = TL::Filter<
+    Back::StateOp::Bind<Back::EdgeOp::Source<Edge>>::template isSame_t,
+    EnExList>;
+template<class Edge, class EdgeSourceEnEx>
+using SourceExit =
+    Logic::IfElse_u<TL::isEmpty<EdgeSourceEnEx>, Type_t<Core::NoAction>,
+                    Back::StateOp::OnExitW_w<TL::Front_t<EdgeSourceEnEx>>>;
+template<class Edge, class EnExList>
+using EdgeTargetEnExList = TL::Filter<
+    Back::StateOp::Bind<Back::EdgeOp::Target<Edge>>::template isSame_t,
+    EnExList>;
+template<class Edge, class EnExList>
+using TargetEntry = Logic::IfElse_u<
+    TL::isEmpty<EdgeTargetEnExList<Edge, EnExList>>, Type_t<Core::NoAction>,
+    Back::StateOp::OnEntryW_w<TL::Front_t<EdgeTargetEnExList<Edge, EnExList>>>>;
 
 void test() {
   auto s0 = state<S<0>>;
@@ -2726,88 +3053,44 @@ void test() {
   using Edges = Convert::EdgeList<Data0>;
   using StateList = Convert::StateList<Data0>;
   using States = Convert::ExtractStates<Data0>;
+  // PrintI<States>;
   using InitStates = Convert::ExtractInitialStates<Data0>;
-
-  using Data0 =
-      Convert::ExtractTransitionData<v3::SmTable>; // Data for back-end
-  using Edges = Convert::EdgeList<Data0>;
-  using States = Convert::ExtractStates<Data0>;
-  using InitStates = Convert::ExtractInitialStates<Data0>;
-  using ReachableStates = Convert::ExtractReachable<Edges, States, InitStates>;
   using FinalStates = Convert::ExtractFinalStates<Data0>;
   using Events = Convert::ExtractEvents<Edges>;
   using TEdges = Convert::TrimEdges<Edges>;
-  using TStates = Convert::ExtractEnterExit<StateList, States>;
+  using TStatesEnEx = Convert::ExtractEnterExit<StateList, States>;
+  using Node = TL::At<StateList, 0>;
+  using SM = SMImpl<TEdges, TStatesEnEx, InitStates, FinalStates, Events>;
+  SM sm;
+  sm.start();
+  std::cout << "process\n";
+  sm.process(E<2>{2});
+  // {
+  //   // class InitStates, class TFinalStates,
+  //   //     class TEvents>
+  //   using States = TL::Map<Back::StateOp::template State, TStatesEnEx>;
+  //   using Idle = Back::IdleState;
 
+  //   using StatesExt = TL::PushFront1<Idle, States>;
+  //   using StatesEnEx = TL::PushFront1<Back::IdleEnEx, TStatesEnEx>;
+  //   using AState = TL::Convert<StatesExt, std::variant>;
+  //   using Initial = TL::Front<InitStates>;
+  //   using Edge = TL::At<TEdges, 2>;
+  //   // using Source = Back::EdgeOp::Source<Edge>;
+  //   using Target = Back::EdgeOp::Target<Edge>;
+  //   // using Event = Back::EdgeOp::Event<Edge>;
+  //   // PrintI<Event>;
+
+  //   using Source = S<3>;
+  //   using Event = E<3>;
+  //   AState state_ = Source{};
+  //   Event e = Event{};
+  //   auto f = Back::TransitionFrom<AState, Source, Event, TEdges, StatesEnEx>;
+  //   f(state_, e);
+  // }
   // print<StateList, RenameList>();
 }
 } // namespace StateMachine
-
-namespace TypeName {
-using namespace ext;
-using Values::StringLiteral;
-
-namespace detail {
-template<class T, int... inds>
-constexpr auto get_type_name(const char* ptr, EL::List<int, inds...>) {
-  static const char str[sizeof...(inds) + 1] = {ptr[inds]..., '\0'};
-  return str;
-}
-} // namespace detail
-
-template<class T>
-constexpr const char* get_type_name() {
-#if defined(__GNUC__)
-  static constexpr int cexpr_l = 9;
-  static constexpr int ret_l = 11;
-  static constexpr int namesp_l = 8;
-  static constexpr int fname_l = 15;
-  static constexpr int withT_l = 9;
-  static constexpr int indentation =
-      cexpr_l + 1 + ret_l + 1 + namesp_l + 2 + fname_l + 1 + withT_l + 1;
-  return detail::get_type_name<T>(
-      __PRETTY_FUNCTION__,
-      ext::EL::MakeList<int, indentation,
-                        (static_cast<int>(sizeof(__PRETTY_FUNCTION__)) - 2)>{});
-#else
-  return "";
-#endif
-}
-// #if defined(_MSC_VER) && !defined(__clang__)
-// return detail::get_type_name<T, 65>(
-//     __FUNCSIG__, make_index_sequence<sizeof(__FUNCSIG__) - 65 - 8>{});
-// #elif defined(__clang__) && (__clang_major__ >= 12)
-// return detail::get_type_name<T, 50>(
-//     __PRETTY_FUNCTION__,
-//     make_index_sequence<sizeof(__PRETTY_FUNCTION__) - 50 - 2>{});
-// #elif defined(__clang__)
-// return detail::get_type_name<T, 63>(
-//     __PRETTY_FUNCTION__,
-//     make_index_sequence<sizeof(__PRETTY_FUNCTION__) - 63 - 2>{});
-// #elif defined(__GNUC__)
-// return detail::get_type_name<T, 69>(
-//     __PRETTY_FUNCTION__,
-//     make_index_sequence<sizeof(__PRETTY_FUNCTION__) - 69 - 2>{});
-// #elif defined(__ICCARM__)
-// return detail::get_type_name<T, 72>(
-//     __PRETTY_FUNCTION__,
-//     make_index_sequence<sizeof(__PRETTY_FUNCTION__) - 72 - 2>{});
-// #endif
-
-class A {};
-
-template<StringLiteral str>
-struct B {};
-
-void test() {
-  static constexpr const char str[] = "Hello";
-  std::cout << "length = " << std::char_traits<char>::length(str) << '\n';
-  // using Z = B<get_type_name<A>()>;
-  // Z b;
-  const char* p = get_type_name<A>();
-  std::cout << "Type Name = \"" << p << "\"";
-}
-} // namespace TypeName
 
 int main() {
   // GeneralTest::test();
@@ -2824,7 +3107,7 @@ int main() {
   // Cascade::test();
   Edges::test();
   // TupleTest::test();
-  StateMachine::test();
   // TypeName::test();
+  StateMachine::test();
   return 0;
 }

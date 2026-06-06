@@ -1,0 +1,957 @@
+#pragma once
+
+#include "Lists.h"
+#include "SMCore.h"
+#include "Signature.h"
+
+#include <cassert>
+#include <iostream>
+#include <variant>
+
+namespace ext {
+namespace SM {
+//--------------------------------------------------------------------------------
+// Aliases
+//--------------------------------------------------------------------------------
+
+using Logic::areSame2;
+using Logic::areSame2_t;
+
+using Logic::areSame;
+using Logic::areSame_t;
+
+using Logic::And;
+using Logic::And_t;
+using Logic::And_u;
+using Logic::And_w;
+
+using Logic::Or;
+using Logic::Or_t;
+using Logic::Or_u;
+using Logic::Or_w;
+
+using Logic::False;
+
+using Values::Bool_t;
+using Values::Int_t;
+using Values::Type_t;
+using Values::Value_t;
+
+using Logic::isEqual;
+using Logic::isEqual_t;
+using Logic::isEqual_u;
+using Logic::isEqual_w;
+
+namespace Back {
+//--------------------------------------------------------------------------------
+// areSimilar
+//--------------------------------------------------------------------------------
+
+template<class T, class U>
+struct areSimilar_t
+    : areSame2_t<std::remove_cvref_t<T>, std::remove_cvref_t<U>> {};
+
+template<class T, class U>
+constexpr bool areSimilar = areSimilar_t<T, U>::value;
+
+template<class WT, class WU>
+struct areSimilar_w : areSimilar_t<typename WT::type, typename WU::type> {};
+
+template<class WT, class WU>
+constexpr bool areSimilar_u = areSimilar_w<WT, WU>::value;
+//--------------------------------------------------------------------------------
+// ContainsSimilar
+//--------------------------------------------------------------------------------
+
+namespace detail {
+template<class TList, class T, bool isCorrect = TL::isList<TList>>
+struct ContainsSimilarImpl {
+  static_assert(TL::isList<TList>,
+                "The first argument of ConainsSimilar MUST be a type list!");
+};
+
+template<class TList, class T>
+struct ContainsSimilarImpl<TList, T, true> {
+  template<class V>
+  struct Bind {
+    template<class U>
+    struct isSimilarToV : areSimilar_t<V, U> {};
+  };
+  using value_type = bool;
+  static constexpr value_type value =
+      TL::ifExists<Bind<T>::template isSimilarToV, TList>;
+};
+} // namespace detail
+
+template<class TList, class T>
+struct ContainsSimilar_t : detail::ContainsSimilarImpl<TList, T> {};
+
+template<class TList, class T>
+constexpr bool ContainsSimilar = ContainsSimilar_t<TList, T>::value;
+
+template<class WList, class WT>
+struct ContainsSimilar_w
+    : ContainsSimilar_t<typename WList::type, typename WT::type> {};
+
+template<class WList, class WT>
+constexpr bool ContainsSimilar_u = ContainsSimilar_w<WList, WT>::value;
+//--------------------------------------------------------------------------------
+// Access StateEnEx Node:
+// OnEntry, State, OnExit
+//--------------------------------------------------------------------------------
+
+namespace StateOp {
+template<class Node>
+using OnEntryW = TL::At<Node, 0>;
+
+template<class Node>
+struct OnEntryW_t : Type_t<OnEntryW<Node>> {};
+
+template<class WNode>
+struct OnEntryW_w : OnEntryW_t<typename WNode::type> {};
+
+template<class WNode>
+using OnEntryW_u = typename OnEntryW_w<WNode>::type;
+
+template<class Node>
+using OnEntryType = typename OnEntryW<Node>::value_type;
+
+template<class Node>
+struct OnEntryType_t : Type_t<OnEntryType<Node>> {};
+
+template<class Node>
+constexpr auto OnEntry = OnEntryW<Node>::value;
+
+template<class Node>
+struct OnEntry_t : OnEntryW<Node> {};
+
+template<class Node>
+using State = TL::At<Node, 1>;
+
+template<class Node>
+struct State_t : Type_t<State<Node>> {};
+
+template<class Node>
+using OnExitW = TL::At<Node, 2>;
+
+template<class Node>
+struct OnExitW_t : Type_t<OnExitW<Node>> {};
+
+template<class WNode>
+struct OnExitW_w : OnExitW_t<typename WNode::type> {};
+
+template<class WNode>
+using OnExitW_u = typename OnExitW_w<WNode>::type;
+
+template<class Node>
+using OnExitType = typename OnExitW<Node>::value_type;
+
+template<class Node>
+struct OnExitType_t : Type_t<OnExitType<Node>> {};
+
+template<class Node>
+constexpr auto OnExit = OnExitW<Node>::value;
+
+template<class Node>
+struct OnExit_t : OnExitW<Node> {};
+
+template<class T>
+struct Bind {
+
+  template<class Node>
+  using isSame_t = Logic::areSame2_t<T, std::remove_cv_t<State<Node>>>;
+  template<class Node>
+  static constexpr bool isSame = isSame_t<Node>::value;
+
+  template<class Node>
+  using isSimilar_t = areSimilar_t<T, State<Node>>;
+  template<class Node>
+  static constexpr bool isSimilar = isSimilar_t<Node>::value;
+
+  template<class Node>
+  using Contains_t = TL::Contains_t<T, std::remove_cv_t<State<Node>>>;
+  template<class Node>
+  static constexpr bool Contains = Contains_t<Node>::value;
+
+  template<class Node>
+  using ContainsSimilar_t = Back::ContainsSimilar_t<T, State<Node>>;
+  template<class Node>
+  static constexpr bool ContainsSimilar = ContainsSimilar_t<Node>::value;
+};
+} // namespace StateOp
+//--------------------------------------------------------------------------------
+// Access Edge Node:
+// Source, Event, Guard, Action, Target
+//--------------------------------------------------------------------------------
+
+namespace EdgeOp {
+template<class Edge>
+using Source = TL::At<Edge, 0>;
+
+template<class Edge>
+struct Source_t : Type_t<Source<Edge>> {};
+
+template<class Edge>
+using Event = TL::At<Edge, 1>;
+
+template<class Edge>
+struct Event_t : Type_t<Event<Edge>> {};
+
+template<class Edge>
+using GuardW = TL::At<Edge, 2>;
+
+template<class Edge>
+struct GuardW_t : Type_t<GuardW<Edge>> {};
+
+template<class Edge>
+using GuardType = typename GuardW<Edge>::value_type;
+
+template<class Edge>
+struct GuardType_t : Type_t<GuardType<Edge>> {};
+
+template<class Edge>
+constexpr auto Guard = GuardW<Edge>::value;
+
+template<class Edge>
+struct Guard_t : GuardW<Edge> {};
+
+template<class Edge>
+using ActionW = TL::At<Edge, 3>;
+
+template<class Edge>
+struct ActionW_t : Type_t<ActionW<Edge>> {};
+
+template<class Edge>
+using ActionType = typename ActionW<Edge>::value_type;
+
+template<class Edge>
+struct ActionType_t : Type_t<ActionType<Edge>> {};
+
+template<class Edge>
+constexpr auto Action = ActionW<Edge>::value;
+
+template<class Edge>
+struct Action_t : ActionW<Edge> {};
+
+template<class Edge>
+using Target = TL::At<Edge, 4>;
+
+template<class Edge>
+struct Target_t : Type_t<Target<Edge>> {};
+
+template<class Edge>
+constexpr bool isAnonymous = areSimilar<Event<Edge>, void>;
+
+template<class Edge>
+struct isAnonymous_t : Bool_t<isAnonymous<Edge>> {};
+
+template<class T>
+struct Bind {
+  template<class Edge>
+  using isSourceSame_t = Logic::areSame2_t<T, std::remove_cv_t<Source<Edge>>>;
+  template<class Edge>
+  static constexpr bool isSourceSame = isSourceSame_t<Edge>::value;
+
+  template<class Edge>
+  using isSourceSimilar_t = areSimilar_t<T, Source<Edge>>;
+  template<class Edge>
+  static constexpr bool isSourceSimilar = isSourceSimilar_t<Edge>::value;
+
+  template<class Edge>
+  using isTargetSame_t = Logic::areSame2_t<T, std::remove_cv_t<Target<Edge>>>;
+  template<class Edge>
+  static constexpr bool isTargetSame = isTargetSame_t<Edge>::value;
+
+  template<class Edge>
+  using isTargetSimilar_t = areSimilar_t<T, Target<Edge>>;
+  template<class Edge>
+  static constexpr bool isTargetSimilar = isTargetSimilar_t<Edge>::value;
+
+  template<class Edge>
+  using isEventSame_t = Logic::areSame2_t<T, std::remove_cv_t<Event<Edge>>>;
+  template<class Edge>
+  static constexpr bool isEventSame = isEventSame_t<Edge>::value;
+
+  template<class Edge>
+  using isEventSimilar_t = areSimilar_t<T, Source<Edge>>;
+  template<class Edge>
+  static constexpr bool isEventSimilar = isEventSimilar_t<Edge>::value;
+};
+} // namespace EdgeOp
+//--------------------------------------------------------------------------------
+// isEnEx, isEnExList
+//--------------------------------------------------------------------------------
+
+namespace detail {
+template<class StateEnEx>
+struct isEnExImpl {
+  using IsList = TL::isList_t<StateEnEx>;
+  using IsCorrectSize = isEqual_w<TL::Size_t<StateEnEx>, Int_t<3>>;
+  using IsOnEntryCorrect =
+      And_w<Values::isValue_w<StateOp::OnEntryW<StateEnEx>>,
+            Fun::isUniquelyCallable_w<StateOp::OnEntryType_t<StateEnEx>>>;
+  using IsOnExitCorrect =
+      And_w<Values::isValue_w<StateOp::OnExitW<StateEnEx>>,
+            Fun::isUniquelyCallable_w<StateOp::OnExitType_t<StateEnEx>>>;
+  using IsCorrect =
+      And_w<IsList, IsCorrectSize, IsOnEntryCorrect, IsOnExitCorrect>;
+  using value_type = bool;
+  static constexpr value_type value = IsCorrect::value;
+};
+} // namespace detail
+
+template<class StateEnEx>
+struct isEnEx_t : detail::isEnExImpl<StateEnEx> {};
+
+template<class StateEnEx>
+constexpr bool isEnEx = isEnEx_t<StateEnEx>::value;
+
+template<class WStateEnEx>
+struct isEnEx_w : isEnEx_t<typename WStateEnEx::type> {};
+
+template<class WStateEnEx>
+constexpr bool isEnEx_u = isEnEx_w<WStateEnEx>::value;
+
+template<class TList>
+struct isEnExList_t : TL::ifAll_t<isEnEx_t, TList> {};
+
+template<class TList>
+constexpr bool isEnExList = isEnExList_t<TList>::value;
+
+template<class WList>
+struct isEnExList_w : isEnExList_t<typename WList::type> {};
+
+template<class WList>
+constexpr bool isEnExList_u = isEnExList_w<WList>::value;
+//--------------------------------------------------------------------------------
+// isEdge, isEdgeList
+//--------------------------------------------------------------------------------
+
+namespace detail {
+template<class Edge>
+struct isEdgeImpl {
+  using IsList = TL::isList_t<Edge>;
+  using IsCorrectSize = isEqual_w<TL::Size_t<Edge>, Int_t<5>>;
+  using IsGuardCorrect =
+      And_w<Values::isValue_t<EdgeOp::GuardW<Edge>>,
+            Fun::isUniquelyCallable_w<EdgeOp::GuardType_t<Edge>>>;
+  using IsActionCorrect =
+      And_w<Values::isValue_t<EdgeOp::ActionW<Edge>>,
+            Fun::isUniquelyCallable_w<EdgeOp::ActionType_t<Edge>>>;
+  using IsCorrect =
+      And_w<IsList, IsCorrectSize, IsGuardCorrect, IsActionCorrect>;
+  using value_type = bool;
+  static constexpr value_type value = IsCorrect::value;
+};
+} // namespace detail
+
+template<class Edge>
+struct isEdge_t : detail::isEdgeImpl<std::remove_cv_t<Edge>> {};
+
+template<class Edge>
+constexpr bool isEdge = isEdge_t<Edge>::value;
+
+template<class WEdge>
+struct isEdge_w : isEdge_t<typename WEdge::type> {};
+
+template<class WEdge>
+constexpr bool isEdge_u = isEdge_w<WEdge>::value;
+
+template<class TList>
+struct isEdgeList_t : And_w<TL::isList_t<TList>, TL::ifAll_t<isEdge_t, TList>> {
+};
+
+template<class TList>
+constexpr bool isEdgeList = isEdgeList_t<TList>::value;
+
+template<class WList>
+struct isEdgeList_w : isEdgeList_t<typename WList::type> {};
+
+template<class WList>
+constexpr bool isEdgeList_u = isEdgeList_w<WList>::value;
+//--------------------------------------------------------------------------------
+// ExtractStates
+//--------------------------------------------------------------------------------
+
+namespace detail {
+template<class Edges, class StatesEnEx,
+         bool isCorrect = (isEdgeList<Edges> && isEnExList<StatesEnEx>)>
+struct ExtractStatesImpl {
+  static_assert(isEdgeList<Edges>,
+                "The first argument of ExtractStates MUST be an edge list!");
+  static_assert(isEnExList<StatesEnEx>,
+                "The second argument of ExtractStates MUST be a list of states "
+                "with entry/exit actions!");
+};
+
+template<class Edges, class StatesEnEx>
+struct ExtractStatesImpl<Edges, StatesEnEx, true> {
+  using States = TL::Map<StateOp::template State, StatesEnEx>;
+  using Sources = TL::Map<EdgeOp::template Source, Edges>;
+  using Targets = TL::Map<EdgeOp::template Target, Edges>;
+  using type = TL::NoDuplicates<
+      TL::Map<std::remove_cvref_t, TL::Merge<States, Sources, Targets>>>;
+};
+} // namespace detail
+
+template<class Edges, class StatesEnEx>
+struct ExtractStates_t : detail::ExtractStatesImpl<Edges, StatesEnEx> {};
+
+template<class Edges, class StatesEnEx>
+using ExtractStates = typename ExtractStates_t<Edges, StatesEnEx>::type;
+
+template<class WEdges, class WStatesEnEx>
+struct ExtractStates_w
+    : ExtractStates_t<typename WEdges::type, typename WStatesEnEx::type> {};
+
+template<class WEdges, class WStatesEnEx>
+using ExtractStates_u = typename ExtractStates_w<WEdges, WStatesEnEx>::type;
+//--------------------------------------------------------------------------------
+// ExtractEvents
+//--------------------------------------------------------------------------------
+
+namespace detail {
+template<class Edges, bool isCorrect = isEdgeList<Edges>>
+struct ExtractEventsImpl {
+  static_assert(isEdgeList<Edges>,
+                "The argument of ExtractEvents MUST be an edge list!");
+};
+
+template<class Edges>
+struct ExtractEventsImpl<Edges, true> {
+  using type = TL::NoDuplicates<
+      TL::Map<std::remove_cvref_t, TL::Map<EdgeOp::template Event, Edges>>>;
+};
+} // namespace detail
+
+template<class Edges>
+struct ExtractEvents_t : detail::ExtractEventsImpl<Edges> {};
+
+template<class Edges>
+using ExtractEvents = typename ExtractEvents_t<Edges>::type;
+
+template<class WEdges>
+struct ExtractEvents_w : ExtractEvents_t<typename WEdges::type> {};
+
+template<class WEdges>
+using ExtractEvents_u = typename ExtractEvents_w<WEdges>::type;
+//--------------------------------------------------------------------------------
+// EdgesFrom,
+//--------------------------------------------------------------------------------
+
+namespace detail {
+template<class TList, class State, bool isCorrect = isEdgeList<TList>>
+struct EdgesFromImpl {
+  static_assert(isEdgeList<TList>,
+                "The first argument of EdgesFrom MUST be an edge list!");
+};
+
+template<class TList, class State>
+struct EdgesFromImpl<TList, State, true> {
+  using type = TL::Filter<EdgeOp::Bind<State>::template isSourceSame_t, TList>;
+};
+} // namespace detail
+
+template<class TList, class State>
+struct EdgesFrom_t : detail::EdgesFromImpl<std::remove_cv_t<TList>,
+                                           std::remove_cvref_t<State>> {};
+
+template<class TList, class State>
+using EdgesFrom = typename EdgesFrom_t<TList, State>::type;
+
+template<class WList, class WState>
+struct EdgesFrom_w : EdgesFrom_t<typename WList::type, typename WState::type> {
+};
+
+template<class WList, class WState>
+using EdgesFrom_u = typename EdgesFrom_w<WList, WState>::type;
+//--------------------------------------------------------------------------------
+// EdgesBy
+//--------------------------------------------------------------------------------
+
+namespace detail {
+template<class TList, class Event, bool isCorrect = isEdgeList<TList>>
+struct EdgesByImpl {
+  static_assert(isEdgeList<TList>,
+                "The first argument of EdgesBy MUST be an edge list!");
+};
+
+template<class TList, class Event>
+struct EdgesByImpl<TList, Event, true> {
+  using type = TL::Filter<EdgeOp::Bind<Event>::template isEventSame_t, TList>;
+};
+} // namespace detail
+
+template<class TList, class Event>
+struct EdgesBy_t
+    : detail::EdgesByImpl<std::remove_cv_t<TList>, std::remove_cvref_t<Event>> {
+};
+
+template<class TList, class Event>
+using EdgesBy = typename EdgesBy_t<TList, Event>::type;
+
+template<class WList, class WEvent>
+struct EdgesBy_w : EdgesBy_t<typename WList::type, typename WEvent::type> {};
+
+template<class WList, class WEvent>
+using EdgesBy_u = typename EdgesBy_w<WList, WEvent>::type;
+//--------------------------------------------------------------------------------
+// EdgesFromBy
+//--------------------------------------------------------------------------------
+
+template<class TList, class State, class Event>
+struct EdgesFromBy_t : EdgesBy_t<EdgesFrom<TList, State>, Event> {};
+
+template<class TList, class State, class Event>
+using EdgesFromBy = typename EdgesFromBy_t<TList, State, Event>::type;
+
+template<class WList, class WState, class WEvent>
+struct EdgesFromBy_w
+    : EdgesFromBy_t<typename WList::type, typename WState::type,
+                    typename WEvent::type> {};
+
+template<class WList, class WState, class WEvent>
+using EdgesFromBy_u = typename EdgesFromBy_w<WList, WState, WEvent>::type;
+//--------------------------------------------------------------------------------
+// ExtractReachable
+//--------------------------------------------------------------------------------
+
+namespace detail {
+template<class Edges, class States, class Current,
+         class Visited = TL::EmptyLike<Edges>,
+         bool isCorrect = (isEdgeList<Edges> && TL::isList<States> &&
+                           TL::isList<Current> && TL::isList<Visited>)>
+struct ExtractReachableImpl;
+} // namespace detail
+
+template<class Edges, class States, class Initial>
+struct ExtractReachable_t
+    : detail::ExtractReachableImpl<std::remove_cv_t<Edges>,
+                                   std::remove_cv_t<States>,
+                                   std::remove_cv_t<Initial>> {};
+
+template<class Edges, class States, class Initial>
+using ExtractReachable =
+    typename ExtractReachable_t<Edges, States, Initial>::type;
+
+template<class WEdges, class WStates, class WInitial>
+struct ExtractReachable_w
+    : ExtractReachable_t<typename WEdges::type, typename WStates::type,
+                         typename WInitial::type> {};
+
+template<class WEdges, class WStates, class WInitial>
+using ExtractReachable_u =
+    typename ExtractReachable_w<WEdges, WStates, WInitial>::type;
+
+namespace detail {
+
+template<class Edges, class States, class Current, class Visited,
+         bool isCorrect>
+struct ExtractReachableImpl {
+  static_assert(
+      isEdgeList<Edges>,
+      "The first argument of ExtractReachable MUST be a list of edges!");
+  static_assert(
+      TL::isList<States>,
+      "The second argument of ExtractReachable MUST be a list of states!");
+  static_assert(
+      TL::isList<Current>,
+      "The third argument of ExtractReachable MUST be a list of states!");
+};
+
+template<class Edges, class States, class Current, class Visited>
+struct ExtractReachableImpl<Edges, States, Current, Visited, true> {
+
+  template<class T>
+  struct FindNewNeighbours_t {
+    using EdgesFromT = EdgesFrom<Edges, T>;
+    ;
+    using NeighboursOfT = TL::NoDuplicates<TL::Map<EdgeOp::Target, EdgesFromT>>;
+    using NewNeighboursOfT =
+        TL::Diff<NeighboursOfT, Visited>; // TL::Diff<..., Current>
+    using type = NewNeighboursOfT;
+  };
+
+  template<class T>
+  using FindNewNeighbours = typename FindNewNeighbours_t<T>::type;
+
+  using Next = TL::NoDuplicates<TL::Join<TL::Map<FindNewNeighbours, Current>>>;
+  using NVisited = TL::NoDuplicates<TL::Merge2<Current, Visited>>;
+
+  using type = Logic::IfElse_u<
+      TL::isEmpty<Next>, Type_t<NVisited>,
+      ExtractReachableImpl<Edges, States, Next, NVisited, true>>;
+};
+} // namespace detail
+//--------------------------------------------------------------------------------
+// IdleState, IdleEnEx
+//--------------------------------------------------------------------------------
+
+struct IdleState {};
+
+using IdleEnEx = TL::List<Core::NoAction, IdleState, Core::NoAction>;
+//--------------------------------------------------------------------------------
+// ExtractOnEntryTypes, ExtractOnExitTypes
+//--------------------------------------------------------------------------------
+
+template<class StatesEnEx>
+struct ExtractOnEntryTypes_t
+    : TL::NoDuplicates_t<TL::Map<StateOp::OnEntryType, StatesEnEx>> {};
+
+template<class StatesEnEx>
+using ExtractOnEntryTypes = typename ExtractOnEntryTypes_t<StatesEnEx>::type;
+
+template<class WStatesEnEx>
+struct ExtractOnEntryTypes_w
+    : ExtractOnEntryTypes_t<typename WStatesEnEx::type> {};
+
+template<class WStatesEnEx>
+using ExtractOnEntryTypes_u = typename ExtractOnEntryTypes_w<WStatesEnEx>::type;
+
+template<class StatesEnEx>
+struct ExtractOnExitTypes_t
+    : TL::NoDuplicates_t<TL::Map<StateOp::OnExitType, StatesEnEx>> {};
+
+template<class StatesEnEx>
+using ExtractOnExitTypes = typename ExtractOnExitTypes_t<StatesEnEx>::type;
+
+template<class WStatesEnEx>
+struct ExtractOnExitTypes_w : ExtractOnExitTypes_t<typename WStatesEnEx::type> {
+};
+
+template<class WStatesEnEx>
+using ExtractOnExitTypes_u = typename ExtractOnExitTypes_w<WStatesEnEx>::type;
+//--------------------------------------------------------------------------------
+// ExtractGuardTypes, ExtractActionTypes
+//--------------------------------------------------------------------------------
+
+template<class Edges>
+struct ExtractGuardTypes_t
+    : TL::NoDuplicates_t<TL::Map<EdgeOp::GuardType, Edges>> {};
+
+template<class Edges>
+using ExtractGuardTypes = typename ExtractGuardTypes_t<Edges>::type;
+
+template<class WEdges>
+struct ExtractGuardTypes_w : ExtractGuardTypes_t<typename WEdges::type> {};
+
+template<class WEdges>
+using ExtractGuardTypes_u = typename ExtractGuardTypes_w<WEdges>::type;
+
+template<class Edges>
+struct ExtractActionTypes_t
+    : TL::NoDuplicates_t<TL::Map<EdgeOp::ActionType, Edges>> {};
+
+template<class Edges>
+using ExtractActionTypes = typename ExtractActionTypes_t<Edges>::type;
+
+template<class WEdges>
+struct ExtractActionTypes_w : ExtractActionTypes_t<typename WEdges::type> {};
+
+template<class WEdges>
+using ExtractActionTypes_u = typename ExtractActionTypes_w<WEdges>::type;
+//--------------------------------------------------------------------------------
+// ExtractGuardArgs, ExtractActionArgs, ExtractOnEntryArgs, ExtractOnExitArgs
+//--------------------------------------------------------------------------------
+
+namespace detail {
+template<class FList>
+struct ExtractArgs_t {
+  using type = TL::NoDuplicates<TL::Join<TL::Map<Fun::ArgsOf, FList>>>;
+};
+
+template<class FList>
+using ExtractArgs = typename ExtractArgs_t<FList>::type;
+} // namespace detail
+
+template<class Edges>
+struct ExtractGuardArgs_t : detail::ExtractArgs_t<ExtractGuardTypes<Edges>> {};
+
+template<class Edges>
+using ExtractGuardArgs = typename ExtractGuardArgs_t<Edges>::type;
+
+template<class WEdges>
+struct ExtractGuardArgs_w : ExtractGuardArgs_t<typename WEdges::type> {};
+
+template<class WEdges>
+using ExtractGuardArgs_u = typename ExtractGuardArgs_w<WEdges>::type;
+
+template<class Edges>
+struct ExtractActionArgs_t : detail::ExtractArgs_t<ExtractActionTypes<Edges>> {
+};
+
+template<class Edges>
+using ExtractActionArgs = typename ExtractActionArgs_t<Edges>::type;
+
+template<class WEdges>
+struct ExtractActionArgs_w : ExtractActionArgs_t<typename WEdges::type> {};
+
+template<class WEdges>
+using ExtractActionArgs_u = typename ExtractActionArgs_w<WEdges>::type;
+
+template<class Edges>
+struct ExtractOnEntryArgs_t
+    : detail::ExtractArgs_t<ExtractOnEntryTypes<Edges>> {};
+
+template<class Edges>
+using ExtractOnEntryArgs = typename ExtractOnEntryArgs_t<Edges>::type;
+
+template<class WEdges>
+struct ExtractOnEntryArgs_w : ExtractOnEntryArgs_t<typename WEdges::type> {};
+
+template<class WEdges>
+using ExtractOnEntryArgs_u = typename ExtractOnEntryArgs_w<WEdges>::type;
+
+template<class Edges>
+struct ExtractOnExitArgs_t : detail::ExtractArgs_t<ExtractOnExitTypes<Edges>> {
+};
+
+template<class Edges>
+using ExtractOnExitArgs = typename ExtractOnExitArgs_t<Edges>::type;
+
+template<class WEdges>
+struct ExtractOnExitArgs_w : ExtractOnExitArgs_t<typename WEdges::type> {};
+
+template<class WEdges>
+using ExtractOnExitArgs_u = typename ExtractOnExitArgs_w<WEdges>::type;
+//--------------------------------------------------------------------------------
+// ExtractAllArgs
+//--------------------------------------------------------------------------------
+
+template<class Edges, class StatesEnEx>
+struct ExtractAllArgs_t {
+  using GuardTypeList = ExtractGuardTypes<Edges>;
+  using ActionTypeList = ExtractActionTypes<Edges>;
+  using OnEntryTypeList = ExtractOnEntryTypes<StatesEnEx>;
+  using OnExitTypeList = ExtractOnExitTypes<StatesEnEx>;
+  using FList =
+      TL::Merge<GuardTypeList, ActionTypeList, OnEntryTypeList, OnExitTypeList>;
+  using type = detail::ExtractArgs<FList>;
+};
+
+template<class Edges, class StatesEnEx>
+using ExtractAllArgs = typename ExtractAllArgs_t<Edges, StatesEnEx>::type;
+
+template<class WEdges, class WStatesEnEx>
+struct ExtractAllArgs_w
+    : ExtractAllArgs_t<typename WEdges::type, typename WStatesEnEx::type> {};
+
+template<class WEdges, class WStatesEnEx>
+using ExtractAllArgs_u = typename ExtractAllArgs_w<WEdges, WStatesEnEx>::type;
+//--------------------------------------------------------------------------------
+// ExtractArgRefs
+//--------------------------------------------------------------------------------
+
+namespace detail {
+template<class TList>
+struct MakeNonConstLRef_t {
+  using NoCVRefList = TL::Map<std::remove_cvref_t, TList>;
+  using RefList = TL::Map<std::add_lvalue_reference_t, NoCVRefList>;
+  using type = TL::NoDuplicates<RefList>;
+};
+
+template<class TList>
+using MakeNonConstLRef = typename MakeNonConstLRef_t<TList>::type;
+} // namespace detail
+
+template<class Edges, class StatesEnEx>
+struct ExtractAllArgRefs_t
+    : detail::MakeNonConstLRef_t<ExtractAllArgs<Edges, StatesEnEx>> {};
+
+template<class Edges, class StatesEnEx>
+using ExtractAllArgRefs = typename ExtractAllArgRefs_t<Edges, StatesEnEx>::type;
+
+template<class WEdges, class WStatesEnEx>
+struct ExtractAllArgRefs_w
+    : ExtractAllArgRefs_t<typename WEdges::type, typename WStatesEnEx::type> {};
+
+template<class WEdges, class WStatesEnEx>
+using ExtractAllArgRefs_u =
+    typename ExtractAllArgRefs_w<WEdges, WStatesEnEx>::type;
+//--------------------------------------------------------------------------------
+// RemoveSimilarTo, RemoveSimilarFrom
+//--------------------------------------------------------------------------------
+
+template<class ArgList, class State>
+struct RemoveSimilarTo_t {
+  template<class T>
+  using IsSimilarToState = areSimilar_t<T, State>;
+  using type = TL::EraseAllIf<IsSimilarToState, ArgList>;
+};
+
+template<class ArgList, class State>
+using RemoveSimilarTo = typename RemoveSimilarTo_t<ArgList, State>::type;
+
+template<class WArgList, class WState>
+struct RemoveSimilarTo_w
+    : RemoveSimilarTo_t<typename WArgList::type, typename WState::type> {};
+
+template<class WArgList, class WState>
+using RemoveSimilarTo_u = typename RemoveSimilarTo_w<WArgList, WState>::type;
+
+template<class ArgList, class SList>
+struct RemoveSimilarFrom_t {
+  template<class T>
+  using ContainsSimilar = ContainsSimilar_t<SList, T>;
+  using type = TL::EraseAllIf<ContainsSimilar, ArgList>;
+};
+
+template<class ArgList, class SList>
+using RemoveSimilarFrom = typename RemoveSimilarFrom_t<ArgList, SList>::type;
+
+template<class WArgList, class WSList>
+struct RemoveSimilarFrom_w
+    : RemoveSimilarFrom_t<typename WArgList::type, typename WSList::type> {};
+
+template<class WArgList, class WSList>
+using RemoveSimilarFrom_u =
+    typename RemoveSimilarFrom_w<WArgList, WSList>::type;
+//--------------------------------------------------------------------------------
+// Transitions
+//--------------------------------------------------------------------------------
+
+template<class AState, class Edge, class ArgList, class SourceExit,
+         class TargetEntry>
+struct EdgeTransitionImpl;
+
+template<class AState, class Source, class Event, class Edges,
+         class AStatesEnEx>
+struct TransitionFromImpl;
+
+template<class AState, class Edge, class ArgList, class SourceExit,
+         class TargetEntry>
+constexpr auto EdgeTransition =
+    EdgeTransitionImpl<AState, Edge, ArgList, SourceExit, TargetEntry>::value;
+
+template<class AState, class Source, class Event, class Edges, class StatesEnEx>
+constexpr auto TransitionFrom =
+    TransitionFromImpl<AState, Source, Event, Edges, StatesEnEx>::value;
+
+template<class AState, class Edge, class ArgList, class SourceExit,
+         class TargetEntry>
+struct EdgeTransitionUnPack {
+  static_assert(False<AState>, "Internall Error of EdgeTransition!");
+};
+
+template<class AState, class Edge, class... Args, template<class...> class List,
+         class SourceExit, class TargetEntry>
+struct EdgeTransitionUnPack<AState, Edge, List<Args&...>, SourceExit,
+                            TargetEntry> {
+  using Source = EdgeOp::Source<Edge>;
+  using Target = EdgeOp::Target<Edge>;
+  using Event = EdgeOp::Event<Edge>;
+  using GuardType = EdgeOp::GuardType<Edge>;
+  static constexpr auto guard = EdgeOp::Guard<Edge>;
+  using ActionType = EdgeOp::ActionType<Edge>;
+  static constexpr auto action = EdgeOp::Action<Edge>;
+
+  static constexpr auto on_exit = SourceExit::value;
+  static constexpr auto on_entry = TargetEntry::value;
+  static constexpr bool isSelfTransition = areSimilar<Target, void>;
+  static constexpr bool isLoop = areSimilar<Source, Target> || isSelfTransition;
+
+  static bool exec(AState& current, Args&... args) {
+    std::cout << "edge transition\n";
+    assert(std::get_if<Source>(&current));
+    Source& source = *std::get_if<Source>(&current);
+    if (!Fun::auto_call(guard, source, args...)) {
+      std::cout << "guard block!\n";
+      return false;
+    }
+    if constexpr (!isLoop) {
+      std::cout << "!Loop!\n";
+      Target target;
+      Fun::auto_call(on_exit, source, args...);
+      Fun::auto_call(action, source, target, args...);
+      Fun::auto_call(on_entry, target, args...);
+      current = std::move(target);
+      return true;
+    } else if constexpr (!isSelfTransition) {
+      std::cout << "!isSelfTransition!\n";
+      // Loop
+      Fun::auto_call(on_exit, source, args...);
+      Fun::auto_call(action, source, args...);
+      Fun::auto_call(on_entry, source, args...);
+      return true;
+    } else {
+      // SelfTranstion
+      std::cout << "isSelfTransition!\n";
+      Fun::auto_call(action, source, args...);
+      return true;
+    }
+  }
+};
+
+template<class AState, class Edge, class ArgList, class SourceExit,
+         class TargetEntry>
+struct EdgeTransitionImpl {
+  static constexpr auto value =
+      EdgeTransitionUnPack<AState, Edge, ArgList, SourceExit,
+                           TargetEntry>::exec;
+  using value_type = Values::TypeOf<value>;
+};
+
+template<class AState, class Source, class ArgList, class EdgesOut,
+         class EnExList>
+struct TransitionFromUnPack {
+  static_assert(False<AState>, "Internal error of TransitionFrom!");
+};
+
+template<class AState, class Source, template<class...> class TList,
+         class... Args, class EdgesOut, class EnExList>
+struct TransitionFromUnPack<AState, Source, TList<Args&...>, EdgesOut,
+                            EnExList> {
+  using ArgList = TList<Args&...>;
+
+  template<class Edge>
+  using EdgeSourceEnExList =
+      TL::Filter<StateOp::Bind<Source>::template isSame_t, EnExList>;
+  template<class Edge>
+  using SourceExit = Logic::IfElse_u<
+      TL::isEmpty<EdgeSourceEnExList<Edge>>, Type_t<Core::NoAction>,
+      StateOp::OnExitW_w<TL::Front_t<EdgeSourceEnExList<Edge>>>>;
+  template<class Edge>
+  using EdgeTargetEnExList =
+      TL::Filter<StateOp::Bind<EdgeOp::Target<Edge>>::template isSame_t,
+                 EnExList>;
+  template<class Edge>
+  using TargetEntry = Logic::IfElse_u<
+      TL::isEmpty<EdgeTargetEnExList<Edge>>, Type_t<Core::NoAction>,
+      StateOp::OnEntryW_w<TL::Front_t<EdgeTargetEnExList<Edge>>>>;
+  template<class Edge>
+  using EdgeTransition_t =
+      EdgeTransitionImpl<AState, Edge, ArgList, SourceExit<Edge>,
+                         TargetEntry<Edge>>;
+
+  using FListT = TL::Map<EdgeTransition_t, EdgesOut>;
+  using FList = AL::FromTList<FListT>;
+
+  static bool exec(AState& current, Args&... args) {
+    std::cout << "transit from state\n";
+    return Fun::cascade_call<FList>(current, args...) != -1;
+  }
+};
+
+template<class AState, class Source, class Event, class Edges, class StatesEnEx>
+struct TransitionFromImpl {
+  using EdgesOut = EdgesFromBy<Edges, Source, Event>;
+  using States = ExtractStates<EdgesOut, TL::EmptyLike<EdgesOut>>;
+  using EnExList =
+      TL::Filter<StateOp::Bind<States>::template Contains_t, StatesEnEx>;
+
+  using AnonymousArgs = ExtractAllArgs<EdgesOut, EnExList>;
+  using AnonymousRefs = detail::MakeNonConstLRef<AnonymousArgs>;
+  using AnonymousRefsNoStates = RemoveSimilarFrom<AnonymousRefs, States>;
+  static constexpr bool isAnonymous = areSimilar<Event, void>;
+
+  using ArgList = Logic::IfElse_u<
+      isAnonymous, Type_t<AnonymousRefsNoStates>,
+      TL::NoDuplicates_w<TL::PushFront1_w<std::add_lvalue_reference<Event>,
+                                          Type_t<AnonymousRefsNoStates>>>>;
+  static constexpr auto value =
+      TransitionFromUnPack<AState, Source, ArgList, EdgesOut, EnExList>::exec;
+  using value_type = Values::TypeOf<value>;
+};
+} // namespace Back
+} // namespace SM
+} // namespace ext
