@@ -12,7 +12,7 @@ struct List {};
 template<auto...>
 struct Seq {};
 
-template<class T, T...>
+template<class T, auto...>
 struct ESeq {};
 
 template<class R, class... Args>
