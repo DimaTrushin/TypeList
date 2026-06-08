@@ -72,7 +72,7 @@ struct ForceMove {
   }
 
   template<class Source>
-  bool operator()(Source&) {
+  bool operator()(Source&) const {
     using PSource = std::remove_cvref_t<Source>;
     return Back::ForceTransition<AState, PSource, PTarget, TL::List<>,
                                  StatesEnEx>(state_, target_);
