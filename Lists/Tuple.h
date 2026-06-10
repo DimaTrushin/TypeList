@@ -30,7 +30,8 @@ struct TupleImpl {
 
 template<template<class U, U...> class List, int... inds, class... Ts>
 struct TupleImpl<List<int, inds...>, Ts...> : Node<inds, Ts>... {
-  TupleImpl() = default;
+  constexpr TupleImpl() = default;
+
   template<class... Args,
            class = std::enable_if_t<(sizeof...(Args) == sizeof...(Ts))>>
   constexpr TupleImpl(Args&&... args)
@@ -77,34 +78,55 @@ constexpr bool isTuple_u = isTuple_w<WT>::value;
 
 namespace detail {
 template<int ind, class T>
-constexpr T& Get_Impl(detail::Node<ind, T>& t) noexcept {
+constexpr T& Get_Impl(Node<ind, T>& t) noexcept {
   return t.data;
 }
 
 template<int ind, class T>
-constexpr const T& Get_Impl(const detail::Node<ind, T>& t) noexcept {
+constexpr const T& Get_Impl(const Node<ind, T>& t) noexcept {
   return t.data;
 }
 
 template<int ind, class T>
-constexpr T&& Get_Impl(detail::Node<ind, T>&& t) noexcept {
+constexpr T&& Get_Impl(Node<ind, T>&& t) noexcept {
   return std::move(t).data;
 }
 
 template<int ind, class T>
-constexpr const T&& Get_Impl(const detail::Node<ind, T>&& t) noexcept {
+constexpr const T&& Get_Impl(const Node<ind, T>&& t) noexcept {
   return std::move(t).data;
 }
 
-template<int ind, class T>
-constexpr T&& Get_Impl(detail::Node<ind, T&&>&& t) noexcept {
-  return std::move(t.data);
-}
-
-template<int ind, class T>
-constexpr T& Get_Impl(detail::Node<ind, T&>&& t) noexcept {
+template<class T, int ind>
+constexpr T& Get_Impl(Node<ind, T>& t) noexcept {
   return t.data;
 }
+
+template<class T, int ind>
+constexpr const T& Get_Impl(const Node<ind, T>& t) noexcept {
+  return t.data;
+}
+
+template<class T, int ind>
+constexpr T&& Get_Impl(Node<ind, T>&& t) noexcept {
+  return std::move(t).data;
+}
+
+template<class T, int ind>
+constexpr const T&& Get_Impl(const Node<ind, T>&& t) noexcept {
+  return std::move(t).data;
+}
+
+// Need to check whether I need these functions
+// template<int ind, class T>
+// constexpr T&& Get_Impl(Node<ind, T&&>&& t) noexcept {
+//   return std::move(t.data);
+// }
+
+// template<int ind, class T>
+// constexpr T& Get_Impl(Node<ind, T&>&& t) noexcept {
+//   return t.data;
+// }
 } // namespace detail
 
 template<int ind, class... Ts>
@@ -137,6 +159,34 @@ constexpr const auto&& Get(const Tuple<Ts...>&& t) noexcept {
   static_assert(ind < Tuple<Ts...>::size,
                 "The index of Get MUST be in range of the Tuple!");
   return detail::Get_Impl<ind>(std::move(t));
+}
+
+template<class T, class... Ts>
+constexpr T& Get(Tuple<Ts...>& t) noexcept {
+  static_assert(TL::Contains<TL::List<Ts...>, T>,
+                "The type T MUST be in the tuple!");
+  return detail::Get_Impl<T>(t);
+}
+
+template<class T, class... Ts>
+constexpr const T& Get(const Tuple<Ts...>& t) noexcept {
+  static_assert(TL::Contains<TL::List<Ts...>, T>,
+                "The type T MUST be in the tuple!");
+  return detail::Get_Impl<T>(t);
+}
+
+template<class T, class... Ts>
+constexpr T&& Get(Tuple<Ts...>&& t) noexcept {
+  static_assert(TL::Contains<TL::List<Ts...>, T>,
+                "The type T MUST be in the tuple!");
+  return detail::Get_Impl<T>(std::move(t));
+}
+
+template<class T, class... Ts>
+constexpr const T&& Get(const Tuple<Ts...>&& t) noexcept {
+  static_assert(TL::Contains<TL::List<Ts...>, T>,
+                "The type T MUST be in the tuple!");
+  return detail::Get_Impl<T>(std::move(t));
 }
 //--------------------------------------------------------------------------------
 // TypeAt
@@ -180,7 +230,7 @@ struct TypeAtImpl<T, ind, true> {
 } // namespace detail
 
 template<class T, int ind>
-struct TypeAt_t : detail::TypeAtImpl<std::remove_cv_t<T>, ind> {};
+struct TypeAt_t : detail::TypeAtImpl<T, ind> {};
 
 template<class T, int ind>
 using TypeAt = typename TypeAt_t<T, ind>::type;
@@ -249,13 +299,12 @@ struct ApplyImpl<F, Tuple<Ts...>, t> {
 } // namespace detail
 
 template<template<auto> class F, auto t>
-constexpr auto Apply =
-    detail::ApplyImpl<F, std::remove_cv_t<decltype(t)>, t>::value;
-
-template<template<auto> class F, auto t>
 using Apply_t =
     typename detail::ApplyImpl<F, std::remove_cv_t<decltype(t)>, t>::type;
 
+template<template<auto> class F, auto t>
+constexpr auto Apply =
+    detail::ApplyImpl<F, std::remove_cv_t<decltype(t)>, t>::value;
 //--------------------------------------------------------------------------------
 // Filter
 //--------------------------------------------------------------------------------
@@ -304,11 +353,11 @@ struct FilterImpl<F, Tuple<Ts...>, t> {
 } // namespace detail
 
 template<template<auto> class F, auto t>
-constexpr auto Filter =
-    detail::FilterImpl<F, std::remove_cv_t<decltype(t)>, t>::value;
-
-template<template<auto> class F, auto t>
 using Filter_t =
     typename detail::FilterImpl<F, std::remove_cv_t<decltype(t)>, t>::type;
+
+template<template<auto> class F, auto t>
+constexpr auto Filter =
+    detail::FilterImpl<F, std::remove_cv_t<decltype(t)>, t>::value;
 } // namespace Values
 } // namespace ext
