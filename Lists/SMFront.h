@@ -168,7 +168,7 @@ constexpr bool hasTrivialGuardAction(T t) noexcept {
 }
 //--------------------------------------------------------------------------------
 // DSL Nodes:
-// State, StateExit, StateEnter, StateEnterExit,
+// State, StateExit, StateEntry, StateEntryExit,
 // StateEvent, StateEventGuard,
 // Event, EventGuard, EventGuardAction,
 // InternalEdge, Edge
@@ -604,7 +604,7 @@ template<class WT>
 constexpr bool isAnyState_u = isAnyState_w<WT>::value;
 //--------------------------------------------------------------------------------
 // Access State Node:
-// State, Status, OnEnterType, OnEnter, OnExitType, OnExit
+// State, Status, OnEntryType, OnEntry, OnExitType, OnExit
 // Bind<T>:: is, isSame
 //--------------------------------------------------------------------------------
 
@@ -616,13 +616,13 @@ template<class Node>
 using Status = TL::At<Node, 2>;
 
 template<class Node>
-using OnEnterW = TL::At<Node, 0>;
+using OnEntryW = TL::At<Node, 0>;
 
 template<class Node>
-using OnEnterType = typename OnEnterW<Node>::value_type;
+using OnEntryType = typename OnEntryW<Node>::value_type;
 
 template<class Node>
-constexpr auto OnEnter = OnEnterW<Node>::value;
+constexpr auto OnEntry = OnEntryW<Node>::value;
 
 template<class Node>
 using OnExitW = TL::At<Node, 3>;
@@ -650,24 +650,24 @@ namespace detail {
 // TO DO
 // checks
 template<class Node, bool isCorrect = TL::isList<Node>>
-struct isOnEnterTrivialImpl {};
+struct isOnEntryTrivialImpl {};
 
 template<class Node>
-struct isOnEnterTrivialImpl<Node, true>
-    : Bool_t<Core::areSameFunctions(OnEnter<Node>, Core::do_nothing)> {};
+struct isOnEntryTrivialImpl<Node, true>
+    : Bool_t<Core::areSameFunctions(OnEntry<Node>, Core::do_nothing)> {};
 } // namespace detail
 
 template<class Node>
-struct isOnEnterTrivial_t : detail::isOnEnterTrivialImpl<Node> {};
+struct isOnEntryTrivial_t : detail::isOnEntryTrivialImpl<Node> {};
 
 template<class Node>
-constexpr bool isOnEnterTrivial = isOnEnterTrivial_t<Node>::value;
+constexpr bool isOnEntryTrivial = isOnEntryTrivial_t<Node>::value;
 
 template<class WNode>
-struct isOnEnterTrivial_w : isOnEnterTrivial_t<typename WNode::type> {};
+struct isOnEntryTrivial_w : isOnEntryTrivial_t<typename WNode::type> {};
 
 template<class WNode>
-constexpr bool isOnEnterTrivial_u = isOnEnterTrivial_w<WNode>::value;
+constexpr bool isOnEntryTrivial_u = isOnEntryTrivial_w<WNode>::value;
 
 namespace detail {
 // TO DO

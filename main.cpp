@@ -2913,7 +2913,8 @@ void action() {
   std::cout << "Action: S<" << from << "> -> S<" << to << "> by E<" << event
             << ">\n";
 }
-
+// need to prohibit the following anonymous self transition
+// state<S<2>> / action<2, 0, 2>
 struct SmTable {
   constexpr auto operator()() const noexcept {
     return SM::transition(
@@ -3010,6 +3011,17 @@ struct E {
     std::cout << "~E<" << x << ">()\n";
   }
 };
+
+template<int x, class = std::enable_if_t<(x != 2)>>
+bool Guard(S<x>& source, const E<x>& event, S<x + 1>& target) {
+  /*do something*/
+  return true;
+}
+
+template<int x, class = std::enable_if_t<(x == 2)>>
+bool Guard(S<x>& source, const E<x>& event, S<x - 1>& target) {
+  return true;
+}
 
 static int entry_cnt = 0;
 static int exit_cnt = 0;
@@ -3216,7 +3228,7 @@ void test() {
   std::cout << "AExprList1.size = " << AL::Size<AExprList1> << '\n';
   std::cout << "AExprList.size = " << AL::Size<AExprList> << '\n';
   // PrintI<Values::MakeValue<state<S<0>>>>;
-  print<AExprList1, RenameList>();
+  // print<AExprList1, RenameList>();
   {
     using SM = SM::StateMachine<SmTable>;
     SM sm;
@@ -3228,6 +3240,139 @@ void test() {
   std::cout << "exit_cnt = " << exit_cnt << '\n';
 }
 } // namespace SM3
+
+namespace SM4 {
+using namespace ext;
+using namespace ext::SM;
+
+using RenameList =
+    TL::List<TL::List<Core::Regular, ::Reg>, TL::List<Core::Initial, ::Init>,
+             TL::List<Core::Final, ::Fin>>;
+
+template<int x>
+struct S {
+  S() {
+    std::cout << "S<" << x << ">()\n";
+  }
+  S(const S&) {
+    std::cout << "S<" << x << ">(const S&)\n";
+  }
+  S(S&&) noexcept {
+    std::cout << "S<" << x << ">(S&&) noexcept\n";
+  }
+  S& operator=(const S&) {
+    std::cout << "operator=(const S<" << x << ">&)\n";
+    return *this;
+  }
+  S& operator=(S&&) noexcept {
+    std::cout << "operator=(S<" << x << ">&&) noexcept\n";
+    return *this;
+  }
+  ~S() {
+    std::cout << "~S<" << x << ">()\n";
+  }
+};
+
+template<int x>
+struct E {
+  E() {
+    std::cout << "E<" << x << ">()\n";
+  }
+  E(const E&) {
+    std::cout << "E<" << x << ">(const E&)\n";
+  }
+  E(E&&) noexcept {
+    std::cout << "E<" << x << ">(E&&) noexcept\n";
+  }
+  E& operator=(const E&) {
+    std::cout << "operator=(const E<" << x << ">&)\n";
+    return *this;
+  }
+  E& operator=(E&&) noexcept {
+    std::cout << "operator=(E<" << x << ">&&) noexcept\n";
+    return *this;
+  }
+  ~E() {
+    std::cout << "~E<" << x << ">()\n";
+  }
+};
+
+static int entry_cnt = 0;
+static int exit_cnt = 0;
+
+template<int x>
+void on_exit() {
+  ++exit_cnt;
+  std::cout << "on_exit S<" << x << ">()\n";
+}
+template<int x>
+void on_entry() {
+  ++entry_cnt;
+  std::cout << "on_entry S<" << x << ">()\n";
+}
+template<int from, int to, int event>
+bool pass() {
+  std::cout << "Guard: S<" << from << "> -> S<" << to << "> by E<" << event
+            << ">: true\n";
+  return true;
+}
+template<int from, int to, int event>
+bool abort() {
+  std::cout << "Guard: S<" << from << "> -> S<" << to << "> by E<" << event
+            << ">: false\n";
+  return false;
+}
+template<int from, int to, int event>
+void action() {
+  std::cout << "Action: S<" << from << "> -> S<" << to << "> by E<" << event
+            << ">\n";
+}
+
+struct SmTable {
+  constexpr auto operator()() const noexcept {
+    return transition(*state<S<0>>, on_entry<0> >>= state<S<0>>,
+                      state<S<0>> >>= on_exit<0>,
+                      on_entry<0> >>= state<S<0>> >>= on_exit<0>, state<S<1>>);
+  }
+};
+
+using Data = Convert::ExtractTransitionData<SmTable>;
+using EnExList = Convert::EnExList<Data>;
+using Edges = Convert::EdgeList<Data>;
+using States = Convert::ExtractStates<Data>;
+using St = TL::Front<States>;
+
+template<class Node>
+using IsOnEntryNonTrivial =
+    Logic::Not_w<DSL::StateOp::isOnEntryTrivial_t<Node>>;
+
+using SNodes = TL::Filter<DSL::StateOp::Bind<St>::template isSame_t, EnExList>;
+using SEntryNonT = TL::Filter<IsOnEntryNonTrivial, SNodes>;
+using SJustEntryNonT = TL::Map<DSL::StateOp::OnEntryW, SEntryNonT>;
+using USJustEntryNonT = TL::NoDuplicates<SJustEntryNonT>;
+
+template<class R>
+using OnEntryList = TL::NoDuplicates<
+    TL::Map<DSL::StateOp::OnEntryW,
+            TL::Filter<IsOnEntryNonTrivial,
+                       TL::Filter<DSL::StateOp::Bind<R>::template isSame_t,
+                                  EnExList>>>>;
+
+using Empty = TL::EmptyLike<EnExList>;
+using LNoAction = TL::MakeLike<Core::NoAction, Empty>;
+
+using OnEntryActions = TL::Map<OnEntryList, States>;
+template<class List>
+using AddTrivialAction =
+    Logic::IfElse_u<TL::isEmpty<List>, Values::Type_t<Core::NoAction>,
+                    TL::Front_t<List>>;
+using OnEntryActionList1 = TL::Map<AddTrivialAction, OnEntryActions>;
+// using OnEntryActionList = TL::Join<OnEntryActionList1>;
+
+void test() {
+  print<OnEntryActionList1, RenameList>();
+}
+} // namespace SM4
 
 int main() {
   // GeneralTest::test();
@@ -3242,11 +3387,12 @@ int main() {
   // ALIfAllExistsNone::test();
   // ArgDispatch2::test();
   // Cascade::test();
-  // Edges::test();
+  Edges::test();
   // TupleTest::test();
   // TypeName::test();
-  // StateMachine::test();
-  // SM2::test();
+  StateMachine::test();
+  SM2::test();
   SM3::test();
+  SM4::test();
   return 0;
 }

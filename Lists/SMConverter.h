@@ -44,7 +44,7 @@ template<class S, auto st>
 struct PackStateInTypeImpl {
   static_assert(False<S>,
                 "The argument of PackStateInType MUST be a state from DSL: "
-                "State, StateExit, StateEnter, StateEnterExit!");
+                "State, StateExit, StateEntry, StateEntryExit!");
 };
 
 template<class F, class S, DSL::State<F, S> st>
@@ -141,11 +141,11 @@ struct ExtractTransitionData_t {
 
   static_assert(TL::isEmpty<TUnList>, "Unsupported entry of transition table!");
 
-  using StateList = TL::NoDuplicates<
+  using EnExList = TL::NoDuplicates<
       TL::ConvertToList<TL::RemoveCVRec<Apply_t<PackStateInType_t, s_data>>>>;
   using EdgeList = TL::NoDuplicates<
       TL::ConvertToList<TL::RemoveCVRec<Apply_t<PackEdgeInType_t, e_data>>>>;
-  using type = TL::List<StateList, EdgeList>;
+  using type = TL::List<EnExList, EdgeList>;
 };
 
 template<class Table>
@@ -155,17 +155,10 @@ using ExtractTransitionData = typename ExtractTransitionData_t<Table>::type;
 //--------------------------------------------------------------------------------
 
 template<class Data>
-using StateList = TL::At<Data, 0>;
+using EnExList = TL::At<Data, 0>;
 
 template<class Data>
 using EdgeList = TL::At<Data, 1>;
-
-template<class TList, bool isCorrect = TL::isList<TList>>
-struct ExtractStatesImpl {
-  static_assert(
-      TL::isList<TList>,
-      "The argument of ExtractStates MUST be a list of transition data!");
-};
 //--------------------------------------------------------------------------------
 // ExtractStates
 //--------------------------------------------------------------------------------
@@ -182,7 +175,7 @@ struct ExtractStatesImpl {
 
 template<class Data>
 struct ExtractStatesImpl<Data, true> {
-  using StList = StateList<Data>;
+  using StList = EnExList<Data>;
   using EdgeList = EdgeList<Data>;
   using StStates = TL::NoDuplicates<TL::Map<DSL::StateOp::State, StList>>;
   using EdgeSources = TL::NoDuplicates<TL::Map<DSL::EdgeOp::Source, EdgeList>>;
@@ -219,7 +212,7 @@ struct ExtractInitialStatesImpl {
 
 template<class TList>
 struct ExtractInitialStatesImpl<TList, true> {
-  using StList = StateList<TList>;
+  using StList = EnExList<TList>;
   using EdgeList = EdgeList<TList>;
 
   using InitStList = TL::NoDuplicates<TL::Map<
@@ -265,7 +258,7 @@ struct ExtractFinalStatesImpl {
 
 template<class Data>
 struct ExtractFinalStatesImpl<Data, true> {
-  using StList = StateList<Data>;
+  using StList = EnExList<Data>;
   using EdgeList = EdgeList<Data>;
 
   using FinStList = TL::NoDuplicates<TL::Map<
@@ -357,30 +350,30 @@ struct TrimEdges_w : TrimEdges_t<typename WEdges::type> {};
 template<class WEdges>
 using TrimEdges_u = typename TrimEdges_w<WEdges>::type;
 //--------------------------------------------------------------------------------
-// ExtractEnterExit
+// ExtractEntryExit
 //--------------------------------------------------------------------------------
 
 namespace detail {
-
 template<class TList, class States,
          bool isCorrect = TL::isList<TList>&& TL::isList<States>>
-struct ExtractEnterExitImpl {};
+struct ExtractEntryExitImpl {};
 
-template<class TList, class States>
-struct ExtractEnterExitImpl<TList, States, true> {
+template<class EnExList, class States>
+struct ExtractEntryExitImpl<EnExList, States, true> {
   template<class Node>
-  using IsOnEnterNonTrivial =
-      Logic::Not_w<DSL::StateOp::isOnEnterTrivial_t<Node>>;
+  using IsOnEntryNonTrivial =
+      Logic::Not_w<DSL::StateOp::isOnEntryTrivial_t<Node>>;
   template<class St>
-  using OnEnterList = TL::NoDuplicates<
-      TL::Map<DSL::StateOp::OnEnterW,
-              TL::Filter<IsOnEnterNonTrivial,
+  using OnEntryList = TL::NoDuplicates<
+      TL::Map<DSL::StateOp::OnEntryW,
+              TL::Filter<IsOnEntryNonTrivial,
                          TL::Filter<DSL::StateOp::Bind<St>::template isSame_t,
-                                    TList>>>>;
-  using Empty = TL::EmptyLike<TList>;
-  using LNoAction = TL::MakeLike<Core::NoAction, Empty>;
-
-  using OnEnterActions = TL::Map<OnEnterList, States>;
+                                    EnExList>>>>;
+  // using Empty = TL::EmptyLike<EnExList>;
+  // using LNoAction = TL::MakeLike<Core::NoAction, Empty>;
+  // TO DO
+  // Need to check that OnEntryList has atmost 1 element
+  using OnEntryActions = TL::Map<OnEntryList, States>;
 
   template<class St>
   using IsOnExitNonTrivial = Logic::Not_w<DSL::StateOp::isOnExitTrivial_t<St>>;
@@ -389,32 +382,34 @@ struct ExtractEnterExitImpl<TList, States, true> {
       TL::Map<DSL::StateOp::OnExitW,
               TL::Filter<IsOnExitNonTrivial,
                          TL::Filter<DSL::StateOp::Bind<St>::template isSame_t,
-                                    TList>>>>;
+                                    EnExList>>>>;
+  // TO DO
+  // Need to check that OnExitList has atmost 1 element
   using OnExitActions = TL::Map<OnExitList, States>;
 
   template<class List>
   using AddTrivialAction =
-      Logic::IfElse_u<TL::isEmpty<List>, TL::MakeLike_t<Core::NoAction, List>,
-                      TL::Slice_t<List, EL::List<int, 0>>>;
-  using OnEnterActionList = TL::Join<TL::Map<AddTrivialAction, OnEnterActions>>;
-  using OnExitActionList = TL::Join<TL::Map<AddTrivialAction, OnExitActions>>;
-  using type = TL::Map<TL::Join, TL::Zip<TL::Zip<OnEnterActionList, States>,
+      Logic::IfElse_u<TL::isEmpty<List>, Values::Type_t<Core::NoAction>,
+                      TL::Front_t<List>>;
+  using OnEntryActionList = TL::Map<AddTrivialAction, OnEntryActions>;
+  using OnExitActionList = TL::Map<AddTrivialAction, OnExitActions>;
+  using type = TL::Map<TL::Join, TL::Zip<TL::Zip<OnEntryActionList, States>,
                                          TL::Map<TL::List, OnExitActionList>>>;
 };
 } // namespace detail
 
 template<class TList, class States>
-struct ExtractEnterExit_t : detail::ExtractEnterExitImpl<TList, States> {};
+struct ExtractEntryExit_t : detail::ExtractEntryExitImpl<TList, States> {};
 
 template<class TList, class States>
-using ExtractEnterExit = typename ExtractEnterExit_t<TList, States>::type;
+using ExtractEntryExit = typename ExtractEntryExit_t<TList, States>::type;
 
 template<class WList, class WStates>
-struct ExtractEnterExit_w
-    : ExtractEnterExit_t<typename WList::type, typename WStates::type> {};
+struct ExtractEntryExit_w
+    : ExtractEntryExit_t<typename WList::type, typename WStates::type> {};
 
 template<class WList, class WStates>
-using TransfromStates_u = typename ExtractEnterExit_w<WList, WStates>::type;
+using ExtractEntryExit_u = typename ExtractEntryExit_w<WList, WStates>::type;
 } // namespace Convert
 } // namespace SM
 } // namespace ext

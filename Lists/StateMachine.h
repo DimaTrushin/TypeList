@@ -113,22 +113,22 @@ namespace Implementation {
 //--------------------------------------------------------------------------------
 // State Machine implementation
 //--------------------------------------------------------------------------------
-template<class Edges, class TStatesEnEx, class InitStates, class TFinalStates,
+template<class Edges, class TEnExList, class InitStates, class TFinalStates,
          class TEvents, bool isCorrect = true>
 class SM {
   /*error messages*/
 };
 
-template<class Edges, class TStatesEnEx, class InitStates, class TFinalStates,
+template<class Edges, class TEnExList, class InitStates, class TFinalStates,
          class TEvents>
-class SM<Edges, TStatesEnEx, InitStates, TFinalStates, TEvents, true> {
+class SM<Edges, TEnExList, InitStates, TFinalStates, TEvents, true> {
 public:
-  using States = TL::Map<Back::StateOp::template State, TStatesEnEx>;
+  using States = TL::Map<Back::StateOp::template State, TEnExList>;
   using Idle = Back::IdleState;
 
 private:
   using StatesExt = TL::PushFront1<Idle, States>;
-  using StatesEnEx = TL::PushFront1<Back::IdleEnEx, TStatesEnEx>;
+  using EnExListExt = TL::PushFront1<Back::IdleEnEx, TEnExList>;
   using AState = TL::Convert<StatesExt, std::variant>;
   using Self = SM;
 
@@ -237,9 +237,9 @@ private:
   bool processOnce(Event&& event) {
     assert(isRunning());
     using PEvent = std::remove_cvref_t<Event>;
-    return std::visit(
-        Visitors::ProcessOnce<Edges, StatesEnEx, AState, PEvent>(state_, event),
-        state_);
+    return std::visit(Visitors::ProcessOnce<Edges, EnExListExt, AState, PEvent>(
+                          state_, event),
+                      state_);
   }
 
   // Force move should not trigger on_entry and on_exit actions
@@ -248,7 +248,7 @@ private:
   bool forceMoveTo(State&& target) {
     using PState = std::remove_cvref_t<State>;
     std::visit(
-        Visitors::ForceMove<Edges, StatesEnEx, AState, PState>(state_, target),
+        Visitors::ForceMove<Edges, EnExListExt, AState, PState>(state_, target),
         state_);
     return true;
   }
@@ -256,14 +256,14 @@ private:
   template<class State>
   bool processAnonymousOnce() {
     using PState = std::remove_cvref_t<State>;
-    return Visitors::AnonymousTransitOnce<Edges, StatesEnEx, AState, PState>(
+    return Visitors::AnonymousTransitOnce<Edges, EnExListExt, AState, PState>(
                state_)
         .call(*std::get_if<PState>(&state_));
   }
 
   bool processAnonymousOnce() {
     return std::visit(
-        Visitors::AnonymousTransitOnce<Edges, StatesEnEx, AState, FinalStates>(
+        Visitors::AnonymousTransitOnce<Edges, EnExListExt, AState, FinalStates>(
             state_),
         state_);
   }
@@ -294,15 +294,15 @@ struct SmFromTable_t {
   using Data = Convert::ExtractTransitionData<SmTable>;
 
   using EdgeList = Convert::EdgeList<Data>;
-  using StateList = Convert::StateList<Data>;
+  using EnExList = Convert::EnExList<Data>;
   using States = Convert::ExtractStates<Data>;
   using InitStates = Convert::ExtractInitialStates<Data>;
   using FinalStates = Convert::ExtractFinalStates<Data>;
   using Events = Convert::ExtractEvents<EdgeList>;
   using Edges = Convert::TrimEdges<EdgeList>;
-  using EnExList = Convert::ExtractEnterExit<StateList, States>;
+  using EnExListT = Convert::ExtractEntryExit<EnExList, States>;
 
-  using type = SM<Edges, EnExList, InitStates, FinalStates, Events>;
+  using type = SM<Edges, EnExListT, InitStates, FinalStates, Events>;
 };
 
 template<class SmTable>
