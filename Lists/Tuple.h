@@ -50,6 +50,14 @@ struct Tuple : detail::TupleImpl<EL::MakeList<int, 0, sizeof...(Ts)>, Ts...> {
   static constexpr int size = sizeof...(Ts);
 };
 //--------------------------------------------------------------------------------
+// MakeTuple
+//--------------------------------------------------------------------------------
+
+template<class... Ts>
+constexpr Tuple<std::unwrap_ref_decay_t<Ts>...> MakeTuple(Ts&&... args) {
+  return Tuple<std::unwrap_ref_decay_t<Ts>...>(Forward<Ts>(args)...);
+}
+//--------------------------------------------------------------------------------
 // isTuple
 //--------------------------------------------------------------------------------
 
@@ -72,122 +80,6 @@ struct isTuple_w : isTuple_t<typename WT::type> {};
 
 template<class WT>
 constexpr bool isTuple_u = isTuple_w<WT>::value;
-//--------------------------------------------------------------------------------
-// Get
-//--------------------------------------------------------------------------------
-
-namespace detail {
-template<int ind, class T>
-constexpr T& Get_Impl(Node<ind, T>& t) noexcept {
-  return t.data;
-}
-
-template<int ind, class T>
-constexpr const T& Get_Impl(const Node<ind, T>& t) noexcept {
-  return t.data;
-}
-
-template<int ind, class T>
-constexpr T&& Get_Impl(Node<ind, T>&& t) noexcept {
-  return std::move(t).data;
-}
-
-template<int ind, class T>
-constexpr const T&& Get_Impl(const Node<ind, T>&& t) noexcept {
-  return std::move(t).data;
-}
-
-template<class T, int ind>
-constexpr T& Get_Impl(Node<ind, T>& t) noexcept {
-  return t.data;
-}
-
-template<class T, int ind>
-constexpr const T& Get_Impl(const Node<ind, T>& t) noexcept {
-  return t.data;
-}
-
-template<class T, int ind>
-constexpr T&& Get_Impl(Node<ind, T>&& t) noexcept {
-  return std::move(t).data;
-}
-
-template<class T, int ind>
-constexpr const T&& Get_Impl(const Node<ind, T>&& t) noexcept {
-  return std::move(t).data;
-}
-
-// Need to check whether I need these functions
-// template<int ind, class T>
-// constexpr T&& Get_Impl(Node<ind, T&&>&& t) noexcept {
-//   return std::move(t.data);
-// }
-
-// template<int ind, class T>
-// constexpr T& Get_Impl(Node<ind, T&>&& t) noexcept {
-//   return t.data;
-// }
-} // namespace detail
-
-template<int ind, class... Ts>
-constexpr auto& Get(Tuple<Ts...>& t) noexcept {
-  static_assert(0 <= ind, "The index of Get MUST be non-negative!");
-  static_assert(ind < Tuple<Ts...>::size,
-                "The index of Get MUST be in range of the Tuple!");
-  return detail::Get_Impl<ind>(t);
-}
-
-template<int ind, class... Ts>
-constexpr const auto& Get(const Tuple<Ts...>& t) noexcept {
-  static_assert(0 <= ind, "The index of Get MUST be non-negative!");
-  static_assert(ind < Tuple<Ts...>::size,
-                "The index of Get MUST be in range of the Tuple!");
-  return detail::Get_Impl<ind>(t);
-}
-
-template<int ind, class... Ts>
-constexpr auto&& Get(Tuple<Ts...>&& t) noexcept {
-  static_assert(0 <= ind, "The index of Get MUST be non-negative!");
-  static_assert(ind < Tuple<Ts...>::size,
-                "The index of Get MUST be in range of the Tuple!");
-  return detail::Get_Impl<ind>(std::move(t));
-}
-
-template<int ind, class... Ts>
-constexpr const auto&& Get(const Tuple<Ts...>&& t) noexcept {
-  static_assert(0 <= ind, "The index of Get MUST be non-negative!");
-  static_assert(ind < Tuple<Ts...>::size,
-                "The index of Get MUST be in range of the Tuple!");
-  return detail::Get_Impl<ind>(std::move(t));
-}
-
-template<class T, class... Ts>
-constexpr T& Get(Tuple<Ts...>& t) noexcept {
-  static_assert(TL::Contains<TL::List<Ts...>, T>,
-                "The type T MUST be in the tuple!");
-  return detail::Get_Impl<T>(t);
-}
-
-template<class T, class... Ts>
-constexpr const T& Get(const Tuple<Ts...>& t) noexcept {
-  static_assert(TL::Contains<TL::List<Ts...>, T>,
-                "The type T MUST be in the tuple!");
-  return detail::Get_Impl<T>(t);
-}
-
-template<class T, class... Ts>
-constexpr T&& Get(Tuple<Ts...>&& t) noexcept {
-  static_assert(TL::Contains<TL::List<Ts...>, T>,
-                "The type T MUST be in the tuple!");
-  return detail::Get_Impl<T>(std::move(t));
-}
-
-template<class T, class... Ts>
-constexpr const T&& Get(const Tuple<Ts...>&& t) noexcept {
-  static_assert(TL::Contains<TL::List<Ts...>, T>,
-                "The type T MUST be in the tuple!");
-  return detail::Get_Impl<T>(std::move(t));
-}
 //--------------------------------------------------------------------------------
 // TypeAt
 //--------------------------------------------------------------------------------
@@ -255,9 +147,115 @@ constexpr T&& Forward(std::remove_reference_t<T>&& t) noexcept {
 }
 
 template<class... Args>
-auto ForwardAsTuple(Args&&... args) {
+constexpr Tuple<Args&&...> ForwardAsTuple(Args&&... args) noexcept {
   using T = Tuple<Args&&...>;
   return T(Forward<Args>(args)...);
+}
+//--------------------------------------------------------------------------------
+// Get
+//--------------------------------------------------------------------------------
+
+namespace detail {
+template<int ind, class T>
+constexpr T& Get_Impl(Node<ind, T>& t) noexcept {
+  return t.data;
+}
+
+template<int ind, class T>
+constexpr const T& Get_Impl(const Node<ind, T>& t) noexcept {
+  return t.data;
+}
+
+template<int ind, class T>
+constexpr T&& Get_Impl(Node<ind, T>&& t) noexcept {
+  return Forward<T>(t.data);
+}
+
+template<int ind, class T>
+constexpr const T&& Get_Impl(const Node<ind, T>&& t) noexcept {
+  return Forward<const T>(t.data);
+}
+
+template<class T, int ind>
+constexpr T& Get_Impl(Node<ind, T>& t) noexcept {
+  return t.data;
+}
+
+template<class T, int ind>
+constexpr const T& Get_Impl(const Node<ind, T>& t) noexcept {
+  return t.data;
+}
+
+template<class T, int ind>
+constexpr T&& Get_Impl(Node<ind, T>&& t) noexcept {
+  return Forward<T>(t.data);
+}
+
+template<class T, int ind>
+constexpr const T&& Get_Impl(const Node<ind, T>&& t) noexcept {
+  return Forward<const T>(t.data);
+}
+} // namespace detail
+
+template<int ind, class... Ts>
+constexpr TypeAt<Tuple<Ts...>, ind>& Get(Tuple<Ts...>& t) noexcept {
+  static_assert(0 <= ind, "The index of Get MUST be non-negative!");
+  static_assert(ind < Tuple<Ts...>::size,
+                "The index of Get MUST be in range of the Tuple!");
+  return detail::Get_Impl<ind>(t);
+}
+
+template<int ind, class... Ts>
+constexpr const TypeAt<Tuple<Ts...>, ind>& Get(const Tuple<Ts...>& t) noexcept {
+  static_assert(0 <= ind, "The index of Get MUST be non-negative!");
+  static_assert(ind < Tuple<Ts...>::size,
+                "The index of Get MUST be in range of the Tuple!");
+  return detail::Get_Impl<ind>(t);
+}
+
+template<int ind, class... Ts>
+constexpr TypeAt<Tuple<Ts...>, ind>&& Get(Tuple<Ts...>&& t) noexcept {
+  static_assert(0 <= ind, "The index of Get MUST be non-negative!");
+  static_assert(ind < Tuple<Ts...>::size,
+                "The index of Get MUST be in range of the Tuple!");
+  return detail::Get_Impl<ind>(std::move(t));
+}
+
+template<int ind, class... Ts>
+constexpr const TypeAt<Tuple<Ts...>, ind>&&
+Get(const Tuple<Ts...>&& t) noexcept {
+  static_assert(0 <= ind, "The index of Get MUST be non-negative!");
+  static_assert(ind < Tuple<Ts...>::size,
+                "The index of Get MUST be in range of the Tuple!");
+  return detail::Get_Impl<ind>(std::move(t));
+}
+
+template<class T, class... Ts>
+constexpr T& Get(Tuple<Ts...>& t) noexcept {
+  static_assert(TL::Contains<TL::List<Ts...>, T>,
+                "The type T MUST be in the tuple!");
+  return detail::Get_Impl<T>(t);
+}
+
+template<class T, class... Ts>
+constexpr const T& Get(const Tuple<Ts...>& t) noexcept {
+  static_assert(TL::Contains<TL::List<Ts...>, T>,
+                "The type T MUST be in the tuple!");
+  return detail::Get_Impl<T>(t);
+}
+
+template<class T, class... Ts>
+constexpr T&& Get(Tuple<Ts...>&& t) noexcept {
+  static_assert(TL::Contains<TL::List<Ts...>, T>,
+                "The type T MUST be in the tuple!");
+  return detail::Get_Impl<T>(std::move(t));
+}
+
+template<class T, class... Ts>
+constexpr const T&& Get(const Tuple<Ts...>&& t) noexcept {
+  static_assert(TL::Contains<TL::List<Ts...>, T>,
+                "The type T MUST be in the tuple!");
+  return detail::Get_Impl<T>(std::move(t));
 }
 //--------------------------------------------------------------------------------
 // Apply
