@@ -837,7 +837,7 @@ namespace detail {
 template<class AState, class Source, class Target, class ArgList,
          class EnExList>
 struct ForceTransitionUnPack {
-  static_assert(False<AState>, "Internall Error of EdgeTransition!");
+  static_assert(False<AState>, "Internal Error of EdgeTransition!");
 };
 
 template<class AState, class Source, class Target, class... Args,
