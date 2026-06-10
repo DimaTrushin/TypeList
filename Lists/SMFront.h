@@ -204,6 +204,7 @@ template<class E, class G>
 struct EventGuard {
   template<class A>
   constexpr EventGuardAction<E, G, A> operator/(A action) const noexcept;
+
   template<class T, class ST>
   constexpr Edge<void, void, E, G, Core::TAction, T, ST>
   operator==(State<T, ST>) const noexcept {
@@ -217,6 +218,7 @@ template<class F, class S, class E, class G>
 struct StateEventGuard {
   template<class A>
   constexpr InternalEdge<F, S, E, G, A> operator/(A action) const noexcept;
+
   template<class T, class ST>
   constexpr Edge<F, S, E, G, Core::TAction, T, ST>
   operator==(State<T, ST>) const noexcept {
@@ -227,13 +229,15 @@ struct StateEventGuard {
 
 template<class F, class S, class E>
 struct StateEvent {
-  template<class G>
-  constexpr StateEventGuard<F, S, E, G> operator[](G guard) const noexcept {
-    return {guard};
-  }
-  template<class A>
-  constexpr InternalEdge<F, S, E, Core::TGuard, A>
-  operator/(A action) const noexcept;
+  // template<class G>
+  // constexpr StateEventGuard<F, S, E, G> operator[](G guard) const noexcept {
+  //   return {guard};
+  // }
+
+  // template<class A>
+  // constexpr InternalEdge<F, S, E, Core::TGuard, A>
+  // operator/(A action) const noexcept;
+
   template<class T, class ST>
   constexpr Edge<F, S, E, Core::TGuard, Core::TAction, T, ST>
   operator==(State<T, ST>) const noexcept {
@@ -251,6 +255,7 @@ struct Event {
   template<class A>
   constexpr EventGuardAction<E, Core::TGuard, A>
   operator/(A action) const noexcept;
+
   template<class T, class ST>
   constexpr Edge<void, void, E, Core::TGuard, Core::TAction, T, ST>
   operator==(State<T, ST>) const noexcept {
@@ -312,6 +317,7 @@ struct State {
   constexpr State<F, Core::Initial> operator*() const noexcept {
     return State<F, Core::Initial>{};
   }
+
   constexpr State<F, Core::Final> operator!() const noexcept {
     return State<F, Core::Final>{};
   }
@@ -327,6 +333,7 @@ struct State {
   constexpr StateEntry<F, S, En> operator<<=(En on_entry) const noexcept {
     return on_entry >>= *this;
   }
+
   template<class E, class G, class A>
   constexpr InternalEdge<F, S, E, G, A>
   operator+(EventGuardAction<E, G, A> edg) const noexcept {
@@ -343,15 +350,17 @@ struct State {
   constexpr StateEvent<F, S, E> operator+(Event<E>) const noexcept {
     return StateEvent<F, S, E>{};
   }
+
   template<class G>
   constexpr StateEventGuard<F, S, void, G> operator[](G guard) const noexcept {
     return {guard};
   }
+
   template<class A>
   constexpr InternalEdge<F, S, void, Core::TGuard, A>
   operator/(A action) const noexcept;
-  template<class T, class ST>
 
+  template<class T, class ST>
   constexpr Edge<F, S, void, Core::TGuard, Core::TAction, T, ST>
   operator==(State<T, ST>) const noexcept {
     static_assert(
@@ -359,31 +368,37 @@ struct State {
         "Cannot define anonymous transitions from a state to itself!");
     return {Core::always_true, Core::do_nothing};
   }
+
   template<class T, class ST>
   constexpr Edge<T, ST, void, Core::TGuard, Core::TAction, F, S>
   operator<=(State<T, ST> s) const noexcept {
     return s == *this;
   }
+
   template<class E>
   constexpr Edge<void, void, E, Core::TGuard, Core::TAction, F, S>
   operator<=(Event<E> s) const noexcept {
     return s == *this;
   }
+
   template<class T, class ST, class E>
   constexpr Edge<T, ST, E, Core::TGuard, Core::TAction, F, S>
   operator<=(StateEvent<T, ST, E> s) const noexcept {
     return s == *this;
   }
+
   template<class T, class ST, class E, class G>
   constexpr Edge<T, ST, E, G, Core::TAction, F, S>
   operator<=(StateEventGuard<T, ST, E, G> s) const noexcept {
     return s == *this;
   }
+
   template<class E, class G>
   constexpr Edge<void, void, E, G, Core::TAction, F, S>
   operator<=(EventGuard<E, G> s) const noexcept {
     return s == *this;
   }
+
   template<class E, class G, class A>
   constexpr Edge<void, void, E, G, A, F, S>
   operator<=(EventGuardAction<E, G, A> s) const noexcept {
@@ -391,7 +406,7 @@ struct State {
   }
 };
 
-template<class F, class Status = Core::Regular>
+template<class F>
 constexpr State<F, Core::Regular> state = {};
 
 template<class F, class S, class En,
@@ -413,16 +428,17 @@ struct InternalEdge {
   constexpr InternalEdge(Event<E>) {
     static_assert(False<E>, "Cannot define a transition without Source state!");
   }
-  constexpr InternalEdge(StateEvent<F, S, E>)
-      : guard(Core::always_true), action(Core::do_nothing) {
+  constexpr InternalEdge(StateEvent<F, S, E>) {
+    static_assert(False<E>,
+                  "Cannot define an internal transition without action!");
   }
-  constexpr InternalEdge(StateEventGuard<F, S, E, G> seg)
-      : guard(seg.guard), action(Core::do_nothing) {
+  constexpr InternalEdge(StateEventGuard<F, S, E, G>) {
+    static_assert(False<E>,
+                  "Cannot define an internal transition without action!");
   }
   constexpr InternalEdge(State<F, S>) {
-    static_assert(
-        False<F>,
-        "Cannot define an anonymous transition from a state to itself!");
+    static_assert(False<F>,
+                  "Cannot define an internal transition without action!");
   }
   template<class T, class ST>
   constexpr Edge<F, S, E, G, A, T, ST> operator==(State<T, ST>) const noexcept {
@@ -467,12 +483,13 @@ constexpr EventGuardAction<E, Core::TGuard, A>
 Event<E>::operator/(A action) const noexcept {
   return {Core::always_true, action};
 }
-template<class F, class S, class E>
-template<class A>
-constexpr InternalEdge<F, S, E, Core::TGuard, A>
-StateEvent<F, S, E>::operator/(A action) const noexcept {
-  return {Core::always_true, action};
-}
+
+// template<class F, class S, class E>
+// template<class A>
+// constexpr InternalEdge<F, S, E, Core::TGuard, A>
+// StateEvent<F, S, E>::operator/(A action) const noexcept {
+//   return {Core::always_true, action};
+// }
 
 template<class F, class S, class E, class G>
 template<class A>
@@ -557,20 +574,20 @@ template<class F, class S, class Ex>
 struct isStateExitImpl<StateExit<F, S, Ex>> : Bool_t<true> {};
 
 template<class T>
-struct isStateEnterImpl : Bool_t<false> {};
+struct isStateEntryImpl : Bool_t<false> {};
 
 template<class F, class S, class En>
-struct isStateEnterImpl<StateEntry<F, S, En>> : Bool_t<true> {};
+struct isStateEntryImpl<StateEntry<F, S, En>> : Bool_t<true> {};
 
 template<class T>
-struct isStateEnterExit : Bool_t<false> {};
+struct isStateEntryExitImpl : Bool_t<false> {};
 
 template<class F, class S, class En, class Ex>
-struct isStateEnterExit<StateEntryExit<F, S, En, Ex>> : Bool_t<true> {};
+struct isStateEntryExitImpl<StateEntryExit<F, S, En, Ex>> : Bool_t<true> {};
 
 template<class T>
 struct isAnyStateImpl : Or_w<isStateImpl<T>, isStateExitImpl<T>,
-                             isStateEnterImpl<T>, isStateEnterExit<T>> {};
+                             isStateEntryImpl<T>, isStateEntryExitImpl<T>> {};
 
 } // namespace detail
 
