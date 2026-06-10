@@ -1,8 +1,7 @@
 #pragma once
 #include "Lists.h"
 #include "Signature.h"
-
-#include <tuple>
+#include "Tuple.h"
 
 namespace ext {
 namespace Fun {
@@ -17,7 +16,7 @@ template<template<class U, U...> class TList, int... Es>
 struct Call_impl<TList<int, Es...>> {
   template<class F, class T>
   static auto exec(F&& f, T&& data) {
-    return std::forward<F>(f)(std::get<Es>(std::forward<T>(data))...);
+    return std::forward<F>(f)(Values::Get<Es>(std::forward<T>(data))...);
   }
 };
 
@@ -49,8 +48,10 @@ constexpr auto auto_call(F&& f, Args&&... args) {
   static_assert(!EL::Contains<EIndList, -1>,
                 "The types of the arguments of the first argument of auto_call "
                 "MUST be among the types of the arguments of auto_call!");
+  using Values::ForwardAsTuple;
+
   return detail::Call_impl<EIndList>::exec(
-      std::forward<F>(f), std::forward_as_tuple(std::forward<Args>(args)...));
+      std::forward<F>(f), ForwardAsTuple(std::forward<Args>(args)...));
 }
 //--------------------------------------------------------------------------------
 // Dispatcher
@@ -60,11 +61,11 @@ template<class... Ts>
 struct Dispatcher {
   using List = TL::List<Ts...>;
   using CleanList = detail::RemoveRefCV<List>;
-  using Tuple = TL::Convert<CleanList, std::tuple>;
+  using Tuple = TL::Convert<CleanList, Values::Tuple>;
   static_assert(TL::Size<CleanList> == TL::Size<TL::NoDuplicates<CleanList>>,
                 "The data in Dispatcher MUST be of different type!");
 
-  Dispatcher(Ts&&... args) : data(std::make_tuple(std::move(args)...)) {
+  Dispatcher(Ts&&... args) : data(std::move(args)...) {
   }
 
   template<class F>
