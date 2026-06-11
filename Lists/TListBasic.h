@@ -2229,28 +2229,17 @@ struct PairSetImpl {
 template<class TList>
 struct PairSetImpl<TList, true> {
 private:
-  template<class List>
-  struct PairSetNonEmpty_t {
-  private:
-    using TailPairs = PairSet<PopFront<List>>;
-
+  template<class T>
+  struct Bind {
     template<class U>
-    using AddHeadFront = Prepend1<Front<List>, U>;
-
-    using HeadListPairs = Map<AddHeadFront, Split<List>>;
-
-    template<class U>
-    using AddHeadBack = Append<U, Front<List>>;
-
-    using TailHeadPairs = Map<AddHeadBack, Split<PopFront<List>>>;
-
-  public:
-    using type = Merge2<Merge2<HeadListPairs, TailHeadPairs>, TailPairs>;
+    using PairWithT = TL::MakeLike<T, U, TList>;
+    using type = TL::Map<PairWithT, TList>;
   };
+  template<class T>
+  using AllPairsWith = typename Bind<T>::type;
 
 public:
-  using type =
-      IfElse_u<isEmpty<TList>, EmptyLike_t<TList>, PairSetNonEmpty_t<TList>>;
+  using type = TL::Map<AllPairsWith, TList>;
 };
 } // namespace detail
 //--------------------------------------------------------------------------------
