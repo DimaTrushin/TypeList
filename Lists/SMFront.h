@@ -728,10 +728,23 @@ template<class Edge>
 constexpr auto Action = ActionW<Edge>::value;
 
 template<class Edge>
-using Target = TL::At<Edge, 5>;
+using Target =
+    IfElse<areSame2<TL::At<Edge, 5>, void>, Source<Edge>, TL::At<Edge, 5>>;
 
 template<class Edge>
 using TargetStatus = TL::At<Edge, 6>;
+
+template<class Edge>
+struct isInternal_t : areSame2_t<TL::At<Edge, 5>, void> {};
+
+template<class Edge>
+constexpr bool isInternal = isInternal_t<Edge>::value;
+
+template<class Edge>
+constexpr bool isAnonymous = areSame2<Event<Edge>, void>;
+
+template<class Edge>
+struct isAnonymous_t : Bool_t<isAnonymous<Edge>> {};
 
 template<class T>
 struct Bind {

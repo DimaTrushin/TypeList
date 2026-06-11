@@ -179,9 +179,7 @@ struct ExtractStatesImpl<Data, true> {
   using EdgeList = EdgeList<Data>;
   using StStates = TL::NoDuplicates<TL::Map<DSL::StateOp::State, StList>>;
   using EdgeSources = TL::NoDuplicates<TL::Map<DSL::EdgeOp::Source, EdgeList>>;
-  using EdgeTargets =
-      TL::EraseAll<TL::NoDuplicates<TL::Map<DSL::EdgeOp::Target, EdgeList>>,
-                   void>;
+  using EdgeTargets = TL::NoDuplicates<TL::Map<DSL::EdgeOp::Target, EdgeList>>;
   using type = TL::NoDuplicates<TL::Merge<StStates, EdgeSources, EdgeTargets>>;
 };
 } // namespace detail
