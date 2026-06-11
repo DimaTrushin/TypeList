@@ -5,6 +5,8 @@
 #include "SMCore.h"
 #include "Signature.h"
 
+#include "Print.h"
+
 #include <cassert>
 #include <variant>
 
@@ -829,33 +831,29 @@ using RemoveSimilarFrom_u =
 //--------------------------------------------------------------------------------
 
 namespace detail {
-template<class AState, class Source, class Target, class EnExList,
-         class ArgList>
+template<class AState, class Source, class Target, class EnExList>
 struct ForceTransitionImpl;
 } // namespace detail
 
-template<class AState, class Source, class Target, class EnExList,
-         class ArgList = TL::List<>>
+template<class AState, class Source, class Target, class EnExList>
 constexpr auto ForceTransition =
-    detail::ForceTransitionImpl<AState, Source, Target, EnExList,
-                                ArgList>::value;
+    detail::ForceTransitionImpl<AState, Source, Target, EnExList>::value;
 
 namespace detail {
-template<class AState, class Source, class Target, class EnExList,
-         class ArgList>
+template<class AState, class Source, class Target, class SourceNode,
+         class TargetNode, class ArgList>
 struct ForceTransitionUnPack {
   static_assert(False<AState>, "Internal Error of EdgeTransition!");
 };
 
-template<class AState, class Source, class Target, class EnExList,
-         class... Args, template<class...> class List>
-struct ForceTransitionUnPack<AState, Source, Target, EnExList, List<Args&...>> {
-  using SourceExit = void;
-  using TargetEntry = void;
-  using SourceNode = TL::Front<
-      TL::Filter<StateOp::Bind<Source>::template isSimilar_t, EnExList>>;
-  using TargetNode = TL::Front<
-      TL::Filter<StateOp::Bind<Target>::template isSimilar_t, EnExList>>;
+template<class AState, class Source, class Target, class SourceNode,
+         class TargetNode, class... Args, template<class...> class List>
+struct ForceTransitionUnPack<AState, Source, Target, SourceNode, TargetNode,
+                             List<Args&...>> {
+  static_assert(areSame2<Source, std::remove_cvref_t<Source>>,
+                "Not normalized Source!");
+  static_assert(areSame2<Target, std::remove_cvref_t<Target>>,
+                "Not normalized Target!");
   static constexpr auto on_exit = StateOp::OnExit<SourceNode>;
   static constexpr auto on_entry = StateOp::OnEntry<TargetNode>;
 
@@ -869,11 +867,27 @@ struct ForceTransitionUnPack<AState, Source, Target, EnExList, List<Args&...>> {
   }
 };
 
-template<class AState, class Source, class Target, class EnExList,
-         class ArgList>
+template<class AState, class Source, class Target, class EnExList>
 struct ForceTransitionImpl {
+  static_assert(areSame2<Source, std::remove_cvref_t<Source>>,
+                "Not normalized Source!");
+  static_assert(areSame2<Target, std::remove_cvref_t<Target>>,
+                "Not normalized Target!");
+  using SourceNode =
+      TL::Front<TL::Filter<StateOp::Bind<Source>::template isSame_t, EnExList>>;
+  using TargetNode =
+      TL::Front<TL::Filter<StateOp::Bind<Target>::template isSame_t, EnExList>>;
+
+  using ExitArgs = Fun::ArgsOf<StateOp::OnExitType<SourceNode>>;
+  using EntryArgs = Fun::ArgsOf<StateOp::OnEntryType<TargetNode>>;
+  using Args = TL::NoDuplicates<TL::Merge2<ExitArgs, EntryArgs>>;
+
+  using Refs = MakeNonConstLRef<Args>;
+  using RefsNoStates = RemoveSimilarFrom<Refs, TL::List<Source, Target>>;
+
   static constexpr auto value =
-      ForceTransitionUnPack<AState, Source, Target, EnExList, ArgList>::exec;
+      ForceTransitionUnPack<AState, Source, Target, SourceNode, TargetNode,
+                            RefsNoStates>::exec;
   using value_type = Values::TypeOf<value>;
 };
 } // namespace detail
@@ -925,32 +939,23 @@ struct EdgeTransitionUnPack<AState, Edge, List<Args&...>, SourceExit,
 
   static constexpr auto on_exit = SourceExit::value;
   static constexpr auto on_entry = TargetEntry::value;
-  static constexpr bool isSelfTransition = EdgeOp::isInternal<Edge>;
-  static constexpr bool isLoop = areSame2<Source, Target> || isSelfTransition;
+  static constexpr bool isInternal = EdgeOp::isInternal<Edge>;
 
   static bool exec(AState& current, Args&... args) {
     assert(std::get_if<Source>(&current));
     Source& source = *std::get_if<Source>(&current);
     if (!Fun::auto_call(guard, source, args...))
       return false;
-    if constexpr (!isLoop) {
+    if constexpr (!isInternal) {
       Target target;
       Fun::auto_call(on_exit, source, args...);
       Fun::auto_call(action, source, target, args...);
       Fun::auto_call(on_entry, target, args...);
       current = std::move(target);
-      return true;
-    } else if constexpr (!isSelfTransition) {
-      // Loop
-      Fun::auto_call(on_exit, source, args...);
-      Fun::auto_call(action, source, args...);
-      Fun::auto_call(on_entry, source, args...);
-      return true;
     } else {
-      // SelfTranstion
       Fun::auto_call(action, source, args...);
-      return true;
     }
+    return true;
   }
 };
 
@@ -1023,7 +1028,7 @@ struct TransitionFromImpl {
       TL::Filter<StateOp::Bind<States>::template Contains_t, StatesEnEx>;
 
   using Args = ExtractAllArgs<EdgesOut, EnExFromList>;
-  using Refs = detail::MakeNonConstLRef<Args>;
+  using Refs = MakeNonConstLRef<Args>;
   using RefsNoStates = RemoveSimilarFrom<Refs, States>;
   static constexpr bool isAnonymous = areSame2<Event, void>;
 
