@@ -208,22 +208,26 @@ public:
 
   template<class Event>
   static constexpr bool acceptEvent() noexcept {
-    return Back::ContainsSimilar<Events, Event>;
+    using PEvent = std::remove_cvref_t<Event>;
+    return TL::Contains<Events, PEvent>;
   }
 
   template<class State>
   static constexpr bool isValidState() noexcept {
-    return Back::ContainsSimilar<States, State>;
+    using PState = std::remove_cvref_t<State>;
+    return TL::Contains<States, PState>;
   }
 
   template<class State>
   static constexpr bool isFinalState() noexcept {
-    return Back::ContainsSimilar<FinalStates, State>;
+    using PState = std::remove_cvref_t<State>;
+    return TL::Contains<FinalStates, PState>;
   }
 
   template<class State>
   static constexpr bool isInitialState() noexcept {
-    return Back::areSimilar<Initial, State>;
+    using PState = std::remove_cvref_t<State>;
+    return areSame2<Initial, PState>;
   }
 
 private:

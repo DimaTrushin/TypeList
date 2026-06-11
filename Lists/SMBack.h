@@ -60,54 +60,54 @@ namespace Back {
 // areSimilar
 //--------------------------------------------------------------------------------
 
-template<class T, class U>
-struct areSimilar_t
-    : areSame2_t<std::remove_cvref_t<T>, std::remove_cvref_t<U>> {};
+// template<class T, class U>
+// struct areSimilar_t
+//     : areSame2_t<std::remove_cvref_t<T>, std::remove_cvref_t<U>> {};
 
-template<class T, class U>
-constexpr bool areSimilar = areSimilar_t<T, U>::value;
+// template<class T, class U>
+// constexpr bool areSimilar = areSimilar_t<T, U>::value;
 
-template<class WT, class WU>
-struct areSimilar_w : areSimilar_t<typename WT::type, typename WU::type> {};
+// template<class WT, class WU>
+// struct areSimilar_w : areSimilar_t<typename WT::type, typename WU::type> {};
 
-template<class WT, class WU>
-constexpr bool areSimilar_u = areSimilar_w<WT, WU>::value;
+// template<class WT, class WU>
+// constexpr bool areSimilar_u = areSimilar_w<WT, WU>::value;
 //--------------------------------------------------------------------------------
 // ContainsSimilar
 //--------------------------------------------------------------------------------
 
-namespace detail {
-template<class TList, class T, bool isCorrect = TL::isList<TList>>
-struct ContainsSimilarImpl {
-  static_assert(TL::isList<TList>,
-                "The first argument of ConainsSimilar MUST be a type list!");
-};
+// namespace detail {
+// template<class TList, class T, bool isCorrect = TL::isList<TList>>
+// struct ContainsSimilarImpl {
+//   static_assert(TL::isList<TList>,
+//                 "The first argument of ConainsSimilar MUST be a type list!");
+// };
 
-template<class TList, class T>
-struct ContainsSimilarImpl<TList, T, true> {
-  template<class V>
-  struct Bind {
-    template<class U>
-    struct isSimilarToV : areSimilar_t<V, U> {};
-  };
-  using value_type = bool;
-  static constexpr value_type value =
-      TL::ifExists<Bind<T>::template isSimilarToV, TList>;
-};
-} // namespace detail
+// template<class TList, class T>
+// struct ContainsSimilarImpl<TList, T, true> {
+//   template<class V>
+//   struct Bind {
+//     template<class U>
+//     struct isSimilarToV : areSimilar_t<V, U> {};
+//   };
+//   using value_type = bool;
+//   static constexpr value_type value =
+//       TL::ifExists<Bind<T>::template isSimilarToV, TList>;
+// };
+// } // namespace detail
 
-template<class TList, class T>
-struct ContainsSimilar_t : detail::ContainsSimilarImpl<TList, T> {};
+// template<class TList, class T>
+// struct ContainsSimilar_t : detail::ContainsSimilarImpl<TList, T> {};
 
-template<class TList, class T>
-constexpr bool ContainsSimilar = ContainsSimilar_t<TList, T>::value;
+// template<class TList, class T>
+// constexpr bool ContainsSimilar = ContainsSimilar_t<TList, T>::value;
 
-template<class WList, class WT>
-struct ContainsSimilar_w
-    : ContainsSimilar_t<typename WList::type, typename WT::type> {};
+// template<class WList, class WT>
+// struct ContainsSimilar_w
+//     : ContainsSimilar_t<typename WList::type, typename WT::type> {};
 
-template<class WList, class WT>
-constexpr bool ContainsSimilar_u = ContainsSimilar_w<WList, WT>::value;
+// template<class WList, class WT>
+// constexpr bool ContainsSimilar_u = ContainsSimilar_w<WList, WT>::value;
 //--------------------------------------------------------------------------------
 // Access EnExList Node:
 // OnEntry, State, OnExit
@@ -176,20 +176,20 @@ struct Bind {
   template<class Node>
   static constexpr bool isSame = isSame_t<Node>::value;
 
-  template<class Node>
-  using isSimilar_t = areSimilar_t<T, State<Node>>;
-  template<class Node>
-  static constexpr bool isSimilar = isSimilar_t<Node>::value;
+  // template<class Node>
+  // using isSimilar_t = areSimilar_t<T, State<Node>>;
+  // template<class Node>
+  // static constexpr bool isSimilar = isSimilar_t<Node>::value;
 
   template<class Node>
   using Contains_t = TL::Contains_t<T, std::remove_cv_t<State<Node>>>;
   template<class Node>
   static constexpr bool Contains = Contains_t<Node>::value;
 
-  template<class Node>
-  using ContainsSimilar_t = Back::ContainsSimilar_t<T, State<Node>>;
-  template<class Node>
-  static constexpr bool ContainsSimilar = ContainsSimilar_t<Node>::value;
+  // template<class Node>
+  // using ContainsSimilar_t = Back::ContainsSimilar_t<T, State<Node>>;
+  // template<class Node>
+  // static constexpr bool ContainsSimilar = ContainsSimilar_t<Node>::value;
 };
 } // namespace StateOp
 //--------------------------------------------------------------------------------
@@ -260,7 +260,7 @@ template<class Edge>
 constexpr bool isInternal = isInternal_t<Edge>::value;
 
 template<class Edge>
-constexpr bool isAnonymous = areSimilar<Event<Edge>, void>;
+constexpr bool isAnonymous = areSame2<Event<Edge>, void>;
 
 template<class Edge>
 struct isAnonymous_t : Bool_t<isAnonymous<Edge>> {};
@@ -272,30 +272,30 @@ struct Bind {
   template<class Edge>
   static constexpr bool isSourceSame = isSourceSame_t<Edge>::value;
 
-  template<class Edge>
-  using isSourceSimilar_t = areSimilar_t<T, Source<Edge>>;
-  template<class Edge>
-  static constexpr bool isSourceSimilar = isSourceSimilar_t<Edge>::value;
+  // template<class Edge>
+  // using isSourceSimilar_t = areSimilar_t<T, Source<Edge>>;
+  // template<class Edge>
+  // static constexpr bool isSourceSimilar = isSourceSimilar_t<Edge>::value;
 
   template<class Edge>
   using isTargetSame_t = Logic::areSame2_t<T, std::remove_cv_t<Target<Edge>>>;
   template<class Edge>
   static constexpr bool isTargetSame = isTargetSame_t<Edge>::value;
 
-  template<class Edge>
-  using isTargetSimilar_t = areSimilar_t<T, Target<Edge>>;
-  template<class Edge>
-  static constexpr bool isTargetSimilar = isTargetSimilar_t<Edge>::value;
+  // template<class Edge>
+  // using isTargetSimilar_t = areSimilar_t<T, Target<Edge>>;
+  // template<class Edge>
+  // static constexpr bool isTargetSimilar = isTargetSimilar_t<Edge>::value;
 
   template<class Edge>
   using isEventSame_t = Logic::areSame2_t<T, std::remove_cv_t<Event<Edge>>>;
   template<class Edge>
   static constexpr bool isEventSame = isEventSame_t<Edge>::value;
 
-  template<class Edge>
-  using isEventSimilar_t = areSimilar_t<T, Source<Edge>>;
-  template<class Edge>
-  static constexpr bool isEventSimilar = isEventSimilar_t<Edge>::value;
+  // template<class Edge>
+  // using isEventSimilar_t = areSimilar_t<T, Source<Edge>>;
+  // template<class Edge>
+  // static constexpr bool isEventSimilar = isEventSimilar_t<Edge>::value;
 };
 } // namespace EdgeOp
 //--------------------------------------------------------------------------------
@@ -792,40 +792,40 @@ using ExtractAllArgRefs_u =
 // RemoveSimilarTo, RemoveSimilarFrom
 //--------------------------------------------------------------------------------
 
-template<class ArgList, class State>
-struct RemoveSimilarTo_t {
-  template<class T>
-  using IsSimilarToState = areSimilar_t<T, State>;
-  using type = TL::EraseAllIf<IsSimilarToState, ArgList>;
-};
+// template<class ArgList, class State>
+// struct RemoveSimilarTo_t {
+//   template<class T>
+//   using IsSimilarToState = areSimilar_t<T, State>;
+//   using type = TL::EraseAllIf<IsSimilarToState, ArgList>;
+// };
 
-template<class ArgList, class State>
-using RemoveSimilarTo = typename RemoveSimilarTo_t<ArgList, State>::type;
+// template<class ArgList, class State>
+// using RemoveSimilarTo = typename RemoveSimilarTo_t<ArgList, State>::type;
 
-template<class WArgList, class WState>
-struct RemoveSimilarTo_w
-    : RemoveSimilarTo_t<typename WArgList::type, typename WState::type> {};
+// template<class WArgList, class WState>
+// struct RemoveSimilarTo_w
+//     : RemoveSimilarTo_t<typename WArgList::type, typename WState::type> {};
 
-template<class WArgList, class WState>
-using RemoveSimilarTo_u = typename RemoveSimilarTo_w<WArgList, WState>::type;
+// template<class WArgList, class WState>
+// using RemoveSimilarTo_u = typename RemoveSimilarTo_w<WArgList, WState>::type;
 
-template<class ArgList, class SList>
-struct RemoveSimilarFrom_t {
-  template<class T>
-  using ContainsSimilar = ContainsSimilar_t<SList, T>;
-  using type = TL::EraseAllIf<ContainsSimilar, ArgList>;
-};
+// template<class ArgList, class SList>
+// struct RemoveSimilarFrom_t {
+//   template<class T>
+//   using ContainsSimilar = ContainsSimilar_t<SList, T>;
+//   using type = TL::EraseAllIf<ContainsSimilar, ArgList>;
+// };
 
-template<class ArgList, class SList>
-using RemoveSimilarFrom = typename RemoveSimilarFrom_t<ArgList, SList>::type;
+// template<class ArgList, class SList>
+// using RemoveSimilarFrom = typename RemoveSimilarFrom_t<ArgList, SList>::type;
 
-template<class WArgList, class WSList>
-struct RemoveSimilarFrom_w
-    : RemoveSimilarFrom_t<typename WArgList::type, typename WSList::type> {};
+// template<class WArgList, class WSList>
+// struct RemoveSimilarFrom_w
+//     : RemoveSimilarFrom_t<typename WArgList::type, typename WSList::type> {};
 
-template<class WArgList, class WSList>
-using RemoveSimilarFrom_u =
-    typename RemoveSimilarFrom_w<WArgList, WSList>::type;
+// template<class WArgList, class WSList>
+// using RemoveSimilarFrom_u =
+//     typename RemoveSimilarFrom_w<WArgList, WSList>::type;
 //--------------------------------------------------------------------------------
 // Force Transition
 //--------------------------------------------------------------------------------
@@ -883,7 +883,7 @@ struct ForceTransitionImpl {
   using Args = TL::NoDuplicates<TL::Merge2<ExitArgs, EntryArgs>>;
 
   using Refs = MakeNonConstLRef<Args>;
-  using RefsNoStates = RemoveSimilarFrom<Refs, TL::List<Source, Target>>;
+  using RefsNoStates = TL::Diff<Refs, TL::List<Source&, Target&>>;
 
   static constexpr auto value =
       ForceTransitionUnPack<AState, Source, Target, SourceNode, TargetNode,
@@ -1029,7 +1029,7 @@ struct TransitionFromImpl {
 
   using Args = ExtractAllArgs<EdgesOut, EnExFromList>;
   using Refs = MakeNonConstLRef<Args>;
-  using RefsNoStates = RemoveSimilarFrom<Refs, States>;
+  using RefsNoStates = TL::Diff<Refs, MakeNonConstLRef<States>>;
   static constexpr bool isAnonymous = areSame2<Event, void>;
 
   using ArgList =
