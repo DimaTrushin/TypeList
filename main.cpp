@@ -3370,7 +3370,7 @@ using OnEntryActionList1 = TL::Map<AddTrivialAction, OnEntryActions>;
 // using OnEntryActionList = TL::Join<OnEntryActionList1>;
 
 void test() {
-  print<OnEntryActionList1, RenameList>();
+  // print<OnEntryActionList1, RenameList>();
 }
 } // namespace SM4
 

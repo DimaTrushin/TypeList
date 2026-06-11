@@ -107,7 +107,7 @@ struct ContainsSimilar_w
 template<class WList, class WT>
 constexpr bool ContainsSimilar_u = ContainsSimilar_w<WList, WT>::value;
 //--------------------------------------------------------------------------------
-// Access StateEnEx Node:
+// Access EnExList Node:
 // OnEntry, State, OnExit
 //--------------------------------------------------------------------------------
 
@@ -294,16 +294,16 @@ struct Bind {
 //--------------------------------------------------------------------------------
 
 namespace detail {
-template<class StateEnEx>
+template<class EnExList>
 struct isEnExImpl {
-  using IsList = TL::isList_t<StateEnEx>;
-  using IsCorrectSize = isEqual_w<TL::Size_t<StateEnEx>, Int_t<3>>;
+  using IsList = TL::isList_t<EnExList>;
+  using IsCorrectSize = isEqual_w<TL::Size_t<EnExList>, Int_t<3>>;
   using IsOnEntryCorrect =
-      And_w<Values::isValue_w<StateOp::OnEntryW<StateEnEx>>,
-            Fun::isUniquelyCallable_w<StateOp::OnEntryType_t<StateEnEx>>>;
+      And_w<Values::isValue_w<StateOp::OnEntryW<EnExList>>,
+            Fun::isUniquelyCallable_w<StateOp::OnEntryType_t<EnExList>>>;
   using IsOnExitCorrect =
-      And_w<Values::isValue_w<StateOp::OnExitW<StateEnEx>>,
-            Fun::isUniquelyCallable_w<StateOp::OnExitType_t<StateEnEx>>>;
+      And_w<Values::isValue_w<StateOp::OnExitW<EnExList>>,
+            Fun::isUniquelyCallable_w<StateOp::OnExitType_t<EnExList>>>;
   using IsCorrect =
       And_w<IsList, IsCorrectSize, IsOnEntryCorrect, IsOnExitCorrect>;
   using value_type = bool;
@@ -311,17 +311,17 @@ struct isEnExImpl {
 };
 } // namespace detail
 
-template<class StateEnEx>
-struct isEnEx_t : detail::isEnExImpl<StateEnEx> {};
+template<class EnExList>
+struct isEnEx_t : detail::isEnExImpl<EnExList> {};
 
-template<class StateEnEx>
-constexpr bool isEnEx = isEnEx_t<StateEnEx>::value;
+template<class EnExList>
+constexpr bool isEnEx = isEnEx_t<EnExList>::value;
 
-template<class WStateEnEx>
-struct isEnEx_w : isEnEx_t<typename WStateEnEx::type> {};
+template<class WEnExList>
+struct isEnEx_w : isEnEx_t<typename WEnExList::type> {};
 
-template<class WStateEnEx>
-constexpr bool isEnEx_u = isEnEx_w<WStateEnEx>::value;
+template<class WEnExList>
+constexpr bool isEnEx_u = isEnEx_w<WEnExList>::value;
 
 template<class TList>
 struct isEnExList_t : TL::ifAll_t<isEnEx_t, TList> {};
@@ -397,9 +397,9 @@ struct ExtractStatesImpl {
 
 template<class Edges, class StatesEnEx>
 struct ExtractStatesImpl<Edges, StatesEnEx, true> {
-  using States = TL::Map<StateOp::template State, StatesEnEx>;
-  using Sources = TL::Map<EdgeOp::template Source, Edges>;
-  using Targets = TL::Map<EdgeOp::template Target, Edges>;
+  using States = TL::Map<StateOp::State, StatesEnEx>;
+  using Sources = TL::Map<EdgeOp::Source, Edges>;
+  using Targets = TL::Map<EdgeOp::Target, Edges>;
   using type = TL::NoDuplicates<
       TL::Map<std::remove_cvref_t, TL::Merge<States, Sources, Targets>>>;
 };
@@ -822,27 +822,27 @@ using RemoveSimilarFrom_u =
 //--------------------------------------------------------------------------------
 
 namespace detail {
-template<class AState, class Source, class Target, class ArgList,
-         class EnExList>
+template<class AState, class Source, class Target, class EnExList,
+         class ArgList>
 struct ForceTransitionImpl;
-}
+} // namespace detail
 
-template<class AState, class Source, class Target, class ArgList,
-         class EnExList>
+template<class AState, class Source, class Target, class EnExList,
+         class ArgList = TL::List<>>
 constexpr auto ForceTransition =
-    detail::ForceTransitionImpl<AState, Source, Target, ArgList,
-                                EnExList>::value;
+    detail::ForceTransitionImpl<AState, Source, Target, EnExList,
+                                ArgList>::value;
 
 namespace detail {
-template<class AState, class Source, class Target, class ArgList,
-         class EnExList>
+template<class AState, class Source, class Target, class EnExList,
+         class ArgList>
 struct ForceTransitionUnPack {
   static_assert(False<AState>, "Internal Error of EdgeTransition!");
 };
 
-template<class AState, class Source, class Target, class... Args,
-         template<class...> class List, class EnExList>
-struct ForceTransitionUnPack<AState, Source, Target, List<Args&...>, EnExList> {
+template<class AState, class Source, class Target, class EnExList,
+         class... Args, template<class...> class List>
+struct ForceTransitionUnPack<AState, Source, Target, EnExList, List<Args&...>> {
   using SourceExit = void;
   using TargetEntry = void;
   using SourceNode = TL::Front<
@@ -862,11 +862,11 @@ struct ForceTransitionUnPack<AState, Source, Target, List<Args&...>, EnExList> {
   }
 };
 
-template<class AState, class Source, class Target, class ArgList,
-         class EnExList>
+template<class AState, class Source, class Target, class EnExList,
+         class ArgList>
 struct ForceTransitionImpl {
   static constexpr auto value =
-      ForceTransitionUnPack<AState, Source, Target, ArgList, EnExList>::exec;
+      ForceTransitionUnPack<AState, Source, Target, EnExList, ArgList>::exec;
   using value_type = Values::TypeOf<value>;
 };
 } // namespace detail
@@ -878,13 +878,18 @@ namespace detail {
 template<class AState, class Edge, class ArgList, class SourceExit,
          class TargetEntry>
 struct EdgeTransitionImpl;
-}
+} // namespace detail
+
+template<class AState, class Edge, class ArgList, class SourceExit,
+         class TargetEntry>
+struct EdgeTransition_t : detail::EdgeTransitionImpl<AState, Edge, ArgList,
+                                                     SourceExit, TargetEntry> {
+};
 
 template<class AState, class Edge, class ArgList, class SourceExit,
          class TargetEntry>
 constexpr auto EdgeTransition =
-    detail::EdgeTransitionImpl<AState, Edge, ArgList, SourceExit,
-                               TargetEntry>::value;
+    EdgeTransition_t<AState, Edge, ArgList, SourceExit, TargetEntry>::value;
 
 namespace detail {
 template<class AState, class Edge, class ArgList, class SourceExit,
@@ -900,6 +905,12 @@ struct EdgeTransitionUnPack<AState, Edge, List<Args&...>, SourceExit,
   using Source = EdgeOp::Source<Edge>;
   using Target = EdgeOp::Target<Edge>;
   using Event = EdgeOp::Event<Edge>;
+  static_assert(areSame2<Source, std::remove_cvref_t<Source>>,
+                "Not normalized Source!");
+  static_assert(areSame2<Target, std::remove_cvref_t<Target>>,
+                "Not normalized Target!");
+  static_assert(areSame2<Event, std::remove_cvref_t<Event>>,
+                "Not normalized Event!");
   using GuardType = EdgeOp::GuardType<Edge>;
   static constexpr auto guard = EdgeOp::Guard<Edge>;
   using ActionType = EdgeOp::ActionType<Edge>;
@@ -907,8 +918,8 @@ struct EdgeTransitionUnPack<AState, Edge, List<Args&...>, SourceExit,
 
   static constexpr auto on_exit = SourceExit::value;
   static constexpr auto on_entry = TargetEntry::value;
-  static constexpr bool isSelfTransition = areSimilar<Target, void>;
-  static constexpr bool isLoop = areSimilar<Source, Target> || isSelfTransition;
+  static constexpr bool isSelfTransition = areSame2<Target, void>;
+  static constexpr bool isLoop = areSame2<Source, Target> || isSelfTransition;
 
   static bool exec(AState& current, Args&... args) {
     assert(std::get_if<Source>(&current));
@@ -953,7 +964,7 @@ namespace detail {
 template<class AState, class Source, class Event, class Edges,
          class AStatesEnEx>
 struct TransitionFromImpl;
-}
+} // namespace detail
 
 template<class AState, class Source, class Event, class Edges, class StatesEnEx>
 constexpr auto TransitionFrom =
@@ -972,27 +983,24 @@ struct TransitionFromUnPack<AState, Source, TList<Args&...>, EdgesOut,
                             EnExList> {
   using ArgList = TList<Args&...>;
 
-  template<class Edge>
   using EdgeSourceEnExList =
       TL::Filter<StateOp::Bind<Source>::template isSame_t, EnExList>;
+  using SourceExit = StateOp::OnExitW<TL::Front<EdgeSourceEnExList>>;
+
   template<class Edge>
-  using SourceExit = Logic::IfElse_u<
-      TL::isEmpty<EdgeSourceEnExList<Edge>>, Type_t<Core::NoAction>,
-      StateOp::OnExitW_w<TL::Front_t<EdgeSourceEnExList<Edge>>>>;
+  using TargetT = IfElse<areSame2<EdgeOp::Target<Edge>, void>,
+                         EdgeOp::Source<Edge>, EdgeOp::Target<Edge>>;
+
   template<class Edge>
   using EdgeTargetEnExList =
-      TL::Filter<StateOp::Bind<EdgeOp::Target<Edge>>::template isSame_t,
-                 EnExList>;
+      TL::Filter<StateOp::Bind<TargetT<Edge>>::template isSame_t, EnExList>;
   template<class Edge>
-  using TargetEntry = Logic::IfElse_u<
-      TL::isEmpty<EdgeTargetEnExList<Edge>>, Type_t<Core::NoAction>,
-      StateOp::OnEntryW_w<TL::Front_t<EdgeTargetEnExList<Edge>>>>;
+  using TargetEntry = StateOp::OnEntryW<TL::Front<EdgeTargetEnExList<Edge>>>;
   template<class Edge>
-  using EdgeTransition_t =
-      EdgeTransitionImpl<AState, Edge, ArgList, SourceExit<Edge>,
-                         TargetEntry<Edge>>;
+  using EdgeTransitionT =
+      EdgeTransition_t<AState, Edge, ArgList, SourceExit, TargetEntry<Edge>>;
 
-  using FListT = TL::Map<EdgeTransition_t, EdgesOut>;
+  using FListT = TL::Map<EdgeTransitionT, EdgesOut>;
   using FList = AL::FromTList<FListT>;
 
   static bool exec(AState& current, Args&... args) {
@@ -1002,22 +1010,26 @@ struct TransitionFromUnPack<AState, Source, TList<Args&...>, EdgesOut,
 
 template<class AState, class Source, class Event, class Edges, class StatesEnEx>
 struct TransitionFromImpl {
+  static_assert(areSame2<Event, std::remove_cvref_t<Event>>,
+                "Not normalized Event!");
   using EdgesOut = EdgesFromBy<Edges, Source, Event>;
-  using States = ExtractStates<EdgesOut, TL::EmptyLike<EdgesOut>>;
-  using EnExList =
+  using States = TL::NoDuplicates<
+      TL::PushFront1<Source, ExtractStates<EdgesOut, TL::EmptyLike<EdgesOut>>>>;
+  using EnExFromList =
       TL::Filter<StateOp::Bind<States>::template Contains_t, StatesEnEx>;
 
-  using Args = ExtractAllArgs<EdgesOut, EnExList>;
+  using Args = ExtractAllArgs<EdgesOut, EnExFromList>;
   using Refs = detail::MakeNonConstLRef<Args>;
   using RefsNoStates = RemoveSimilarFrom<Refs, States>;
-  static constexpr bool isAnonymous = areSimilar<Event, void>;
+  static constexpr bool isAnonymous = areSame2<Event, void>;
 
   using ArgList =
       IfElse_u<isAnonymous, Type_t<RefsNoStates>,
                TL::NoDuplicates_w<TL::PushFront1_w<
                    std::add_lvalue_reference<Event>, Type_t<RefsNoStates>>>>;
   static constexpr auto value =
-      TransitionFromUnPack<AState, Source, ArgList, EdgesOut, EnExList>::exec;
+      TransitionFromUnPack<AState, Source, ArgList, EdgesOut,
+                           EnExFromList>::exec;
   using value_type = Values::TypeOf<value>;
 };
 } // namespace detail
