@@ -245,10 +245,17 @@ template<class Edge>
 struct Action_t : ActionW<Edge> {};
 
 template<class Edge>
-using Target = TL::At<Edge, 4>;
+using Target =
+    IfElse<areSame2<TL::At<Edge, 4>, void>, Source<Edge>, TL::At<Edge, 4>>;
 
 template<class Edge>
 struct Target_t : Type_t<Target<Edge>> {};
+
+template<class Edge>
+struct isInternal_t : areSame2_t<TL::At<Edge, 4>, void> {};
+
+template<class Edge>
+constexpr bool isInternal = isInternal_t<Edge>::value;
 
 template<class Edge>
 constexpr bool isAnonymous = areSimilar<Event<Edge>, void>;
@@ -918,7 +925,7 @@ struct EdgeTransitionUnPack<AState, Edge, List<Args&...>, SourceExit,
 
   static constexpr auto on_exit = SourceExit::value;
   static constexpr auto on_entry = TargetEntry::value;
-  static constexpr bool isSelfTransition = areSame2<Target, void>;
+  static constexpr bool isSelfTransition = EdgeOp::isInternal<Edge>;
   static constexpr bool isLoop = areSame2<Source, Target> || isSelfTransition;
 
   static bool exec(AState& current, Args&... args) {
@@ -988,12 +995,9 @@ struct TransitionFromUnPack<AState, Source, TList<Args&...>, EdgesOut,
   using SourceExit = StateOp::OnExitW<TL::Front<EdgeSourceEnExList>>;
 
   template<class Edge>
-  using TargetT = IfElse<areSame2<EdgeOp::Target<Edge>, void>,
-                         EdgeOp::Source<Edge>, EdgeOp::Target<Edge>>;
-
-  template<class Edge>
   using EdgeTargetEnExList =
-      TL::Filter<StateOp::Bind<TargetT<Edge>>::template isSame_t, EnExList>;
+      TL::Filter<StateOp::Bind<EdgeOp::Target<Edge>>::template isSame_t,
+                 EnExList>;
   template<class Edge>
   using TargetEntry = StateOp::OnEntryW<TL::Front<EdgeTargetEnExList<Edge>>>;
   template<class Edge>
