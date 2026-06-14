@@ -676,9 +676,8 @@ using ExtractActionTypes_u = typename ExtractActionTypes_w<WEdges>::type;
 
 namespace detail {
 template<class FList>
-struct ExtractArgs_t {
-  using type = TL::NoDuplicates<TL::Join<TL::Map<Fun::ArgsOf, FList>>>;
-};
+struct ExtractArgs_t
+    : TL::NoDuplicates_t<TL::Join<TL::Map<Fun::ArgsOf, FList>>> {};
 
 template<class FList>
 using ExtractArgs = typename ExtractArgs_t<FList>::type;
@@ -1048,7 +1047,7 @@ struct TransitionFromImpl {
 
 namespace detail {
 
-template<class Edges, class S, class Visited = TL::List<>>
+template<class Edges, class S, class Visited = TL::EmptyLike<Edges>>
 struct hasNoCycleFrom_t {
   static constexpr bool isSVisited = TL::Contains<Visited, S>;
 
@@ -1080,12 +1079,12 @@ struct isDAGImpl {
 
 template<class Edges>
 struct isDAGImpl<Edges, true> {
-  using Vertices = ExtractStates<Edges, TL::EmptyLike<Edges>>;
+  using States = ExtractStates<Edges, TL::EmptyLike<Edges>>;
   template<class S>
   using hasNoCycleFromT = hasNoCycleFrom_t<Edges, S>;
 
   using value_type = bool;
-  static constexpr value_type value = TL::ifAll<hasNoCycleFromT, Vertices>;
+  static constexpr value_type value = TL::ifAll<hasNoCycleFromT, States>;
 };
 } // namespace detail
 
@@ -1117,11 +1116,8 @@ struct areAnonymousValidAtImpl<Edges, F, true> {
   using AnonymousEdgesAt = EdgesFromBy<Edges, F, void>;
 
   template<class Edge>
-  struct hasNonTrivialGuard_t {
-    using Guard_t = EdgeOp::GuardW<Edge>;
-    using value_type = bool;
-    static constexpr value_type value = areSame2<Guard_t, Core::NoGuard>;
-  };
+  struct hasNonTrivialGuard_t
+      : Logic::Not_w<areSame2_t<EdgeOp::GuardW<Edge>, Core::NoGuard>> {};
   using value_type = bool;
   static constexpr bool value =
       Imply<(TL::Size<AnonymousEdgesAt> > 1),
@@ -1147,7 +1143,11 @@ constexpr bool areAnonymousValidAt_u = areAnonymousValidAt_w<WEdges, WF>::value;
 
 namespace detail {
 template<class Edges, bool isCorrect = isEdgeList<Edges>>
-struct areAnonymousValidImpl {};
+struct areAnonymousValidImpl {
+  static_assert(
+      isEdgeList<Edges>,
+      "The first argument of areAnonymousValid MUST be a list of edges!");
+};
 
 template<class Edges>
 struct areAnonymousValidImpl<Edges, true> {
