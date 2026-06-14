@@ -3,6 +3,10 @@ cmake_minimum_required(VERSION 3.16)
 project(CppPlayground4 LANGUAGES CXX)
 
 add_executable(CppPlayground4 main.cpp
+ test1.cpp
+)
+
+target_sources(CppPlayground4 PRIVATE
     Lists/Logic.h
     Lists/Print.h
     Lists/EListBasic.h
@@ -27,6 +31,7 @@ add_executable(CppPlayground4 main.cpp
     Lists/SMBack.h
     Lists/SMCore.h
     Lists/StateMachine.h
+    test1.h
 )
 
 target_compile_features(CppPlayground4 PRIVATE cxx_std_23)
