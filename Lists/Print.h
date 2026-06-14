@@ -207,7 +207,7 @@ template<class T, class RList>
 struct PrintRImpl : ::Out<ReNameAllR<T, RList>> {};
 
 template<class T>
-[[nodiscard]] int printw() {
+[[nodiscard]] constexpr int printw() {
   return 0;
 }
 } // namespace detail
@@ -223,8 +223,9 @@ constexpr detail::PrintIImpl<T> PrintI;
 
 template<class T, class RList = TL::List<>>
 constexpr detail::PrintRImpl<T, RList> PrintR;
-template<class T, class RList>
-void print() {
+
+template<class T, class RList = TL::List<>>
+constexpr void print() {
   detail::printw<detail::ReNameAllR<T, RList>>();
 }
 } // namespace ext
