@@ -30,7 +30,21 @@ struct CasterImpl<R (T::*)(Args...) const> {
 };
 
 template<class T, class R, class... Args>
+struct CasterImpl<R (T::*)(Args...) const noexcept> {
+  static constexpr const T* cast(const void* This) noexcept {
+    return static_cast<const T*>(This);
+  }
+};
+
+template<class T, class R, class... Args>
 struct CasterImpl<R (T::*)(Args...)> {
+  static constexpr T* cast(void* This) noexcept {
+    return static_cast<T*>(This);
+  }
+};
+
+template<class T, class R, class... Args>
+struct CasterImpl<R (T::*)(Args...) noexcept> {
   static constexpr T* cast(void* This) noexcept {
     return static_cast<T*>(This);
   }
@@ -44,7 +58,21 @@ struct CasterImpl<R (*)(const Arg1*, Args...)> {
 };
 
 template<class R, class Arg1, class... Args>
+struct CasterImpl<R (*)(const Arg1*, Args...) noexcept> {
+  static constexpr const Arg1* cast(const void* This) noexcept {
+    return static_cast<const Arg1*>(This);
+  }
+};
+
+template<class R, class Arg1, class... Args>
 struct CasterImpl<R (*)(Arg1*, Args...)> {
+  static constexpr Arg1* cast(void* This) noexcept {
+    return static_cast<Arg1*>(This);
+  }
+};
+
+template<class R, class Arg1, class... Args>
+struct CasterImpl<R (*)(Arg1*, Args...) noexcept> {
   static constexpr Arg1* cast(void* This) noexcept {
     return static_cast<Arg1*>(This);
   }
@@ -58,6 +86,13 @@ struct CasterImpl<R (*)(const Arg1&, Args...)> {
 };
 
 template<class R, class Arg1, class... Args>
+struct CasterImpl<R (*)(const Arg1&, Args...) noexcept> {
+  static constexpr const Arg1& cast(const void* This) noexcept {
+    return static_cast<const Arg1&>(*static_cast<const Arg1*>(This));
+  }
+};
+
+template<class R, class Arg1, class... Args>
 struct CasterImpl<R (*)(Arg1&, Args...)> {
   static constexpr Arg1& cast(void* This) noexcept {
     return static_cast<Arg1&>(*static_cast<Arg1*>(This));
@@ -65,7 +100,21 @@ struct CasterImpl<R (*)(Arg1&, Args...)> {
 };
 
 template<class R, class Arg1, class... Args>
+struct CasterImpl<R (*)(Arg1&, Args...) noexcept> {
+  static constexpr Arg1& cast(void* This) noexcept {
+    return static_cast<Arg1&>(*static_cast<Arg1*>(This));
+  }
+};
+
+template<class R, class Arg1, class... Args>
 struct CasterImpl<R (*)(Arg1&&, Args...)> {
+  static constexpr Arg1&& cast(const void* This) noexcept {
+    return static_cast<Arg1&&>(*static_cast<const Arg1*>(This));
+  }
+};
+
+template<class R, class Arg1, class... Args>
+struct CasterImpl<R (*)(Arg1&&, Args...) noexcept> {
   static constexpr Arg1&& cast(const void* This) noexcept {
     return static_cast<Arg1&&>(*static_cast<const Arg1*>(This));
   }
@@ -102,10 +151,30 @@ struct MethodWrapperImpl<f, R (T::*)(Args...) const> {
 };
 
 template<auto f, class T, class R, class... Args>
+struct MethodWrapperImpl<f, R (T::*)(Args...) const noexcept> {
+  using signature = R(const void*, Args...) noexcept;
+  using value_type = signature*;
+  static constexpr value_type value = [](const void* This,
+                                         Args... args) noexcept -> R {
+    return ((cast_this<f>(This))->*(f))(std::forward<Args>(args)...);
+  };
+};
+
+template<auto f, class T, class R, class... Args>
 struct MethodWrapperImpl<f, R (T::*)(Args...)> {
   using signature = R(void*, Args...);
   using value_type = signature*;
   static constexpr value_type value = [](void* This, Args... args) -> R {
+    return ((cast_this<f>(This))->*(f))(std::forward<Args>(args)...);
+  };
+};
+
+template<auto f, class T, class R, class... Args>
+struct MethodWrapperImpl<f, R (T::*)(Args...) noexcept> {
+  using signature = R(void*, Args...) noexcept;
+  using value_type = signature*;
+  static constexpr value_type value = [](void* This,
+                                         Args... args) noexcept -> R {
     return ((cast_this<f>(This))->*(f))(std::forward<Args>(args)...);
   };
 };
@@ -121,10 +190,30 @@ struct MethodWrapperImpl<f, R (*)(const Arg1*, Args...)> {
 };
 
 template<auto f, class R, class Arg1, class... Args>
+struct MethodWrapperImpl<f, R (*)(const Arg1*, Args...) noexcept> {
+  using signature = R(const void*, Args...) noexcept;
+  using value_type = signature*;
+  static constexpr value_type value = [](const void* This,
+                                         Args... args) noexcept -> R {
+    return f(cast_this<f>(This), std::forward<Args>(args)...);
+  };
+};
+
+template<auto f, class R, class Arg1, class... Args>
 struct MethodWrapperImpl<f, R (*)(Arg1*, Args...)> {
   using signature = R(void*, Args...);
   using value_type = signature*;
   static constexpr value_type value = [](void* This, Args... args) -> R {
+    return f(cast_this<f>(This), std::forward<Args>(args)...);
+  };
+};
+
+template<auto f, class R, class Arg1, class... Args>
+struct MethodWrapperImpl<f, R (*)(Arg1*, Args...) noexcept> {
+  using signature = R(void*, Args...) noexcept;
+  using value_type = signature*;
+  static constexpr value_type value = [](void* This,
+                                         Args... args) noexcept -> R {
     return f(cast_this<f>(This), std::forward<Args>(args)...);
   };
 };
@@ -139,6 +228,16 @@ struct MethodWrapperImpl<f, R (*)(const Arg1&, Args...)> {
 };
 
 template<auto f, class R, class Arg1, class... Args>
+struct MethodWrapperImpl<f, R (*)(const Arg1&, Args...) noexcept> {
+  using signature = R(const void*, Args...) noexcept;
+  using value_type = signature*;
+  static constexpr value_type value = [](const void* This,
+                                         Args... args) noexcept -> R {
+    return f(cast_this<f>(This), std::forward<Args>(args)...);
+  };
+};
+
+template<auto f, class R, class Arg1, class... Args>
 struct MethodWrapperImpl<f, R (*)(Arg1&, Args...)> {
   using signature = R(void*, Args...);
   using value_type = signature*;
@@ -148,10 +247,30 @@ struct MethodWrapperImpl<f, R (*)(Arg1&, Args...)> {
 };
 
 template<auto f, class R, class Arg1, class... Args>
+struct MethodWrapperImpl<f, R (*)(Arg1&, Args...) noexcept> {
+  using signature = R(void*, Args...) noexcept;
+  using value_type = signature*;
+  static constexpr value_type value = [](void* This,
+                                         Args... args) noexcept -> R {
+    return f(cast_this<f>(This), std::forward<Args>(args)...);
+  };
+};
+
+template<auto f, class R, class Arg1, class... Args>
 struct MethodWrapperImpl<f, R (*)(Arg1&&, Args...)> {
   using signature = R(void*, Args...);
   using value_type = signature*;
   static constexpr value_type value = [](void* This, Args... args) -> R {
+    return f(cast_this<f>(This), std::forward<Args>(args)...);
+  };
+};
+
+template<auto f, class R, class Arg1, class... Args>
+struct MethodWrapperImpl<f, R (*)(Arg1&&, Args...) noexcept> {
+  using signature = R(void*, Args...) noexcept;
+  using value_type = signature*;
+  static constexpr value_type value = [](void* This,
+                                         Args... args) noexcept -> R {
     return f(cast_this<f>(This), std::forward<Args>(args)...);
   };
 };
@@ -210,22 +329,49 @@ template<class T, class R, class... Args>
 struct isThisConstImpl<R (T::*)(Args...) const> : Values::Bool_t<true> {};
 
 template<class T, class R, class... Args>
+struct isThisConstImpl<R (T::*)(Args...) const noexcept>
+    : Values::Bool_t<true> {};
+
+template<class T, class R, class... Args>
 struct isThisConstImpl<R (T::*)(Args...)> : Values::Bool_t<false> {};
+
+template<class T, class R, class... Args>
+struct isThisConstImpl<R (T::*)(Args...) noexcept> : Values::Bool_t<false> {};
 
 template<class R, class Arg1, class... Args>
 struct isThisConstImpl<R (*)(const Arg1*, Args...)> : Values::Bool_t<true> {};
 
 template<class R, class Arg1, class... Args>
+struct isThisConstImpl<R (*)(const Arg1*, Args...) noexcept>
+    : Values::Bool_t<true> {};
+
+template<class R, class Arg1, class... Args>
 struct isThisConstImpl<R (*)(Arg1*, Args...)> : Values::Bool_t<false> {};
+
+template<class R, class Arg1, class... Args>
+struct isThisConstImpl<R (*)(Arg1*, Args...) noexcept> : Values::Bool_t<false> {
+};
 
 template<class R, class Arg1, class... Args>
 struct isThisConstImpl<R (*)(const Arg1&, Args...)> : Values::Bool_t<true> {};
 
 template<class R, class Arg1, class... Args>
+struct isThisConstImpl<R (*)(const Arg1&, Args...) noexcept>
+    : Values::Bool_t<true> {};
+
+template<class R, class Arg1, class... Args>
 struct isThisConstImpl<R (*)(Arg1&, Args...)> : Values::Bool_t<false> {};
 
 template<class R, class Arg1, class... Args>
+struct isThisConstImpl<R (*)(Arg1&, Args...) noexcept> : Values::Bool_t<false> {
+};
+
+template<class R, class Arg1, class... Args>
 struct isThisConstImpl<R (*)(Arg1&&, Args...)> : Values::Bool_t<false> {};
+
+template<class R, class Arg1, class... Args>
+struct isThisConstImpl<R (*)(Arg1&&, Args...) noexcept>
+    : Values::Bool_t<false> {};
 } // namespace detail
 
 template<class F>
@@ -348,11 +494,13 @@ struct Empty {};
 template<class T, bool hasEmptyBase = std::is_base_of_v<Empty, T>>
 class ProxyPtr {
 public:
-  ProxyPtr(T* ptr) : ptr_(ptr) {
+  ProxyPtr(T* ptr) noexcept : ptr_(ptr) {
   }
 
   template<int ind, class... Args>
-  auto call(Args... args) const {
+  auto call(Args... args) const noexcept(
+      std::is_nothrow_invocable_v<decltype(std::get<ind>(*ptr_->vtable_)),
+                                  decltype(ptr_->ptr_), Args...>) {
     return std::get<ind>(*ptr_->vtable_)(ptr_->ptr_,
                                          std::forward<Args>(args)...);
   }
@@ -371,7 +519,7 @@ public:
     operator U&&() const noexcept;
   };
 
-  ProxyPtr(T* ptr) : ptr_(ptr) {
+  ProxyPtr(T* ptr) noexcept : ptr_(ptr) {
   }
 
   template<int ind, class... Args>
@@ -385,7 +533,9 @@ private:
 } // namespace detail
 
 template<int ind, class T, class... Args>
-auto call(T* This, Args... args) {
+auto call(T* This, Args... args) noexcept(
+    noexcept(detail::ProxyPtr<T>(This).template call<ind>(
+        std::forward<Args>(args)...))) {
   return detail::ProxyPtr<T>(This).template call<ind>(
       std::forward<Args>(args)...);
 }
