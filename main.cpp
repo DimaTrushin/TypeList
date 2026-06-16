@@ -540,6 +540,84 @@ void test() {
 }
 } // namespace SM5
 
+namespace Access {
+
+class Target {
+private:
+  int hidden_field = 42;
+};
+
+int Target::*extracted_field_ptr;
+
+template<typename Tag, int Target::*MemberPtr>
+struct FieldRobber {
+  // A friend function definition inside a template can use its template
+  // parameters
+  friend void rob_field() {
+    extracted_field_ptr = MemberPtr;
+  }
+};
+
+void rob_field();
+
+template struct FieldRobber<struct DummyTag, &Target::hidden_field>;
+
+void test() {
+  Target my_object;
+  rob_field();
+
+  std::cout << "Private field value: " << my_object.*extracted_field_ptr
+            << "\n"; // Prints 42
+
+  my_object.*extracted_field_ptr = 99;
+  std::cout << "New field value: " << my_object.*extracted_field_ptr << "\n";
+}
+} // namespace Access
+
+namespace Access1 {
+
+class A {
+public:
+  constexpr A() = default;
+
+private:
+  int x = 42;
+};
+
+namespace detail {
+template<int>
+struct Tag {};
+
+constexpr auto A::*ptr(Tag<0>);
+
+template<typename Tag, auto A::*mptr>
+struct B {
+  friend constexpr auto A::*ptr(Tag) {
+    return mptr;
+  }
+};
+
+// this instantiation does not check access
+template struct B<Tag<0>, &A::x>;
+} // namespace detail
+
+template<int v>
+constexpr int A::*member() {
+  return detail::ptr(detail::Tag<v>{});
+}
+
+void test() {
+  std::cout << "\nAccess1::test()\n";
+  constexpr int A::*ptr = member<0>();
+
+  A runtime_object;
+  std::cout << "Runtime value: " << runtime_object.*ptr << "\n";
+
+  constexpr A compile_time_object;
+  static_assert(compile_time_object.*ptr == 42, "Extracted successfully!");
+}
+} // namespace Access1
+
 int main() {
   // GeneralTest::test();
   // LoopTest::test();
@@ -561,5 +639,7 @@ int main() {
   // SM3::test();
   // SM4::test();
   SM5::test();
+  Access::test();
+  Access1::test();
   return 0;
 }
