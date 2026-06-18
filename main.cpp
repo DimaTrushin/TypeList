@@ -1,7 +1,8 @@
 // #include "Lists/ListToStream.h"
 // #include "Lists/Lists.h"
 #include "Lists/Print.h"
-// #include "test1.h"
+#include "Lists/StateMachine.h"
+#include "test1.h"
 
 #include <cassert>
 // #include <cstdint>
@@ -574,7 +575,171 @@ void test() {
 }
 } // namespace Access
 
+namespace ext {
+namespace Access {
+
+template<class Tag, typename Tag::type mptr>
+struct OpenAccess {
+  friend constexpr typename Tag::type member(Tag) {
+    return mptr;
+  }
+};
+
+template<class TTag, class MType>
+struct Tag {
+  using type = MType;
+  constexpr friend type member(TTag);
+};
+} // namespace Access
+} // namespace ext
 namespace Access1 {
+
+template<class A>
+struct Host_t {
+  static_assert(false, "UPS!");
+};
+
+template<class R, class T>
+struct Host_t<R T::*> {
+  using type = T;
+};
+
+template<class A>
+using Host = typename Host_t<A>::type;
+
+template<auto ptr>
+using Hostp = Host<decltype(ptr)>;
+
+template<class A>
+struct Type_t {
+  static_assert(false, "UPS!");
+};
+
+template<class R, class T>
+struct Type_t<R T::*> {
+  using type = R;
+};
+
+template<class A>
+using Type = typename Type_t<A>::type;
+
+template<auto ptr>
+using Typep = Type<decltype(ptr)>;
+
+// the original solution
+
+template<class Tag, typename Tag::type M>
+struct Rob {
+  friend constexpr typename Tag::type member(Tag) {
+    return M;
+  }
+};
+
+template<class Tag, class Member>
+struct TagBase {
+  using type = Member;
+  constexpr friend type member(Tag);
+};
+
+class A {
+public:
+  constexpr A() = default;
+
+private:
+  void f() const {
+    std::cout << "A::f() const\n";
+  }
+  int x = 42;
+};
+
+// struct A_x : TagBase<A_x, int A::*> {};
+// template struct Rob<A_x, &A::x>;
+
+struct A_f : TagBase<A_f, void (A::*)() const> {};
+template struct Rob<A_f, &A::f>;
+
+} // namespace Access1
+namespace ext {
+namespace Access {
+struct A_x : Tag<A_x, int Access1::A::*> {};
+template struct OpenAccess<A_x, &Access1::A::x>;
+} // namespace Access
+} // namespace ext
+namespace Access1 {
+using ext::Access::A_x;
+
+template<class T>
+class Unsafe;
+
+template<>
+class Unsafe<A> {
+  using A_x = ext::Access::A_x;
+
+  static constexpr auto px = member(A_x{});
+  static constexpr auto pf = member(A_f{});
+
+public:
+  explicit Unsafe(A& obj) : obj_(&obj) {
+  }
+  void f() const {
+    (obj_->*pf)();
+  }
+  int& x() const {
+    return obj_->*px;
+  }
+
+private:
+  A* obj_;
+};
+
+template<class T>
+Unsafe<T> unsafe(T& x) {
+  return Unsafe<T>(x);
+}
+
+void test() {
+
+  std::cout << "\nAccess1::test()\n";
+  constexpr auto x = member(A_x{});
+  constexpr auto fptr = member(A_f{});
+
+  A a;
+  std::cout << "Runtime value: " << a.*x << "\n";
+  (a.*fptr)();
+
+  unsafe(a).f();
+  unsafe(a).x() = 2;
+
+  constexpr A ca;
+  static_assert(ca.*x == 42, "Extracted successfully!");
+}
+} // namespace Access1
+
+namespace Access2 {
+
+template<typename Tag>
+struct result {
+  /* export it ... */
+  using type = typename Tag::type;
+  static type ptr;
+};
+
+template<typename Tag>
+typename result<Tag>::type result<Tag>::ptr;
+
+template<typename Tag, typename Tag::type p>
+struct rob : result<Tag> {
+  /* fill it ... */
+  struct filler {
+    filler() {
+      result<Tag>::ptr = p;
+    }
+  };
+  static filler filler_obj;
+};
+
+template<typename Tag, typename Tag::type p>
+typename rob<Tag, p>::filler rob<Tag, p>::filler_obj;
 
 class A {
 public:
@@ -584,39 +749,175 @@ private:
   int x = 42;
 };
 
-namespace detail {
-template<int>
-struct Tag {};
-
-constexpr auto A::*ptr(Tag<0>);
-
-template<typename Tag, auto A::*mptr>
-struct B {
-  friend constexpr auto A::*ptr(Tag) {
-    return mptr;
-  }
+struct A_x {
+  using type = int A::*;
 };
-
-// this instantiation does not check access
-template struct B<Tag<0>, &A::x>;
-} // namespace detail
-
-template<int v>
-constexpr int A::*member() {
-  return detail::ptr(detail::Tag<v>{});
-}
+template struct rob<A_x, &A::x>;
 
 void test() {
-  std::cout << "\nAccess1::test()\n";
-  constexpr int A::*ptr = member<0>();
+  std::cout << "\nAccess2::test()\n";
+  auto ptr = result<A_x>::ptr;
 
   A runtime_object;
   std::cout << "Runtime value: " << runtime_object.*ptr << "\n";
 
   constexpr A compile_time_object;
-  static_assert(compile_time_object.*ptr == 42, "Extracted successfully!");
+  // static_assert(compile_time_object.*ptr == 42, "Extracted successfully!");
 }
-} // namespace Access1
+} // namespace Access2
+
+namespace SM6 {
+using namespace ext;
+using namespace ext::SM;
+
+template<int x>
+struct S {
+  S() {
+    std::cout << "S<" << x << ">()\n";
+  }
+  S(const S&) {
+    std::cout << "S<" << x << ">(const S&)\n";
+  }
+  S(S&&) noexcept {
+    std::cout << "S<" << x << ">(S&&) noexcept\n";
+  }
+  S& operator=(const S&) {
+    std::cout << "operator=(const S<" << x << ">&)\n";
+    return *this;
+  }
+  S& operator=(S&&) noexcept {
+    std::cout << "operator=(S<" << x << ">&&) noexcept\n";
+    return *this;
+  }
+  ~S() {
+    std::cout << "~S<" << x << ">()\n";
+  }
+};
+
+template<int x>
+struct E {
+  E() {
+    std::cout << "E<" << x << ">()\n";
+  }
+  E(const E&) {
+    std::cout << "E<" << x << ">(const E&)\n";
+  }
+  E(E&&) noexcept {
+    std::cout << "E<" << x << ">(E&&) noexcept\n";
+  }
+  E& operator=(const E&) {
+    std::cout << "operator=(const E<" << x << ">&)\n";
+    return *this;
+  }
+  E& operator=(E&&) noexcept {
+    std::cout << "operator=(E<" << x << ">&&) noexcept\n";
+    return *this;
+  }
+  ~E() {
+    std::cout << "~E<" << x << ">()\n";
+  }
+};
+
+template<int x>
+struct D {
+  D() {
+    std::cout << "D<" << x << ">()\n";
+  }
+  D(const D&) {
+    std::cout << "D<" << x << ">(const D&)\n";
+  }
+  D(D&&) noexcept {
+    std::cout << "D<" << x << ">(D&&) noexcept\n";
+  }
+  D& operator=(const D&) {
+    std::cout << "operator=(const D<" << x << ">&)\n";
+    return *this;
+  }
+  D& operator=(D&&) noexcept {
+    std::cout << "operator=(D<" << x << ">&&) noexcept\n";
+    return *this;
+  }
+  ~D() {
+    std::cout << "~D<" << x << ">()\n";
+  }
+};
+
+static int entry_cnt = 0;
+static int exit_cnt = 0;
+
+template<int x>
+void on_exit() {
+  ++exit_cnt;
+  std::cout << "on_exit S<" << x << ">()\n";
+}
+template<int x>
+void on_entry() {
+  ++entry_cnt;
+  std::cout << "on_entry S<" << x << ">()\n";
+}
+template<int from, int to, int event>
+bool pass() {
+  std::cout << "Guard: S<" << from << "> -> S<" << to << "> by E<" << event
+            << ">: true\n";
+  return true;
+}
+template<int from, int to, int event>
+bool abort() {
+  std::cout << "Guard: S<" << from << "> -> S<" << to << "> by E<" << event
+            << ">: false\n";
+  return false;
+}
+template<int from, int to, int event>
+void action() {
+  std::cout << "Action: S<" << from << "> -> S<" << to << "> by E<" << event
+            << ">\n";
+}
+
+void function(D<0>) {
+  std::cout << "funcion: D<0>\n";
+}
+
+// need to prohibit the following anonymous self transition
+// state<S<2>> / action<2, 0, 2>
+struct SmTable {
+  constexpr auto operator()() const noexcept {
+    return SM::transition(
+        state<S<0>> <<= on_entry<0>, state<S<0>> >>= on_exit<0>,
+        state<S<1>> <<= on_entry<1>, state<S<1>> >>= on_exit<1>, *state<S<0>>,
+        state<S<0>> + event<E<0>>[abort<0, 1, 0>] / action<0, 1, 0> ==
+            state<S<1>>,
+        state<S<0>> + event<E<1>>[pass<0, 1, 1>] / function == state<S<1>>);
+  }
+};
+
+void test() {
+  {
+    using SM = SM::StateMachine<SmTable>;
+    SM sm;
+    std::cout << "start() ->\n";
+    sm.start();
+    std::cout << "start() <-\n";
+    // std::cout << "start() ->\n";
+    // sm.start();
+    // std::cout << "start() <-\n";
+    std::cout << "process() ->\n";
+    sm.process(E<0>{});
+    std::cout << "process() <-\n";
+    std::cout << "process() ->\n";
+    sm.process(E<1>{});
+    std::cout << "process() <-\n";
+    std::cout << "operations ->\n";
+    SM sm1;
+    std::cout << "start() <-\n";
+    sm1.start();
+    std::cout << "start() ->\n";
+    sm1 = std::move(sm);
+    std::cout << "operations <-\n";
+  }
+  std::cout << "entry_cnt = " << entry_cnt << '\n';
+  std::cout << "exit_cnt = " << exit_cnt << '\n';
+}
+} // namespace SM6
 
 int main() {
   // GeneralTest::test();
@@ -631,15 +932,16 @@ int main() {
   // ALIfAllExistsNone::test();
   // ArgDispatch2::test();
   // Cascade::test();
-  // Edges::test();
+  Edges::test();
   // TupleTest::test();
   // TypeName::test();
-  // StateMachine::test();
-  // SM2::test();
-  // SM3::test();
-  // SM4::test();
+  StateMachine::test();
+  SM2::test();
+  SM3::test();
+  SM4::test();
   SM5::test();
   Access::test();
   Access1::test();
+  Access2::test();
   return 0;
 }

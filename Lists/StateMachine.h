@@ -35,64 +35,94 @@ struct IsComplete {
 // AnonymousTransitOnce
 //--------------------------------------------------------------------------------
 
-template<class Edges, class EnExList, class AState>
+template<class Edges, class EnExList, class AState, class Data>
 struct AnonymousTransitOnce {
-  AnonymousTransitOnce(AState& state) : state_(state) {
+  AnonymousTransitOnce(AState& state, Data& data) : state_(state), data_(data) {
     // need to capture sm.data
   }
 
   template<class Source>
   bool operator()(Source& state) const {
     using PSource = std::remove_cvref_t<Source>;
-    return call<PSource>();
+    using ArgList =
+        Back::TransitionFromDepList<AState, PSource, void, Edges, EnExList>;
+    return impl_call<PSource>(ArgList{});
   }
 
   template<class From>
   bool call() const {
     static_assert(areSame2<From, std::remove_cvref_t<From>>);
-    return Back::TransitionFrom<AState, From, void, Edges, EnExList>(state_);
+    using ArgList =
+        Back::TransitionFromDepList<AState, From, void, Edges, EnExList>;
+    return impl_call<From>(ArgList{});
   }
+
+  template<class From, class... Deps>
+  bool impl_call(TL::List<Deps...>) const {
+    static_assert(areSame2<From, std::remove_cvref_t<From>>);
+    return Back::TransitionFrom<AState, From, void, Edges, EnExList>(
+        state_, Values::Get<Deps>(data_)...);
+  }
+
   AState& state_;
+  Data& data_;
 };
 //--------------------------------------------------------------------------------
 // ForceMove
 //--------------------------------------------------------------------------------
 
-template<class Edges, class EnExList, class AState, class Target>
+template<class Edges, class EnExList, class AState, class Target, class Data>
 struct ForceMove {
   static_assert(areSame2<Target, std::remove_cvref_t<Target>>);
-  ForceMove(AState& state, Target& target) : state_(state), target_(target) {
+  ForceMove(AState& state, Target& target, Data& data)
+      : state_(state), target_(target), data_(data) {
   }
 
   template<class Source>
   bool operator()(Source&) const {
     using PSource = std::remove_cvref_t<Source>;
-    return Back::ForceTransition<AState, PSource, Target, EnExList>(state_,
-                                                                    target_);
+    using ArgList =
+        Back::ForceTransitionDepList<AState, PSource, Target, EnExList>;
+    return impl_call<PSource>(ArgList{});
+  }
+  template<class Source, class... Deps>
+  bool impl_call(TL::List<Deps...>) const {
+    return Back::ForceTransition<AState, Source, Target, EnExList>(
+        state_, target_, Values::Get<Deps>(data_)...);
   }
 
   AState& state_;
   Target& target_;
+  Data& data_;
 };
 //--------------------------------------------------------------------------------
 // ProcessOnce
 //--------------------------------------------------------------------------------
 
-template<class Edges, class EnExList, class AState, class Event>
+template<class Edges, class EnExList, class AState, class Event, class Data>
 struct ProcessOnce {
   static_assert(areSame2<Event, std::remove_cvref_t<Event>>);
-  ProcessOnce(AState& state, Event& event) : state_(state), event_(event) {
+  ProcessOnce(AState& state, Event& event, Data& data)
+      : state_(state), event_(event), data_(data) {
   }
 
   template<class Source>
   bool operator()(Source&) const {
     using PSource = std::remove_cvref_t<Source>;
-    return Back::TransitionFrom<AState, PSource, Event, Edges, EnExList>(
-        state_, event_);
+    using ArgList =
+        Back::TransitionFromDepList<AState, PSource, Event, Edges, EnExList>;
+    return impl_call<PSource>(ArgList{});
+  }
+
+  template<class Source, class... Deps>
+  bool impl_call(TL::List<Deps...>) const {
+    return Back::TransitionFrom<AState, Source, Event, Edges, EnExList>(
+        state_, event_, Values::Get<Deps>(data_)...);
   }
 
   AState& state_;
   Event& event_;
+  Data& data_;
 };
 } // namespace Visitors
 
@@ -107,14 +137,15 @@ namespace Implementation {
 // State Machine implementation
 //--------------------------------------------------------------------------------
 template<class Edges, class TEnExList, class States, class InitStates,
-         class TFinalStates, class TEvents, bool isCorrect = true>
+         class TFinalStates, class TEvents, class TDeps, bool isCorrect = true>
 class SM {
   /*error messages*/
 };
 
 template<class TEdges, class TEnExList, class TStates, class InitStates,
-         class TFinalStates, class TEvents>
-class SM<TEdges, TEnExList, TStates, InitStates, TFinalStates, TEvents, true> {
+         class TFinalStates, class TEvents, class... Deps>
+class SM<TEdges, TEnExList, TStates, InitStates, TFinalStates, TEvents,
+         Tuple<Deps...>, true> {
 public:
   using States = TStates;
   using Edges = TEdges;
@@ -125,14 +156,19 @@ private:
   using EnExListExt = TL::PushFront1<Back::IdleEnEx, TEnExList>;
   using AState = TL::Convert<StatesExt, std::variant>;
   using Self = SM;
+  using Data = Tuple<Deps...>;
 
 public:
   using Initial = TL::Front<InitStates>;
   using FinalStates = TFinalStates;
   using Events = TEvents;
 
+  // static constexpr auto p = (print<Tuple<Deps...>>(), 0);
   // I do not know what is the correct behaviour!
   SM() = default;
+  template<class = std::enable_if<sizeof...(Deps) != 0>>
+  SM(Deps&&... deps) : data_(std::move(deps)...) {
+  }
   SM(const SM&) = default;
   SM(SM&& other) noexcept : state_(std::exchange(other.state_, Idle{})) {
   }
@@ -236,7 +272,8 @@ private:
     assert(isRunning());
     static_assert(areSame2<Event, std::remove_cvref_t<Event>>);
     return std::visit(
-        Visitors::ProcessOnce<Edges, EnExListExt, AState, Event>(state_, event),
+        Visitors::ProcessOnce<Edges, EnExListExt, AState, Event, Data>(
+            state_, event, data_),
         state_);
   }
 
@@ -245,22 +282,24 @@ private:
   template<class State>
   bool forceMoveTo(State&& target) {
     using PState = std::remove_cvref_t<State>;
-    std::visit(
-        Visitors::ForceMove<Edges, EnExListExt, AState, PState>(state_, target),
-        state_);
+    std::visit(Visitors::ForceMove<Edges, EnExListExt, AState, PState, Data>(
+                   state_, target, data_),
+               state_);
     return true;
   }
 
   template<class State>
   bool processAnonymousOnce() {
     static_assert(areSame2<State, std::remove_cvref_t<State>>);
-    return Visitors::AnonymousTransitOnce<Edges, EnExListExt, AState>(state_)
+    return Visitors::AnonymousTransitOnce<Edges, EnExListExt, AState, Data>(
+               state_, data_)
         .template call<State>();
   }
 
   bool processAnonymousOnce() {
     return std::visit(
-        Visitors::AnonymousTransitOnce<Edges, EnExListExt, AState>(state_),
+        Visitors::AnonymousTransitOnce<Edges, EnExListExt, AState, Data>(state_,
+                                                                         data_),
         state_);
   }
 
@@ -283,6 +322,7 @@ private:
   }
 
   AState state_ = Idle{};
+  Data data_;
 };
 
 template<class SmTable>
@@ -297,8 +337,10 @@ struct SmFromTable_t {
   using Events = Convert::ExtractEvents<EdgeList>;
   using Edges = Convert::TrimEdges<EdgeList>;
   using EnExListT = Convert::ExtractEntryExit<EnExList, States>;
+  using Deps = Back::ExtractDependencies<Edges, EnExListT>;
 
-  using type = SM<Edges, EnExListT, States, InitStates, FinalStates, Events>;
+  using type =
+      SM<Edges, EnExListT, States, InitStates, FinalStates, Events, Deps>;
 };
 
 template<class SmTable>

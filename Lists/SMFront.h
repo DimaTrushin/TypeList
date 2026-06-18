@@ -25,6 +25,12 @@ using Logic::Or_t;
 using Logic::Or_u;
 using Logic::Or_w;
 
+using Logic::IfElse;
+using Logic::IfElse_t;
+using Logic::IfElse_u;
+using Logic::IfElse_v;
+using Logic::IfElse_w;
+
 using Logic::False;
 
 using Values::Bool_t;
@@ -636,12 +642,12 @@ constexpr auto OnExit = OnExitW<Node>::value;
 template<class T>
 struct Bind {
   template<class Node>
-  using is_t = Logic::areSame2_t<T, Status<Node>>;
+  using is_t = areSame2_t<T, Status<Node>>;
   template<class Node>
   static constexpr bool is = is_t<Node>::value;
 
   template<class Node>
-  using isSame_t = Logic::areSame2_t<T, State<Node>>;
+  using isSame_t = areSame2_t<T, State<Node>>;
   template<class Node>
   static constexpr bool isSame = isSame_t<Node>::value;
 };
@@ -749,22 +755,22 @@ struct isAnonymous_t : Bool_t<isAnonymous<Edge>> {};
 template<class T>
 struct Bind {
   template<class Edge>
-  using isSource_t = Logic::areSame2_t<T, std::remove_cv_t<SourceStatus<Edge>>>;
+  using isSource_t = areSame2_t<T, std::remove_cv_t<SourceStatus<Edge>>>;
   template<class Edge>
   static constexpr bool isSource = isSource_t<Edge>::value;
 
   template<class Edge>
-  using isSourceSame_t = Logic::areSame2_t<T, std::remove_cv_t<Source<Edge>>>;
+  using isSourceSame_t = areSame2_t<T, std::remove_cv_t<Source<Edge>>>;
   template<class Edge>
   static constexpr bool isSourceSame = isSourceSame_t<Edge>::value;
 
   template<class Edge>
-  using isTarget_t = Logic::areSame2_t<T, std::remove_cv_t<TargetStatus<Edge>>>;
+  using isTarget_t = areSame2_t<T, std::remove_cv_t<TargetStatus<Edge>>>;
   template<class Edge>
   static constexpr bool isTarget = isTarget_t<Edge>::value;
 
   template<class Edge>
-  using isTargetSame_t = Logic::areSame2_t<T, std::remove_cv_t<Target<Edge>>>;
+  using isTargetSame_t = areSame2_t<T, std::remove_cv_t<Target<Edge>>>;
   template<class Edge>
   static constexpr bool isTargetSame = isTargetSame_t<Edge>::value;
 };

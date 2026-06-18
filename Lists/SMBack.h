@@ -4,6 +4,7 @@
 #include "Lists.h"
 #include "SMCore.h"
 #include "Signature.h"
+#include "Tuple.h"
 
 #include "Print.h"
 
@@ -308,10 +309,10 @@ struct isEnExImpl {
   using IsList = TL::isList_t<EnExList>;
   using IsCorrectSize = isEqual_w<TL::Size_t<EnExList>, Int_t<3>>;
   using IsOnEntryCorrect =
-      And_w<Values::isValue_w<StateOp::OnEntryW<EnExList>>,
+      And_w<Values::isValue_t<StateOp::OnEntryW<EnExList>>,
             Fun::isUniquelyCallable_w<StateOp::OnEntryType_t<EnExList>>>;
   using IsOnExitCorrect =
-      And_w<Values::isValue_w<StateOp::OnExitW<EnExList>>,
+      And_w<Values::isValue_t<StateOp::OnExitW<EnExList>>,
             Fun::isUniquelyCallable_w<StateOp::OnExitType_t<EnExList>>>;
   using IsCorrect =
       And_w<IsList, IsCorrectSize, IsOnEntryCorrect, IsOnExitCorrect>;
@@ -788,6 +789,43 @@ template<class WEdges, class WStatesEnEx>
 using ExtractAllArgRefs_u =
     typename ExtractAllArgRefs_w<WEdges, WStatesEnEx>::type;
 //--------------------------------------------------------------------------------
+// ExtractDependencies
+//--------------------------------------------------------------------------------
+
+namespace detail {
+
+template<class Edges, class EnExList,
+         bool isCorrect = (TL::isList<Edges> && TL::isList<EnExList>)>
+struct ExtractDependenciesImpl {};
+
+template<class Edges, class EnExList>
+struct ExtractDependenciesImpl<Edges, EnExList, true> {
+  using Args = ExtractAllArgs<Edges, EnExList>;
+  using List = TL::NoDuplicates<TL::Map<std::remove_cvref_t, Args>>;
+  using States = ExtractStates<Edges, EnExList>;
+  using Events = ExtractEvents<Edges>;
+  using SEList = TL::Merge2<States, Events>;
+  using Dependencies = TL::Diff<List, SEList>;
+  using type = TL::Convert<Dependencies, Values::Tuple>;
+};
+} // namespace detail
+
+template<class Edges, class EnExList>
+struct ExtractDependencies_t
+    : detail::ExtractDependenciesImpl<Edges, EnExList> {};
+
+template<class Edges, class EnExList>
+using ExtractDependencies =
+    typename ExtractDependencies_t<Edges, EnExList>::type;
+
+template<class WEdges, class WEnExList>
+struct ExtractDependencies_w
+    : ExtractDependencies_t<typename WEdges::type, typename WEnExList::type> {};
+
+template<class WEdges, class WEnExList>
+using ExtractDependencies_u =
+    typename ExtractDependencies_w<WEdges, WEnExList>::type;
+//--------------------------------------------------------------------------------
 // RemoveSimilarTo, RemoveSimilarFrom
 //--------------------------------------------------------------------------------
 
@@ -838,6 +876,11 @@ template<class AState, class Source, class Target, class EnExList>
 constexpr auto ForceTransition =
     detail::ForceTransitionImpl<AState, Source, Target, EnExList>::value;
 
+template<class AState, class Source, class Target, class EnExList>
+using ForceTransitionDepList =
+    typename detail::ForceTransitionImpl<AState, Source, Target,
+                                         EnExList>::DepList;
+
 namespace detail {
 template<class AState, class Source, class Target, class SourceNode,
          class TargetNode, class ArgList>
@@ -883,6 +926,7 @@ struct ForceTransitionImpl {
 
   using Refs = MakeNonConstLRef<Args>;
   using RefsNoStates = TL::Diff<Refs, TL::List<Source&, Target&>>;
+  using DepList = TL::Map<std::remove_cvref_t, RefsNoStates>;
 
   static constexpr auto value =
       ForceTransitionUnPack<AState, Source, Target, SourceNode, TargetNode,
@@ -981,6 +1025,11 @@ template<class AState, class Source, class Event, class Edges, class StatesEnEx>
 constexpr auto TransitionFrom =
     detail::TransitionFromImpl<AState, Source, Event, Edges, StatesEnEx>::value;
 
+template<class AState, class Source, class Event, class Edges, class StatesEnEx>
+using TransitionFromDepList =
+    typename detail::TransitionFromImpl<AState, Source, Event, Edges,
+                                        StatesEnEx>::DepList;
+
 namespace detail {
 template<class AState, class Source, class ArgList, class EdgesOut,
          class EnExList>
@@ -1035,6 +1084,9 @@ struct TransitionFromImpl {
       IfElse_u<isAnonymous, Type_t<RefsNoStates>,
                TL::NoDuplicates_w<TL::PushFront1_w<
                    std::add_lvalue_reference<Event>, Type_t<RefsNoStates>>>>;
+  using DepList =
+      TL::EraseAll<TL::Map<std::remove_cvref_t, RefsNoStates>, Event>;
+
   static constexpr auto value =
       TransitionFromUnPack<AState, Source, ArgList, EdgesOut,
                            EnExFromList>::exec;
