@@ -42,7 +42,7 @@ struct AnonymousTransitOnce {
   }
 
   template<class Source>
-  bool operator()(Source& state) const {
+  bool operator()(Source&) const {
     using PSource = std::remove_cvref_t<Source>;
     using ArgList =
         Back::TransitionFromDepList<AState, PSource, void, Edges, EnExList>;
