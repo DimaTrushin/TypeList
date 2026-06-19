@@ -132,6 +132,26 @@ namespace Implementation {
 //--------------------------------------------------------------------------------
 
 // TO DO
+//--------------------------------------------------------------------------------
+// TupleFromData
+//--------------------------------------------------------------------------------
+
+template<class Data>
+struct TupleHelper {};
+
+template<class... Deps>
+struct TupleHelper<Tuple<Deps...>> {
+  using Data = Tuple<Deps...>;
+  template<class... Args>
+  static Data make(Args&&... args) {
+    using ArgList = TL::List<Args...>;
+    return Data{
+        (TL::IndexOfFirst<ArgList, Deps> == -1
+             ? Deps{}
+             : Values::Get<TL::IndexOfFirst<ArgList, Deps>>(
+                   Values::ForwardAsTuple(std::forward<Args>(args)...)))...};
+  }
+};
 
 //--------------------------------------------------------------------------------
 // State Machine implementation
@@ -164,18 +184,23 @@ public:
   using Events = TEvents;
 
   // static constexpr auto p = (print<Tuple<Deps...>>(), 0);
-  // I do not know what is the correct behaviour!
+  // I do not know what is the correct behaviour for copy!
   SM() = default;
-  template<class = std::enable_if<sizeof...(Deps) != 0>>
-  SM(Deps&&... deps) : data_(std::move(deps)...) {
+  template<class... Args>
+  SM(Args&&... args)
+      : data_(TupleHelper<Data>::make(std::forward<Args>(args)...)) {
   }
   SM(const SM&) = default;
-  SM(SM&& other) noexcept : state_(std::exchange(other.state_, Idle{})) {
+  SM(SM&& other)
+  noexcept
+      : state_(std::exchange(other.state_, Idle{})),
+        data_(std::move(other.data_)) {
   }
   SM& operator=(const SM& other) = default;
   SM& operator=(SM&& other) noexcept {
     SM tmp = std::move(other);
     std::swap(state_, tmp.state_);
+    std::swap(data_, tmp.data_);
     return *this;
   }
   ~SM() noexcept {
