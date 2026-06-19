@@ -1,6 +1,6 @@
 // #include "Lists/ListToStream.h"
 // #include "Lists/Lists.h"
-#include "Lists/Print.h"
+// #include "Lists/Print.h"
 #include "Lists/StateMachine.h"
 #include "test1.h"
 
@@ -585,11 +585,23 @@ struct OpenAccess {
   }
 };
 
+#if defined(_MSC_VER)
+//#pragma warning(push)
+#elif defined(__GNUC__) || defined(__clang__)
+#pragma GCC diagnostic push
+#pragma GCC diagnostic ignored "-Wnon-template-friend"
+#endif
+
 template<class TTag, class MType>
 struct Tag {
   using type = MType;
   constexpr friend type member(TTag);
 };
+#if defined(_MSC_VER)
+//#pragma warning(pop)
+#elif defined(__GNUC__) || defined(__clang__)
+#pragma GCC diagnostic pop
+#endif
 } // namespace Access
 } // namespace ext
 namespace Access1 {
@@ -635,12 +647,24 @@ struct Rob {
   }
 };
 
+#if defined(_MSC_VER)
+//#pragma warning(push)
+#elif defined(__GNUC__) || defined(__clang__)
+#pragma GCC diagnostic push
+#pragma GCC diagnostic ignored "-Wnon-template-friend"
+#endif
+
 template<class Tag, class Member>
 struct TagBase {
   using type = Member;
   constexpr friend type member(Tag);
 };
 
+#if defined(_MSC_VER)
+//#pragma warning(pop)
+#elif defined(__GNUC__) || defined(__clang__)
+#pragma GCC diagnostic pop
+#endif
 class A {
 public:
   constexpr A() = default;
@@ -761,7 +785,7 @@ void test() {
   A runtime_object;
   std::cout << "Runtime value: " << runtime_object.*ptr << "\n";
 
-  constexpr A compile_time_object;
+  // constexpr A compile_time_object;
   // static_assert(compile_time_object.*ptr == 42, "Extracted successfully!");
 }
 } // namespace Access2
