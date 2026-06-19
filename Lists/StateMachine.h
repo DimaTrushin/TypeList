@@ -364,6 +364,14 @@ struct SmFromTable_t {
   using EnExListT = Convert::ExtractEntryExit<EnExList, States>;
   using Deps = Back::ExtractDependencies<Edges, EnExListT>;
 
+  using AEdges = TL::Filter<Back::EdgeOp::isAnonymous_t, Edges>;
+  static_assert(Back::isDAG<AEdges>,
+                "Anonymous transitions MUST be without loops!");
+  static_assert(
+      Back::areAnonymousValid<AEdges>,
+      "There MUST be no anonymous edges with the trivial guard from the "
+      "same state!");
+
   using type =
       SM<Edges, EnExListT, States, InitStates, FinalStates, Events, Deps>;
 };

@@ -901,8 +901,6 @@ void function(D<0>) {
   std::cout << "funcion: D<0>\n";
 }
 
-// need to prohibit the following anonymous self transition
-// state<S<2>> / action<2, 0, 2>
 struct SmTable {
   constexpr auto operator()() const noexcept {
     return SM::transition(
