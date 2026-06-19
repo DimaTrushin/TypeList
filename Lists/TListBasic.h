@@ -1878,6 +1878,62 @@ public:
 // TO DO
 // with multiplicity
 
+namespace detail {
+
+template<class TList1, class TList2>
+struct Intersect2Check_t {
+  using value_type = bool;
+  static constexpr value_type value =
+      And_u<TL::isList_t<TList1>, TL::isList_t<TList2>,
+            TL::areSame2Lists_t<TList1, TList2>>;
+};
+
+template<class TList1, class TList2>
+constexpr bool Intersect2Check = Intersect2Check_t<TList1, TList2>::value;
+
+template<class TList1, class TList2,
+         bool isCorrect = Intersect2Check<TList1, TList2>>
+struct Intersect2Impl {
+  static_assert(TL::isList<TList1>,
+                "The first argument of Intersect2 MUST be a type list!");
+  static_assert(TL::isList<TList2>,
+                "The second argument of Intersect2 MUST be a type list!");
+  static_assert(
+      Imply_u<And_w<TL::isList_t<TList1>, TL::isList_t<TList2>>,
+              TL::areSame2Lists_t<TList1, TList2>>,
+      "The arguments of Intersect2 MUST be type lists of the same kind!");
+};
+
+template<class TList1, class TList2>
+struct Intersect2Impl<TList1, TList2, true> {
+  template<class List1, class List2>
+  struct Intersect2NonEmpty_t {
+    using T = Front<List2>;
+    using Tail = PopFront<List2>;
+    using type =
+        IfElse<TL::Contains<List1, T>,
+               PushFront<T, typename Intersect2Impl<TL::EraseFirst<List1, T>,
+                                                    Tail, true>::type>,
+               typename Intersect2Impl<List1, Tail, true>::type>;
+  };
+  using type = IfElse_u<TL::isEmpty<TList2>, Type_t<TList2>,
+                        Intersect2NonEmpty_t<TList1, TList2>>;
+};
+} // namespace detail
+
+template<class TList1, class TList2>
+struct Intersect2_t : detail::Intersect2Impl<TList1, TList2> {};
+
+template<class TList1, class TList2>
+using Intersect2 = typename Intersect2_t<TList1, TList2>::type;
+
+template<class WList1, class WList2>
+struct Intersect2_w
+    : Intersect2_t<typename WList1::type, typename WList2::type> {};
+
+template<class WList1, class WList2>
+using Intersect2_u = typename Intersect2_w<WList1, WList2>::type;
+
 //--------------------------------------------------------------------------------
 // NoDuplicates
 //--------------------------------------------------------------------------------
