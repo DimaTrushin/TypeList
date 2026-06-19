@@ -159,7 +159,7 @@ struct TupleHelper<Tuple<Deps...>> {
 template<class Edges, class TEnExList, class States, class InitStates,
          class TFinalStates, class TEvents, class TDeps, bool isCorrect = true>
 class SM {
-  /*error messages*/
+  static_assert(false, "Incorrect data for State Machine!");
 };
 
 template<class TEdges, class TEnExList, class TStates, class InitStates,
@@ -296,10 +296,9 @@ private:
   bool processOnce(Event&& event) {
     assert(isRunning());
     static_assert(areSame2<Event, std::remove_cvref_t<Event>>);
-    return std::visit(
-        Visitors::ProcessOnce<Edges, EnExListExt, AState, Event, Data>(
-            state_, event, data_),
-        state_);
+    using ActionVisitor =
+        Visitors::ProcessOnce<Edges, EnExListExt, AState, Event, Data>;
+    return std::visit(ActionVisitor(state_, event, data_), state_);
   }
 
   // Force move should not trigger on_entry and on_exit actions
@@ -307,25 +306,24 @@ private:
   template<class State>
   bool forceMoveTo(State&& target) {
     using PState = std::remove_cvref_t<State>;
-    std::visit(Visitors::ForceMove<Edges, EnExListExt, AState, PState, Data>(
-                   state_, target, data_),
-               state_);
+    using ActionVisitor =
+        Visitors::ForceMove<Edges, EnExListExt, AState, PState, Data>;
+    std::visit(ActionVisitor(state_, target, data_), state_);
     return true;
   }
 
   template<class State>
   bool processAnonymousOnce() {
     static_assert(areSame2<State, std::remove_cvref_t<State>>);
-    return Visitors::AnonymousTransitOnce<Edges, EnExListExt, AState, Data>(
-               state_, data_)
-        .template call<State>();
+    using ActionVisitor =
+        Visitors::AnonymousTransitOnce<Edges, EnExListExt, AState, Data>;
+    return ActionVisitor(state_, data_).template call<State>();
   }
 
   bool processAnonymousOnce() {
-    return std::visit(
-        Visitors::AnonymousTransitOnce<Edges, EnExListExt, AState, Data>(state_,
-                                                                         data_),
-        state_);
+    using ActionVisitor =
+        Visitors::AnonymousTransitOnce<Edges, EnExListExt, AState, Data>;
+    return std::visit(ActionVisitor(state_, data_), state_);
   }
 
   template<class State>
