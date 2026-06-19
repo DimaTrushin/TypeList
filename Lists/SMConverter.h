@@ -180,7 +180,9 @@ struct ExtractStatesImpl<Data, true> {
   using StStates = TL::NoDuplicates<TL::Map<DSL::StateOp::State, StList>>;
   using EdgeSources = TL::NoDuplicates<TL::Map<DSL::EdgeOp::Source, EdgeList>>;
   using EdgeTargets = TL::NoDuplicates<TL::Map<DSL::EdgeOp::Target, EdgeList>>;
-  using type = TL::NoDuplicates<TL::Merge<StStates, EdgeSources, EdgeTargets>>;
+  using type =
+      TL::NoDuplicates<TL::Map<std::remove_cvref_t,
+                               TL::Merge<StStates, EdgeSources, EdgeTargets>>>;
 };
 } // namespace detail
 
@@ -299,8 +301,10 @@ struct ExtractEventsImpl {
 
 template<class Edges>
 struct ExtractEventsImpl<Edges, true> {
-  using type =
-      TL::EraseAll<TL::NoDuplicates<TL::Map<DSL::EdgeOp::Event, Edges>>, void>;
+  using type = TL::EraseAll<
+      TL::NoDuplicates<
+          TL::Map<std::remove_cvref_t, TL::Map<DSL::EdgeOp::Event, Edges>>>,
+      void>;
 };
 } // namespace detail
 template<class Edges>

@@ -303,7 +303,7 @@ private:
   }
 
   // Force move should not trigger on_entry and on_exit actions
-  // It MUST be allowed to use for transition between pseudostates
+  // It MUST be allowed for transition between pseudostates
   template<class State>
   bool forceMoveTo(State&& target) {
     using PState = std::remove_cvref_t<State>;
@@ -371,7 +371,12 @@ struct SmFromTable_t {
       Back::areAnonymousValid<AEdges>,
       "There MUST be no anonymous edges with the trivial guard from the "
       "same state!");
-
+  static_assert(TL::Size<InitStates> == 1,
+                "There MUST be only one initial state!");
+  static_assert(TL::isEmpty<TL::Intersect2<States, Events>>,
+                "There MUST be no commont type in States and Events!");
+  static_assert(TL::isEmpty<TL::Intersect2<InitStates, FinalStates>>,
+                "A state can not be initial and final at the same time!");
   using type =
       SM<Edges, EnExListT, States, InitStates, FinalStates, Events, Deps>;
 };

@@ -941,6 +941,17 @@ void test() {
 }
 } // namespace SM6
 
+namespace TypeList {
+using namespace ext;
+
+using List1 = TL::List<>;
+using List2 = TL::List<>;
+using List3 = TL::Intersect2<List1, List2>;
+void test() {
+  // print<List3>();
+}
+} // namespace TypeList
+
 int main() {
   // GeneralTest::test();
   // LoopTest::test();
