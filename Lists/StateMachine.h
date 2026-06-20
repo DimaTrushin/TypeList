@@ -643,6 +643,8 @@ struct SmFromTable_t {
 
   static_assert(TL::Size<InitStates> == 1,
                 "There MUST be only one initial state!");
+  static_assert(Back::areFinalValid<Edges, FinalStates>,
+                "There MUST be no out edges for final states!");
   static_assert(TL::isEmpty<TL::Intersect2<States, Events>>,
                 "There MUST be no commont type in States and Events!");
   static_assert(TL::isEmpty<TL::Intersect2<InitStates, FinalStates>>,
@@ -650,7 +652,6 @@ struct SmFromTable_t {
   static_assert(TL::isList<ExtDepList>,
                 "The second argument of State Machine template MUST be a list "
                 "of external dependencies!");
-  // Need to check that final vertices have no out edges
   using ExtDepsList =
       TL::NoDuplicates<TL::Map<std::remove_cvref_t, ExtDepList>>;
 

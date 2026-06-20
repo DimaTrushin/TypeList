@@ -1223,6 +1223,66 @@ struct areAnonymousValid_w : areAnonymousValid_t<typename WEdges::type> {};
 
 template<class WEdges>
 constexpr bool areAnonymousValid_u = areAnonymousValid_w<WEdges>::value;
+//--------------------------------------------------------------------------------
+// hasNoOutEdges
+//--------------------------------------------------------------------------------
+
+namespace detail {
+template<class Edges, class F, bool isCorrect = isEdgeList<Edges>>
+struct hasNoOutEdgesImpl {
+  static_assert(isEdgeList<Edges>,
+                "The first argument of hasNoOutEdges MUST be a list of edges!");
+};
+
+template<class Edges, class F>
+struct hasNoOutEdgesImpl<Edges, F, true>
+    : Bool_t<TL::isEmpty<EdgesFrom<Edges, F>>> {};
+} // namespace detail
+
+template<class Edges, class F>
+struct hasNoOutEdges_t : detail::hasNoOutEdgesImpl<Edges, F> {};
+
+template<class Edges, class F>
+constexpr bool hasNoOutEdges = hasNoOutEdges_t<Edges, F>::value;
+
+template<class WEdges, class WF>
+struct hasNoOutEdges_w
+    : hasNoOutEdges_t<typename WEdges::type, typename WF::type> {};
+
+template<class WEdges, class WF>
+constexpr bool hasNoOutEdges_u = hasNoOutEdges_w<WEdges, WF>::value;
+//--------------------------------------------------------------------------------
+// areFinalValid
+//--------------------------------------------------------------------------------
+
+namespace detail {
+template<class Edges, class FList, bool isCorrect = isEdgeList<Edges>>
+struct areFinalValidImpl {
+  static_assert(isEdgeList<Edges>,
+                "The first argument of areFinalValid MUST be a list of edges!");
+};
+
+template<class Edges, class FList>
+struct areFinalValidImpl<Edges, FList, true> {
+  template<class T>
+  using hasNoOutEdges = hasNoOutEdges_t<Edges, T>;
+  using value_type = bool;
+  static constexpr value_type value = TL::ifAll<hasNoOutEdges, FList>;
+};
+} // namespace detail
+
+template<class Edges, class FList>
+struct areFinalValid_t : detail::areFinalValidImpl<Edges, FList> {};
+
+template<class Edges, class FList>
+constexpr bool areFinalValid = areFinalValid_t<Edges, FList>::value;
+
+template<class WEdges, class WFList>
+struct areFinalValid_w
+    : areFinalValid_t<typename WEdges::type, typename WFList::type> {};
+
+template<class WEdges, class WFList>
+constexpr bool areFinalValid_u = areFinalValid_w<WEdges, WFList>::value;
 } // namespace Back
 } // namespace SM
 } // namespace ext
