@@ -914,24 +914,25 @@ struct SmTable {
 
 void test() {
   {
-    using SM = SM::StateMachine<SmTable>;
+    using SM = SM::StateMachine<SmTable, TL::List<D<0>>>;
+    Tuple<D<0>> d;
     SM sm;
     std::cout << "start() ->\n";
-    sm.start();
+    sm.start(d);
     std::cout << "start() <-\n";
     // std::cout << "start() ->\n";
     // sm.start();
     // std::cout << "start() <-\n";
     std::cout << "process() ->\n";
-    sm.process(E<0>{});
+    sm.process(E<0>{}, d);
     std::cout << "process() <-\n";
     std::cout << "process() ->\n";
-    sm.process(E<1>{});
+    sm.process(E<1>{}, d);
     std::cout << "process() <-\n";
     std::cout << "operations ->\n";
     SM sm1;
     std::cout << "start() <-\n";
-    sm1.start();
+    sm1.start(d);
     std::cout << "start() ->\n";
     sm1 = std::move(sm);
     std::cout << "operations <-\n";
@@ -976,5 +977,6 @@ int main() {
   Access::test();
   Access1::test();
   Access2::test();
+  SM6::test();
   return 0;
 }
