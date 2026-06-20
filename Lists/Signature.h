@@ -386,6 +386,43 @@ struct hasUniqueOperatorF_w : hasUniqueOperatorF_t<WF::value> {};
 template<class WF>
 constexpr bool hasUniqueOperatorF_u = hasUniqueOperatorF_w<WF>::value;
 //--------------------------------------------------------------------------------
+// hasUniqueOperator
+//--------------------------------------------------------------------------------
+
+namespace detail {
+template<class T, class Flag = void>
+struct hasDefaultOperatorImpl : Bool_t<false> {};
+
+template<class T>
+struct hasDefaultOperatorImpl<T, ForgetV<T{}()>> : Bool_t<true> {};
+} // namespace detail
+
+template<class T>
+struct hasDefaultOperator_t
+    : detail::hasDefaultOperatorImpl<std::remove_cvref_t<T>> {};
+
+template<class T>
+constexpr bool hasDefaultOperator = hasDefaultOperator_t<T>::value;
+
+template<class WT>
+struct hasDefaultOperator_w : hasDefaultOperator_t<typename WT::type> {};
+
+template<class WT>
+constexpr bool hasDefaultOperator_u = hasDefaultOperator_w<WT>::value;
+
+template<auto f>
+struct hasDefaultOperatorF_t
+    : hasDefaultOperator_t<std::remove_cv_t<decltype(f)>> {};
+
+template<auto f>
+constexpr bool hasDefaultOperatorF = hasDefaultOperatorF_t<f>::value;
+
+template<class WF>
+struct hasDefaultOperatorF_w : hasDefaultOperatorF_t<WF::value> {};
+
+template<class WF>
+constexpr bool hasDefaultOperatorF_u = hasDefaultOperatorF_w<WF>::value;
+//--------------------------------------------------------------------------------
 // isUniquelyCallable
 //--------------------------------------------------------------------------------
 
