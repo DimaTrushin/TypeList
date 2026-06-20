@@ -251,6 +251,8 @@ private:
   static constexpr bool hasExtDeps = true;
 
 public:
+  using DepList = TL::List<Deps...>;
+  using ExtDepList = TL::Convert<ExtData, TL::List>;
   using Initial = TL::Front<InitStates>;
   using FinalStates = TFinalStates;
   using Events = TEvents;
@@ -448,6 +450,8 @@ private:
   static constexpr bool hasExtDeps = false;
 
 public:
+  using DepList = TL::List<Deps...>;
+  using ExtDepList = TL::List<>;
   using Initial = TL::Front<InitStates>;
   using FinalStates = TFinalStates;
   using Events = TEvents;
@@ -660,7 +664,8 @@ struct SmFromTable_t {
   static_assert(TL::isEmpty<TL::Intersect2<ExtDepsList, Events>>,
                 "An event can not be an external dependecy!");
 
-  using ExtDeps = TL::Convert<ExtDepsList, Values::Tuple>;
+  using ExtDeps =
+      TL::Map<std::remove_cvref_t, TL::Convert<ExtDepsList, Values::Tuple>>;
   using Deps = TL::Diff<Back::ExtractDependencies<Edges, EnExListT>, ExtDeps>;
 
   using type = SM<Edges, EnExListT, States, InitStates, FinalStates, Events,
