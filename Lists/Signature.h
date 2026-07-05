@@ -14,7 +14,7 @@ using Logic::Or_u;
 using Logic::Or_w;
 
 using Values::Bool_t;
-using Values::ForgetV;
+using Values::ForgetT;
 //--------------------------------------------------------------------------------
 // sig
 //--------------------------------------------------------------------------------
@@ -29,7 +29,7 @@ struct Sig {
 
 template<class R, class... Args>
 struct Sig<R(Args...) const> {
-    using signature = R(Args...);
+  using signature = R(Args...);
   using consnt_signature = R(Args...) const;
 
   template<class T>
@@ -232,7 +232,7 @@ struct SigOfImpl<R (T::*)(Args...) const noexcept, void> {
 };
 
 template<class F>
-struct SigOfImpl<F, ForgetV<&F::operator()>> {
+struct SigOfImpl<F, ForgetT<decltype(&F::operator())>> {
   using type = typename SigOfImpl<decltype(&F::operator())>::type;
 };
 
@@ -364,7 +364,8 @@ template<class T, class Flag = void>
 struct hasUniqueOperatorImpl : Bool_t<false> {};
 
 template<class T>
-struct hasUniqueOperatorImpl<T, ForgetV<&T::operator()>> : Bool_t<true> {};
+struct hasUniqueOperatorImpl<T, ForgetT<decltype(&T::operator())>>
+    : Bool_t<true> {};
 
 } // namespace detail
 
@@ -402,7 +403,8 @@ template<class T, class Flag = void>
 struct hasDefaultOperatorImpl : Bool_t<false> {};
 
 template<class T>
-struct hasDefaultOperatorImpl<T, ForgetV<T{}()>> : Bool_t<true> {};
+struct hasDefaultOperatorImpl<T, ForgetT<decltype(std::declval<T>()())>>
+    : Bool_t<true> {};
 } // namespace detail
 
 template<class T>

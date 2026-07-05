@@ -31,9 +31,6 @@ namespace detail {
 
 template<class... T>
 struct ForgetTImpl : Type_t<void>, Int_t<0> {};
-
-template<auto... v>
-struct ForgetVImpl : Type_t<void>, Int_t<0> {};
 } // namespace detail
 
 template<class... T>
@@ -50,21 +47,6 @@ using ForgetT_u = typename ForgetT_w<W...>::type;
 
 template<class... T>
 constexpr auto ForgetT_v = ForgetT_t<T...>::value;
-
-template<auto... v>
-struct ForgetV_t : detail::ForgetVImpl<v...> {};
-
-template<auto... v>
-using ForgetV = typename ForgetV_t<v...>::type;
-
-template<class... W>
-struct ForgetV_w : ForgetV_t<W::value...> {};
-
-template<class... W>
-using ForgetV_u = typename ForgetV_w<W...>::type;
-
-template<auto... v>
-constexpr auto ForgetV_v = ForgetV_t<v...>::value;
 //--------------------------------------------------------------------------------
 // hasType
 //--------------------------------------------------------------------------------
@@ -147,7 +129,7 @@ template<class T, class Flag = void>
 struct hasValueImpl : Bool_t<false> {};
 
 template<class T>
-struct hasValueImpl<T, ForgetV<T::value>> : Bool_t<true> {};
+struct hasValueImpl<T, ForgetT<decltype(T::value)>> : Bool_t<true> {};
 } // namespace detail
 
 template<class T>
@@ -170,7 +152,8 @@ template<class T, class R, class Flag = void>
 struct hasValueOfTypeImpl : Bool_t<false> {};
 
 template<class T, class R>
-struct hasValueOfTypeImpl<T, R, ForgetV<T::value>> : isOfType_t<T::value, R> {};
+struct hasValueOfTypeImpl<T, R, ForgetT<decltype(T::value)>>
+    : isOfType_t<T::value, R> {};
 } // namespace detail
 
 template<class T, class R>

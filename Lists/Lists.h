@@ -5532,7 +5532,7 @@ struct SortImplHelper<TList, RList, IList<inds...>> {
     static constexpr auto get(EL::Pair<ind, v>) noexcept {
       return v;
     }
-    static constexpr auto value = get<index>(D{});
+    static constexpr auto value = get<index>(std::declval<D>());
     using value_type = std::remove_cv_t<decltype(value)>;
   };
   using type = fast::MakeLike<TList, GetValue<inds>::value...>;

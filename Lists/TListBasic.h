@@ -1377,7 +1377,7 @@ struct AtImpl<TList, index, true> {
   static constexpr T get(MyList<Value_t<int, ind>, T>) noexcept {
     return T{};
   }
-  using type = decltype(get<index>(D{}));
+  using type = decltype(get<index>(std::declval<D>()));
 };
 } // namespace detail
 

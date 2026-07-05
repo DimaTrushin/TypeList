@@ -3,9 +3,9 @@
 #include "CascadeCall.h"
 #include "Lists.h"
 #include "SMCore.h"
+#include "SMLogger.h"
 #include "Signature.h"
 #include "Tuple.h"
-#include "SMLogger.h"
 
 #include <cassert>
 #include <variant>
