@@ -1360,7 +1360,7 @@ template<template<auto...> class TList, auto... Es>
 struct EnumImpl<TList<Es...>> {
 private:
   using List = TList<Es...>;
-  using Indices = fast::MakeList0<int, fast::Size<List>>;
+  using Indices = fast::Convert<fast::MakeList0<int, fast::Size<List>>, TList>;
 
 public:
   using type = fast::ZipSame<Indices, List>;
