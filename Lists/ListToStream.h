@@ -29,7 +29,7 @@ std::ostream& operator<<(std::ostream& out, TList) {
   if constexpr (isEmpty<TList>) {
     out << "[ ]";
   } else {
-    using SList = MapT<Values::ToStringLiteral_t, TList>;
+    using SList = fast::MapT<Values::ToStringLiteral_t, TList>;
     static constexpr detail::StringLiteral content =
         FoldL0T<detail::JoinWithComma, SList>;
     static constexpr detail::StringLiteral txt = "[" + content + "]";
@@ -48,7 +48,7 @@ namespace EL {
 
 template<class TList, class = std::enable_if_t<isList<TList>>>
 std::ostream& operator<<(std::ostream& out, TList) {
-  using AList = AL::FromEList<TList, AL::List>;
+  using AList = AL::fast::FromEList<TList, AL::List>;
   out << AList{};
   return out;
 }

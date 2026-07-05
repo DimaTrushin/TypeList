@@ -59,10 +59,10 @@ struct CascadeUnpack<TList<EL::Pair<inds, fs>...>, WF> {
 };
 
 template<class FList, template<auto, int> class WF,
-         bool isCorrect = AL::isList<FList>>
+         bool isCorrect = AL::fast::isList<FList>>
 struct CascadeImpl {
   static_assert(
-      AL::isList<FList>,
+      AL::fast::isList<FList>,
       "The template argument of cascade_call MUST be an element list of "
       "functions returning bool!");
 };
@@ -71,7 +71,7 @@ template<class FList, template<auto, int> class WF>
 struct CascadeImpl<FList, WF, true> {
   template<class... Args>
   constexpr static int call(Args&&... args) {
-    return CascadeUnpack<AL::Enum<FList>, WF>::exec(
+    return CascadeUnpack<AL::fast::Enum<FList>, WF>::exec(
         std::forward<Args>(args)...);
   }
 };
@@ -79,7 +79,7 @@ struct CascadeImpl<FList, WF, true> {
 
 template<class FList, class... Args>
 constexpr int cascade_call(Args&&... args) {
-  return detail::CascadeImpl<FList, detail::FWrap>::call(
+  return detail::CascadeImpl<std::remove_cv_t<FList>, detail::FWrap>::call(
       std::forward<Args>(args)...);
 }
 //--------------------------------------------------------------------------------
@@ -123,7 +123,7 @@ struct FWrapAuto {
 
 template<class FList, class... Args>
 constexpr int cascade_auto_call(Args&&... args) {
-  return detail::CascadeImpl<FList, detail::FWrapAuto>::call(
+  return detail::CascadeImpl<std::remove_cv_t<FList>, detail::FWrapAuto>::call(
       std::forward<Args>(args)...);
 }
 } // namespace Fun

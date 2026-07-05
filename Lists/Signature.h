@@ -265,7 +265,7 @@ template<class WF>
 using SigOfF_u = typename SigOfF_w<WF>::type;
 
 template<class F>
-struct ReturnOf_t : TL::Front_t<SigOf<F>> {};
+struct ReturnOf_t : TL::fast::Front_t<SigOf<F>> {};
 
 template<class F>
 using ReturnOf = typename ReturnOf_t<F>::type;
@@ -289,7 +289,7 @@ template<class WF>
 using ReturnOfF_u = typename ReturnOfF_w<WF>::type;
 
 template<class F>
-struct ArgsOf_t : TL::PopFront_t<SigOf<F>> {};
+struct ArgsOf_t : TL::fast::PopFront1_t<SigOf<F>> {};
 
 template<class F>
 using ArgsOf = typename ArgsOf_t<F>::type;

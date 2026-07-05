@@ -24,13 +24,13 @@ struct Call_impl<TList<int, Es...>> {
 template<class List>
 struct CallImplBind {
   template<class T>
-  struct IndexOf : TL::IndexOfFirst_t<List, T> {};
+  struct IndexOf : TL::fast::IndexOfFirst_t<List, T> {};
   template<class T>
-  using IndicesOf = TL::IndicesOf<List, T>;
+  using IndicesOf = TL::fast::IndicesOf<List, T>;
 };
 
 template<class List>
-using RemoveRefCV = TL::Map<std::remove_cvref_t, List>;
+using RemoveRefCV = TL::fast::Map<std::remove_cvref_t, List>;
 } // namespace detail
 
 template<class F, class... Args>
@@ -40,16 +40,18 @@ constexpr auto auto_call(F&& f, Args&&... args) {
   using List = TL::List<Args...>;
   using CleanList = detail::RemoveRefCV<List>;
   using IndList =
-      TL::Map<detail::CallImplBind<CleanList>::template IndexOf, CleanArgList>;
+      TL::fast::Map<detail::CallImplBind<CleanList>::template IndexOf,
+                    CleanArgList>;
 
-  using EIndList = EL::FromTList<IndList, EL::List, int>;
-  static_assert(TL::Size<CleanList> == TL::Size<TL::NoDuplicates<CleanList>>,
+  using EIndList = EL::fast::FromTList<IndList, EL::List, int>;
+  static_assert(TL::fast::Size<CleanList> ==
+                    TL::fast::Size<TL::fast::NoDuplicates<CleanList>>,
                 "The arguments of auto_call MUST be of different type!");
-  static_assert(TL::Size<CleanArgList> ==
-                    TL::Size<TL::NoDuplicates<CleanArgList>>,
+  static_assert(TL::fast::Size<CleanArgList> ==
+                    TL::fast::Size<TL::fast::NoDuplicates<CleanArgList>>,
                 "The arguments of the first argument of auto_call MUST be of "
                 "different type!");
-  static_assert(!EL::Contains<EIndList, -1>,
+  static_assert(!EL::fast::Contains<EIndList, -1>,
                 "The types of the arguments of the first argument of auto_call "
                 "MUST be among the types of the arguments of auto_call!");
   using Values::ForwardAsTuple;
@@ -68,10 +70,11 @@ constexpr auto auto_call_first(F&& f, Args&&... args) {
   using List = TL::List<Args...>;
   using CleanList = detail::RemoveRefCV<List>;
   using IndList =
-      TL::Map<detail::CallImplBind<CleanList>::template IndexOf, CleanArgList>;
-  using EIndList = EL::FromTList<IndList, EL::List, int>;
+      TL::fast::Map<detail::CallImplBind<CleanList>::template IndexOf,
+                    CleanArgList>;
+  using EIndList = EL::fast::FromTList<IndList, EL::List, int>;
   static_assert(
-      !EL::Contains<EIndList, -1>,
+      !EL::fast::Contains<EIndList, -1>,
       "The types of the arguments of the first argument of auto_call_first "
       "MUST be among the types of the arguments of auto_call_first!");
   using Values::ForwardAsTuple;
@@ -87,23 +90,24 @@ namespace detail {
 
 template<class List>
 struct CountMultImpl {
-  using PList = TL::Enum<List>;
+  using PList = TL::fast::Enum<List>;
   template<class Pair>
-  using Cut = TL::Head<List, TL::First<Pair>::value>;
+  using Cut = TL::fast::Head<List, TL::fast::First<Pair>::value>;
   template<class Pair>
-  using Mult = TL::Count_t<Cut<Pair>, TL::Second<Pair>>;
-  using type = TL::Map<Mult, PList>;
+  using Mult = TL::fast::Count_t<Cut<Pair>, TL::fast::Second<Pair>>;
+  using type = TL::fast::Map<Mult, PList>;
 };
 
 template<class List>
 using CountMult = typename CountMultImpl<List>::type;
 
 template<class Pair>
-using IndexT = EL::At_t<TL::Second<Pair>, TL::First<Pair>::value>;
+using IndexT =
+    EL::fast::At_t<TL::fast::Second<Pair>, TL::fast::First<Pair>::value>;
 
 template<class Pair>
-using IndexGood =
-    Logic::isLess_t<TL::First<Pair>::value, EL::Size<TL::Second<Pair>>>;
+using IndexGood = Logic::isLess_t<TL::fast::First<Pair>::value,
+                                  EL::fast::Size<TL::fast::Second<Pair>>>;
 } // namespace detail
 
 template<class F, class... Args>
@@ -114,16 +118,16 @@ constexpr auto auto_call_ord(F&& f, Args&&... args) {
   using CleanList = detail::RemoveRefCV<List>;
   using MList = detail::CountMult<CleanArgList>;
   using OptionList =
-      TL::Map<detail::CallImplBind<CleanList>::template IndicesOf,
-              CleanArgList>;
-  static_assert(TL::Size<MList> == TL::Size<CleanArgList>);
-  using ZList = TL::Zip<MList, OptionList>;
-  static_assert(TL::ifAll<detail::IndexGood, ZList>,
+      TL::fast::Map<detail::CallImplBind<CleanList>::template IndicesOf,
+                    CleanArgList>;
+  static_assert(TL::fast::Size<MList> == TL::fast::Size<CleanArgList>);
+  using ZList = TL::fast::ZipSame<MList, OptionList>;
+  static_assert(TL::fast::ifAll<detail::IndexGood, ZList>,
                 "Not enough arguments for auto_call_ord!");
-  using IndList = TL::Map<detail::IndexT, ZList>;
-  using EIndList = EL::FromTList<IndList, EL::List, int>;
+  using IndList = TL::fast::Map<detail::IndexT, ZList>;
+  using EIndList = EL::fast::FromTList<IndList, EL::List, int>;
   static_assert(
-      !EL::Contains<EIndList, -1>,
+      !EL::fast::Contains<EIndList, -1>,
       "The types of the arguments of the first argument of auto_call_ord "
       "MUST be among the types of the arguments of auto_call_ord!");
   using Values::ForwardAsTuple;
@@ -146,25 +150,30 @@ template<int ind, class F, class... Args>
 constexpr auto auto_call_since(F&& f, Args&&... args) {
   using ArgList = ArgsOf<F>;
   static_assert(ind >= 0, "The index of auto_call_since MUST be non-negative!");
-  using RArgList = TL::Head<ArgList, ind>;
-  using AArgList = TL::PopFront<ArgList, TL::Size<RArgList>>;
-  using RIndList = EL::MakeList<int, 0, ind>;
+  using RArgList = TL::fast::Head<ArgList, ind>;
+  using AArgList = TL::fast::PopFront<ArgList, TL::fast::Size<RArgList>>;
+  using RIndList = EL::fast::MakeList0<int, ind>;
 
   using CleanRArgList = detail::RemoveRefCV<RArgList>;
   using List = TL::List<Args...>;
-  using CleanList = TL::PopFront<detail::RemoveRefCV<List>, TL::Size<RArgList>>;
+  using CleanList =
+      TL::fast::PopFront<detail::RemoveRefCV<List>, TL::fast::Size<RArgList>>;
   using IndList =
-      TL::Map<detail::CallImplBind<CleanList>::template IndexOf, CleanRArgList>;
-  using EIndList = EL::FromTList<IndList, EL::List, int>;
-  using EIndList2 = EL::MapF<detail::add<TL::Size<RArgList>>, EIndList>;
-  using FullList = EL::Merge2<RIndList, EIndList2>;
-  static_assert(TL::Size<CleanList> == TL::Size<TL::NoDuplicates<CleanList>>,
+      TL::fast::Map<detail::CallImplBind<CleanList>::template IndexOf,
+                    CleanRArgList>;
+  using EIndList = EL::fast::FromTList<IndList, EL::List, int>;
+  using EIndList2 =
+      EL::fast::MapF<detail::add<TL::fast::Size<RArgList>>, EIndList>;
+  using FullList = EL::fast::Merge2<RIndList, EIndList2>;
+  static_assert(TL::fast::Size<CleanList> ==
+                    TL::fast::Size<TL::fast::NoDuplicates<CleanList>>,
                 "The arguments of auto_call MUST be of different type!");
   static_assert(
-      TL::Size<CleanRArgList> == TL::Size<TL::NoDuplicates<CleanRArgList>>,
+      TL::fast::Size<CleanRArgList> ==
+          TL::fast::Size<TL::fast::NoDuplicates<CleanRArgList>>,
       "The automatic arguments of the first argument of auto_call MUST be of "
       "different type!");
-  static_assert(!EL::Contains<EIndList, -1>,
+  static_assert(!EL::fast::Contains<EIndList, -1>,
                 "The types of the arguments of the first argument of auto_call "
                 "MUST be among the types of the arguments of auto_call!");
   using Values::ForwardAsTuple;
@@ -180,8 +189,9 @@ template<class... Ts>
 struct Dispatcher {
   using List = TL::List<Ts...>;
   using CleanList = detail::RemoveRefCV<List>;
-  using Tuple = TL::Convert<CleanList, Values::Tuple>;
-  static_assert(TL::Size<CleanList> == TL::Size<TL::NoDuplicates<CleanList>>,
+  using Tuple = TL::fast::Convert<CleanList, Values::Tuple>;
+  static_assert(TL::fast::Size<CleanList> ==
+                    TL::fast::Size<TL::fast::NoDuplicates<CleanList>>,
                 "The data in Dispatcher MUST be of different type!");
 
   constexpr Dispatcher(Ts&&... args) : data(std::move(args)...) {
@@ -191,15 +201,16 @@ struct Dispatcher {
   constexpr auto call(F&& f) {
     using ArgList = ArgsOf<F>;
     using CleanArgList = detail::RemoveRefCV<ArgList>;
-    using IndList = TL::Map<detail::CallImplBind<CleanList>::template IndexOf,
-                            CleanArgList>;
-    using EIndList = EL::FromTList<IndList, EL::List, int>;
-    static_assert(TL::Size<CleanArgList> ==
-                      TL::Size<TL::NoDuplicates<CleanArgList>>,
+    using IndList =
+        TL::fast::Map<detail::CallImplBind<CleanList>::template IndexOf,
+                      CleanArgList>;
+    using EIndList = EL::fast::FromTList<IndList, EL::List, int>;
+    static_assert(TL::fast::Size<CleanArgList> ==
+                      TL::fast::Size<TL::fast::NoDuplicates<CleanArgList>>,
                   "The arguments of the argument of call MUST be of "
                   "different type!");
     static_assert(
-        !EL::Contains<EIndList, -1>,
+        !EL::fast::Contains<EIndList, -1>,
         "The types of the arguments of the argument of call "
         "MUST be among the types of the values stored in Dispatcher!");
     return detail::Call_impl<EIndList>::exec(std::forward<F>(f), data);

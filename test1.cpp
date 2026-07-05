@@ -2286,7 +2286,7 @@ struct FullTransitionImpl {
 
 namespace detail {
 template<class State>
-struct IsStateVisitor {
+struct isAtVisitor {
   template<class S>
   bool operator()(S&&) const {
     using IPS = std::remove_cvref_t<S>;
@@ -2379,9 +2379,9 @@ public:
   }
 
   template<class State>
-  bool isState() const {
+  bool isAt() const {
     using PState = std::remove_cvref_t<State>;
-    return std::visit(IsStateVisitor<PState>{}, state_);
+    return std::visit(isAtVisitor<PState>{}, state_);
   }
 
   template<class State>
@@ -2516,28 +2516,30 @@ void test() {
   std::cout << "res = " << res << '\n';
   std::cout << "ptr = " << ptr << '\n';
 
-  SM<SmTable> sm;
+  using SMachine = ext::SM::StateMachine<SmTable, TL::List<>, Logger::Cout>;
+  // SM<SmTable> sm;
+  SMachine sm;
   std::cout << "isStarted = " << sm.isStarted() << '\n';
   sm.start();
   std::cout << "isStarted = " << sm.isStarted() << '\n';
   sm.start();
   sm.start<S<2>>(S<2>{});
-  std::cout << "isState = " << sm.isState<S<2>>() << '\n';
+  std::cout << "isAt = " << sm.isAt<S<2>>() << '\n';
   res = sm.process(E<2>{2});
   std::cout << "is accepted = " << res << '\n';
-  std::cout << "isState = " << sm.isState<S<3>>() << '\n';
+  std::cout << "isAt = " << sm.isAt<S<3>>() << '\n';
   std::cout << "isComplete = " << sm.isComplete() << '\n';
   res = sm.process(E<2>{2});
   std::cout << "is accepted = " << res << '\n';
-  std::cout << "isState = " << sm.isState<S<2>>() << '\n';
+  std::cout << "isAt = " << sm.isAt<S<2>>() << '\n';
   std::cout << "isComplete = " << sm.isComplete() << '\n';
   res = sm.process(E<3>{});
   std::cout << "is accepted = " << res << '\n';
-  std::cout << "isState = " << sm.isState<S<4>>() << '\n';
+  std::cout << "isAt = " << sm.isAt<S<4>>() << '\n';
   std::cout << "isComplete = " << sm.isComplete() << '\n';
   res = sm.process(E<3>{});
   std::cout << "is accepted = " << res << '\n';
-  std::cout << "isState = " << sm.isState<S<4>>() << '\n';
+  std::cout << "isAt = " << sm.isAt<S<4>>() << '\n';
   std::cout << "isComplete = " << sm.isComplete() << '\n';
   std::cout << "isStarted = " << sm.isStarted() << '\n';
 
@@ -2807,26 +2809,26 @@ void test() {
   // std::cout << "isStarted = " << sm.isStarted() << '\n';
   // sm.start();
   // sm.start<S<2>>(S<2>{});
-  // std::cout << "isState = " << sm.isAt<S<2>>() << '\n';
+  // std::cout << "isAt = " << sm.isAt<S<2>>() << '\n';
   // res = sm.process(E<2>{2});
   // std::cout << "is accepted = " << res << '\n';
-  // std::cout << "isState = " << sm.isAt<S<3>>() << '\n';
+  // std::cout << "isAt = " << sm.isAt<S<3>>() << '\n';
   // std::cout << "isComplete = " << sm.isComplete() << '\n';
   // res = sm.process(E<2>{2});
   // std::cout << "is accepted = " << res << '\n';
-  // std::cout << "isState = " << sm.isAt<S<2>>() << '\n';
+  // std::cout << "isAt = " << sm.isAt<S<2>>() << '\n';
   // std::cout << "isComplete = " << sm.isComplete() << '\n';
   // res = sm.process(E<1>{});
   // std::cout << "is accepted = " << res << '\n';
-  // std::cout << "isState = " << sm.isAt<S<2>>() << '\n';
+  // std::cout << "isAt = " << sm.isAt<S<2>>() << '\n';
   // std::cout << "isComplete = " << sm.isComplete() << '\n';
   // res = sm.process(E<3>{});
   // std::cout << "is accepted = " << res << '\n';
-  // std::cout << "isState = " << sm.isAt<S<4>>() << '\n';
+  // std::cout << "isAt = " << sm.isAt<S<4>>() << '\n';
   // std::cout << "isComplete = " << sm.isComplete() << '\n';
   // res = sm.process(E<3>{});
   // std::cout << "is accepted = " << res << '\n';
-  // std::cout << "isState = " << sm.isAt<S<4>>() << '\n';
+  // std::cout << "isAt = " << sm.isAt<S<4>>() << '\n';
   // std::cout << "isComplete = " << sm.isComplete() << '\n';
   // std::cout << "isStarted = " << sm.isStarted() << '\n';
 }

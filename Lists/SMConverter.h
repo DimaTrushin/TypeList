@@ -136,15 +136,16 @@ struct ExtractTransitionData_t {
   using TFullList = TL::RemoveCVRec<std::remove_cv_t<decltype(data)>>;
   using TSList = TL::RemoveCVRec<std::remove_cv_t<decltype(s_data)>>;
   using TEList = TL::RemoveCVRec<std::remove_cv_t<decltype(e_data)>>;
-  using TSEList = TL::Merge2<TSList, TEList>;
-  using TUnList = TL::Diff<TFullList, TSEList>;
+  using TSEList = TL::fast::Merge2<TSList, TEList>;
+  using TUnList = TL::fast::Diff<TFullList, TSEList>;
 
-  static_assert(TL::isEmpty<TUnList>, "Unsupported entry of transition table!");
+  static_assert(TL::fast::isEmpty<TUnList>,
+                "Unsupported entry of transition table!");
 
-  using EnExList = TL::NoDuplicates<
-      TL::ConvertToList<TL::RemoveCVRec<Apply_t<PackStateInType_t, s_data>>>>;
-  using EdgeList = TL::NoDuplicates<
-      TL::ConvertToList<TL::RemoveCVRec<Apply_t<PackEdgeInType_t, e_data>>>>;
+  using EnExList = TL::fast::NoDuplicates<TL::fast::ConvertToList<
+      TL::RemoveCVRec<Apply_t<PackStateInType_t, s_data>>>>;
+  using EdgeList = TL::fast::NoDuplicates<TL::fast::ConvertToList<
+      TL::RemoveCVRec<Apply_t<PackEdgeInType_t, e_data>>>>;
   using type = TL::List<EnExList, EdgeList>;
 };
 
@@ -166,10 +167,10 @@ using EdgeList = TL::At<Data, 1>;
 namespace detail {
 // TO DO
 // implement propper checks
-template<class Data, bool isCorrect = TL::isList<Data>>
+template<class Data, bool isCorrect = TL::fast::isList<Data>>
 struct ExtractStatesImpl {
   static_assert(
-      TL::isList<Data>,
+      TL::fast::isList<Data>,
       "The argument of ExtractStates MUST be a list of transition data!");
 };
 
@@ -177,17 +178,20 @@ template<class Data>
 struct ExtractStatesImpl<Data, true> {
   using StList = EnExList<Data>;
   using EdgeList = EdgeList<Data>;
-  using StStates = TL::NoDuplicates<TL::Map<DSL::StateOp::State, StList>>;
-  using EdgeSources = TL::NoDuplicates<TL::Map<DSL::EdgeOp::Source, EdgeList>>;
-  using EdgeTargets = TL::NoDuplicates<TL::Map<DSL::EdgeOp::Target, EdgeList>>;
-  using type =
-      TL::NoDuplicates<TL::Map<std::remove_cvref_t,
-                               TL::Merge<StStates, EdgeSources, EdgeTargets>>>;
+  using StStates =
+      TL::fast::NoDuplicates<TL::fast::Map<DSL::StateOp::State, StList>>;
+  using EdgeSources =
+      TL::fast::NoDuplicates<TL::fast::Map<DSL::EdgeOp::Source, EdgeList>>;
+  using EdgeTargets =
+      TL::fast::NoDuplicates<TL::fast::Map<DSL::EdgeOp::Target, EdgeList>>;
+  using type = TL::fast::NoDuplicates<
+      TL::fast::Map<std::remove_cvref_t,
+                    TL::fast::Merge<StStates, EdgeSources, EdgeTargets>>>;
 };
 } // namespace detail
 
 template<class TList>
-struct ExtractStates_t : detail::ExtractStatesImpl<TList> {};
+struct ExtractStates_t : detail::ExtractStatesImpl<std::remove_cv_t<TList>> {};
 
 template<class TList>
 using ExtractStates = typename ExtractStates_t<TList>::type;
@@ -204,10 +208,11 @@ using ExtractStates_u = typename ExtractStates_w<WList>::type;
 namespace detail {
 // TO DO
 // implement propper checks
-template<class TList, bool isCorrect = TL::isList<TList>>
+template<class TList, bool isCorrect = TL::fast::isList<TList>>
 struct ExtractInitialStatesImpl {
-  static_assert(TL::isList<TList>, "The argument of ExtractInitialStates MUST "
-                                   "be a list of transition data!");
+  static_assert(TL::fast::isList<TList>,
+                "The argument of ExtractInitialStates MUST "
+                "be a list of transition data!");
 };
 
 template<class TList>
@@ -215,26 +220,28 @@ struct ExtractInitialStatesImpl<TList, true> {
   using StList = EnExList<TList>;
   using EdgeList = EdgeList<TList>;
 
-  using InitStList = TL::NoDuplicates<TL::Map<
+  using InitStList = TL::fast::NoDuplicates<TL::fast::Map<
       DSL::StateOp::State,
-      TL::Filter<DSL::StateOp::Bind<Core::Initial>::template is_t, StList>>>;
+      TL::fast::Filter<DSL::StateOp::Bind<Core::Initial>::template is_t,
+                       StList>>>;
 
-  using InitSourceList = TL::NoDuplicates<
-      TL::Map<DSL::EdgeOp::Source,
-              TL::Filter<DSL::EdgeOp::Bind<Core::Initial>::template isSource_t,
-                         EdgeList>>>;
-  using InitTargetList = TL::NoDuplicates<
-      TL::Map<DSL::EdgeOp::Target,
-              TL::Filter<DSL::EdgeOp::Bind<Core::Initial>::template isTarget_t,
-                         EdgeList>>>;
+  using InitSourceList = TL::fast::NoDuplicates<TL::fast::Map<
+      DSL::EdgeOp::Source,
+      TL::fast::Filter<DSL::EdgeOp::Bind<Core::Initial>::template isSource_t,
+                       EdgeList>>>;
+  using InitTargetList = TL::fast::NoDuplicates<TL::fast::Map<
+      DSL::EdgeOp::Target,
+      TL::fast::Filter<DSL::EdgeOp::Bind<Core::Initial>::template isTarget_t,
+                       EdgeList>>>;
 
-  using type =
-      TL::NoDuplicates<TL::Merge<InitStList, InitSourceList, InitTargetList>>;
+  using type = TL::fast::NoDuplicates<
+      TL::fast::Merge<InitStList, InitSourceList, InitTargetList>>;
 };
 } // namespace detail
 
 template<class TList>
-struct ExtractInitialStates_t : detail::ExtractInitialStatesImpl<TList> {};
+struct ExtractInitialStates_t
+    : detail::ExtractInitialStatesImpl<std::remove_cv_t<TList>> {};
 
 template<class TList>
 using ExtractInitialStates = typename ExtractInitialStates_t<TList>::type;
@@ -250,9 +257,9 @@ using ExtractInitialStates_u = typename ExtractInitialStates_w<WList>::type;
 
 namespace detail {
 
-template<class Data, bool isCorrect = TL::isList<Data>>
+template<class Data, bool isCorrect = TL::fast::isList<Data>>
 struct ExtractFinalStatesImpl {
-  static_assert(TL::isList<Data>,
+  static_assert(TL::fast::isList<Data>,
                 "The argument of ExtractFinalStates MUST be a list of edges!");
 };
 
@@ -261,24 +268,26 @@ struct ExtractFinalStatesImpl<Data, true> {
   using StList = EnExList<Data>;
   using EdgeList = EdgeList<Data>;
 
-  using FinStList = TL::NoDuplicates<TL::Map<
-      DSL::StateOp::State,
-      TL::Filter<DSL::StateOp::Bind<Core::Final>::template is_t, StList>>>;
-  using FinSourceList = TL::NoDuplicates<
-      TL::Map<DSL::EdgeOp::Source,
-              TL::Filter<DSL::EdgeOp::Bind<Core::Final>::template isSource_t,
-                         EdgeList>>>;
-  using FinTargetList = TL::NoDuplicates<
-      TL::Map<DSL::EdgeOp::Target,
-              TL::Filter<DSL::EdgeOp::Bind<Core::Final>::template isTarget_t,
-                         EdgeList>>>;
-  using type =
-      TL::NoDuplicates<TL::Merge<FinStList, FinSourceList, FinTargetList>>;
+  using FinStList = TL::fast::NoDuplicates<
+      TL::Map<DSL::StateOp::State,
+              TL::fast::Filter<DSL::StateOp::Bind<Core::Final>::template is_t,
+                               StList>>>;
+  using FinSourceList = TL::fast::NoDuplicates<TL::fast::Map<
+      DSL::EdgeOp::Source,
+      TL::fast::Filter<DSL::EdgeOp::Bind<Core::Final>::template isSource_t,
+                       EdgeList>>>;
+  using FinTargetList = TL::fast::NoDuplicates<TL::fast::Map<
+      DSL::EdgeOp::Target,
+      TL::fast::Filter<DSL::EdgeOp::Bind<Core::Final>::template isTarget_t,
+                       EdgeList>>>;
+  using type = TL::fast::NoDuplicates<
+      TL::fast::Merge<FinStList, FinSourceList, FinTargetList>>;
 };
 } // namespace detail
 
 template<class Data>
-struct ExtractFinalStates_t : detail::ExtractFinalStatesImpl<Data> {};
+struct ExtractFinalStates_t
+    : detail::ExtractFinalStatesImpl<std::remove_cv_t<Data>> {};
 
 template<class Data>
 using ExtractFinalStates = typename ExtractFinalStates_t<Data>::type;
@@ -293,22 +302,22 @@ using ExtractFinalStates_u = typename ExtractFinalStates_w<Data>::type;
 //--------------------------------------------------------------------------------
 
 namespace detail {
-template<class Edges, bool isCorrect = TL::isList<Edges>>
+template<class Edges, bool isCorrect = TL::fast::isList<Edges>>
 struct ExtractEventsImpl {
-  static_assert(TL::isList<Edges>,
+  static_assert(TL::fast::isList<Edges>,
                 "The argument of ExtractEvents MUST be a list of edges!");
 };
 
 template<class Edges>
 struct ExtractEventsImpl<Edges, true> {
-  using type = TL::EraseAll<
-      TL::NoDuplicates<
-          TL::Map<std::remove_cvref_t, TL::Map<DSL::EdgeOp::Event, Edges>>>,
+  using type = TL::fast::EraseAll<
+      TL::fast::NoDuplicates<TL::fast::Map<
+          std::remove_cvref_t, TL::fast::Map<DSL::EdgeOp::Event, Edges>>>,
       void>;
 };
 } // namespace detail
 template<class Edges>
-struct ExtractEvents_t : detail::ExtractEventsImpl<Edges> {};
+struct ExtractEvents_t : detail::ExtractEventsImpl<std::remove_cv_t<Edges>> {};
 
 template<class Edges>
 using ExtractEvents = typename ExtractEvents_t<Edges>::type;
@@ -324,24 +333,24 @@ using ExtractEvents_u = typename ExtractEvents_w<WEdges>::type;
 
 namespace detail {
 template<class Edge>
-struct TrimEdge_t : TL::Slice_t<Edge, EL::List<int, 0, 2, 3, 4, 5>> {};
+struct TrimEdge_t : TL::fast::Slice_t<Edge, EL::List<int, 0, 2, 3, 4, 5>> {};
 template<class Edge>
 using TrimEdge = typename TrimEdge_t<Edge>::type;
 
-template<class Edges, bool isCorrect = TL::isList<Edges>>
+template<class Edges, bool isCorrect = TL::fast::isList<Edges>>
 struct TrimEdgesImpl {
-  static_assert(TL::isList<Edges>,
+  static_assert(TL::fast::isList<Edges>,
                 "The argument of TrimEdges MUST be a list of edges!");
 };
 
 template<class Edges>
 struct TrimEdgesImpl<Edges, true> {
-  using type = TL::Map<TrimEdge, Edges>;
+  using type = TL::fast::Map<TrimEdge, Edges>;
 };
 } // namespace detail
 
 template<class Edges>
-struct TrimEdges_t : detail::TrimEdgesImpl<Edges> {};
+struct TrimEdges_t : detail::TrimEdgesImpl<std::remove_cv_t<Edges>> {};
 
 template<class Edges>
 using TrimEdges = typename TrimEdges_t<Edges>::type;
@@ -357,7 +366,7 @@ using TrimEdges_u = typename TrimEdges_w<WEdges>::type;
 
 namespace detail {
 template<class TList, class States,
-         bool isCorrect = TL::isList<TList> && TL::isList<States>>
+         bool isCorrect = TL::fast::isList<TList> && TL::fast::isList<States>>
 struct ExtractEntryExitImpl {};
 
 template<class EnExList, class States>
@@ -366,42 +375,48 @@ struct ExtractEntryExitImpl<EnExList, States, true> {
   using IsOnEntryNonTrivial =
       Logic::Not_w<DSL::StateOp::isOnEntryTrivial_t<Node>>;
   template<class St>
-  using OnEntryList = TL::NoDuplicates<
-      TL::Map<DSL::StateOp::OnEntryW,
-              TL::Filter<IsOnEntryNonTrivial,
-                         TL::Filter<DSL::StateOp::Bind<St>::template isSame_t,
-                                    EnExList>>>>;
+  using OnEntryList = TL::fast::NoDuplicates<TL::fast::Map<
+      DSL::StateOp::OnEntryW,
+      TL::fast::Filter<
+          IsOnEntryNonTrivial,
+          TL::fast::Filter<DSL::StateOp::Bind<St>::template isSame_t,
+                           EnExList>>>>;
   // using Empty = TL::EmptyLike<EnExList>;
   // using LNoAction = TL::MakeLike<Empty, Core::NoAction>;
   // TO DO
   // Need to check that OnEntryList has atmost 1 element
-  using OnEntryActions = TL::Map<OnEntryList, States>;
+  using OnEntryActions = TL::fast::Map<OnEntryList, States>;
 
   template<class St>
   using IsOnExitNonTrivial = Logic::Not_w<DSL::StateOp::isOnExitTrivial_t<St>>;
   template<class St>
-  using OnExitList = TL::NoDuplicates<
-      TL::Map<DSL::StateOp::OnExitW,
-              TL::Filter<IsOnExitNonTrivial,
-                         TL::Filter<DSL::StateOp::Bind<St>::template isSame_t,
-                                    EnExList>>>>;
+  using OnExitList = TL::fast::NoDuplicates<TL::fast::Map<
+      DSL::StateOp::OnExitW,
+      TL::fast::Filter<
+          IsOnExitNonTrivial,
+          TL::fast::Filter<DSL::StateOp::Bind<St>::template isSame_t,
+                           EnExList>>>>;
   // TO DO
   // Need to check that OnExitList has atmost 1 element
-  using OnExitActions = TL::Map<OnExitList, States>;
+  using OnExitActions = TL::fast::Map<OnExitList, States>;
 
   template<class List>
   using AddTrivialAction =
-      Logic::IfElse_u<TL::isEmpty<List>, Values::Type_t<Core::NoAction>,
-                      TL::Front_t<List>>;
-  using OnEntryActionList = TL::Map<AddTrivialAction, OnEntryActions>;
-  using OnExitActionList = TL::Map<AddTrivialAction, OnExitActions>;
-  using type = TL::Map<TL::Join, TL::Zip<TL::Zip<OnEntryActionList, States>,
-                                         TL::Map<TL::List, OnExitActionList>>>;
+      Logic::IfElse_u<TL::fast::isEmpty<List>, Values::Type_t<Core::NoAction>,
+                      TL::fast::Front_t<List>>;
+  using OnEntryActionList = TL::fast::Map<AddTrivialAction, OnEntryActions>;
+  using OnExitActionList = TL::fast::Map<AddTrivialAction, OnExitActions>;
+  using type = TL::fast::Map<
+      TL::fast::Join,
+      TL::fast::ZipSame<TL::fast::ZipSame<OnEntryActionList, States>,
+                        TL::fast::Map<TL::List, OnExitActionList>>>;
 };
 } // namespace detail
 
 template<class TList, class States>
-struct ExtractEntryExit_t : detail::ExtractEntryExitImpl<TList, States> {};
+struct ExtractEntryExit_t
+    : detail::ExtractEntryExitImpl<std::remove_cv_t<TList>,
+                                   std::remove_cv_t<States>> {};
 
 template<class TList, class States>
 using ExtractEntryExit = typename ExtractEntryExit_t<TList, States>::type;

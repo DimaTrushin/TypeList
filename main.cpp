@@ -963,7 +963,7 @@ int main() {
   // ALIfAllExistsNone::test();
   // ArgDispatch2::test();
   // Cascade::test();
-  // Edges::test();
+  Edges::test();
   // TupleTest::test();
   // TypeName::test();
   StateMachine::test();

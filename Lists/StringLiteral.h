@@ -163,7 +163,7 @@ constexpr bool operator==(const StringLiteral<N>&,
 template<std::size_t N>
 constexpr bool operator==(const StringLiteral<N>& left,
                           const StringLiteral<N>& right) noexcept {
-  return detail::CmpImpl<EL::MakeList<int, 0, N>>::compare(left, right);
+  return detail::CmpImpl<EL::fast::MakeList0<int, N>>::compare(left, right);
 }
 
 template<std::size_t N, std::size_t M>

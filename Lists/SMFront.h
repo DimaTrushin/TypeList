@@ -235,15 +235,6 @@ struct StateEventGuard {
 
 template<class F, class S, class E>
 struct StateEvent {
-  // template<class G>
-  // constexpr StateEventGuard<F, S, E, G> operator[](G guard) const noexcept {
-  //   return {guard};
-  // }
-
-  // template<class A>
-  // constexpr InternalEdge<F, S, E, Core::TGuard, A>
-  // operator/(A action) const noexcept;
-
   template<class T, class ST>
   constexpr Edge<F, S, E, Core::TGuard, Core::TAction, T, ST>
   operator==(State<T, ST>) const noexcept {
@@ -598,7 +589,7 @@ struct isAnyStateImpl : Or_w<isStateImpl<T>, isStateExitImpl<T>,
 } // namespace detail
 
 template<class T>
-struct isAnyState_t : detail::isAnyStateImpl<T> {};
+struct isAnyState_t : detail::isAnyStateImpl<std::remove_cv_t<T>> {};
 
 template<class T>
 constexpr bool isAnyState = isAnyState_t<T>::value;
@@ -655,7 +646,7 @@ struct Bind {
 namespace detail {
 // TO DO
 // checks
-template<class Node, bool isCorrect = TL::isList<Node>>
+template<class Node, bool isCorrect = TL::fast::isList<Node>>
 struct isOnEntryTrivialImpl {};
 
 template<class Node>
@@ -664,7 +655,8 @@ struct isOnEntryTrivialImpl<Node, true>
 } // namespace detail
 
 template<class Node>
-struct isOnEntryTrivial_t : detail::isOnEntryTrivialImpl<Node> {};
+struct isOnEntryTrivial_t
+    : detail::isOnEntryTrivialImpl<std::remove_cv_t<Node>> {};
 
 template<class Node>
 constexpr bool isOnEntryTrivial = isOnEntryTrivial_t<Node>::value;
@@ -678,7 +670,7 @@ constexpr bool isOnEntryTrivial_u = isOnEntryTrivial_w<WNode>::value;
 namespace detail {
 // TO DO
 // checks
-template<class Node, bool isCorrect = TL::isList<Node>>
+template<class Node, bool isCorrect = TL::fast::isList<Node>>
 struct isOnExitTrivialImpl {};
 
 template<class Node>
@@ -687,7 +679,8 @@ struct isOnExitTrivialImpl<Node, true>
 } // namespace detail
 
 template<class Node>
-struct isOnExitTrivial_t : detail::isOnExitTrivialImpl<Node> {};
+struct isOnExitTrivial_t : detail::isOnExitTrivialImpl<std::remove_cv_t<Node>> {
+};
 
 template<class Node>
 constexpr bool isOnExitTrivial = isOnExitTrivial_t<Node>::value;

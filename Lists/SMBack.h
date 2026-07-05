@@ -311,8 +311,8 @@ struct Bind {
 namespace detail {
 template<class EnExList>
 struct isEnExImpl {
-  using IsList = TL::isList_t<EnExList>;
-  using IsCorrectSize = isEqual_w<TL::Size_t<EnExList>, Int_t<3>>;
+  using IsList = TL::fast::isList_t<EnExList>;
+  using IsCorrectSize = isEqual_w<TL::fast::Size_t<EnExList>, Int_t<3>>;
   using IsOnEntryCorrect =
       And_w<Values::isValue_t<StateOp::OnEntryW<EnExList>>,
             Fun::isUniquelyCallable_w<StateOp::OnEntryType_t<EnExList>>>;
@@ -327,7 +327,7 @@ struct isEnExImpl {
 } // namespace detail
 
 template<class EnExList>
-struct isEnEx_t : detail::isEnExImpl<EnExList> {};
+struct isEnEx_t : detail::isEnExImpl<std::remove_cv_t<EnExList>> {};
 
 template<class EnExList>
 constexpr bool isEnEx = isEnEx_t<EnExList>::value;
@@ -356,8 +356,8 @@ constexpr bool isEnExList_u = isEnExList_w<WList>::value;
 namespace detail {
 template<class Edge>
 struct isEdgeImpl {
-  using IsList = TL::isList_t<Edge>;
-  using IsCorrectSize = isEqual_w<TL::Size_t<Edge>, Int_t<5>>;
+  using IsList = TL::fast::isList_t<Edge>;
+  using IsCorrectSize = isEqual_w<TL::fast::Size_t<Edge>, Int_t<5>>;
   using IsGuardCorrect =
       And_w<Values::isValue_t<EdgeOp::GuardW<Edge>>,
             Fun::isUniquelyCallable_w<EdgeOp::GuardType_t<Edge>>>;
@@ -412,16 +412,18 @@ struct ExtractStatesImpl {
 
 template<class Edges, class StatesEnEx>
 struct ExtractStatesImpl<Edges, StatesEnEx, true> {
-  using States = TL::Map<StateOp::State, StatesEnEx>;
-  using Sources = TL::Map<EdgeOp::Source, Edges>;
-  using Targets = TL::Map<EdgeOp::Target, Edges>;
-  using type = TL::NoDuplicates<
-      TL::Map<std::remove_cvref_t, TL::Merge<States, Sources, Targets>>>;
+  using States = TL::fast::Map<StateOp::State, StatesEnEx>;
+  using Sources = TL::fast::Map<EdgeOp::Source, Edges>;
+  using Targets = TL::fast::Map<EdgeOp::Target, Edges>;
+  using type = TL::fast::NoDuplicates<TL::fast::Map<
+      std::remove_cvref_t, TL::fast::Merge<States, Sources, Targets>>>;
 };
 } // namespace detail
 
 template<class Edges, class StatesEnEx>
-struct ExtractStates_t : detail::ExtractStatesImpl<Edges, StatesEnEx> {};
+struct ExtractStates_t
+    : detail::ExtractStatesImpl<std::remove_cv_t<Edges>,
+                                std::remove_cv_t<StatesEnEx>> {};
 
 template<class Edges, class StatesEnEx>
 using ExtractStates = typename ExtractStates_t<Edges, StatesEnEx>::type;
@@ -445,13 +447,13 @@ struct ExtractEventsImpl {
 
 template<class Edges>
 struct ExtractEventsImpl<Edges, true> {
-  using type = TL::NoDuplicates<
-      TL::Map<std::remove_cvref_t, TL::Map<EdgeOp::template Event, Edges>>>;
+  using type = TL::fast::NoDuplicates<TL::fast::Map<
+      std::remove_cvref_t, TL::fast::Map<EdgeOp::template Event, Edges>>>;
 };
 } // namespace detail
 
 template<class Edges>
-struct ExtractEvents_t : detail::ExtractEventsImpl<Edges> {};
+struct ExtractEvents_t : detail::ExtractEventsImpl<std::remove_cv_t<Edges>> {};
 
 template<class Edges>
 using ExtractEvents = typename ExtractEvents_t<Edges>::type;
@@ -474,7 +476,8 @@ struct EdgesFromImpl {
 
 template<class TList, class State>
 struct EdgesFromImpl<TList, State, true> {
-  using type = TL::Filter<EdgeOp::Bind<State>::template isSourceSame_t, TList>;
+  using type =
+      TL::fast::Filter<EdgeOp::Bind<State>::template isSourceSame_t, TList>;
 };
 } // namespace detail
 
@@ -504,7 +507,8 @@ struct EdgesByImpl {
 
 template<class TList, class Event>
 struct EdgesByImpl<TList, Event, true> {
-  using type = TL::Filter<EdgeOp::Bind<Event>::template isEventSame_t, TList>;
+  using type =
+      TL::fast::Filter<EdgeOp::Bind<Event>::template isEventSame_t, TList>;
 };
 } // namespace detail
 
@@ -544,9 +548,10 @@ using EdgesFromBy_u = typename EdgesFromBy_w<WList, WState, WEvent>::type;
 
 namespace detail {
 template<class Edges, class States, class Current,
-         class Visited = TL::EmptyLike<Edges>,
-         bool isCorrect = (isEdgeList<Edges> && TL::isList<States> &&
-                           TL::isList<Current> && TL::isList<Visited>)>
+         class Visited = TL::fast::EmptyLike<Edges>,
+         bool isCorrect =
+             (isEdgeList<Edges> && TL::fast::isList<States> &&
+              TL::fast::isList<Current> && TL::fast::isList<Visited>)>
 struct ExtractReachableImpl;
 } // namespace detail
 
@@ -578,10 +583,10 @@ struct ExtractReachableImpl {
       isEdgeList<Edges>,
       "The first argument of ExtractReachable MUST be a list of edges!");
   static_assert(
-      TL::isList<States>,
+      TL::fast::isList<States>,
       "The second argument of ExtractReachable MUST be a list of states!");
   static_assert(
-      TL::isList<Current>,
+      TL::fast::isList<Current>,
       "The third argument of ExtractReachable MUST be a list of states!");
 };
 
@@ -591,21 +596,21 @@ struct ExtractReachableImpl<Edges, States, Current, Visited, true> {
   template<class T>
   struct FindNewNeighbours_t {
     using EdgesFromT = EdgesFrom<Edges, T>;
-    ;
-    using NeighboursOfT = TL::NoDuplicates<TL::Map<EdgeOp::Target, EdgesFromT>>;
-    using NewNeighboursOfT =
-        TL::Diff<NeighboursOfT, Visited>; // TL::Diff<..., Current>
+    using NeighboursOfT =
+        TL::fast::NoDuplicates<TL::fast::Map<EdgeOp::Target, EdgesFromT>>;
+    using NewNeighboursOfT = TL::fast::Diff<NeighboursOfT, Visited>;
     using type = NewNeighboursOfT;
   };
 
   template<class T>
   using FindNewNeighbours = typename FindNewNeighbours_t<T>::type;
 
-  using Next = TL::NoDuplicates<TL::Join<TL::Map<FindNewNeighbours, Current>>>;
-  using NVisited = TL::NoDuplicates<TL::Merge2<Current, Visited>>;
+  using Next = TL::fast::NoDuplicates<
+      TL::fast::Join<TL::fast::Map<FindNewNeighbours, Current>>>;
+  using NVisited = TL::fast::NoDuplicates<TL::fast::Merge2<Current, Visited>>;
 
   using type = Logic::IfElse_u<
-      TL::isEmpty<Next>, Type_t<NVisited>,
+      TL::fast::isEmpty<Next>, Type_t<NVisited>,
       ExtractReachableImpl<Edges, States, Next, NVisited, true>>;
 };
 } // namespace detail
@@ -622,7 +627,7 @@ using IdleEnEx = TL::List<Core::NoAction, IdleState, Core::NoAction>;
 
 template<class StatesEnEx>
 struct ExtractOnEntryTypes_t
-    : TL::NoDuplicates_t<TL::Map<StateOp::OnEntryType, StatesEnEx>> {};
+    : TL::fast::NoDuplicates_t<TL::Map<StateOp::OnEntryType, StatesEnEx>> {};
 
 template<class StatesEnEx>
 using ExtractOnEntryTypes = typename ExtractOnEntryTypes_t<StatesEnEx>::type;
@@ -636,7 +641,7 @@ using ExtractOnEntryTypes_u = typename ExtractOnEntryTypes_w<WStatesEnEx>::type;
 
 template<class StatesEnEx>
 struct ExtractOnExitTypes_t
-    : TL::NoDuplicates_t<TL::Map<StateOp::OnExitType, StatesEnEx>> {};
+    : TL::fast::NoDuplicates_t<TL::Map<StateOp::OnExitType, StatesEnEx>> {};
 
 template<class StatesEnEx>
 using ExtractOnExitTypes = typename ExtractOnExitTypes_t<StatesEnEx>::type;
@@ -653,7 +658,7 @@ using ExtractOnExitTypes_u = typename ExtractOnExitTypes_w<WStatesEnEx>::type;
 
 template<class Edges>
 struct ExtractGuardTypes_t
-    : TL::NoDuplicates_t<TL::Map<EdgeOp::GuardType, Edges>> {};
+    : TL::fast::NoDuplicates_t<TL::Map<EdgeOp::GuardType, Edges>> {};
 
 template<class Edges>
 using ExtractGuardTypes = typename ExtractGuardTypes_t<Edges>::type;
@@ -666,7 +671,7 @@ using ExtractGuardTypes_u = typename ExtractGuardTypes_w<WEdges>::type;
 
 template<class Edges>
 struct ExtractActionTypes_t
-    : TL::NoDuplicates_t<TL::Map<EdgeOp::ActionType, Edges>> {};
+    : TL::fast::NoDuplicates_t<TL::Map<EdgeOp::ActionType, Edges>> {};
 
 template<class Edges>
 using ExtractActionTypes = typename ExtractActionTypes_t<Edges>::type;
@@ -682,15 +687,17 @@ using ExtractActionTypes_u = typename ExtractActionTypes_w<WEdges>::type;
 
 namespace detail {
 template<class FList>
-struct ExtractArgs_t
-    : TL::NoDuplicates_t<TL::Join<TL::Map<Fun::ArgsOf, FList>>> {};
+struct ExtractArgs_t : TL::fast::NoDuplicates_t<
+                           TL::fast::Join<TL::fast::Map<Fun::ArgsOf, FList>>> {
+};
 
 template<class FList>
 using ExtractArgs = typename ExtractArgs_t<FList>::type;
 } // namespace detail
 
 template<class Edges>
-struct ExtractGuardArgs_t : detail::ExtractArgs_t<ExtractGuardTypes<Edges>> {};
+struct ExtractGuardArgs_t
+    : detail::ExtractArgs_t<ExtractGuardTypes<std::remove_cv_t<Edges>>> {};
 
 template<class Edges>
 using ExtractGuardArgs = typename ExtractGuardArgs_t<Edges>::type;
@@ -702,8 +709,8 @@ template<class WEdges>
 using ExtractGuardArgs_u = typename ExtractGuardArgs_w<WEdges>::type;
 
 template<class Edges>
-struct ExtractActionArgs_t : detail::ExtractArgs_t<ExtractActionTypes<Edges>> {
-};
+struct ExtractActionArgs_t
+    : detail::ExtractArgs_t<ExtractActionTypes<std::remove_cv_t<Edges>>> {};
 
 template<class Edges>
 using ExtractActionArgs = typename ExtractActionArgs_t<Edges>::type;
@@ -716,7 +723,7 @@ using ExtractActionArgs_u = typename ExtractActionArgs_w<WEdges>::type;
 
 template<class Edges>
 struct ExtractOnEntryArgs_t
-    : detail::ExtractArgs_t<ExtractOnEntryTypes<Edges>> {};
+    : detail::ExtractArgs_t<ExtractOnEntryTypes<std::remove_cv_t<Edges>>> {};
 
 template<class Edges>
 using ExtractOnEntryArgs = typename ExtractOnEntryArgs_t<Edges>::type;
@@ -728,8 +735,8 @@ template<class WEdges>
 using ExtractOnEntryArgs_u = typename ExtractOnEntryArgs_w<WEdges>::type;
 
 template<class Edges>
-struct ExtractOnExitArgs_t : detail::ExtractArgs_t<ExtractOnExitTypes<Edges>> {
-};
+struct ExtractOnExitArgs_t
+    : detail::ExtractArgs_t<ExtractOnExitTypes<std::remove_cv_t<Edges>>> {};
 
 template<class Edges>
 using ExtractOnExitArgs = typename ExtractOnExitArgs_t<Edges>::type;
@@ -749,8 +756,8 @@ struct ExtractAllArgs_t {
   using ActionTypeList = ExtractActionTypes<Edges>;
   using OnEntryTypeList = ExtractOnEntryTypes<StatesEnEx>;
   using OnExitTypeList = ExtractOnExitTypes<StatesEnEx>;
-  using FList =
-      TL::Merge<GuardTypeList, ActionTypeList, OnEntryTypeList, OnExitTypeList>;
+  using FList = TL::fast::Merge<GuardTypeList, ActionTypeList, OnEntryTypeList,
+                                OnExitTypeList>;
   using type = detail::ExtractArgs<FList>;
 };
 
@@ -770,9 +777,9 @@ using ExtractAllArgs_u = typename ExtractAllArgs_w<WEdges, WStatesEnEx>::type;
 namespace detail {
 template<class TList>
 struct MakeNonConstLRef_t {
-  using NoCVRefList = TL::Map<std::remove_cvref_t, TList>;
-  using RefList = TL::Map<std::add_lvalue_reference_t, NoCVRefList>;
-  using type = TL::NoDuplicates<RefList>;
+  using NoCVRefList = TL::fast::Map<std::remove_cvref_t, TList>;
+  using RefList = TL::fast::Map<std::add_lvalue_reference_t, NoCVRefList>;
+  using type = TL::fast::NoDuplicates<RefList>;
 };
 
 template<class TList>
@@ -781,7 +788,9 @@ using MakeNonConstLRef = typename MakeNonConstLRef_t<TList>::type;
 
 template<class Edges, class StatesEnEx>
 struct ExtractAllArgRefs_t
-    : detail::MakeNonConstLRef_t<ExtractAllArgs<Edges, StatesEnEx>> {};
+    : detail::MakeNonConstLRef_t<ExtractAllArgs<std::remove_cv_t<Edges>,
+                                                std::remove_cv_t<StatesEnEx>>> {
+};
 
 template<class Edges, class StatesEnEx>
 using ExtractAllArgRefs = typename ExtractAllArgRefs_t<Edges, StatesEnEx>::type;
@@ -800,24 +809,26 @@ using ExtractAllArgRefs_u =
 namespace detail {
 
 template<class Edges, class EnExList,
-         bool isCorrect = (TL::isList<Edges> && TL::isList<EnExList>)>
+         bool isCorrect =
+             (TL::fast::isList<Edges> && TL::fast::isList<EnExList>)>
 struct ExtractDependenciesImpl {};
 
 template<class Edges, class EnExList>
 struct ExtractDependenciesImpl<Edges, EnExList, true> {
   using Args = ExtractAllArgs<Edges, EnExList>;
-  using List = TL::NoDuplicates<TL::Map<std::remove_cvref_t, Args>>;
+  using List = TL::fast::NoDuplicates<TL::fast::Map<std::remove_cvref_t, Args>>;
   using States = ExtractStates<Edges, EnExList>;
   using Events = ExtractEvents<Edges>;
-  using SEList = TL::Merge2<States, Events>;
-  using Dependencies = TL::Diff<List, SEList>;
-  using type = TL::Convert<Dependencies, Values::Tuple>;
+  using SEList = TL::fast::Merge2<States, Events>;
+  using Dependencies = TL::fast::Diff<List, SEList>;
+  using type = TL::fast::Convert<Dependencies, Values::Tuple>;
 };
 } // namespace detail
 
 template<class Edges, class EnExList>
 struct ExtractDependencies_t
-    : detail::ExtractDependenciesImpl<Edges, EnExList> {};
+    : detail::ExtractDependenciesImpl<std::remove_cv_t<Edges>,
+                                      std::remove_cv_t<EnExList>> {};
 
 template<class Edges, class EnExList>
 using ExtractDependencies =
@@ -878,13 +889,16 @@ struct ForceTransitionImpl;
 } // namespace detail
 
 template<class AState, class Source, class Target, class EnExList, class Log>
-constexpr auto ForceTransition =
-    detail::ForceTransitionImpl<AState, Source, Target, EnExList, Log>::value;
+constexpr auto ForceTransition = detail::ForceTransitionImpl<
+    std::remove_cv_t<AState>, std::remove_cv_t<Source>,
+    std::remove_cv_t<Target>, std::remove_cv_t<EnExList>,
+    std::remove_cv_t<Log>>::value;
 
 template<class AState, class Source, class Target, class EnExList>
-using ForceTransitionDepList =
-    typename detail::ForceTransitionImpl<AState, Source, Target, EnExList,
-                                         Logger::Silent>::DepList;
+using ForceTransitionDepList = typename detail::ForceTransitionImpl<
+    std::remove_cv_t<AState>, std::remove_cv_t<Source>,
+    std::remove_cv_t<Target>, std::remove_cv_t<EnExList>,
+    std::remove_cv_t<Logger::Silent>>::DepList;
 
 namespace detail {
 template<class AState, class Source, class Target, class SourceNode,
@@ -938,18 +952,18 @@ struct ForceTransitionImpl {
                 "Not normalized Source!");
   static_assert(areSame2<Target, std::remove_cvref_t<Target>>,
                 "Not normalized Target!");
-  using SourceNode =
-      TL::Front<TL::Filter<StateOp::Bind<Source>::template isSame_t, EnExList>>;
-  using TargetNode =
-      TL::Front<TL::Filter<StateOp::Bind<Target>::template isSame_t, EnExList>>;
+  using SourceNode = TL::fast::Front<
+      TL::fast::Filter<StateOp::Bind<Source>::template isSame_t, EnExList>>;
+  using TargetNode = TL::fast::Front<
+      TL::fast::Filter<StateOp::Bind<Target>::template isSame_t, EnExList>>;
 
   using ExitArgs = Fun::ArgsOf<StateOp::OnExitType<SourceNode>>;
   using EntryArgs = Fun::ArgsOf<StateOp::OnEntryType<TargetNode>>;
-  using Args = TL::NoDuplicates<TL::Merge2<ExitArgs, EntryArgs>>;
+  using Args = TL::fast::NoDuplicates<TL::fast::Merge2<ExitArgs, EntryArgs>>;
 
   using Refs = MakeNonConstLRef<Args>;
-  using RefsNoStates = TL::Diff<Refs, TL::List<Source&, Target&>>;
-  using DepList = TL::Map<std::remove_cvref_t, RefsNoStates>;
+  using RefsNoStates = TL::fast::Diff<Refs, TL::List<Source&, Target&>>;
+  using DepList = TL::fast::Map<std::remove_cvref_t, RefsNoStates>;
 
   static constexpr auto value =
       ForceTransitionUnPack<AState, Source, Target, SourceNode, TargetNode,
@@ -970,14 +984,18 @@ struct EdgeTransitionImpl;
 template<class AState, class Edge, class ArgList, class SourceExit,
          class TargetEntry, class Log>
 struct EdgeTransition_t
-    : detail::EdgeTransitionImpl<AState, Edge, ArgList, SourceExit, TargetEntry,
-                                 Log> {};
+    : detail::EdgeTransitionImpl<
+          std::remove_cv_t<AState>, std::remove_cv_t<Edge>,
+          std::remove_cv_t<ArgList>, std::remove_cv_t<SourceExit>,
+          std::remove_cv_t<TargetEntry>, std::remove_cv_t<Log>> {};
 
 template<class AState, class Edge, class ArgList, class SourceExit,
          class TargetEntry, class Log>
 constexpr auto EdgeTransition =
-    EdgeTransition_t<AState, Edge, ArgList, SourceExit, TargetEntry,
-                     Log>::value;
+    EdgeTransition_t<std::remove_cv_t<AState>, std::remove_cv_t<Edge>,
+                     std::remove_cv_t<ArgList>, std::remove_cv_t<SourceExit>,
+                     std::remove_cv_t<TargetEntry>,
+                     std::remove_cv_t<Log>>::value;
 
 namespace detail {
 template<class AState, class Edge, class ArgList, class SourceExit,
@@ -1109,14 +1127,16 @@ struct TransitionFromImpl;
 
 template<class AState, class Source, class Event, class Edges, class StatesEnEx,
          class Log>
-constexpr auto TransitionFrom =
-    detail::TransitionFromImpl<AState, Source, Event, Edges, StatesEnEx,
-                               Log>::value;
+constexpr auto TransitionFrom = detail::TransitionFromImpl<
+    std::remove_cv_t<AState>, std::remove_cv_t<Source>, std::remove_cv_t<Event>,
+    std::remove_cv_t<Edges>, std::remove_cv_t<StatesEnEx>,
+    std::remove_cv_t<Log>>::value;
 
 template<class AState, class Source, class Event, class Edges, class StatesEnEx>
-using TransitionFromDepList =
-    typename detail::TransitionFromImpl<AState, Source, Event, Edges,
-                                        StatesEnEx, Logger::Silent>::DepList;
+using TransitionFromDepList = typename detail::TransitionFromImpl<
+    std::remove_cv_t<AState>, std::remove_cv_t<Source>, std::remove_cv_t<Event>,
+    std::remove_cv_t<Edges>, std::remove_cv_t<StatesEnEx>,
+    std::remove_cv_t<Logger::Silent>>::DepList;
 
 namespace detail {
 template<class AState, class Source, class ArgList, class EdgesOut,
@@ -1135,22 +1155,23 @@ struct TransitionFromUnPack<AState, Source, TList<Args&...>, EdgesOut, EnExList,
   using ArgList = TList<Args&...>;
 
   using EdgeSourceEnExList =
-      TL::Filter<StateOp::Bind<Source>::template isSame_t, EnExList>;
-  using SourceExit = StateOp::OnExitW<TL::Front<EdgeSourceEnExList>>;
+      TL::fast::Filter<StateOp::Bind<Source>::template isSame_t, EnExList>;
+  using SourceExit = StateOp::OnExitW<TL::fast::Front<EdgeSourceEnExList>>;
 
   template<class Edge>
   using EdgeTargetEnExList =
-      TL::Filter<StateOp::Bind<EdgeOp::Target<Edge>>::template isSame_t,
-                 EnExList>;
+      TL::fast::Filter<StateOp::Bind<EdgeOp::Target<Edge>>::template isSame_t,
+                       EnExList>;
   template<class Edge>
-  using TargetEntry = StateOp::OnEntryW<TL::Front<EdgeTargetEnExList<Edge>>>;
+  using TargetEntry =
+      StateOp::OnEntryW<TL::fast::Front<EdgeTargetEnExList<Edge>>>;
   template<class Edge>
   using EdgeTransitionT = EdgeTransition_t<AState, Edge, ArgList, SourceExit,
                                            TargetEntry<Edge>, NLog>;
 
-  using FListT = TL::Map<EdgeTransitionT, EdgesOut>;
-  using FList = AL::FromTList<FListT>;
-  using TargetList = TL::Map<EdgeOp::template Target, EdgesOut>;
+  using FListT = TL::fast::Map<EdgeTransitionT, EdgesOut>;
+  using FList = AL::fast::FromTList<FListT>;
+  using TargetList = TL::fast::Map<EdgeOp::template Target, EdgesOut>;
 
   template<template<class...> class TList1, class... Args1>
   static void printList(TList1<Args1...>) {
@@ -1160,8 +1181,8 @@ struct TransitionFromUnPack<AState, Source, TList<Args&...>, EdgesOut, EnExList,
   }
 
   static bool exec(AState& current, Args&... args) {
-    Log() << "Transition("
-          << TL::Size<TargetList> << "): " << Values::type_t<Source> << " -> ";
+    Log() << "Transition(" << TL::fast::Size<TargetList> << "): "
+          << Values::type_t<Source> << " -> ";
     printList(TargetList{});
     BLog() << '\n';
     return Fun::cascade_call<FList>(current, args...) != -1;
@@ -1174,22 +1195,23 @@ struct TransitionFromImpl {
   static_assert(areSame2<Event, std::remove_cvref_t<Event>>,
                 "Not normalized Event!");
   using EdgesOut = EdgesFromBy<Edges, Source, Event>;
-  using States = TL::NoDuplicates<
-      TL::PushFront1<Source, ExtractStates<EdgesOut, TL::EmptyLike<EdgesOut>>>>;
+  using States = TL::fast::NoDuplicates<TL::fast::PushFront1<
+      Source, ExtractStates<EdgesOut, TL::fast::EmptyLike<EdgesOut>>>>;
   using EnExFromList =
-      TL::Filter<StateOp::Bind<States>::template Contains_t, StatesEnEx>;
+      TL::fast::Filter<StateOp::Bind<States>::template Contains_t, StatesEnEx>;
 
   using Args = ExtractAllArgs<EdgesOut, EnExFromList>;
   using Refs = MakeNonConstLRef<Args>;
-  using RefsNoStates = TL::Diff<Refs, MakeNonConstLRef<States>>;
+  using RefsNoStates = TL::fast::Diff<Refs, MakeNonConstLRef<States>>;
   static constexpr bool isAnonymous = areSame2<Event, void>;
 
   using ArgList =
       IfElse_u<isAnonymous, Type_t<RefsNoStates>,
-               TL::NoDuplicates_w<TL::PushFront1_w<
+               TL::fast::NoDuplicates_w<TL::PushFront1_w<
                    std::add_lvalue_reference<Event>, Type_t<RefsNoStates>>>>;
   using DepList =
-      TL::EraseAll<TL::Map<std::remove_cvref_t, RefsNoStates>, Event>;
+      TL::fast::EraseAll<TL::fast::Map<std::remove_cvref_t, RefsNoStates>,
+                         Event>;
 
   static constexpr auto value =
       TransitionFromUnPack<AState, Source, ArgList, EdgesOut, EnExFromList,
@@ -1203,20 +1225,20 @@ struct TransitionFromImpl {
 
 namespace detail {
 
-template<class Edges, class S, class Visited = TL::EmptyLike<Edges>>
+template<class Edges, class S, class Visited = TL::fast::EmptyLike<Edges>>
 struct hasNoCycleFrom_t {
-  static constexpr bool isSVisited = TL::Contains<Visited, S>;
+  static constexpr bool isSVisited = TL::fast::Contains<Visited, S>;
 
   template<class S1, class Visited1>
   struct hasNoCycleFromNonVis_t {
     using EdgesFromS = EdgesFrom<Edges, S1>;
-    using Visited2 = TL::Append<Visited1, S1>;
+    using Visited2 = TL::fast::Append<Visited1, S1>;
     template<class Edge>
     using hasNoCycleAfter_t =
         hasNoCycleFrom_t<Edges, EdgeOp::Target<Edge>, Visited2>;
     using value_type = bool;
     static constexpr value_type value =
-        TL::ifAll<hasNoCycleAfter_t, EdgesFromS>;
+        TL::fast::ifAll<hasNoCycleAfter_t, EdgesFromS>;
   };
 
   using value_type = bool;
@@ -1225,7 +1247,8 @@ struct hasNoCycleFrom_t {
 };
 
 template<class Edges, class S>
-constexpr bool hasNoCycleFrom = hasNoCycleFrom_t<Edges, S>::value;
+constexpr bool hasNoCycleFrom =
+    hasNoCycleFrom_t<std::remove_cv_t<Edges>, std::remove_cv_t<S>>::value;
 
 template<class Edges, bool isCorrect = isEdgeList<Edges>>
 struct isDAGImpl {
@@ -1235,17 +1258,17 @@ struct isDAGImpl {
 
 template<class Edges>
 struct isDAGImpl<Edges, true> {
-  using States = ExtractStates<Edges, TL::EmptyLike<Edges>>;
+  using States = ExtractStates<Edges, TL::fast::EmptyLike<Edges>>;
   template<class S>
   using hasNoCycleFromT = hasNoCycleFrom_t<Edges, S>;
 
   using value_type = bool;
-  static constexpr value_type value = TL::ifAll<hasNoCycleFromT, States>;
+  static constexpr value_type value = TL::fast::ifAll<hasNoCycleFromT, States>;
 };
 } // namespace detail
 
 template<class Edges>
-struct isDAG_t : detail::isDAGImpl<Edges> {};
+struct isDAG_t : detail::isDAGImpl<std::remove_cv_t<Edges>> {};
 
 template<class Edges>
 constexpr bool isDAG = isDAG_t<Edges>::value;
@@ -1276,13 +1299,15 @@ struct areAnonymousValidAtImpl<Edges, F, true> {
       : Logic::Not_w<areSame2_t<EdgeOp::GuardW<Edge>, Core::NoGuard>> {};
   using value_type = bool;
   static constexpr bool value =
-      Imply<(TL::Size<AnonymousEdgesAt> > 1),
-            TL::ifAll<hasNonTrivialGuard_t, AnonymousEdgesAt>>;
+      Imply<(TL::fast::Size<AnonymousEdgesAt> > 1),
+            TL::fast::ifAll<hasNonTrivialGuard_t, AnonymousEdgesAt>>;
 };
 } // namespace detail
 
 template<class Edges, class F>
-struct areAnonymousValidAt_t : detail::areAnonymousValidAtImpl<Edges, F> {};
+struct areAnonymousValidAt_t
+    : detail::areAnonymousValidAtImpl<std::remove_cv_t<Edges>,
+                                      std::remove_cv_t<F>> {};
 
 template<class Edges, class F>
 constexpr bool areAnonymousValidAt = areAnonymousValidAt_t<Edges, F>::value;
@@ -1312,12 +1337,13 @@ struct areAnonymousValidImpl<Edges, true> {
   using hasValidEdgesAt = areAnonymousValidAt_t<Edges, S>;
 
   using value_type = bool;
-  static constexpr value_type value = TL::ifAll<hasValidEdgesAt, States>;
+  static constexpr value_type value = TL::fast::ifAll<hasValidEdgesAt, States>;
 };
 } // namespace detail
 
 template<class Edges>
-struct areAnonymousValid_t : detail::areAnonymousValidImpl<Edges> {};
+struct areAnonymousValid_t
+    : detail::areAnonymousValidImpl<std::remove_cv_t<Edges>> {};
 
 template<class Edges>
 constexpr bool areAnonymousValid = areAnonymousValid_t<Edges>::value;
@@ -1340,11 +1366,13 @@ struct hasNoOutEdgesImpl {
 
 template<class Edges, class F>
 struct hasNoOutEdgesImpl<Edges, F, true>
-    : Bool_t<TL::isEmpty<EdgesFrom<Edges, F>>> {};
+    : Bool_t<TL::fast::isEmpty<EdgesFrom<Edges, F>>> {};
 } // namespace detail
 
 template<class Edges, class F>
-struct hasNoOutEdges_t : detail::hasNoOutEdgesImpl<Edges, F> {};
+struct hasNoOutEdges_t
+    : detail::hasNoOutEdgesImpl<std::remove_cv_t<Edges>, std::remove_cv_t<F>> {
+};
 
 template<class Edges, class F>
 constexpr bool hasNoOutEdges = hasNoOutEdges_t<Edges, F>::value;
@@ -1371,12 +1399,13 @@ struct areFinalValidImpl<Edges, FList, true> {
   template<class T>
   using hasNoOutEdges = hasNoOutEdges_t<Edges, T>;
   using value_type = bool;
-  static constexpr value_type value = TL::ifAll<hasNoOutEdges, FList>;
+  static constexpr value_type value = TL::fast::ifAll<hasNoOutEdges, FList>;
 };
 } // namespace detail
 
 template<class Edges, class FList>
-struct areFinalValid_t : detail::areFinalValidImpl<Edges, FList> {};
+struct areFinalValid_t : detail::areFinalValidImpl<std::remove_cv_t<Edges>,
+                                                   std::remove_cv_t<FList>> {};
 
 template<class Edges, class FList>
 constexpr bool areFinalValid = areFinalValid_t<Edges, FList>::value;
