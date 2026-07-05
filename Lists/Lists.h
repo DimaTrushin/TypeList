@@ -5,39 +5,13 @@
 #include "TListBasic.h"
 #include "Values.h"
 
+#include <cstdint>
+
 namespace ext {
 //--------------------------------------------------------------------------------
 // EL
 //--------------------------------------------------------------------------------
 namespace EL {
-//--------------------------------------------------------------------------------
-// Split
-//--------------------------------------------------------------------------------
-
-namespace detail {
-template<class TList, bool isCorrect = isList<TList>>
-struct SplitImpl {
-  static_assert(isList<TList>,
-                "The argument of Split MUST be an element list!");
-};
-
-template<template<class U, U...> class TList, class T, T... Es>
-struct SplitImpl<TList<T, Es...>, true> {
-  using type = TL::List<TList<T, Es>...>;
-};
-} // namespace detail
-
-template<class TList>
-struct Split_t : detail::SplitImpl<std::remove_cv_t<TList>> {};
-
-template<class TList>
-using Split = typename Split_t<TList>::type;
-
-template<class WList>
-struct Split_w : Split_t<typename WList::type> {};
-
-template<class WList>
-using Split_u = typename Split_w<WList>::type;
 //--------------------------------------------------------------------------------
 // FromTList0
 //--------------------------------------------------------------------------------
@@ -47,8 +21,10 @@ namespace detail {
 template<class TList>
 struct ContainsElemsWrappers_t {
 private:
-  using CheckList = TL::Map<Values::isValue_t, TList>;
-  using Check = TL::FoldL<And_w, Bool_t<true>, CheckList>;
+  // TO DO
+  // use ifAll
+  using CheckList = TL::fast::Map<Values::isValue_t, TList>;
+  using Check = TL::fast::FoldL<And_w, Bool_t<true>, CheckList>;
 
 public:
   using value_type = bool;
@@ -61,11 +37,11 @@ private:
   template<class List>
   struct HasSameTypeElemsNonEmpty_t {
   private:
-    using ListOfTypes_t = TL::Map<Values::TypeOf_u, List>;
+    using ListOfTypes_t = TL::fast::Map<Values::TypeOf_u, List>;
     template<class T>
-    struct isAsFirst : areSame2_t<T, TL::Front<ListOfTypes_t>> {};
-    using CheckList_t = TL::Map<isAsFirst, ListOfTypes_t>;
-    using Check = TL::FoldL<And_w, Bool_t<true>, CheckList_t>;
+    struct isAsFirst : areSame2_t<T, TL::fast::Front<ListOfTypes_t>> {};
+    using CheckList_t = TL::fast::Map<isAsFirst, ListOfTypes_t>;
+    using Check = TL::fast::FoldL<And_w, Bool_t<true>, CheckList_t>;
 
   public:
     using value_type = bool;
@@ -81,7 +57,7 @@ public:
 
 template<class TList>
 struct FromTList0CheckImpl
-    : And_w<TL::isNonEmptyList_t<TList>, ContainsElemsWrappers_t<TList>,
+    : And_w<TL::fast::isNonEmptyList_t<TList>, ContainsElemsWrappers_t<TList>,
             HasSameTypeElems_t<TList>> {};
 
 template<class TList>
@@ -91,15 +67,16 @@ template<class TList, template<class U, U...> class TList1,
          bool isCorrect = FromTList0Check<TList>>
 struct FromTList0Impl {
   static_assert(
-      TL::isNonEmptyList<TList>,
+      TL::fast::isNonEmptyList<TList>,
       "The first argument of FromTList0 MUST be a non-empty type list!");
   static_assert(
-      Imply_u<TL::isNonEmptyList_t<TList>, ContainsElemsWrappers_t<TList>>,
+      Imply_u<TL::fast::isNonEmptyList_t<TList>,
+              ContainsElemsWrappers_t<TList>>,
       "The elements of the type list in FromTList0 MUST be value wrappers!");
   static_assert(
-      Imply_u<
-          And_w<TL::isNonEmptyList_t<TList>, ContainsElemsWrappers_t<TList>>,
-          HasSameTypeElems_t<TList>>,
+      Imply_u<And_w<TL::fast::isNonEmptyList_t<TList>,
+                    ContainsElemsWrappers_t<TList>>,
+              HasSameTypeElems_t<TList>>,
       "The elements of the type list in FromTList0 MUST be wrappers for "
       "elements of the same "
       "type!");
@@ -110,8 +87,22 @@ template<template<class...> class TList, class... Ts,
 struct FromTList0Impl<TList<Ts...>, TList1, true> {
   using type = TList1<detail::TypeOfFirst<Ts::value...>, Ts::value...>;
 };
-
 } // namespace detail
+
+namespace fast {
+template<class TList, template<class U, U...> class TList1>
+struct FromTList0_t : detail::FromTList0Impl<TList, TList1, true> {};
+
+template<class TList, template<class U, U...> class TList1>
+using FromTList0 = typename FromTList0_t<TList, TList1>::type;
+
+template<class WList, class WList1>
+struct FromTList0_w
+    : FromTList0_t<typename WList::type, WList1::template type> {};
+
+template<class WList, class WList1>
+using FromTList0_u = typename FromTList0_w<WList, WList1>::type;
+} // namespace fast
 
 template<class TList, template<class U, U...> class TList1>
 struct FromTList0_t : detail::FromTList0Impl<std::remove_cv_t<TList>, TList1> {
@@ -136,15 +127,15 @@ template<class TList, class T>
 struct HasElemTypeAs_t {
   template<class U>
   struct isAsT : areSame2_t<typename U::value_type, T> {};
-  using CheckList = TL::Map<isAsT, TList>;
-  using Check = TL::FoldL<And_w, Bool_t<true>, CheckList>;
+  using CheckList = TL::fast::Map<isAsT, TList>;
+  using Check = TL::fast::FoldL<And_w, Bool_t<true>, CheckList>;
   using value_type = bool;
   static constexpr value_type value = Check::value;
 };
 
 template<class TList, class T>
 struct FromTListCheckImpl
-    : And_w<TL::isList_t<TList>, ContainsElemsWrappers_t<TList>,
+    : And_w<TL::fast::isList_t<TList>, ContainsElemsWrappers_t<TList>,
             HasElemTypeAs_t<TList, T>> {};
 
 template<class TList, class T>
@@ -153,13 +144,13 @@ constexpr bool FromTListCheck = FromTListCheckImpl<TList, T>::value;
 template<class TList, template<class U, U...> class TList1, class T,
          bool isCorrect = FromTListCheck<TList, T>>
 struct FromTListImpl {
-  static_assert(TL::isList<TList>,
+  static_assert(TL::fast::isList<TList>,
                 "The first argument of FromTList MUST be a type list!");
   static_assert(
-      Imply_u<TL::isList_t<TList>, ContainsElemsWrappers_t<TList>>,
+      Imply_u<TL::fast::isList_t<TList>, ContainsElemsWrappers_t<TList>>,
       "The elements of the type list in FromTList MUST be value wrappers!");
   static_assert(
-      Imply_u<And_w<TL::isList_t<TList>, ContainsElemsWrappers_t<TList>>,
+      Imply_u<And_w<TL::fast::isList_t<TList>, ContainsElemsWrappers_t<TList>>,
               HasElemTypeAs_t<TList, T>>,
       "The elements of the type list in FromTList MUST be wrappers for "
       "elements of the type specified in the third argument!");
@@ -170,8 +161,22 @@ template<template<class...> class TList, class... Ts,
 struct FromTListImpl<TList<Ts...>, TList1, T, true> {
   using type = TList1<T, Ts::value...>;
 };
-
 } // namespace detail
+
+namespace fast {
+template<class TList, template<class U, U...> class TList1, class T>
+struct FromTList_t : detail::FromTListImpl<TList, TList1, T, true> {};
+
+template<class TList, template<class U, U...> class TList1, class T>
+using FromTList = typename FromTList_t<TList, TList1, T>::type;
+
+template<class WList, class WList1, class W>
+struct FromTList_w : FromTList_t<typename WList::type, WList1::template type,
+                                 typename W::type> {};
+
+template<class WList, class WList1, class W>
+using FromTList_u = typename FromTList_w<WList, WList1, W>::type;
+} // namespace fast
 
 template<class TList, template<class U, U...> class TList1, class T>
 struct FromTList_t : detail::FromTListImpl<std::remove_cv_t<TList>, TList1, T> {
@@ -200,7 +205,7 @@ struct areSameTypeInList_t<TList<Es...>> : areSameType_t<Es...> {};
 
 template<class TList>
 struct FromAList0Check_t
-    : And_w<AL::isNonEmptyList_t<TList>, areSameTypeInList_t<TList>> {};
+    : And_w<AL::fast::isNonEmptyList_t<TList>, areSameTypeInList_t<TList>> {};
 
 template<class TList>
 constexpr bool FromAList0Check = FromAList0Check_t<TList>::value;
@@ -209,10 +214,10 @@ template<class TList, template<class U, U...> class TList1,
          bool isCorrect = FromAList0Check<TList>>
 struct FromAList0Impl {
   static_assert(
-      AL::isNonEmptyList<TList>,
+      AL::fast::isNonEmptyList<TList>,
       "The first argument of FromAList0 MUST be a non-empty element list!");
   static_assert(
-      Imply_u<AL::isNonEmptyList_t<TList>, areSameTypeInList_t<TList>>,
+      Imply_u<AL::fast::isNonEmptyList_t<TList>, areSameTypeInList_t<TList>>,
       "The elements of the list in FromAList0 MUST be of the same type!");
 };
 
@@ -222,6 +227,21 @@ struct FromAList0Impl<TList<Es...>, TList1, true> {
   using type = TList1<TypeOfFirst<Es...>, Es...>;
 };
 } // namespace detail
+
+namespace fast {
+template<class TList, template<class U, U...> class TList1>
+struct FromAList0_t : detail::FromAList0Impl<TList, TList1, true> {};
+
+template<class TList, template<class U, U...> class TList1>
+using FromAList0 = typename FromAList0_t<TList, TList1>::type;
+
+template<class WList, class WList1>
+struct FromAList0_w
+    : FromAList0_t<typename WList::type, WList1::template type> {};
+
+template<class WList, class WList1>
+using FromAList0_u = typename FromAList0_w<WList, WList1>::type;
+} // namespace fast
 
 template<class TList, template<class U, U...> class TList1>
 struct FromAList0_t : detail::FromAList0Impl<std::remove_cv_t<TList>, TList1> {
@@ -246,15 +266,15 @@ template<class TList, class T>
 struct OfTypeAs_t {
   template<auto E>
   struct isAsT : areSame2_t<Values::TypeOf<E>, T> {};
-  using CheckList = AL::MapT<isAsT, TList>;
+  using CheckList = AL::fast::MapT<isAsT, TList>;
   template<auto x, auto y>
   struct And2_t : And_t<x, y> {};
   using value_type = bool;
-  static constexpr value_type value = AL::FoldLT<And2_t, true, CheckList>;
+  static constexpr value_type value = AL::fast::FoldLT<And2_t, true, CheckList>;
 };
 
 template<class TList, class T>
-struct FromAList_t : And_w<AL::isList_t<TList>, OfTypeAs_t<TList, T>> {};
+struct FromAList_t : And_w<AL::fast::isList_t<TList>, OfTypeAs_t<TList, T>> {};
 
 template<class TList, class T>
 constexpr bool FromAListCheck = FromAList_t<TList, T>::value;
@@ -262,10 +282,10 @@ constexpr bool FromAListCheck = FromAList_t<TList, T>::value;
 template<class TList, template<class U, U...> class TList1, class T,
          bool isCorrect = FromAListCheck<TList, T>>
 struct FromAListImpl {
-  static_assert(AL::isList<TList>,
+  static_assert(AL::fast::isList<TList>,
                 "The first argument of FromAList MUST be an element list!");
   static_assert(
-      Imply_u<AL::isList_t<TList>, OfTypeAs_t<TList, T>>,
+      Imply_u<AL::fast::isList_t<TList>, OfTypeAs_t<TList, T>>,
       "The elements of the list in FromAList MUST be of the same type!");
 };
 
@@ -275,6 +295,21 @@ struct FromAListImpl<TList<Es...>, TList1, T, true> {
   using type = TList1<T, Es...>;
 };
 } // namespace detail
+
+namespace fast {
+template<class TList, template<class U, U...> class TList1, class T>
+struct FromAList_t : detail::FromAListImpl<TList, TList1, T, true> {};
+
+template<class TList, template<class U, U...> class TList1, class T>
+using FromAList = typename FromAList_t<TList, TList1, T>::type;
+
+template<class WList, class WList1, class W>
+struct FromAList_w : FromAList_t<typename WList::type, WList1::template type,
+                                 typename W::type> {};
+
+template<class WList, class WList1, class W>
+using FromAList_u = typename FromAList_w<WList, WList1, W>::type;
+} // namespace fast
 
 template<class TList, template<class U, U...> class TList1, class T>
 struct FromAList_t : detail::FromAListImpl<std::remove_cv_t<TList>, TList1, T> {
@@ -289,443 +324,11 @@ struct FromAList_w : FromAList_t<typename WList::type, WList1::template type,
 
 template<class WList, class WList1, class W>
 using FromAList_u = typename FromAList_w<WList, WList1, W>::type;
-//--------------------------------------------------------------------------------
-// Zip
-//--------------------------------------------------------------------------------
-
-namespace detail {
-
-template<class TList1, class TList2>
-struct ZipCheck_t : And_w<isList_t<TList1>, isList_t<TList2>,
-                          areSame2Lists_t<TList1, TList2>> {};
-
-template<class TList1, class TList2>
-constexpr bool ZipCheck = ZipCheck_t<TList1, TList2>::value;
-
-template<class TList1, class TList2>
-struct ZipSameImpl {
-  static_assert(isList<TList1>, "Internal error of Zip!");
-  static_assert(isList<TList2>, "Internal error of Zip!");
-  static_assert(areSame2Lists<TList1, TList2>, "Internal error of Zip!");
-  static_assert(Imply_u<And_w<isList_t<TList1>, isList_t<TList2>>,
-                        isEqual_w<Size_t<TList1>, Size_t<TList2>>>,
-                "Internal error of Zip!");
-};
-
-template<class T1, class T2, template<class U, U...> class TList1,
-         template<class U, U...> class TList2, T1... E1s, T2... E2s>
-struct ZipSameImpl<TList1<T1, E1s...>, TList2<T2, E2s...>> {
-  using type = TL::List<Pair<E1s, E2s>...>;
-};
-
-template<class TList1, class TList2>
-using ZipSame = typename ZipSameImpl<TList1, TList2>::type;
-
-template<class TList1, class TList2, bool isCorrect = ZipCheck<TList1, TList2>>
-struct ZipImpl {
-  static_assert(isList<TList1>,
-                "The first argument of Zip MUST be an element list!");
-  static_assert(isList<TList2>,
-                "The second argument of Zip MUST be an element list!");
-  static_assert(Imply_u<And_w<isList_t<TList1>, isList_t<TList2>>,
-                        areSame2Lists_t<TList1, TList2>>,
-                "The first and second artuments of Zip MUST be element lists "
-                "of the same type!");
-};
-
-template<class TList1, class TList2>
-struct ZipImpl<TList1, TList2, true> {
-private:
-  static constexpr int min =
-      (Size<TList1> < Size<TList2> ? Size<TList1> : Size<TList2>);
-  using List1Cut = PopBack<TList1, Size<TList1> - min>;
-  using List2Cut = PopBack<TList2, Size<TList2> - min>;
-
-public:
-  using type = ZipSame<List1Cut, List2Cut>;
-};
-
-} // namespace detail
-
-template<class TList1, class TList2>
-struct Zip_t
-    : detail::ZipImpl<std::remove_cv_t<TList1>, std::remove_cv_t<TList2>> {};
-
-template<class TList1, class TList2>
-using Zip = typename Zip_t<TList1, TList2>::type;
-
-template<class WList1, class WList2>
-struct Zip_w : Zip_t<typename WList1::type, typename WList2::type> {};
-
-template<class WList1, class WList2>
-using Zip_u = typename Zip_w<WList1, WList2>::type;
-//--------------------------------------------------------------------------------
-// Enum
-//--------------------------------------------------------------------------------
-
-namespace detail {
-
-template<class TList, bool isCorrect = isList<TList>>
-struct EnumImpl {
-  static_assert(isList<TList>, "The argument of Enum MUST be an element list!");
-};
-
-template<template<class U, U...> class TList, class T, T... Es>
-struct EnumImpl<TList<T, Es...>, true> {
-private:
-  using List = TList<T, Es...>;
-  using Indices = Convert<MakeList<int, 0, Size<List>>, TList>;
-
-public:
-  using type = Zip<Indices, List>;
-};
-} // namespace detail
-
-template<class TList>
-struct Enum_t : detail::EnumImpl<std::remove_cv_t<TList>> {};
-
-template<class TList>
-using Enum = typename Enum_t<TList>::type;
-
-template<class WList>
-struct Enum_w : Enum_t<typename WList::type> {};
-
-template<class WList>
-using Enum_u = typename Enum_w<WList>::type;
-//--------------------------------------------------------------------------------
-// PowerSet
-//--------------------------------------------------------------------------------
-
-namespace detail {
-
-template<class TList, bool isCorrect = isList<TList>>
-struct PowerSetImpl;
-} // namespace detail
-
-template<class TList>
-struct PowerSet_t : detail::PowerSetImpl<std::remove_cv_t<TList>> {};
-
-template<class TList>
-using PowerSet = typename PowerSet_t<TList>::type;
-
-template<class WList>
-struct PowerSet_w : PowerSet_t<typename WList::type> {};
-
-template<class WList>
-using PowerSet_u = typename PowerSet_w<WList>::type;
-
-namespace detail {
-
-template<class TList, bool isCorrect>
-struct PowerSetImpl {
-  static_assert(isList<TList>,
-                "The argument of PowerSet MUST be an element list!");
-};
-
-template<class TList>
-struct PowerSetImpl<TList, true> {
-private:
-  template<class List>
-  struct PowerSetOfNonEmpty_t {
-  private:
-    using TailPowerSet = PowerSet<PopFront<List>>;
-
-    template<class U>
-    using AddHeader = Prepend1<Front<List>, U>;
-
-    using HeadWithOthers = TL::Map<AddHeader, TailPowerSet>;
-
-  public:
-    using type = TL::Merge2<HeadWithOthers, TailPowerSet>;
-  };
-
-public:
-  using type = IfElse_u<isEmpty<TList>, Type_t<TL::List<TList>>,
-                        PowerSetOfNonEmpty_t<TList>>;
-};
-} // namespace detail
-//--------------------------------------------------------------------------------
-// PairSet
-//--------------------------------------------------------------------------------
-
-namespace detail {
-
-template<class TList, bool isCorrect = isList<TList>>
-struct PairSetImpl;
-} // namespace detail
-
-template<class TList>
-struct PairSet_t : detail::PairSetImpl<std::remove_cv_t<TList>> {};
-
-template<class TList>
-using PairSet = typename PairSet_t<TList>::type;
-
-template<class WList>
-struct PairSet_w : PairSet_t<typename WList::type> {};
-
-template<class WList>
-using PairSet_u = typename PairSet_w<WList>::type;
-
-namespace detail {
-
-template<class TList, bool isCorrect>
-struct PairSetImpl {
-  static_assert(isList<TList>,
-                "The argument of PairSet MUST be an element list!");
-};
-
-template<class TList>
-struct PairSetImpl<TList, true> {
-private:
-  template<class List>
-  struct PairSetNonEmpty_t {
-  private:
-    using TailPairs = PairSet<PopFront<List>>;
-
-    template<class U>
-    using AddHeadFront = Prepend1<Front<List>, U>;
-
-    using HeadListPairs = TL::Map<AddHeadFront, Split<List>>;
-
-    template<class U>
-    using AddHeadBack = Append<U, Front<List>>;
-
-    using TailHeadPairs = TL::Map<AddHeadBack, Split<PopFront<List>>>;
-
-  public:
-    using type =
-        TL::Merge2<TL::Merge2<HeadListPairs, TailHeadPairs>, TailPairs>;
-  };
-
-public:
-  using type =
-      IfElse_u<isEmpty<TList>, Type_t<TL::List<>>, PairSetNonEmpty_t<TList>>;
-};
-} // namespace detail
-//--------------------------------------------------------------------------------
-// SymPairSet
-//--------------------------------------------------------------------------------
-
-namespace detail {
-
-template<class TList, bool isCorrect = isList<TList>>
-struct SymPairSetImpl;
-}
-
-template<class TList>
-struct SymPairSet_t : detail::SymPairSetImpl<std::remove_cv_t<TList>> {};
-
-template<class TList>
-using SymPairSet = typename SymPairSet_t<TList>::type;
-
-template<class WList>
-struct SymPairSet_w : SymPairSet_t<typename WList::type> {};
-
-template<class WList>
-using SymPairSet_u = typename SymPairSet_w<WList>::type;
-
-namespace detail {
-
-template<class TList, bool isCorrect>
-struct SymPairSetImpl {
-  static_assert(isList<TList>,
-                "The argument of SymPairSet MUST be an element list!");
-};
-
-template<class TList>
-struct SymPairSetImpl<TList, true> {
-private:
-  template<class List>
-  struct SymPairSetNonEmpty_t {
-  private:
-    using SymTailPairs = SymPairSet<PopFront<List>>;
-
-    template<class U>
-    using AddHeadFront = Prepend1<Front<List>, U>;
-
-    using HeadWithTail = TL::Map<AddHeadFront, Split<List>>;
-
-  public:
-    using type = TL::Merge2<HeadWithTail, SymTailPairs>;
-  };
-
-public:
-  using type =
-      IfElse_u<isEmpty<TList>, Type_t<TL::List<>>, SymPairSetNonEmpty_t<TList>>;
-};
-} // namespace detail
 } // namespace EL
-
 //--------------------------------------------------------------------------------
 // AL
 //--------------------------------------------------------------------------------
 namespace AL {
-//--------------------------------------------------------------------------------
-// EraseAt
-//--------------------------------------------------------------------------------
-
-namespace detail {
-
-template<class TList, class IList>
-struct EraseCheckImpl {
-  template<class TList1, class IList1>
-  struct areIndsBounded_t {
-    template<int ind>
-    struct isBoundedBy_t : Bool_t<(0 <= ind)> {};
-    using CheckList = EL::MapT<isBoundedBy_t, IList>;
-    using value_type = bool;
-    static constexpr value_type value =
-        EL::FoldLT<Logic::And2_t, true, CheckList>;
-  };
-  using value_type = bool;
-  static constexpr value_type value =
-      Logic::And_u<isList_t<TList>, EL::isList_t<IList>,
-                   Logic::areSame2_w<Values::Type_t<int>, EL::TypeOf_t<IList>>,
-                   areIndsBounded_t<TList, IList>>;
-};
-
-template<class TList, class IList>
-struct EraseCheck_t : EraseCheckImpl<TList, IList> {};
-
-template<class TList, class IList>
-constexpr bool EraseCheck = EraseCheck_t<TList, IList>::value;
-
-template<class TList, class IList, bool isCorrect = EraseCheck<TList, IList>>
-struct EraseAtImpl {
-  static_assert(isList<TList>,
-                "The first artument of EraseAt MUST be an element list!");
-  static_assert(
-      EL::isList<IList>,
-      "The second artument of EraseAt MUST be an element list of integers!");
-  static_assert(Logic::areSame2_u<Type_t<int>, EL::TypeOf_t<IList>>,
-                "The type of indices MUST be int!");
-  static_assert(
-      Logic::Imply_u<Logic::And_w<isList_t<TList>, EL::isList_t<IList>,
-                                  Logic::areSame2_w<Values::Type_t<int>,
-                                                    EL::TypeOf_t<IList>>>,
-                     EraseCheck_t<TList, IList>>,
-      "The indices in the second argument of EraseAt MUST be non-negative!");
-  using type = void;
-};
-
-template<class TList, class IList>
-struct EraseAtImpl<TList, IList, true> {
-  using SIList = EL::SortT<Logic::isGreater_t, EL::NoDuplicates<IList>>;
-  template<class TList1, class IList1>
-  struct EraseINonEmpty_t {
-    using TList2 = Erase1At<TList1, EL::Front<IList1>>;
-    using type = typename EraseAtImpl<TList2, EL::PopFront<IList1>, true>::type;
-  };
-  using type = IfElse_u<EL::isEmpty<SIList>, Type_t<TList>,
-                        EraseINonEmpty_t<TList, SIList>>;
-};
-} // namespace detail
-template<class TList, class IList>
-struct EraseAt_t
-    : detail::EraseAtImpl<std::remove_cv_t<TList>, std::remove_cv_t<IList>> {};
-
-template<class TList, class IList>
-using EraseAt = typename EraseAt_t<TList, IList>::type;
-
-template<class WList, class WIList>
-struct EraseAt_w : EraseAt_t<typename WList::type, typename WIList::type> {};
-
-template<class WList, class WIList>
-using EraseAt_u = typename EraseAt_w<WList, WIList>::type;
-//--------------------------------------------------------------------------------
-// Slice
-//--------------------------------------------------------------------------------
-
-namespace detail {
-template<class TList, class IList>
-struct SliceCheckImpl {
-  template<class TList1, class IList1>
-  struct areIndsBounded_t {
-    template<int ind>
-    struct isBoundedBy_t : Bool_t<(0 <= ind && ind < Size<TList1>)> {};
-    using CheckList = EL::MapT<isBoundedBy_t, IList>;
-    using value_type = bool;
-    static constexpr value_type value =
-        EL::FoldLT<Logic::And2_t, true, CheckList>;
-  };
-  using value_type = bool;
-  static constexpr value_type value =
-      Logic::And_u<isList_t<TList>, EL::isList_t<IList>,
-                   Logic::areSame2_w<Values::Type_t<int>, EL::TypeOf_t<IList>>,
-                   areIndsBounded_t<TList, IList>>;
-};
-
-template<class TList, class IList>
-struct SliceCheck_t : SliceCheckImpl<TList, IList> {};
-
-template<class TList, class IList>
-constexpr bool SliceCheck = SliceCheck_t<TList, IList>::value;
-
-template<class TList, class IList, bool isCorrect = SliceCheck<TList, IList>>
-struct SliceImpl {
-  static_assert(isList<TList>,
-                "The first artument of Slice MUST be an element list!");
-  static_assert(
-      EL::isList<IList>,
-      "The second artument of Slice MUST be an element list of integers!");
-  static_assert(Logic::areSame2_u<Type_t<int>, EL::TypeOf_t<IList>>,
-                "The type of indices MUST be int!");
-  static_assert(
-      Logic::Imply_u<Logic::And_w<isList_t<TList>, EL::isList_t<IList>,
-                                  Logic::areSame2_w<Values::Type_t<int>,
-                                                    EL::TypeOf_t<IList>>>,
-                     SliceCheck_t<TList, IList>>,
-      "The indices in the second argument of Slice MUST be in bounds [0, "
-      "Size(List)) where List is the first argument!");
-  using type = void;
-};
-
-template<class TList, template<class U, U...> class EList, int... inds>
-struct SliceImpl<TList, EList<int, inds...>, true> {
-  using type = MakeLike<TList, At<TList, inds>...>;
-};
-} // namespace detail
-
-template<class TList, class IList>
-struct Slice_t
-    : detail::SliceImpl<std::remove_cv_t<TList>, std::remove_cv_t<IList>> {};
-
-template<class TList, class IList>
-using Slice = typename Slice_t<TList, IList>::type;
-
-template<class WList, class WIList>
-struct Slice_w : Slice_t<typename WList::type, typename WIList::type> {};
-
-template<class WList, class WIList>
-using Slice_u = typename Slice_w<WList, WIList>::type;
-//--------------------------------------------------------------------------------
-// Split
-//--------------------------------------------------------------------------------
-
-namespace detail {
-template<class TList, bool isCorrect = isList<TList>>
-struct SplitImpl {
-  static_assert(isList<TList>,
-                "The argument of Split MUST be an element list!");
-};
-
-template<template<auto...> class TList, auto... Es>
-struct SplitImpl<TList<Es...>, true> {
-  using type = TL::List<TList<Es>...>;
-};
-} // namespace detail
-
-template<class TList>
-struct Split_t : detail::SplitImpl<std::remove_cv_t<TList>> {};
-
-template<class TList>
-using Split = typename Split_t<TList>::type;
-
-template<class WList>
-struct Split_w : Split_t<typename WList::type> {};
-
-template<class WList>
-using Split_u = typename Split_w<WList>::type;
 //--------------------------------------------------------------------------------
 // FromEList
 //--------------------------------------------------------------------------------
@@ -734,8 +337,8 @@ namespace detail {
 
 template<class TList, template<auto...> class TList1>
 struct FromEListImpl {
-  static_assert(EL::isList<TList>, "The first argument of FromEList MUST "
-                                   "be an element list of fixed type!");
+  static_assert(EL::fast::isList<TList>, "The first argument of FromEList MUST "
+                                         "be an element list of fixed type!");
 };
 
 template<class T, template<class U, U...> class TList, T... Es,
@@ -744,6 +347,21 @@ struct FromEListImpl<TList<T, Es...>, TList1> {
   using type = TList1<Es...>;
 };
 } // namespace detail
+
+namespace fast {
+template<class TList, template<auto...> class TList1 = List>
+struct FromEList_t : detail::FromEListImpl<TList, TList1> {};
+
+template<class TList, template<auto...> class TList1 = List>
+using FromEList = typename FromEList_t<TList, TList1>::type;
+
+template<class WList, class WList1 = ListTemplate_t<List<>>>
+struct FromEList_w : FromEList_t<typename WList::type, WList1::template type> {
+};
+
+template<class WList, class WList1 = ListTemplate_t<List<>>>
+using FromEList_u = typename FromEList_w<WList, WList1>::type;
+} // namespace fast
 
 template<class TList, template<auto...> class TList1 = List>
 struct FromEList_t : detail::FromEListImpl<std::remove_cv_t<TList>, TList1> {};
@@ -766,8 +384,8 @@ namespace detail {
 template<class TList>
 struct HasElemWrappers_t {
 private:
-  using CheckList = TL::Map<Values::isValue_t, TList>;
-  using Check = TL::FoldL<And_w, Bool_t<true>, CheckList>;
+  using CheckList = TL::fast::Map<Values::isValue_t, TList>;
+  using Check = TL::fast::FoldL<And_w, Bool_t<true>, CheckList>;
 
 public:
   using value_type = bool;
@@ -776,7 +394,7 @@ public:
 
 template<class TList>
 struct FromTListCheckImpl
-    : And_w<TL::isList_t<TList>, HasElemWrappers_t<TList>> {};
+    : And_w<TL::fast::isList_t<TList>, HasElemWrappers_t<TList>> {};
 
 template<class TList>
 constexpr bool FromTListCheck = FromTListCheckImpl<TList>::value;
@@ -784,9 +402,9 @@ constexpr bool FromTListCheck = FromTListCheckImpl<TList>::value;
 template<class TList, template<auto...> class TList1,
          bool isCorrect = FromTListCheck<TList>>
 struct FromTListImpl {
-  static_assert(TL::isList<TList>,
+  static_assert(TL::fast::isList<TList>,
                 "The first argument of FromTList MUST be a type list!");
-  static_assert(Imply_u<TL::isList_t<TList>, FromTListCheckImpl<TList>>,
+  static_assert(Imply_u<TL::fast::isList_t<TList>, FromTListCheckImpl<TList>>,
                 "The elements of the type list MUST be value wrappers!");
 };
 
@@ -795,8 +413,22 @@ template<template<class...> class TList, class... Ts,
 struct FromTListImpl<TList<Ts...>, TList1, true> {
   using type = TList1<Ts::value...>;
 };
-
 } // namespace detail
+
+namespace fast {
+template<class TList, template<auto...> class TList1 = List>
+struct FromTList_t : detail::FromTListImpl<TList, TList1, true> {};
+
+template<class TList, template<auto...> class TList1 = List>
+using FromTList = typename FromTList_t<TList, TList1>::type;
+
+template<class WList, class WList1 = ListTemplate_t<List<>>>
+struct FromTList_w : FromTList_t<typename WList::type, WList1::template type> {
+};
+
+template<class WList, class WList1 = ListTemplate_t<List<>>>
+using FromTList_u = typename FromTList_w<WList, WList1>::type;
+} // namespace fast
 
 template<class TList, template<auto...> class TList1 = List>
 struct FromTList_t : detail::FromTListImpl<std::remove_cv_t<TList>, TList1> {};
@@ -810,74 +442,1869 @@ struct FromTList_w : FromTList_t<typename WList::type, WList1::template type> {
 
 template<class WList, class WList1 = ListTemplate_t<List<>>>
 using FromTList_u = typename FromTList_w<WList, WList1>::type;
+} // namespace AL
+//--------------------------------------------------------------------------------
+// TL
+//--------------------------------------------------------------------------------
+namespace TL {
+//--------------------------------------------------------------------------------
+// FromEList
+//--------------------------------------------------------------------------------
+
+namespace detail {
+
+template<class TList, template<class...> class TList1>
+struct FromEListImpl {
+  static_assert(EL::fast::isList<TList>,
+                "The first argument of FromEList MUST be an element list!");
+};
+
+template<template<class U, U...> class TList, class T, T... Es,
+         template<class...> class TList1>
+struct FromEListImpl<TList<T, Es...>, TList1> {
+  using type = TList1<Value_t<T, Es>...>;
+};
+} // namespace detail
+
+namespace fast {
+template<class TList, template<class...> class TList1 = List>
+struct FromEList_t : detail::FromEListImpl<TList, TList1> {};
+
+template<class TList, template<class...> class TList1 = List>
+using FromEList = typename FromEList_t<TList, TList1>::type;
+
+template<class WList, class WList1 = ListTemplate_t<List<>>>
+struct FromEList_w : FromEList_t<typename WList::type, WList1::template type> {
+};
+
+template<class WList, class WList1 = ListTemplate_t<List<>>>
+using FromEList_u = typename FromEList_w<WList, WList1>::type;
+} // namespace fast
+
+template<class TList, template<class...> class TList1 = List>
+struct FromEList_t : detail::FromEListImpl<std::remove_cv_t<TList>, TList1> {};
+
+template<class TList, template<class...> class TList1 = List>
+using FromEList = typename FromEList_t<TList, TList1>::type;
+
+template<class WList, class WList1 = ListTemplate_t<List<>>>
+struct FromEList_w : FromEList_t<typename WList::type, WList1::template type> {
+};
+
+template<class WList, class WList1 = ListTemplate_t<List<>>>
+using FromEList_u = typename FromEList_w<WList, WList1>::type;
+//--------------------------------------------------------------------------------
+// FromAList
+//--------------------------------------------------------------------------------
+
+namespace detail {
+
+template<class TList, template<class...> class TList1>
+struct FromAListImpl {
+  static_assert(AL::fast::isList<TList>,
+                "The first argument of FromEList MUST be an element list!");
+};
+
+template<template<auto...> class TList, auto... Es,
+         template<class...> class TList1>
+struct FromAListImpl<TList<Es...>, TList1> {
+  using type = TList1<Values::MakeValue<Es>...>;
+};
+} // namespace detail
+
+namespace fast {
+template<class TList, template<class...> class TList1 = List>
+struct FromAList_t : detail::FromAListImpl<TList, TList1> {};
+
+template<class TList, template<class...> class TList1 = List>
+using FromAList = typename FromAList_t<TList, TList1>::type;
+
+template<class WList, class WList1 = ListTemplate_t<List<>>>
+struct FromAList_w : FromAList_t<typename WList::type, WList1::template type> {
+};
+
+template<class WList, class WList1 = ListTemplate_t<List<>>>
+using FromAList_u = typename FromAList_w<WList, WList1>::type;
+} // namespace fast
+
+template<class TList, template<class...> class TList1 = List>
+struct FromAList_t : detail::FromAListImpl<std::remove_cv_t<TList>, TList1> {};
+
+template<class TList, template<class...> class TList1 = List>
+using FromAList = typename FromAList_t<TList, TList1>::type;
+
+template<class WList, class WList1 = ListTemplate_t<List<>>>
+struct FromAList_w : FromAList_t<typename WList::type, WList1::template type> {
+};
+
+template<class WList, class WList1 = ListTemplate_t<List<>>>
+using FromAList_u = typename FromAList_w<WList, WList1>::type;
+//--------------------------------------------------------------------------------
+// MapFromEL
+//--------------------------------------------------------------------------------
+
+namespace detail {
+template<template<auto> class F, class AList, template<class...> class TList,
+         bool isCorrect = EL::fast::isList<AList>>
+struct MapFromELImpl {
+  static_assert(EL::fast::isList<AList>,
+                "The second argument of MapFromEL MUST be an element list!");
+};
+
+template<template<auto> class F, template<class U, U...> class EList, class T,
+         T... Es, template<class...> class TList>
+struct MapFromELImpl<F, EList<T, Es...>, TList, true> {
+  using type = TList<F<Es>...>;
+};
+} // namespace detail
+
+namespace fast {
+template<template<auto> class F, class AList,
+         template<class...> class TList = TL::List>
+struct MapFromEL_t : detail::MapFromELImpl<F, AList, TList, true> {};
+
+template<template<auto> class F, class AList,
+         template<class...> class TList = TL::List>
+using MapFromEL = typename MapFromEL_t<F, AList, TList>::type;
+
+template<class WF, class WAList, class WTList = ListTemplate_t<List<>>>
+struct MapFromEL_w : MapFromEL_t<WF::template type, typename WAList::type,
+                                 WTList::template type> {};
+
+template<class WF, class WAList, class WTList = ListTemplate_t<List<>>>
+using MapFromEL_u = typename MapFromEL_w<WF, WAList, WTList>::type;
+} // namespace fast
+
+template<template<auto> class F, class AList,
+         template<class...> class TList = TL::List>
+struct MapFromEL_t : detail::MapFromELImpl<F, std::remove_cv_t<AList>, TList> {
+};
+
+template<template<auto> class F, class AList,
+         template<class...> class TList = TL::List>
+using MapFromEL = typename MapFromEL_t<F, AList, TList>::type;
+
+template<class WF, class WAList, class WTList = ListTemplate_t<List<>>>
+struct MapFromEL_w : MapFromEL_t<WF::template type, typename WAList::type,
+                                 WTList::template type> {};
+
+template<class WF, class WAList, class WTList = ListTemplate_t<List<>>>
+using MapFromEL_u = typename MapFromEL_w<WF, WAList, WTList>::type;
+//--------------------------------------------------------------------------------
+// MapFromAL
+//--------------------------------------------------------------------------------
+
+namespace detail {
+template<template<auto> class F, class AList, template<class...> class TList,
+         bool isCorrect = AL::fast::isList<AList>>
+struct MapFromALImpl {
+  static_assert(AL::fast::isList<AList>,
+                "The second argument of MapFromAL MUST be an element list!");
+};
+
+template<template<auto> class F, template<auto...> class AList, auto... Es,
+         template<class...> class TList>
+struct MapFromALImpl<F, AList<Es...>, TList, true> {
+  using type = TList<F<Es>...>;
+};
+} // namespace detail
+
+namespace fast {
+template<template<auto> class F, class AList,
+         template<class...> class TList = TL::List>
+struct MapFromAL_t : detail::MapFromALImpl<F, AList, TList, true> {};
+
+template<template<auto> class F, class AList,
+         template<class...> class TList = TL::List>
+using MapFromAL = typename MapFromAL_t<F, AList, TList>::type;
+
+template<class WF, class WAList, class WTList = ListTemplate_t<List<>>>
+struct MapFromAL_w : MapFromAL_t<WF::template type, typename WAList::type,
+                                 WTList::template type> {};
+
+template<class WF, class WAList, class WTList = ListTemplate_t<List<>>>
+using MapFromAL_u = typename MapFromAL_w<WF, WAList, WTList>::type;
+} // namespace fast
+
+template<template<auto> class F, class AList,
+         template<class...> class TList = TL::List>
+struct MapFromAL_t : detail::MapFromALImpl<F, std::remove_cv_t<AList>, TList> {
+};
+
+template<template<auto> class F, class AList,
+         template<class...> class TList = TL::List>
+using MapFromAL = typename MapFromAL_t<F, AList, TList>::type;
+
+template<class WF, class WAList, class WTList = ListTemplate_t<List<>>>
+struct MapFromAL_w : MapFromAL_t<WF::template type, typename WAList::type,
+                                 WTList::template type> {};
+
+template<class WF, class WAList, class WTList = ListTemplate_t<List<>>>
+using MapFromAL_u = typename MapFromAL_w<WF, WAList, WTList>::type;
+} // namespace TL
+
+//--------------------------------------------------------------------------------
+// TL
+//--------------------------------------------------------------------------------
+namespace TL {
 //--------------------------------------------------------------------------------
 // IndicesOfIf
 //--------------------------------------------------------------------------------
 
 namespace detail {
 
-template<auto f, class TList, int start = 0, bool isCorrect = isList<TList>>
-struct IndicesOfIfFImpl {
-  static_assert(isList<TList>,
-                "The second argument of IndicesOf MUST be an element lists!");
+template<template<class> class P, class TList,
+         bool isCorrect = fast::isList<TList>>
+struct IndicesOfIfImpl {
+  static_assert(fast::isList<TList>,
+                "The second argument of IndicesOf MUST be a type list!");
 };
 
-template<auto f, class TList, int start>
-struct IndicesOfIfFImpl<f, TList, start, true> {
-private:
-  template<auto g, class List, int s>
-  struct IndicesOfIfFNonEmpty_t {
-    using TailList = typename IndicesOfIfFImpl<g, PopFront<List>, s + 1>::type;
-    using type = IfElse<g(Front<List>), Prepend1<s, TailList>, TailList>;
-  };
-
-public:
-  using type = IfElse_u<isEmpty<TList>, Type_t<TList>,
-                        IndicesOfIfFNonEmpty_t<f, TList, start>>;
+template<template<class> class P, class TList>
+struct IndicesOfIfImpl<P, TList, true> {
+  using EList = fast::Enum<TList>;
+  template<class X>
+  struct PredF : Bool_t<P<fast::Second<X>>::value> {};
+  using FList = fast::Filter<PredF, EList>;
+  using type = EL::fast::FromTList<fast::Map<First, FList>, EL::List, int>;
 };
-
-template<template<auto> class F, class TList, int start = 0,
-         bool isCorrect = isList<TList>>
-struct IndicesOfIfTImpl {
-  static_assert(isList<TList>,
-                "The second argument of IndicesOf MUST be an element lists!");
-};
-
-template<template<auto> class F, class TList, int start>
-struct IndicesOfIfTImpl<F, TList, start, true> {
-private:
-  template<template<auto> class G, class List, int s>
-  struct IndicesOfIfTNonEmpty_t {
-    using TailList = typename IndicesOfIfTImpl<G, PopFront<List>, s + 1>::type;
-    using type = IfElse<G<Front<List>>::value, Prepend1<s, TailList>, TailList>;
-  };
-
-public:
-  using type = IfElse_u<isEmpty<TList>, Type_t<TList>,
-                        IndicesOfIfTNonEmpty_t<F, TList, start>>;
-};
-
-template<class F, class TList, int start = 0, bool isCorrect = isList<TList>>
-struct IndicesOfIfCImpl {
-  static_assert(isList<TList>,
-                "The second argument of IndicesOf MUST be an element lists!");
-};
-
-template<class F, class TList, int start>
-struct IndicesOfIfCImpl<F, TList, start, true> {
-private:
-  template<class G, class List, int s>
-  struct IndicesOfIfCNonEmpty_t {
-    using TailList = typename IndicesOfIfCImpl<G, PopFront<List>, s + 1>::type;
-    using type = IfElse<G()(Front<List>), Prepend1<s, TailList>, TailList>;
-  };
-
-public:
-  using type = IfElse_u<isEmpty<TList>, Type_t<TList>,
-                        IndicesOfIfCNonEmpty_t<F, TList, start>>;
-};
-
 } // namespace detail
+
+namespace fast {
+template<template<class> class P, class TList>
+struct IndicesOfIf_t : detail::IndicesOfIfImpl<P, TList, true> {};
+
+template<template<class> class P, class TList>
+using IndicesOfIf = typename IndicesOfIf_t<P, TList>::type;
+
+template<class WP, class WList>
+struct IndicesOfIf_w : IndicesOfIf_t<WP::template type, typename WList::type> {
+};
+
+template<class WP, class WList>
+using IndicesOfIf_u = typename IndicesOfIf_w<WP, WList>::type;
+} // namespace fast
+
+template<template<class> class P, class TList>
+struct IndicesOfIf_t : detail::IndicesOfIfImpl<P, std::remove_cv_t<TList>> {};
+
+template<template<class> class P, class TList>
+using IndicesOfIf = typename IndicesOfIf_t<P, TList>::type;
+
+template<class WP, class WList>
+struct IndicesOfIf_w : IndicesOfIf_t<WP::template type, typename WList::type> {
+};
+
+template<class WP, class WList>
+using IndicesOfIf_u = typename IndicesOfIf_w<WP, WList>::type;
+//--------------------------------------------------------------------------------
+// IndexOfFirstIf
+//--------------------------------------------------------------------------------
+
+namespace detail {
+
+template<template<class> class P, class TList,
+         bool isCorrect = fast::isList<TList>>
+struct IndexOfFirstIfImpl;
+}
+
+namespace fast {
+template<template<class> class P, class TList>
+struct IndexOfFirstIf_t : detail::IndexOfFirstIfImpl<P, TList, true> {};
+
+template<template<class> class P, class TList>
+constexpr int IndexOfFirstIf = IndexOfFirstIf_t<P, TList>::value;
+
+template<class WP, class WList>
+struct IndexOfFirstIf_w
+    : IndexOfFirstIf_t<WP::template type, typename WList::type> {};
+
+template<class WP, class WList>
+constexpr int IndexOfFirstIf_u = IndexOfFirstIf_w<WP, WList>::value;
+} // namespace fast
+
+template<template<class> class P, class TList>
+struct IndexOfFirstIf_t
+    : detail::IndexOfFirstIfImpl<P, std::remove_cv_t<TList>> {};
+
+template<template<class> class P, class TList>
+constexpr int IndexOfFirstIf = IndexOfFirstIf_t<P, TList>::value;
+
+template<class WP, class WList>
+struct IndexOfFirstIf_w
+    : IndexOfFirstIf_t<WP::template type, typename WList::type> {};
+
+template<class WP, class WList>
+constexpr int IndexOfFirstIf_u = IndexOfFirstIf_w<WP, WList>::value;
+
+namespace detail {
+
+template<template<class> class P, class TList, bool>
+struct IndexOfFirstIfImpl {
+  static_assert(fast::isList<TList>,
+                "First argument of IndexOfFirst MUST be a type list!");
+};
+
+template<template<class> class P, class TList>
+struct IndexOfFirstIfImpl<P, TList, true> {
+  using Indices = fast::IndicesOfIf<P, TList>;
+  using value_type = int;
+  static constexpr value_type value =
+      IfElse_v<EL::fast::isEmpty<Indices>, Int_t<-1>,
+               EL::fast::Front_t<Indices>>;
+};
+} // namespace detail
+//--------------------------------------------------------------------------------
+// IndexOfLastIf
+//--------------------------------------------------------------------------------
+
+namespace detail {
+
+template<template<class> class P, class TList,
+         bool isCorrect = fast::isList<TList>>
+struct IndexOfLastIfImpl {
+  static_assert(fast::isList<TList>,
+                "First argument of IndexOfLast MUST be a type list!");
+};
+
+template<template<class> class P, class TList>
+struct IndexOfLastIfImpl<P, TList, true> {
+  using Indices = fast::IndicesOfIf<P, TList>;
+  using value_type = int;
+  static constexpr value_type value =
+      IfElse_v<EL::fast::isEmpty<Indices>, Int_t<-1>,
+               EL::fast::Back_t<Indices>>;
+};
+} // namespace detail
+
+namespace fast {
+template<template<class> class P, class TList>
+struct IndexOfLastIf_t : detail::IndexOfLastIfImpl<P, TList, true> {};
+
+template<template<class> class P, class TList>
+constexpr int IndexOfLastIf = IndexOfLastIf_t<P, TList>::value;
+
+template<class WP, class WList>
+struct IndexOfLastIf_w
+    : IndexOfLastIf_t<WP::template type, typename WList::type> {};
+
+template<class WP, class WList>
+constexpr int IndexOfLastIf_u = IndexOfLastIf_w<WP, WList>::value;
+} // namespace fast
+
+template<template<class> class P, class TList>
+struct IndexOfLastIf_t : detail::IndexOfLastIfImpl<P, std::remove_cv_t<TList>> {
+};
+
+template<template<class> class P, class TList>
+constexpr int IndexOfLastIf = IndexOfLastIf_t<P, TList>::value;
+
+template<class WP, class WList>
+struct IndexOfLastIf_w
+    : IndexOfLastIf_t<WP::template type, typename WList::type> {};
+
+template<class WP, class WList>
+constexpr int IndexOfLastIf_u = IndexOfLastIf_w<WP, WList>::value;
+//--------------------------------------------------------------------------------
+// IndicesOf
+//--------------------------------------------------------------------------------
+
+namespace detail {
+
+template<class TList, class T, bool isCorrect = fast::isList<TList>>
+struct IndicesOfImpl {
+  static_assert(fast::isList<TList>,
+                "The first argument of IndicesOf MUST be a type list!");
+};
+
+template<class TList, class T>
+struct IndicesOfImpl<TList, T, true> {
+  template<class X>
+  struct IsT : areSame2_t<X, T> {};
+  using type = fast::IndicesOfIf<IsT, TList>;
+};
+} // namespace detail
+
+namespace fast {
+template<class TList, class T>
+struct IndicesOf_t : detail::IndicesOfImpl<TList, T, true> {};
+
+template<class TList, class T>
+using IndicesOf = typename IndicesOf_t<TList, T>::type;
+
+template<class WList, class WT>
+struct IndicesOf_w : IndicesOf_t<typename WList::type, typename WT::type> {};
+
+template<class WList, class WT>
+using IndicesOf_u = typename IndicesOf_w<WList, WT>::type;
+} // namespace fast
+
+template<class TList, class T>
+struct IndicesOf_t : detail::IndicesOfImpl<std::remove_cv_t<TList>, T> {};
+
+template<class TList, class T>
+using IndicesOf = typename IndicesOf_t<TList, T>::type;
+
+template<class WList, class WT>
+struct IndicesOf_w : IndicesOf_t<typename WList::type, typename WT::type> {};
+
+template<class WList, class WT>
+using IndicesOf_u = typename IndicesOf_w<WList, WT>::type;
+//--------------------------------------------------------------------------------
+// IndexOfFirst
+//--------------------------------------------------------------------------------
+
+namespace detail {
+
+template<class TList, class T, bool isCorrect = fast::isList<TList>>
+struct IndexOfFirstImpl;
+}
+
+namespace fast {
+template<class TList, class T>
+struct IndexOfFirst_t : detail::IndexOfFirstImpl<TList, T, true> {};
+
+template<class TList, class T>
+constexpr int IndexOfFirst = IndexOfFirst_t<TList, T>::value;
+
+template<class WList, class WT>
+struct IndexOfFirst_w
+    : IndexOfFirst_t<typename WList::type, typename WT::type> {};
+
+template<class WList, class WT>
+constexpr int IndexOfFirst_u = IndexOfFirst_w<WList, WT>::value;
+} // namespace fast
+
+template<class TList, class T>
+struct IndexOfFirst_t : detail::IndexOfFirstImpl<std::remove_cv_t<TList>, T> {};
+
+template<class TList, class T>
+constexpr int IndexOfFirst = IndexOfFirst_t<TList, T>::value;
+
+template<class WList, class WT>
+struct IndexOfFirst_w
+    : IndexOfFirst_t<typename WList::type, typename WT::type> {};
+
+template<class WList, class WT>
+constexpr int IndexOfFirst_u = IndexOfFirst_w<WList, WT>::value;
+
+namespace detail {
+
+template<class TList, class T, bool>
+struct IndexOfFirstImpl {
+  static_assert(fast::isList<TList>,
+                "First argument of IndexOfFirst MUST be a type list!");
+};
+
+template<class TList, class T>
+struct IndexOfFirstImpl<TList, T, true> {
+  using Indices = fast::IndicesOf<TList, T>;
+  using value_type = int;
+  static constexpr value_type value =
+      IfElse_v<EL::fast::isEmpty<Indices>, Int_t<-1>,
+               EL::fast::Front_t<Indices>>;
+};
+} // namespace detail
+//--------------------------------------------------------------------------------
+// IndexOfLast
+//--------------------------------------------------------------------------------
+
+namespace detail {
+
+template<class TList, class T, bool isCorrect = fast::isList<TList>>
+struct IndexOfLastImpl {
+  static_assert(fast::isList<TList>,
+                "First argument of IndexOfLast MUST be a type list!");
+};
+
+template<class TList, class T>
+struct IndexOfLastImpl<TList, T, true> {
+  using Indices = fast::IndicesOf<TList, T>;
+  using value_type = int;
+  static constexpr value_type value =
+      IfElse_v<EL::fast::isEmpty<Indices>, Int_t<-1>,
+               EL::fast::Back_t<Indices>>;
+};
+} // namespace detail
+
+namespace fast {
+template<class TList, class T>
+struct IndexOfLast_t : detail::IndexOfLastImpl<TList, T, true> {};
+
+template<class TList, class T>
+constexpr int IndexOfLast = IndexOfLast_t<TList, T>::value;
+
+template<class WList, class WT>
+struct IndexOfLast_w : IndexOfLast_t<typename WList::type, typename WT::value> {
+};
+
+template<class WList, class WT>
+constexpr int IndexOfLast_u = IndexOfLast_w<WList, WT>::value;
+} // namespace fast
+
+template<class TList, class T>
+struct IndexOfLast_t : detail::IndexOfLastImpl<std::remove_cv_t<TList>, T> {};
+
+template<class TList, class T>
+constexpr int IndexOfLast = IndexOfLast_t<TList, T>::value;
+
+template<class WList, class WT>
+struct IndexOfLast_w : IndexOfLast_t<typename WList::type, typename WT::value> {
+};
+
+template<class WList, class WT>
+constexpr int IndexOfLast_u = IndexOfLast_w<WList, WT>::value;
+//--------------------------------------------------------------------------------
+// NoDuplicates
+//--------------------------------------------------------------------------------
+
+namespace detail {
+
+template<class TList, bool isCorrect = fast::isList<TList>>
+struct NoDuplicatesImpl;
+}
+
+namespace fast {
+template<class TList>
+struct NoDuplicates_t : detail::NoDuplicatesImpl<TList, true> {};
+
+template<class TList>
+using NoDuplicates = typename NoDuplicates_t<TList>::type;
+
+template<class WList>
+struct NoDuplicates_w : NoDuplicates_t<typename WList::type> {};
+
+template<class WList>
+using NoDuplicates_u = typename NoDuplicates_w<WList>::type;
+} // namespace fast
+
+template<class TList>
+struct NoDuplicates_t : detail::NoDuplicatesImpl<std::remove_cv_t<TList>> {};
+
+template<class TList>
+using NoDuplicates = typename NoDuplicates_t<TList>::type;
+
+template<class WList>
+struct NoDuplicates_w : NoDuplicates_t<typename WList::type> {};
+
+template<class WList>
+using NoDuplicates_u = typename NoDuplicates_w<WList>::type;
+
+namespace detail {
+
+template<class TList, bool isCorrect>
+struct NoDuplicatesImpl {
+  static_assert(fast::isList<TList>,
+                "The argument of NoDuplicates MUST be a type list!");
+};
+
+template<class TList>
+struct NoDuplicatesImpl<TList, true> {
+  template<class T>
+  using ExtraIndOf = EL::fast::PopFront1<fast::IndicesOf<TList, T>>;
+  using ExtraIndPacks = TL::fast::Map<ExtraIndOf, TList>;
+  using ExtraInds = TL::fast::FoldL0<EL::fast::Merge2, ExtraIndPacks>;
+  using type = fast::Cut<TList, ExtraInds>;
+};
+
+template<template<class...> class TList>
+struct NoDuplicatesImpl<TList<>, true> {
+  using type = TList<>;
+};
+} // namespace detail
+//--------------------------------------------------------------------------------
+// EraseFirst1
+//--------------------------------------------------------------------------------
+
+namespace detail {
+
+template<class TList, class T, bool isCorrect = fast::isList<TList>>
+struct EraseFirst1Impl;
+}
+
+namespace fast {
+template<class TList, class T>
+struct EraseFirst1_t : detail::EraseFirst1Impl<TList, T, true> {};
+
+template<class TList, class T>
+using EraseFirst1 = typename EraseFirst1_t<TList, T>::type;
+
+template<class WList, class WT>
+struct EraseFirst1_w : EraseFirst1_t<typename WList::type, typename WT::type> {
+};
+
+template<class WList, class WT>
+using EraseFirst1_u = typename EraseFirst1_w<WList, WT>::type;
+} // namespace fast
+
+template<class TList, class T>
+struct EraseFirst1_t : detail::EraseFirst1Impl<std::remove_cv_t<TList>, T> {};
+
+template<class TList, class T>
+using EraseFirst1 = typename EraseFirst1_t<TList, T>::type;
+
+template<class WList, class WT>
+struct EraseFirst1_w : EraseFirst1_t<typename WList::type, typename WT::type> {
+};
+
+template<class WList, class WT>
+using EraseFirst1_u = typename EraseFirst1_w<WList, WT>::type;
+
+namespace detail {
+
+template<class TList, class T, bool isCorrect>
+struct EraseFirst1Impl {
+  static_assert(fast::isList<TList>,
+                "First argument of EraseFirst1 MUST be a type list!");
+};
+
+template<class TList, class T>
+struct EraseFirst1Impl<TList, T, true> {
+  static constexpr int ind = fast::IndexOfFirst<TList, T>;
+  using Ind = EL::List<int, ind>;
+  using type = fast::Cut<TList, Ind>;
+};
+} // namespace detail
+//--------------------------------------------------------------------------------
+// EraseLast1
+//--------------------------------------------------------------------------------
+
+namespace detail {
+
+template<class TList, class T, bool isCorrect = fast::isList<TList>>
+struct EraseLast1Impl {
+  static_assert(fast::isList<TList>,
+                "First argument of EraseLast1 MUST be a type list!");
+};
+
+template<class TList, class T>
+struct EraseLast1Impl<TList, T, true> {
+  static constexpr int ind = fast::IndexOfLast<TList, T>;
+  using Ind = EL::List<int, ind>;
+  using type = fast::Cut<TList, Ind>;
+};
+} // namespace detail
+
+namespace fast {
+template<class TList, class T>
+struct EraseLast1_t : detail::EraseLast1Impl<TList, T, true> {};
+
+template<class TList, class T>
+using EraseLast1 = typename EraseLast1_t<TList, T>::type;
+
+template<class WList, class WT>
+struct EraseLast1_w : EraseLast1_t<typename WList::type, typename WT::type> {};
+
+template<class WList, class WT>
+using EraseLast1_u = typename EraseLast1_w<WList, WT>::type;
+} // namespace fast
+
+template<class TList, class T>
+struct EraseLast1_t : detail::EraseLast1Impl<std::remove_cv_t<TList>, T> {};
+
+template<class TList, class T>
+using EraseLast1 = typename EraseLast1_t<TList, T>::type;
+
+template<class WList, class WT>
+struct EraseLast1_w : EraseLast1_t<typename WList::type, typename WT::type> {};
+
+template<class WList, class WT>
+using EraseLast1_u = typename EraseLast1_w<WList, WT>::type;
+//--------------------------------------------------------------------------------
+// EraseFirst
+//--------------------------------------------------------------------------------
+
+namespace detail {
+
+template<class TList, class T, int size, bool isCorrect = fast::isList<TList>>
+struct EraseFirstImpl;
+}
+
+namespace fast {
+template<class TList, class T, int size>
+struct EraseFirst_t : detail::EraseFirstImpl<TList, T, size, true> {};
+
+template<class TList, class T, int size>
+using EraseFirst = typename EraseFirst_t<TList, T, size>::type;
+
+template<class WList, class WT, class Wsize>
+struct EraseFirst_w
+    : EraseFirst_t<typename WList::type, typename WT::type, Wsize::value> {};
+
+template<class WList, class WT, class Wsize>
+using EraseFirst_u = typename EraseFirst_w<WList, WT, Wsize>::type;
+} // namespace fast
+
+template<class TList, class T, int size>
+struct EraseFirst_t : detail::EraseFirstImpl<std::remove_cv_t<TList>, T, size> {
+};
+
+template<class TList, class T, int size>
+using EraseFirst = typename EraseFirst_t<TList, T, size>::type;
+
+template<class WList, class WT, class Wsize>
+struct EraseFirst_w
+    : EraseFirst_t<typename WList::type, typename WT::type, Wsize::value> {};
+
+template<class WList, class WT, class Wsize>
+using EraseFirst_u = typename EraseFirst_w<WList, WT, Wsize>::type;
+
+namespace detail {
+
+template<class TList, class T, int size, bool isCorrect>
+struct EraseFirstImpl {
+  static_assert(fast::isList<TList>,
+                "First argument of EraseFirst MUST be a type list!");
+};
+
+template<class TList, class T, int size>
+struct EraseFirstImpl<TList, T, size, true> {
+  using AllInds = fast::IndicesOf<TList, T>;
+  using Ind = EL::fast::Head<AllInds, size>;
+  using type = fast::Cut<TList, Ind>;
+};
+} // namespace detail
+//--------------------------------------------------------------------------------
+// EraseLast
+//--------------------------------------------------------------------------------
+
+namespace detail {
+
+template<class TList, class T, int size, bool isCorrect = fast::isList<TList>>
+struct EraseLastImpl;
+}
+
+namespace fast {
+template<class TList, class T, int size>
+struct EraseLast_t : detail::EraseLastImpl<TList, T, size, true> {};
+
+template<class TList, class T, int size>
+using EraseLast = typename EraseLast_t<TList, T, size>::type;
+
+template<class WList, class WT, class Wsize>
+struct EraseLast_w
+    : EraseLast_t<typename WList::type, typename WT::type, Wsize::value> {};
+
+template<class WList, class WT, class Wsize>
+using EraseLast_u = typename EraseLast_w<WList, WT, Wsize>::type;
+} // namespace fast
+
+template<class TList, class T, int size>
+struct EraseLast_t : detail::EraseLastImpl<std::remove_cv_t<TList>, T, size> {};
+
+template<class TList, class T, int size>
+using EraseLast = typename EraseLast_t<TList, T, size>::type;
+
+template<class WList, class WT, class Wsize>
+struct EraseLast_w
+    : EraseLast_t<typename WList::type, typename WT::type, Wsize::value> {};
+
+template<class WList, class WT, class Wsize>
+using EraseLast_u = typename EraseLast_w<WList, WT, Wsize>::type;
+
+namespace detail {
+
+template<class TList, class T, int size, bool isCorrect>
+struct EraseLastImpl {
+  static_assert(fast::isList<TList>,
+                "First argument of EraseLast MUST be a type list!");
+};
+
+template<class TList, class T, int size>
+struct EraseLastImpl<TList, T, size, true> {
+  using AllInds = fast::IndicesOf<TList, T>;
+  using Ind = EL::fast::Tail<AllInds, size>;
+  using type = fast::Cut<TList, Ind>;
+};
+} // namespace detail
+//--------------------------------------------------------------------------------
+// EraseAll
+//--------------------------------------------------------------------------------
+
+namespace detail {
+
+template<class TList, class T, bool isCorrect = fast::isList<TList>>
+struct EraseAllImpl {
+  static_assert(fast::isList<TList>,
+                "First argument of EraseAll MUST be a type list!");
+};
+
+template<class TList, class T>
+struct EraseAllImpl<TList, T, true> {
+private:
+  template<class U>
+  using IsNotT_t = Not_w<areSame_t<U, T>>;
+
+public:
+  using type = fast::Filter<IsNotT_t, TList>;
+};
+} // namespace detail
+
+namespace fast {
+template<class TList, class T>
+struct EraseAll_t : detail::EraseAllImpl<TList, T, true> {};
+
+template<class TList, class T>
+using EraseAll = typename EraseAll_t<TList, T>::type;
+
+template<class WList, class WT>
+struct EraseAll_w : EraseAll_t<typename WList::type, typename WT::type> {};
+
+template<class WList, class WT>
+using EraseAll_u = typename EraseAll_w<WList, WT>::type;
+} // namespace fast
+
+template<class TList, class T>
+struct EraseAll_t : detail::EraseAllImpl<std::remove_cv_t<TList>, T> {};
+
+template<class TList, class T>
+using EraseAll = typename EraseAll_t<TList, T>::type;
+
+template<class WList, class WT>
+struct EraseAll_w : EraseAll_t<typename WList::type, typename WT::type> {};
+
+template<class WList, class WT>
+using EraseAll_u = typename EraseAll_w<WList, WT>::type;
+//--------------------------------------------------------------------------------
+// EraseAllIf
+//--------------------------------------------------------------------------------
+
+namespace detail {
+
+template<template<class> class P, class TList,
+         bool isCorrect = fast::isList<TList>>
+struct EraseAllIfImpl {
+  static_assert(fast::isList<TList>,
+                "First argument of EraseAllIf MUST be a type list!");
+};
+
+template<template<class> class P, class TList>
+struct EraseAllIfImpl<P, TList, true> {
+private:
+  template<class U>
+  using NotP_t = Not_w<P<U>>;
+
+public:
+  using type = fast::Filter<NotP_t, TList>;
+};
+} // namespace detail
+
+namespace fast {
+template<template<class> class P, class TList>
+struct EraseAllIf_t : detail::EraseAllIfImpl<P, TList, true> {};
+
+template<template<class> class P, class TList>
+using EraseAllIf = typename EraseAllIf_t<P, TList>::type;
+
+template<class WP, class WList>
+struct EraseAllIf_w : EraseAllIf_t<WP::template type, typename WList::type> {};
+
+template<class WP, class WList>
+using EraseAllIf_u = typename EraseAllIf_w<WP, WList>::type;
+} // namespace fast
+
+template<template<class> class P, class TList>
+struct EraseAllIf_t : detail::EraseAllIfImpl<P, std::remove_cv_t<TList>> {};
+
+template<template<class> class P, class TList>
+using EraseAllIf = typename EraseAllIf_t<P, TList>::type;
+
+template<class WP, class WList>
+struct EraseAllIf_w : EraseAllIf_t<WP::template type, typename WList::type> {};
+
+template<class WP, class WList>
+using EraseAllIf_u = typename EraseAllIf_w<WP, WList>::type;
+//--------------------------------------------------------------------------------
+// Erase1At
+//--------------------------------------------------------------------------------
+
+namespace detail {
+template<class TList, int ind,
+         bool isCorrect = (fast::isList<TList> && ind >= 0)>
+struct Erase1AtImpl {
+  static_assert(fast::isList<TList>,
+                "The first argument of Erase1At MUST be a type lise!");
+  static_assert(ind >= 0,
+                "The second argument of Erase1At MUST be non-negative!");
+};
+
+template<class TList, int ind>
+struct Erase1AtImpl<TList, ind, true> {
+  using type = fast::Cut<TList, EL::List<int, ind>>;
+};
+} // namespace detail
+
+namespace fast {
+template<class TList, int ind>
+struct Erase1At_t : detail::Erase1AtImpl<TList, ind, true> {};
+
+template<class TList, int ind>
+using Erase1At = typename Erase1At_t<TList, ind>::type;
+
+template<class WList, class WInd>
+struct Erase1At_w : Erase1At_t<typename WList::type, WInd::value> {};
+
+template<class WList, class WInd>
+using Erase1At_u = typename Erase1At_w<WList, WInd>::type;
+} // namespace fast
+
+template<class TList, int ind>
+struct Erase1At_t : detail::Erase1AtImpl<std::remove_cv_t<TList>, ind> {};
+
+template<class TList, int ind>
+using Erase1At = typename Erase1At_t<TList, ind>::type;
+
+template<class WList, class WInd>
+struct Erase1At_w : Erase1At_t<typename WList::type, WInd::value> {};
+
+template<class WList, class WInd>
+using Erase1At_u = typename Erase1At_w<WList, WInd>::type;
+//--------------------------------------------------------------------------------
+// Diff
+//--------------------------------------------------------------------------------
+
+namespace detail {
+
+template<class TList, class RList>
+struct DiffCheckImpl : Bool_t<false> {};
+
+template<template<class...> class TList, class... T1s, class... T2s>
+struct DiffCheckImpl<TList<T1s...>, TList<T2s...>> : Bool_t<true> {};
+
+template<class TList, class RList>
+constexpr bool DiffCheck = DiffCheckImpl<TList, RList>::value;
+
+template<class TList, class RList, bool isCorrect = DiffCheck<TList, RList>>
+struct DiffImpl;
+} // namespace detail
+
+namespace fast {
+template<class TList, class RList>
+struct Diff_t : detail::DiffImpl<TList, RList, true> {};
+
+template<class TList, class RList>
+using Diff = typename Diff_t<TList, RList>::type;
+
+template<class WList, class WRList>
+struct Diff_w : Diff_t<typename WList::type, typename WRList::type> {};
+
+template<class WList, class WRList>
+using Diff_u = typename Diff_w<WList, WRList>::type;
+} // namespace fast
+
+template<class TList, class RList>
+struct Diff_t
+    : detail::DiffImpl<std::remove_cv_t<TList>, std::remove_cv_t<RList>> {};
+
+template<class TList, class RList>
+using Diff = typename Diff_t<TList, RList>::type;
+
+template<class WList, class WRList>
+struct Diff_w : Diff_t<typename WList::type, typename WRList::type> {};
+
+template<class WList, class WRList>
+using Diff_u = typename Diff_w<WList, WRList>::type;
+
+namespace detail {
+
+template<class TList, class RList, bool isCorrect>
+struct DiffImpl {
+  static_assert(fast::isList<TList>,
+                "The first argument of Diff MUST be a type list!");
+  static_assert(fast::isList<RList>,
+                "The second argument of Diff MUST be a type list!");
+  static_assert(Imply_u<And_w<fast::isList_t<TList>, fast::isList_t<RList>>,
+                        fast::areSame2Lists_t<TList, RList>>,
+                "The arguments of Diff MUST be the same type lists!");
+};
+
+template<class TList, class RList>
+struct DiffImpl<TList, RList, true> {
+  template<class T>
+  using IndsOf = fast::IndicesOf<TList, T>;
+  using IndPacks = fast::Map<IndsOf, RList>;
+  template<class T>
+  using MultOf = EL::fast::Size_t<fast::IndicesOf<RList, T>>;
+  using MultPacks = fast::Map<MultOf, RList>;
+  using MultIndPack = fast::ZipSame<MultPacks, IndPacks>;
+  template<class Pair>
+  struct GetInd_t {
+    using MultVal_t = fast::First<Pair>;
+    using IndList = fast::Second<Pair>;
+    static constexpr int mult = MultVal_t::value;
+    using type = EL::fast::Head<IndList, mult>;
+  };
+
+  template<class Pair>
+  using GetInd = typename GetInd_t<Pair>::type;
+  using MIndPacks = fast::Map<GetInd, MultIndPack>;
+  using Inds = fast::FoldL0<EL::fast::Merge2, MIndPacks>;
+  using type = fast::Cut<TList, Inds>;
+};
+
+template<class TList, template<class...> class RList>
+struct DiffImpl<TList, RList<>, true> {
+  using type = TList;
+};
+} // namespace detail
+//--------------------------------------------------------------------------------
+// ReplaceAt
+//--------------------------------------------------------------------------------
+
+namespace detail {
+template<class TList, class IList, class U,
+         bool isEList = EL::fast::isList<IList>,
+         bool isCorrect = CutCheck<TList, IList>>
+struct ReplaceAtImpl;
+}
+
+namespace fast {
+template<class TList, class IList, class U>
+struct ReplaceAt_t
+    : detail::ReplaceAtImpl<TList, IList, U, EL::fast::isList<IList>, true> {};
+
+template<class TList, class IList, class U>
+using ReplaceAt = typename ReplaceAt_t<TList, IList, U>::type;
+
+template<class WList, class WIList, class WU>
+struct ReplaceAt_w : ReplaceAt_t<typename WList::type, typename WIList::type,
+                                 typename WU::type> {};
+
+template<class WList, class WIList, class WU>
+using ReplaceAt_u = typename ReplaceAt_w<WList, WIList, WU>::type;
+} // namespace fast
+
+template<class TList, class IList, class U>
+struct ReplaceAt_t : detail::ReplaceAtImpl<std::remove_cv_t<TList>, IList, U> {
+};
+
+template<class TList, class IList, class U>
+using ReplaceAt = typename ReplaceAt_t<TList, IList, U>::type;
+
+template<class WList, class WIList, class WU>
+struct ReplaceAt_w : ReplaceAt_t<typename WList::type, typename WIList::type,
+                                 typename WU::type> {};
+
+template<class WList, class WIList, class WU>
+using ReplaceAt_u = typename ReplaceAt_w<WList, WIList, WU>::type;
+
+namespace detail {
+
+template<class TList, class IList, class U, bool isEList, bool isCorrect>
+struct ReplaceAtImpl {
+  static_assert(fast::isList<TList>,
+                "The first artument of ReplaceAt MUST be an element list!");
+  static_assert(
+      EL::fast::isList<IList> || AL::fast::isList<IList>,
+      "The second artument of ReplaceAt MUST be an element list of integers!");
+  static_assert(Imply_u<EL::fast::isList_t<IList>,
+                        areSame2_w<Type_t<int>, EL::fast::TypeOf_t<IList>>>,
+                "The type of indices MUST be int!");
+  static_assert(
+      Imply_u<AL::fast::isList_t<IList>, AL::fast::ifAllT_t<IsInt, IList>>,
+      "The type of indices MUST be int!");
+  using type = void;
+};
+
+template<class TList, class IList, class U>
+struct ReplaceAtImpl<TList, IList, U, true, true> {
+  using EList = fast::Enum<TList>;
+  template<class Pair>
+  struct Replacer_t {
+    using Ind_t = fast::First<Pair>;
+    static constexpr int ind = Ind_t::value;
+    using T = fast::Second<Pair>;
+    using type = IfElse<EL::fast::Contains<IList, ind>, U, T>;
+  };
+  template<class Pair>
+  using Replacer = typename Replacer_t<Pair>::type;
+  using type = TL::fast::Map<Replacer, EList>;
+};
+
+template<class TList, class IList, class U>
+struct ReplaceAtImpl<TList, IList, U, false, true> {
+  using EList = fast::Enum<TList>;
+  template<class Pair>
+  struct Replacer_t {
+    using Ind_t = fast::First<Pair>;
+    static constexpr int ind = Ind_t::value;
+    using T = fast::Second<Pair>;
+    using type = IfElse<AL::fast::Contains<IList, ind>, U, T>;
+  };
+  template<class Pair>
+  using Replacer = typename Replacer_t<Pair>::type;
+  using type = TL::fast::Map<Replacer, EList>;
+};
+} // namespace detail
+//--------------------------------------------------------------------------------
+// ReplaceFirst
+//--------------------------------------------------------------------------------
+
+namespace detail {
+template<class TList, class T, class U, bool isCorrect = fast::isList<TList>>
+struct ReplaceFirstImpl;
+}
+
+namespace fast {
+template<class TList, class T, class U>
+struct ReplaceFirst_t : detail::ReplaceFirstImpl<TList, T, U, true> {};
+
+template<class TList, class T, class U>
+using ReplaceFirst = typename ReplaceFirst_t<TList, T, U>::type;
+
+template<class WList, class WT, class WU>
+struct ReplaceFirst_w : ReplaceFirst_t<typename WList::type, typename WT::type,
+                                       typename WU::type> {};
+
+template<class WList, class WT, class WU>
+using ReplaceFirst_u = typename ReplaceFirst_w<WList, WT, WU>::type;
+} // namespace fast
+
+template<class TList, class T, class U>
+struct ReplaceFirst_t
+    : detail::ReplaceFirstImpl<std::remove_cv_t<TList>, T, U> {};
+
+template<class TList, class T, class U>
+using ReplaceFirst = typename ReplaceFirst_t<TList, T, U>::type;
+
+template<class WList, class WT, class WU>
+struct ReplaceFirst_w : ReplaceFirst_t<typename WList::type, typename WT::type,
+                                       typename WU::type> {};
+
+template<class WList, class WT, class WU>
+using ReplaceFirst_u = typename ReplaceFirst_w<WList, WT, WU>::type;
+
+namespace detail {
+
+template<class TList, class T, class U, bool isCorrect>
+struct ReplaceFirstImpl {
+  static_assert(fast::isList<TList>,
+                "The first argument of ReplaceFirst MUST be a type list!");
+};
+
+template<class TList, class T, class U>
+struct ReplaceFirstImpl<TList, T, U, true> {
+  static constexpr int ind = fast::IndexOfFirst<TList, T>;
+  using IList = EL::List<int, ind>;
+  using type = fast::ReplaceAt<TList, IList, U>;
+};
+} // namespace detail
+//--------------------------------------------------------------------------------
+// ReplaceLast
+//--------------------------------------------------------------------------------
+
+namespace detail {
+
+template<class TList, class T, class U, bool isCorrect = fast::isList<TList>>
+struct ReplaceLastImpl {
+  static_assert(fast::isList<TList>,
+                "The first argument of ReplaceLast MUST be a type list!");
+};
+
+template<class TList, class T, class U>
+struct ReplaceLastImpl<TList, T, U, true> {
+  static constexpr int ind = fast::IndexOfLast<TList, T>;
+  using IList = EL::List<int, ind>;
+  using type = fast::ReplaceAt<TList, IList, U>;
+};
+} // namespace detail
+
+namespace fast {
+template<class TList, class T, class U>
+struct ReplaceLast_t : detail::ReplaceLastImpl<TList, T, U, true> {};
+
+template<class TList, class T, class U>
+using ReplaceLast = typename ReplaceLast_t<TList, T, U>::type;
+
+template<class WList, class WT, class WU>
+struct ReplaceLast_w : ReplaceLast_t<typename WList::type, typename WT::type,
+                                     typename WU::type> {};
+
+template<class WList, class WT, class WU>
+using ReplaceLast_u = typename ReplaceLast_w<WList, WT, WU>::type;
+} // namespace fast
+
+template<class TList, class T, class U>
+struct ReplaceLast_t : detail::ReplaceLastImpl<std::remove_cv_t<TList>, T, U> {
+};
+
+template<class TList, class T, class U>
+using ReplaceLast = typename ReplaceLast_t<TList, T, U>::type;
+
+template<class WList, class WT, class WU>
+struct ReplaceLast_w : ReplaceLast_t<typename WList::type, typename WT::type,
+                                     typename WU::type> {};
+
+template<class WList, class WT, class WU>
+using ReplaceLast_u = typename ReplaceLast_w<WList, WT, WU>::type;
+//--------------------------------------------------------------------------------
+// ReplaceAll
+//--------------------------------------------------------------------------------
+
+namespace detail {
+
+template<class TList, class T, class U, bool isCorrect = fast::isList<TList>>
+struct ReplaceAllImpl {
+  static_assert(fast::isList<TList>,
+                "The first argument of ReplaceAll MUST be a type list!");
+};
+
+template<class TList, class T, class U>
+struct ReplaceAllImpl<TList, T, U, true> {
+private:
+  template<class Y>
+  using ReplaceEToN = IfElse<areSame2<Y, T>, U, Y>;
+
+public:
+  using type = fast::Map<ReplaceEToN, TList>;
+};
+} // namespace detail
+
+namespace fast {
+template<class TList, class T, class U>
+struct ReplaceAll_t : detail::ReplaceAllImpl<TList, T, U, true> {};
+
+template<class TList, class T, class U>
+using ReplaceAll = typename ReplaceAll_t<TList, T, U>::type;
+
+template<class WList, class WT, class WU>
+struct ReplaceAll_w
+    : ReplaceAll_t<typename WList::type, typename WT::type, typename WU::type> {
+};
+
+template<class WList, class WT, class WU>
+using ReplaceAll_u = typename ReplaceAll_w<WList, WT, WU>::type;
+} // namespace fast
+
+template<class TList, class T, class U>
+struct ReplaceAll_t : detail::ReplaceAllImpl<std::remove_cv_t<TList>, T, U> {};
+
+template<class TList, class T, class U>
+using ReplaceAll = typename ReplaceAll_t<TList, T, U>::type;
+
+template<class WList, class WT, class WU>
+struct ReplaceAll_w
+    : ReplaceAll_t<typename WList::type, typename WT::type, typename WU::type> {
+};
+
+template<class WList, class WT, class WU>
+using ReplaceAll_u = typename ReplaceAll_w<WList, WT, WU>::type;
+//--------------------------------------------------------------------------------
+// Sort
+//--------------------------------------------------------------------------------
+
+namespace detail {
+
+template<template<class, class> class P, class TList,
+         bool isCorrect = fast::isList<TList>>
+struct SortImpl;
+} // namespace detail
+
+namespace fast {
+template<template<class, class> class P, class TList>
+struct Sort_t : detail::SortImpl<P, TList, true> {};
+
+template<template<class, class> class P, class TList>
+using Sort = typename Sort_t<P, TList>::type;
+
+template<class WP, class WList>
+struct Sort_w : Sort_t<WP::template type, typename WList::type> {};
+
+template<class WP, class WList>
+using Sort_u = typename Sort_w<WP, WList>::type;
+} // namespace fast
+
+template<template<class, class> class P, class TList>
+struct Sort_t : detail::SortImpl<P, std::remove_cv_t<TList>> {};
+
+template<template<class, class> class P, class TList>
+using Sort = typename Sort_t<P, TList>::type;
+
+template<class WP, class WList>
+struct Sort_w : Sort_t<WP::template type, typename WList::type> {};
+
+template<class WP, class WList>
+using Sort_u = typename Sort_w<WP, WList>::type;
+
+namespace detail {
+
+template<template<class, class> class P, class TList, bool isCorrect>
+struct SortImpl {
+  static_assert(fast::isList<TList>,
+                "The second argument of Sort MUST be a type list!");
+};
+
+template<template<class, class> class P, class TList, class T>
+struct RankImpl {};
+
+template<template<class, class> class P, template<class...> class TList,
+         class... Ts, class T>
+struct RankImpl<P, TList<Ts...>, T> {
+  using value_type = int;
+  static constexpr value_type value = (0 + ... + (P<Ts, T>::value ? 1 : 0));
+};
+
+template<template<class, class> class P, class TList, class T>
+constexpr int Rank = RankImpl<P, TList, T>::value;
+
+template<template<class, class> class P, class TList, class IList>
+struct SortImplHelper {};
+
+template<template<class, class> class P, class TList,
+         template<class...> class IList, int... inds>
+struct SortImplHelper<P, TList, IList<Values::Value_t<int, inds>...>> {
+  template<int index>
+  struct GetType {
+    template<class... Ts>
+    using MyList = fast::ListTemplate_t<TList>::template type<Ts...>;
+    template<class T>
+    using GetRank = Values::Int_t<Rank<P, TList, T>>;
+    using RList = fast::Map<GetRank, TList>;
+    using RTList = fast::ZipSame<RList, TList>;
+    using D = DerivedFrom<RTList>;
+    template<int ind, class T>
+    static constexpr T get(MyList<Values::Int_t<ind>, T>) noexcept {
+      return T{};
+    }
+    using type = decltype(get<index>(D{}));
+  };
+  using type = fast::MakeLike<TList, GetType<inds>...>;
+};
+
+template<template<class, class> class P, class TList>
+struct SortImpl<P, TList, true> {
+  using IList = fast::MakeSeq0<int, fast::Size<TList>>;
+  using type = typename SortImplHelper<P, TList, IList>::type;
+};
+} // namespace detail
+//--------------------------------------------------------------------------------
+// PowerSet
+//--------------------------------------------------------------------------------
+
+namespace detail {
+
+template<class TList, bool isCorrect = fast::isList<TList>>
+struct PowerSetImpl;
+}
+
+namespace fast {
+template<class TList>
+struct PowerSet_t : detail::PowerSetImpl<TList, true> {};
+
+template<class TList>
+using PowerSet = typename PowerSet_t<TList>::type;
+
+template<class WList>
+struct PowerSet_w : PowerSet_t<typename WList::type> {};
+
+template<class WList>
+using PowerSet_u = typename PowerSet_w<WList>::type;
+} // namespace fast
+
+template<class TList>
+struct PowerSet_t : detail::PowerSetImpl<std::remove_cv_t<TList>> {};
+
+template<class TList>
+using PowerSet = typename PowerSet_t<TList>::type;
+
+template<class WList>
+struct PowerSet_w : PowerSet_t<typename WList::type> {};
+
+template<class WList>
+using PowerSet_u = typename PowerSet_w<WList>::type;
+
+namespace detail {
+
+template<class TList, bool isCorrect>
+struct PowerSetImpl {
+  static_assert(fast::isList<TList>,
+                "The argument of PowerSet MUST be a type list!");
+};
+
+template<class TList, size_t mask, unsigned char bit>
+using ExtractElement = IfElse<((mask >> bit) & 1) != 0,
+                              fast::MakeLike<TList, fast::At<TList, int(bit)>>,
+                              fast::EmptyLike<TList>>;
+
+template<class TList>
+struct PowerSetImpl<TList, true> {
+  static constexpr size_t Total = 1ull << Size<TList>;
+  using MaskList = EL::fast::MakeList0<size_t, Total>;
+  using BitList = EL::fast::MakeList0<unsigned char, fast::Size<TList>>;
+  template<size_t mask>
+  struct Bind {
+    template<unsigned char bit>
+    using GetElem = ExtractElement<TList, mask, bit>;
+    using SubSet = fast::Join<fast::MapFromEL<GetElem, BitList>>;
+  };
+  template<size_t mask>
+  using SubSet = typename Bind<mask>::SubSet;
+  using type = fast::MapFromEL<SubSet, MaskList>;
+};
+
+template<template<class...> class TList>
+struct PowerSetImpl<TList<>, true> {
+  using type = TList<TList<>>;
+};
+} // namespace detail
+//--------------------------------------------------------------------------------
+// PairSet
+//--------------------------------------------------------------------------------
+
+namespace detail {
+
+template<class TList, bool isCorrect = fast::isList<TList>>
+struct PairSetImpl;
+}
+
+namespace fast {
+template<class TList>
+struct PairSet_t : detail::PairSetImpl<TList, true> {};
+
+template<class TList>
+using PairSet = typename PairSet_t<TList>::type;
+
+template<class WList>
+struct PairSet_w : PairSet_t<typename WList::type> {};
+
+template<class WList>
+using PairSet_u = typename PairSet_w<WList>::type;
+} // namespace fast
+
+template<class TList>
+struct PairSet_t : detail::PairSetImpl<std::remove_cv_t<TList>> {};
+
+template<class TList>
+using PairSet = typename PairSet_t<TList>::type;
+
+template<class WList>
+struct PairSet_w : PairSet_t<typename WList::type> {};
+
+template<class WList>
+using PairSet_u = typename PairSet_w<WList>::type;
+
+namespace detail {
+
+template<class TList, bool isCorrect>
+struct PairSetImpl {
+  static_assert(fast::isList<TList>,
+                "The argument of PairSet MUST be a type list!");
+};
+
+template<class TList>
+struct PairSetImpl<TList, true> {
+private:
+  template<class T>
+  struct Bind {
+    template<class U>
+    using PairWithT = fast::MakeLike<TList, T, U>;
+    using type = fast::Map<PairWithT, TList>;
+  };
+  template<class T>
+  using AllPairsWith = typename Bind<T>::type;
+
+public:
+  using type = fast::Join<fast::Map<AllPairsWith, TList>>;
+};
+
+template<template<class...> class TList>
+struct PairSetImpl<TList<>, true> {
+  using type = TList<>;
+};
+} // namespace detail
+//--------------------------------------------------------------------------------
+// SymPairSet
+//--------------------------------------------------------------------------------
+
+namespace detail {
+
+template<class TList, bool isCorrect = fast::isList<TList>>
+struct SymPairSetImpl;
+}
+
+namespace fast {
+template<class TList>
+struct SymPairSet_t : detail::SymPairSetImpl<TList, true> {};
+
+template<class TList>
+using SymPairSet = typename SymPairSet_t<TList>::type;
+
+template<class WList>
+struct SymPairSet_w : SymPairSet_t<typename WList::type> {};
+
+template<class WList>
+using SymPairSet_u = typename SymPairSet_w<WList>::type;
+} // namespace fast
+
+template<class TList>
+struct SymPairSet_t : detail::SymPairSetImpl<std::remove_cv_t<TList>> {};
+
+template<class TList>
+using SymPairSet = typename SymPairSet_t<TList>::type;
+
+template<class WList>
+struct SymPairSet_w : SymPairSet_t<typename WList::type> {};
+
+template<class WList>
+using SymPairSet_u = typename SymPairSet_w<WList>::type;
+
+namespace detail {
+
+template<class TList, bool isCorrect>
+struct SymPairSetImpl {
+  static_assert(fast::isList<TList>,
+                "The argument of SymPairSet MUST be a type list!");
+};
+
+template<class TList>
+struct SymPairSetImpl<TList, true> {
+  template<int x>
+  struct Bind {
+    using Ends = EL::fast::MakeList<int, x, fast::Size<TList>>;
+    template<int y>
+    using GetPair = EL::Pair<x, y>;
+    using type = fast::MapFromEL<GetPair, Ends>;
+  };
+  template<int x>
+  using AllPairsOf = typename Bind<x>::type;
+  using AllPairs = fast::Join<
+      fast::MapFromEL<AllPairsOf, EL::fast::MakeList0<int, fast::Size<TList>>>>;
+  template<class P>
+  using GetPair = fast::MakeLike<TList, fast::At<TList, P::first>,
+                                 fast::At<TList, P::second>>;
+  using type = fast::Map<GetPair, AllPairs>;
+};
+
+template<template<class...> class TList>
+struct SymPairSetImpl<TList<>, true> {
+  using type = TList<>;
+};
+} // namespace detail
+//--------------------------------------------------------------------------------
+// CProd2
+//--------------------------------------------------------------------------------
+
+namespace detail {
+
+template<class List1, class List2>
+struct CProd2CheckImpl : And_w<fast::isList_t<List1>, fast::isList_t<List2>,
+                               fast::areSame2Lists_t<List1, List2>> {};
+
+template<class List1, class List2>
+constexpr bool CProd2Check = CProd2CheckImpl<List1, List2>::value;
+
+template<class List1, class List2, bool isCorrect = CProd2Check<List1, List2>>
+struct CProd2Impl {
+  static_assert(fast::isList<List1>,
+                "The first argument of CProd2 MUST be a type list!");
+  static_assert(fast::isList<List2>,
+                "The second argument of CProd2 MUST be a type list!");
+  static_assert(Imply_u<And_w<fast::isList_t<List1>, fast::isList_t<List2>>,
+                        fast::areSame2Lists_t<List1, List2>>,
+                "The arguments of CProd2 MUST be type lists of the same kind!");
+  using type = void;
+};
+
+template<class List1, class List2>
+struct CProd2Impl<List1, List2, true> {
+  static constexpr int size1 = fast::Size<List1>;
+  static constexpr int size2 = fast::Size<List2>;
+  static constexpr int total = size1 * size2;
+  using IndList = EL::fast::MakeList0<int, total>;
+  template<int index>
+  using MakePair = MakeLike<List1, fast::At<List1, index / size2>,
+                            fast::At<List2, index % size2>>;
+  using type = fast::MapFromEL<MakePair, IndList>;
+};
+} // namespace detail
+
+namespace fast {
+template<class List1, class List2>
+struct CProd2_t : detail::CProd2Impl<List1, List2, true> {};
+
+template<class List1, class List2>
+using CProd2 = typename CProd2_t<List1, List2>::type;
+
+template<class WList1, class WList2>
+struct CProd2_w : CProd2_t<typename WList1::type, typename WList2::type> {};
+
+template<class WList1, class WList2>
+using CProd2_u = typename CProd2_w<WList1, WList2>::type;
+} // namespace fast
+
+template<class List1, class List2>
+struct CProd2_t
+    : detail::CProd2Impl<std::remove_cv_t<List1>, std::remove_cv_t<List2>> {};
+
+template<class List1, class List2>
+using CProd2 = typename CProd2_t<List1, List2>::type;
+
+template<class WList1, class WList2>
+struct CProd2_w : CProd2_t<typename WList1::type, typename WList2::type> {};
+
+template<class WList1, class WList2>
+using CProd2_u = typename CProd2_w<WList1, WList2>::type;
+//--------------------------------------------------------------------------------
+// CProd
+//--------------------------------------------------------------------------------
+
+namespace detail {
+template<class... TLists>
+struct CProdImplCheck {
+  using AreLists = Values::Bool_t<(true && ... && fast::isList<TLists>)>;
+  using value_type = bool;
+  static constexpr value_type value =
+      Logic::And_u<AreLists, fast::areSameLists_t<TLists...>>;
+};
+
+template<class... TLists>
+constexpr bool CProdCheck = CProdImplCheck<std::remove_cv_t<TLists>...>::value;
+
+template<bool isCorrect, class... TLists>
+struct CProdImpl {
+  static_assert((true && ... && fast::isList<TLists>),
+                "The arguments of CProd MUST be type lists!");
+  static_assert(
+      Logic::Imply_u<Values::Bool_t<(true && ... && fast::isList<TLists>)>,
+                     fast::areSameLists_t<TLists...>>,
+      "The arguments of CProd MUST be type lists of the same kind!");
+  using type = void;
+};
+
+template<class TList, class... TLists>
+struct CProdImpl<true, TList, TLists...> {
+  template<class... Ts>
+  using CList = fast::ListTemplate_t<TList>::template type<Ts...>;
+  template<class List1, class List2>
+  using Op =
+      fast::Map<fast::Join, fast::CProd2<List1, fast::Map<CList, List2>>>;
+  using Bind = BindBinOp<Op>;
+  template<class T>
+  static constexpr auto comb_t = Bind::template comb_t<T>;
+  static constexpr auto res =
+      (comb_t<fast::Map<CList, TList>> + ... + comb_t<TLists>);
+  using WR = std::remove_cv_t<decltype(res)>;
+  using R = typename WR::type;
+  using type = R;
+};
+
+// I do not know if this is right definition.
+// Probably CProduct of one set must consists of 1-tuples and not of elements
+// It may break consistency and case of one set will be special all the time
+// template<class TList>
+// struct CProdImpl<true, TList> {
+//   using type = TList;
+// };
+
+template<>
+struct CProdImpl<true> {
+  using type = List<>;
+};
+} // namespace detail
+
+namespace fast {
+template<class... TLists>
+struct CProd_t : detail::CProdImpl<true, TLists...> {};
+
+template<class... TLists>
+using CProd = typename CProd_t<TLists...>::type;
+
+template<class... WLists>
+struct CProd_w : CProd_t<typename WLists::type...> {};
+
+template<class... WLists>
+using CProd_u = typename CProd_w<WLists...>::type;
+} // namespace fast
+
+template<class... TLists>
+struct CProd_t : detail::CProdImpl<detail::CProdCheck<TLists...>,
+                                   std::remove_cv_t<TLists>...> {};
+
+template<class... TLists>
+using CProd = typename CProd_t<TLists...>::type;
+
+template<class... WLists>
+struct CProd_w : CProd_t<typename WLists::type...> {};
+
+template<class... WLists>
+using CProd_u = typename CProd_w<WLists...>::type;
+//--------------------------------------------------------------------------------
+// RemoveCVRec
+//--------------------------------------------------------------------------------
+
+namespace detail {
+template<class T>
+struct RemoveCVRecImpl;
+}
+
+template<class T>
+struct RemoveCVRec_t : detail::RemoveCVRecImpl<T> {};
+
+template<class T>
+using RemoveCVRec = typename RemoveCVRec_t<T>::type;
+
+template<class WT>
+struct RemoveCVRec_w : RemoveCVRec_t<typename WT::type> {};
+
+template<class WT>
+using RemoveCVRec_u = typename RemoveCVRec_w<WT>::type;
+
+namespace detail {
+template<class T>
+struct RemoveCVRecImpl {
+  using type = std::remove_cv_t<T>;
+};
+
+template<template<class...> class TList, class... Ts>
+struct RemoveCVRecImpl<const TList<Ts...>> {
+  using type = TList<RemoveCVRec<Ts>...>;
+};
+
+template<template<class...> class TList, class... Ts>
+struct RemoveCVRecImpl<TList<Ts...>> {
+  using type = TList<RemoveCVRec<Ts>...>;
+};
+
+template<template<class...> class TList, class... Ts>
+struct RemoveCVRecImpl<const volatile TList<Ts...>> {
+  using type = TList<RemoveCVRec<Ts>...>;
+};
+
+template<template<class...> class TList, class... Ts>
+struct RemoveCVRecImpl<volatile TList<Ts...>> {
+  using type = TList<RemoveCVRec<Ts>...>;
+};
+
+template<template<class U, U...> class TList, class T, T... Es>
+struct RemoveCVRecImpl<const TList<T, Es...>> {
+  using type = TList<RemoveCVRec<T>, Es...>;
+};
+
+template<template<class U, U...> class TList, class T, T E, T... Es>
+struct RemoveCVRecImpl<TList<T, E, Es...>> {
+  using type = TList<RemoveCVRec<T>, E, Es...>;
+};
+
+template<template<class U, U...> class TList, class T, T E, T... Es>
+struct RemoveCVRecImpl<const volatile TList<T, E, Es...>> {
+  using type = TList<RemoveCVRec<T>, E, Es...>;
+};
+
+template<template<class U, U...> class TList, class T, T E, T... Es>
+struct RemoveCVRecImpl<volatile TList<T, E, Es...>> {
+  using type = TList<RemoveCVRec<T>, E, Es...>;
+};
+} // namespace detail
+} // namespace TL
+
+//--------------------------------------------------------------------------------
+// EL
+//--------------------------------------------------------------------------------
+namespace EL {
+//--------------------------------------------------------------------------------
+// IndicesOfIf
+//--------------------------------------------------------------------------------
+
+namespace detail {
+
+template<auto f, class TList, bool isCorrect = fast::isList<TList>>
+struct IndicesOfIfFImpl {
+  static_assert(fast::isList<TList>,
+                "The second argument of IndicesOfIf MUST be an element list!");
+};
+
+template<auto f, class TList>
+struct IndicesOfIfFImpl<f, TList, true> {
+  using EList = fast::Enum<TList>;
+  template<class P>
+  struct PredF : Bool_t<f(P::second)> {};
+  using FList = TL::fast::Filter<PredF, EList>;
+  template<class P>
+  using Get = Values::MakeValue<P::first>;
+  using type =
+      fast::ConvertLike<fast::FromTList<TL::fast::Map<Get, FList>, List, int>,
+                        TList>;
+};
+
+template<template<auto> class F, class TList,
+         bool isCorrect = fast::isList<TList>>
+struct IndicesOfIfTImpl {
+  static_assert(fast::isList<TList>,
+                "The first argument of IndicesOfIf MUST be an element list!");
+};
+
+template<template<auto> class F, class TList>
+struct IndicesOfIfTImpl<F, TList, true> {
+  using EList = fast::Enum<TList>;
+  template<class P>
+  struct PredF : Bool_t<F<P::second>::value> {};
+  using FList = TL::fast::Filter<PredF, EList>;
+  template<class P>
+  using Get = Values::MakeValue<P::first>;
+  using type =
+      fast::ConvertLike<fast::FromTList<TL::fast::Map<Get, FList>, List, int>,
+                        TList>;
+};
+
+template<class F, class TList, bool isCorrect = fast::isList<TList>>
+struct IndicesOfIfCImpl {
+  static_assert(fast::isList<TList>,
+                "The first argument of IndicesOfIf MUST be an element list!");
+};
+
+template<class F, class TList>
+struct IndicesOfIfCImpl<F, TList, true> {
+  using EList = fast::Enum<TList>;
+  template<class P>
+  struct PredF : Bool_t<F()(P::second)> {};
+  using FList = TL::fast::Filter<PredF, EList>;
+  template<class P>
+  using Get = Values::MakeValue<P::first>;
+  using type =
+      fast::ConvertLike<fast::FromTList<TL::fast::Map<Get, FList>, List, int>,
+                        TList>;
+};
+} // namespace detail
+
+namespace fast {
+template<auto f, class TList>
+struct IndicesOfIfF_t : detail::IndicesOfIfFImpl<f, TList, true> {};
+
+template<auto f, class TList>
+using IndicesOfIfF = typename IndicesOfIfF_t<f, TList>::type;
+
+template<class WF, class WList>
+struct IndicesOfIfF_w : IndicesOfIfF_t<WF::value, typename WList::type> {};
+
+template<class WF, class WList>
+using IndicesOfIfF_u = typename IndicesOfIfF_w<WF, WList>::type;
+
+template<template<auto> class F, class TList>
+struct IndicesOfIfT_t : detail::IndicesOfIfTImpl<F, TList, true> {};
+
+template<template<auto> class F, class TList>
+using IndicesOfIfT = typename IndicesOfIfT_t<F, TList>::type;
+
+template<class WF, class WList>
+struct IndicesOfIfT_w
+    : IndicesOfIfT_t<WF::template type, typename WList::type> {};
+
+template<class WF, class WList>
+using IndicesOfIfT_u = typename IndicesOfIfT_w<WF, WList>::type;
+
+template<class F, class TList>
+struct IndicesOfIfC_t : detail::IndicesOfIfCImpl<F, TList, true> {};
+
+template<class F, class TList>
+using IndicesOfIfC = typename IndicesOfIfC_t<F, TList>::type;
+
+template<class WF, class WList>
+struct IndicesOfIfC_w
+    : IndicesOfIfC_t<typename WF::type, typename WList::type> {};
+
+template<class WF, class WList>
+using IndicesOfIfC_u = typename IndicesOfIfC_w<WF, WList>::type;
+} // namespace fast
 
 template<auto f, class TList>
 struct IndicesOfIfF_t : detail::IndicesOfIfFImpl<f, std::remove_cv_t<TList>> {};
@@ -917,31 +2344,324 @@ struct IndicesOfIfC_w
 template<class WF, class WList>
 using IndicesOfIfC_u = typename IndicesOfIfC_w<WF, WList>::type;
 //--------------------------------------------------------------------------------
+// IndexOfFirstIf
+//--------------------------------------------------------------------------------
+
+namespace detail {
+
+template<auto, class TList, bool isCorrect = fast::isList<TList>>
+struct IndexOfFirstIfFImpl;
+
+template<template<auto> class F, class TList,
+         bool isCorrect = fast::isList<TList>>
+struct IndexOfFirstIfTImpl;
+
+template<class F, class TList, bool isCorrect = fast::isList<TList>>
+struct IndexOfFirstIfCImpl;
+} // namespace detail
+
+namespace fast {
+template<auto f, class TList>
+struct IndexOfFirstIfF_t : detail::IndexOfFirstIfFImpl<f, TList, true> {};
+
+template<auto f, class TList>
+constexpr int IndexOfFirstIfF = IndexOfFirstIfF_t<f, TList>::value;
+
+template<class WF, class WList>
+struct IndexOfFirstIfF_w : IndexOfFirstIfF_t<WF::value, typename WList::type> {
+};
+
+template<class WF, class WList>
+constexpr int IndexOfFirstIfF_u = IndexOfFirstIfF_w<WF, WList>::value;
+
+template<template<auto> class F, class TList>
+struct IndexOfFirstIfT_t : detail::IndexOfFirstIfTImpl<F, TList, true> {};
+
+template<template<auto> class F, class TList>
+constexpr int IndexOfFirstIfT = IndexOfFirstIfT_t<F, TList>::value;
+
+template<class WF, class WList>
+struct IndexOfFirstIfT_w
+    : IndexOfFirstIfT_t<WF::template type, typename WList::type> {};
+
+template<class WF, class WList>
+constexpr int IndexOfFirstIfT_u = IndexOfFirstIfT_w<WF, WList>::value;
+
+template<class F, class TList>
+struct IndexOfFirstIfC_t : detail::IndexOfFirstIfCImpl<F, TList, true> {};
+
+template<class TList, class F>
+constexpr int IndexOfFirstIfC = IndexOfFirstIfC_t<TList, F>::value;
+
+template<class WF, class WList>
+struct IndexOfFirstIfC_w
+    : IndexOfFirstIfC_t<typename WF::type, typename WList::type> {};
+
+template<class WF, class WList>
+constexpr int IndexOfFirstIfC_u = IndexOfFirstIfC_w<WF, WList>::value;
+} // namespace fast
+
+template<auto f, class TList>
+struct IndexOfFirstIfF_t
+    : detail::IndexOfFirstIfFImpl<f, std::remove_cv_t<TList>> {};
+
+template<auto f, class TList>
+constexpr int IndexOfFirstIfF = IndexOfFirstIfF_t<f, TList>::value;
+
+template<class WF, class WList>
+struct IndexOfFirstIfF_w : IndexOfFirstIfF_t<WF::value, typename WList::type> {
+};
+
+template<class WF, class WList>
+constexpr int IndexOfFirstIfF_u = IndexOfFirstIfF_w<WF, WList>::value;
+
+template<template<auto> class F, class TList>
+struct IndexOfFirstIfT_t
+    : detail::IndexOfFirstIfTImpl<F, std::remove_cv_t<TList>> {};
+
+template<template<auto> class F, class TList>
+constexpr int IndexOfFirstIfT = IndexOfFirstIfT_t<F, TList>::value;
+
+template<class WF, class WList>
+struct IndexOfFirstIfT_w
+    : IndexOfFirstIfT_t<WF::template type, typename WList::type> {};
+
+template<class WF, class WList>
+constexpr int IndexOfFirstIfT_u = IndexOfFirstIfT_w<WF, WList>::value;
+
+template<class F, class TList>
+struct IndexOfFirstIfC_t
+    : detail::IndexOfFirstIfCImpl<F, std::remove_cv_t<TList>> {};
+
+template<class TList, class F>
+constexpr int IndexOfFirstIfC = IndexOfFirstIfC_t<TList, F>::value;
+
+template<class WF, class WList>
+struct IndexOfFirstIfC_w
+    : IndexOfFirstIfC_t<typename WF::type, typename WList::type> {};
+
+template<class WF, class WList>
+constexpr int IndexOfFirstIfC_u = IndexOfFirstIfC_w<WF, WList>::value;
+
+namespace detail {
+
+template<auto f, class TList, bool isCorrect>
+struct IndexOfFirstIfFImpl {
+  static_assert(
+      fast::isList<TList>,
+      "The second argument of IndexOfFirstIf MUST be an element list!");
+};
+
+template<auto f, class TList>
+struct IndexOfFirstIfFImpl<f, TList, true> {
+  using Indices = IndicesOfIfF<f, TList>;
+  using value_type = int;
+  static constexpr value_type value =
+      IfElse_v<fast::isEmpty<Indices>, Int_t<-1>, fast::Front_t<Indices>>;
+};
+
+template<template<auto> class F, class TList, bool isCorrect>
+struct IndexOfFirstIfTImpl {
+  static_assert(
+      fast::isList<TList>,
+      "The second argument of IndexOfFirstIf MUST be an element list!");
+};
+
+template<template<auto> class F, class TList>
+struct IndexOfFirstIfTImpl<F, TList, true> {
+  using Indices = fast::IndicesOfIfT<F, TList>;
+  using value_type = int;
+  static constexpr value_type value =
+      IfElse_v<fast::isEmpty<Indices>, Int_t<-1>, fast::Front_t<Indices>>;
+};
+
+template<class F, class TList, bool isCorrect>
+struct IndexOfFirstIfCImpl {
+  static_assert(
+      fast::isList<TList>,
+      "The second argument of IndexOfFirstIf MUST be an element list!");
+};
+
+template<class F, class TList>
+struct IndexOfFirstIfCImpl<F, TList, true> {
+  using Indices = fast::IndicesOfIfC<F, TList>;
+  using value_type = int;
+  static constexpr value_type value =
+      IfElse_v<fast::isEmpty<Indices>, Int_t<-1>, fast::Front_t<Indices>>;
+};
+} // namespace detail
+//--------------------------------------------------------------------------------
+// IndexOfLastIf
+//--------------------------------------------------------------------------------
+
+namespace detail {
+
+template<auto f, class TList, bool isCorrect = fast::isList<TList>>
+struct IndexOfLastIfFImpl {
+  static_assert(fast::isList<TList>,
+                "First argument of IndexOfLastIf MUST be an element list!");
+};
+
+template<auto f, class TList>
+struct IndexOfLastIfFImpl<f, TList, true> {
+  using Indices = fast::IndicesOfIfF<f, TList>;
+  using value_type = int;
+  static constexpr value_type value =
+      IfElse_v<fast::isEmpty<Indices>, Int_t<-1>, fast::Back_t<Indices>>;
+};
+
+template<template<auto> class F, class TList,
+         bool isCorrect = fast::isList<TList>>
+struct IndexOfLastIfTImpl {
+  static_assert(
+      fast::isList<TList>,
+      "The second argument of IndexOfLastIf MUST be an element list!");
+};
+
+template<template<auto> class F, class TList>
+struct IndexOfLastIfTImpl<F, TList, true> {
+  using Indices = fast::IndicesOfIfT<F, TList>;
+  using value_type = int;
+  static constexpr value_type value =
+      IfElse_v<fast::isEmpty<Indices>, Int_t<-1>, fast::Back_t<Indices>>;
+};
+
+template<class F, class TList, bool isCorrect = fast::isList<TList>>
+struct IndexOfLastIfCImpl {
+  static_assert(
+      fast::isList<TList>,
+      "The second argument of IndexOfLastIf MUST be an element list!");
+};
+
+template<class F, class TList>
+struct IndexOfLastIfCImpl<F, TList, true> {
+  using Indices = fast::IndicesOfIfC<F, TList>;
+  using value_type = int;
+  static constexpr value_type value =
+      IfElse_v<fast::isEmpty<Indices>, Int_t<-1>, fast::Back_t<Indices>>;
+};
+} // namespace detail
+
+namespace fast {
+template<auto f, class TList>
+struct IndexOfLastIfF_t : detail::IndexOfLastIfFImpl<f, TList, true> {};
+
+template<auto f, class TList>
+constexpr int IndexOfLastIfF = IndexOfLastIfF_t<f, TList>::value;
+
+template<class WF, class WList>
+struct IndexOfLastIfF_w : IndexOfLastIfF_t<WF::value, typename WList::type> {};
+
+template<class WF, class WList>
+constexpr int IndexOfLastIfF_u = IndexOfLastIfF_w<WF, WList>::value;
+
+template<template<auto> class F, class TList>
+struct IndexOfLastIfT_t : detail::IndexOfLastIfTImpl<F, TList, true> {};
+
+template<template<auto> class F, class TList>
+constexpr int IndexOfLastIfT = IndexOfLastIfT_t<F, TList>::value;
+
+template<class WF, class WList>
+struct IndexOfLastIfT_w
+    : IndexOfLastIfT_t<WF::template type, typename WList::type> {};
+
+template<class WF, class WList>
+constexpr int IndexOfLastIfT_u = IndexOfLastIfT_w<WF, WList>::value;
+
+template<class F, class TList>
+struct IndexOfLastIfC_t : detail::IndexOfLastIfCImpl<F, TList, true> {};
+
+template<class F, class TList>
+constexpr int IndexOfLastIfC = IndexOfLastIfC_t<F, TList>::value;
+
+template<class WF, class WList>
+struct IndexOfLastIfC_w
+    : IndexOfLastIfC_t<typename WF::type, typename WList::type> {};
+
+template<class WF, class WList>
+constexpr int IndexOfLastIfC_u = IndexOfLastIfC_w<WF, WList>::value;
+} // namespace fast
+
+template<auto f, class TList>
+struct IndexOfLastIfF_t
+    : detail::IndexOfLastIfFImpl<f, std::remove_cv_t<TList>> {};
+
+template<auto f, class TList>
+constexpr int IndexOfLastIfF = IndexOfLastIfF_t<f, TList>::value;
+
+template<class WF, class WList>
+struct IndexOfLastIfF_w : IndexOfLastIfF_t<WF::value, typename WList::type> {};
+
+template<class WF, class WList>
+constexpr int IndexOfLastIfF_u = IndexOfLastIfF_w<WF, WList>::value;
+
+template<template<auto> class F, class TList>
+struct IndexOfLastIfT_t
+    : detail::IndexOfLastIfTImpl<F, std::remove_cv_t<TList>> {};
+
+template<template<auto> class F, class TList>
+constexpr int IndexOfLastIfT = IndexOfLastIfT_t<F, TList>::value;
+
+template<class WF, class WList>
+struct IndexOfLastIfT_w
+    : IndexOfLastIfT_t<WF::template type, typename WList::type> {};
+
+template<class WF, class WList>
+constexpr int IndexOfLastIfT_u = IndexOfLastIfT_w<WF, WList>::value;
+
+template<class F, class TList>
+struct IndexOfLastIfC_t
+    : detail::IndexOfLastIfCImpl<F, std::remove_cv_t<TList>> {};
+
+template<class F, class TList>
+constexpr int IndexOfLastIfC = IndexOfLastIfC_t<F, TList>::value;
+
+template<class WF, class WList>
+struct IndexOfLastIfC_w
+    : IndexOfLastIfC_t<typename WF::type, typename WList::type> {};
+
+template<class WF, class WList>
+constexpr int IndexOfLastIfC_u = IndexOfLastIfC_w<WF, WList>::value;
+//--------------------------------------------------------------------------------
 // IndicesOf
 //--------------------------------------------------------------------------------
 
 namespace detail {
 
-template<class TList, auto E, int start = 0, bool isCorrect = isList<TList>>
+template<class TList, auto E, bool isCorrect = ListAndElementCheck<TList, E>>
 struct IndicesOfImpl {
-  static_assert(isList<TList>,
-                "The first argument of IndicesOf MUST be an element lists!");
+  static_assert(fast::isList<TList>,
+                "The first argument of IndicesOf MUST be an element list!");
+  static_assert(
+      Imply_u<fast::isList_t<TList>,
+              areSame2_w<Values::TypeOf_t<E>, fast::TypeOf_t<TList>>>,
+      "The type of the second argument of IndecesOf MUST be the same as the "
+      "type of the elements in the list in the first argument!");
 };
 
-template<class TList, auto E, int start>
-struct IndicesOfImpl<TList, E, start, true> {
-private:
-  template<class List, auto R, int s>
-  struct IndicesOfNonEmpty_t {
-    using TailList = typename IndicesOfImpl<PopFront<List>, R, s + 1>::type;
-    using type = IfElse<(Front<List> == R), Prepend1<s, TailList>, TailList>;
-  };
-
-public:
-  using type = IfElse_u<isEmpty<TList>, Type_t<TList>,
-                        IndicesOfNonEmpty_t<TList, E, start>>;
+template<class TList, auto E>
+struct IndicesOfImpl<TList, E, true> {
+  using T = fast::TypeOf<TList>;
+  static constexpr bool pred(T x) noexcept {
+    return x == E;
+  }
+  using type = fast::IndicesOfIfF<pred, TList>;
 };
 } // namespace detail
+
+namespace fast {
+template<class TList, auto E>
+struct IndicesOf_t : detail::IndicesOfImpl<TList, E, true> {};
+
+template<class TList, auto E>
+using IndicesOf = typename IndicesOf_t<TList, E>::type;
+
+template<class WList, class WE>
+struct IndicesOf_w : IndicesOf_t<typename WList::type, WE::value> {};
+
+template<class WList, class WE>
+using IndicesOf_u = typename IndicesOf_w<WList, WE>::type;
+} // namespace fast
 
 template<class TList, auto E>
 struct IndicesOf_t : detail::IndicesOfImpl<std::remove_cv_t<TList>, E> {};
@@ -955,116 +2675,1133 @@ struct IndicesOf_w : IndicesOf_t<typename WList::type, WE::value> {};
 template<class WList, class WE>
 using IndicesOf_u = typename IndicesOf_w<WList, WE>::type;
 //--------------------------------------------------------------------------------
-// Zip
+// IndexOfFirst
 //--------------------------------------------------------------------------------
 
 namespace detail {
 
-template<class TList1, class TList2>
-struct ZipCheck_t : Imply_w<And_w<isList_t<TList1>, isList_t<TList2>>,
-                            areSame2Lists_t<TList1, TList2>> {};
-
-template<class TList1, class TList2>
-constexpr bool ZipCheck = ZipCheck_t<TList1, TList2>::value;
-
-template<class TList1, class TList2>
-struct ZipSameImpl {
-  static_assert(isList<TList1>, "Internal error of Zip!");
-  static_assert(isList<TList2>, "Internal error of Zip!");
-  static_assert(Imply_u<And_w<isList_t<TList1>, isList_t<TList2>>,
-                        isEqual_w<Size_t<TList1>, Size_t<TList2>>>,
-                "Internal error of Zip!");
-};
-
-template<template<auto...> class TList1, template<auto...> class TList2,
-         auto... E1s, auto... E2s>
-struct ZipSameImpl<TList1<E1s...>, TList2<E2s...>> {
-  using type = TL::List<EL::Pair<E1s, E2s>...>;
-};
-
-template<class TList1, class TList2>
-using ZipSame = typename ZipSameImpl<TList1, TList2>::type;
-
-template<class TList1, class TList2, bool isCorrect = ZipCheck<TList1, TList2>>
-struct ZipImpl {
-  static_assert(isList<TList1>,
-                "The first argument of Zip MUST be an element list!");
-  static_assert(isList<TList2>,
-                "The second argument of Zip MUST be an element list!");
-  static_assert(Imply_u<And_w<isList_t<TList1>, isList_t<TList2>>,
-                        areSame2Lists_t<TList1, TList2>>,
-                "The first and second artuments of Zip MUST be element lists "
-                "of the same type!");
-};
-
-template<class TList1, class TList2>
-struct ZipImpl<TList1, TList2, true> {
-private:
-  static constexpr int min =
-      (Size<TList1> < Size<TList2> ? Size<TList1> : Size<TList2>);
-  using List1Cut = PopBack<TList1, Size<TList1> - min>;
-  using List2Cut = PopBack<TList2, Size<TList2> - min>;
-
-public:
-  using type = ZipSame<List1Cut, List2Cut>;
-};
-
+template<class TList, auto E, bool isCorrect = ListAndElementCheck<TList, E>>
+struct IndexOfFirstImpl;
 } // namespace detail
 
-template<class TList1, class TList2>
-struct Zip_t
-    : detail::ZipImpl<std::remove_cv_t<TList1>, std::remove_cv_t<TList2>> {};
+namespace fast {
+template<class TList, auto E>
+struct IndexOfFirst_t : detail::IndexOfFirstImpl<TList, E, true> {};
 
-template<class TList1, class TList2>
-using Zip = typename Zip_t<TList1, TList2>::type;
+template<class TList, auto E>
+constexpr int IndexOfFirst = IndexOfFirst_t<TList, E>::value;
 
-template<class WList1, class WList2>
-struct Zip_w : Zip_t<typename WList1::type, typename WList2::type> {};
+template<class WList, class WE>
+struct IndexOfFirst_w : IndexOfFirst_t<typename WList::type, WE::value> {};
 
-template<class WList1, class WList2>
-using Zip_u = typename Zip_w<WList1, WList2>::type;
+template<class WList, class WE>
+constexpr int IndexOfFirst_u = IndexOfFirst_w<WList, WE>::value;
+} // namespace fast
+
+template<class TList, auto E>
+struct IndexOfFirst_t : detail::IndexOfFirstImpl<std::remove_cv_t<TList>, E> {};
+
+template<class TList, auto E>
+constexpr int IndexOfFirst = IndexOfFirst_t<TList, E>::value;
+
+template<class WList, class WE>
+struct IndexOfFirst_w : IndexOfFirst_t<typename WList::type, WE::value> {};
+
+template<class WList, class WE>
+constexpr int IndexOfFirst_u = IndexOfFirst_w<WList, WE>::value;
+
+namespace detail {
+
+template<class TList, auto E, bool isCorrect>
+struct IndexOfFirstImpl {
+  static_assert(fast::isList<TList>,
+                "First argument of IndexOfFirst MUST be an element list!");
+  static_assert(
+      Imply_u<fast::isList_t<TList>,
+              areSame2_w<Values::TypeOf_t<E>, fast::TypeOf_t<TList>>>,
+      "The type of the second argument of IndexOfFirst MUST be the same as the "
+      "type of the elements in the list in the first argument!");
+};
+
+template<class TList, auto E>
+struct IndexOfFirstImpl<TList, E, true> {
+  using Indices = fast::IndicesOf<TList, E>;
+  using value_type = int;
+  static constexpr value_type value =
+      IfElse_v<fast::isEmpty<Indices>, Int_t<-1>, fast::Front_t<Indices>>;
+};
+} // namespace detail
 //--------------------------------------------------------------------------------
-// Enum
+// IndexOfLast
+//--------------------------------------------------------------------------------
+
+namespace detail {
+
+template<class TList, auto E, bool isCorrect = ListAndElementCheck<TList, E>>
+struct IndexOfLastImpl {
+  static_assert(fast::isList<TList>,
+                "First argument of IndexOfLast MUST be an element list!");
+  static_assert(
+      Imply_u<fast::isList_t<TList>,
+              areSame2_w<Values::TypeOf_t<E>, fast::TypeOf_t<TList>>>,
+      "The type of the second argument of IndexOfLast MUST be the same as the "
+      "type of the elements in the list in the first argument!");
+};
+
+template<class TList, auto E>
+struct IndexOfLastImpl<TList, E, true> {
+  using Indices = fast::IndicesOf<TList, E>;
+  using value_type = int;
+  static constexpr value_type value =
+      IfElse_v<fast::isEmpty<Indices>, Int_t<-1>, fast::Back_t<Indices>>;
+};
+} // namespace detail
+
+namespace fast {
+template<class TList, auto E>
+struct IndexOfLast_t : detail::IndexOfLastImpl<TList, E, true> {};
+
+template<class TList, auto E>
+constexpr int IndexOfLast = IndexOfLast_t<TList, E>::value;
+
+template<class WList, class WE>
+struct IndexOfLast_w : IndexOfLast_t<typename WList::type, WE::value> {};
+
+template<class WList, class WE>
+constexpr int IndexOfLast_u = IndexOfLast_w<WList, WE>::value;
+} // namespace fast
+
+template<class TList, auto E>
+struct IndexOfLast_t : detail::IndexOfLastImpl<std::remove_cv_t<TList>, E> {};
+
+template<class TList, auto E>
+constexpr int IndexOfLast = IndexOfLast_t<TList, E>::value;
+
+template<class WList, class WE>
+struct IndexOfLast_w : IndexOfLast_t<typename WList::type, WE::value> {};
+
+template<class WList, class WE>
+constexpr int IndexOfLast_u = IndexOfLast_w<WList, WE>::value;
+//--------------------------------------------------------------------------------
+// EraseFirst1
+//--------------------------------------------------------------------------------
+
+namespace detail {
+
+template<class TList, auto E, bool isCorrect = ListAndElementCheck<TList, E>>
+struct EraseFirst1Impl;
+} // namespace detail
+
+namespace fast {
+template<class TList, auto E>
+struct EraseFirst1_t : detail::EraseFirst1Impl<TList, E, true> {};
+
+template<class TList, auto E>
+using EraseFirst1 = typename EraseFirst1_t<TList, E>::type;
+
+template<class WList, class WE>
+struct EraseFirst1_w : EraseFirst1_t<typename WList::type, WE::value> {};
+
+template<class WList, class WE>
+using EraseFirst1_u = typename EraseFirst1_w<WList, WE>::type;
+} // namespace fast
+
+template<class TList, auto E>
+struct EraseFirst1_t : detail::EraseFirst1Impl<std::remove_cv_t<TList>, E> {};
+
+template<class TList, auto E>
+using EraseFirst1 = typename EraseFirst1_t<TList, E>::type;
+
+template<class WList, class WE>
+struct EraseFirst1_w : EraseFirst1_t<typename WList::type, WE::value> {};
+
+template<class WList, class WE>
+using EraseFirst1_u = typename EraseFirst1_w<WList, WE>::type;
+
+namespace detail {
+
+template<class TList, auto E, bool isCorrect>
+struct EraseFirst1Impl {
+  static_assert(fast::isList<TList>,
+                "First argument of EraseFirst1 MUST be an element list!");
+  static_assert(
+      Imply_u<fast::isList_t<TList>,
+              areSame2_w<Values::TypeOf_t<E>, fast::TypeOf_t<TList>>>,
+      "The type of the second argument of EraseFirst1 MUST be the same as the "
+      "type of the elements in the list in the first argument!");
+};
+
+template<class TList, auto E>
+struct EraseFirst1Impl<TList, E, true> {
+  static constexpr int ind = fast::IndexOfFirst<TList, E>;
+  using Ind = fast::MakeLike<TList, int, ind>;
+  using type = fast::Cut<TList, Ind>;
+};
+} // namespace detail
+//--------------------------------------------------------------------------------
+// EraseLast1
+//--------------------------------------------------------------------------------
+
+namespace detail {
+
+template<class TList, auto E, bool isCorrect = ListAndElementCheck<TList, E>>
+struct EraseLast1Impl {
+  static_assert(fast::isList<TList>,
+                "First argument of EraseLast1 MUST be an element list!");
+  static_assert(
+      Imply_u<fast::isList_t<TList>,
+              areSame2_w<Values::TypeOf_t<E>, fast::TypeOf_t<TList>>>,
+      "The type of the second argument of EraseLast1 MUST be the same as the "
+      "type of the elements in the list in the first argument!");
+};
+
+template<class TList, auto E>
+struct EraseLast1Impl<TList, E, true> {
+  static constexpr int ind = fast::IndexOfLast<TList, E>;
+  using Ind = fast::MakeLike<TList, int, ind>;
+  using type = fast::Cut<TList, Ind>;
+};
+} // namespace detail
+
+namespace fast {
+template<class TList, auto E>
+struct EraseLast1_t : detail::EraseLast1Impl<TList, E, true> {};
+
+template<class TList, auto E>
+using EraseLast1 = typename EraseLast1_t<TList, E>::type;
+
+template<class WList, class WE>
+struct EraseLast1_w : EraseLast1_t<typename WList::type, WE::value> {};
+
+template<class WList, class WE>
+using EraseLast1_u = typename EraseLast1_w<WList, WE>::type;
+} // namespace fast
+
+template<class TList, auto E>
+struct EraseLast1_t : detail::EraseLast1Impl<std::remove_cv_t<TList>, E> {};
+
+template<class TList, auto E>
+using EraseLast1 = typename EraseLast1_t<TList, E>::type;
+
+template<class WList, class WE>
+struct EraseLast1_w : EraseLast1_t<typename WList::type, WE::value> {};
+
+template<class WList, class WE>
+using EraseLast1_u = typename EraseLast1_w<WList, WE>::type;
+//--------------------------------------------------------------------------------
+// EraseAll
+//--------------------------------------------------------------------------------
+
+namespace detail {
+
+template<class TList, auto E, bool isCorrect = ListAndElementCheck<TList, E>>
+struct EraseAllImpl {
+  static_assert(fast::isList<TList>,
+                "First argument of EraseAll MUST be an element list!");
+  static_assert(
+      Imply_u<fast::isList_t<TList>,
+              areSame2_w<Values::TypeOf_t<E>, fast::TypeOf_t<TList>>>,
+      "The type of the second argument of EraseAll MUST be the same as the "
+      "type of the elements in the list in the first argument!");
+};
+
+template<class TList, auto E>
+struct EraseAllImpl<TList, E, true> {
+private:
+  using T = fast::TypeOf<TList>;
+  static constexpr bool is_not_E(T x) {
+    return x != E;
+  }
+
+public:
+  using type = fast::FilterF<is_not_E, TList>;
+};
+} // namespace detail
+
+namespace fast {
+template<class TList, auto E>
+struct EraseAll_t : detail::EraseAllImpl<TList, E, true> {};
+
+template<class TList, auto E>
+using EraseAll = typename EraseAll_t<TList, E>::type;
+
+template<class WList, class WE>
+struct EraseAll_w : EraseAll_t<typename WList::type, WE::value> {};
+
+template<class WList, class WE>
+using EraseAll_u = typename EraseAll_w<WList, WE>::type;
+} // namespace fast
+
+template<class TList, auto E>
+struct EraseAll_t : detail::EraseAllImpl<std::remove_cv_t<TList>, E> {};
+
+template<class TList, auto E>
+using EraseAll = typename EraseAll_t<TList, E>::type;
+
+template<class WList, class WE>
+struct EraseAll_w : EraseAll_t<typename WList::type, WE::value> {};
+
+template<class WList, class WE>
+using EraseAll_u = typename EraseAll_w<WList, WE>::type;
+//--------------------------------------------------------------------------------
+// EraseFirst
+//--------------------------------------------------------------------------------
+
+namespace detail {
+
+template<class TList, auto E, int amount,
+         bool isCorrect = (ListAndElementCheck<TList, E> && amount >= 0)>
+struct EraseFirstImpl;
+} // namespace detail
+
+namespace fast {
+template<class TList, auto E, int amount>
+struct EraseFirst_t : detail::EraseFirstImpl<TList, E, amount, true> {};
+
+template<class TList, auto E, int amount>
+using EraseFirst = typename EraseFirst_t<TList, E, amount>::type;
+
+template<class WList, class WE, class Wamount>
+struct EraseFirst_w
+    : EraseFirst_t<typename WList::type, WE::value, Wamount::value> {};
+
+template<class WList, class WE, class Wamount>
+using EraseFirst_u = typename EraseFirst_w<WList, WE, Wamount>::type;
+} // namespace fast
+
+template<class TList, auto E, int amount>
+struct EraseFirst_t
+    : detail::EraseFirstImpl<std::remove_cv_t<TList>, E, amount> {};
+
+template<class TList, auto E, int amount>
+using EraseFirst = typename EraseFirst_t<TList, E, amount>::type;
+
+template<class WList, class WE, class Wamount>
+struct EraseFirst_w
+    : EraseFirst_t<typename WList::type, WE::value, Wamount::value> {};
+
+template<class WList, class WE, class Wamount>
+using EraseFirst_u = typename EraseFirst_w<WList, WE, Wamount>::type;
+
+namespace detail {
+
+template<class TList, auto E, int amount, bool isCorrect>
+struct EraseFirstImpl {
+  static_assert(fast::isList<TList>,
+                "First argument of EraseFirst MUST be an element list!");
+  static_assert(
+      Imply_u<fast::isList_t<TList>,
+              areSame2_w<Values::TypeOf_t<E>, fast::TypeOf_t<TList>>>,
+      "The type of the second argument of EraseFirst MUST be the same as the "
+      "type of the elements in the list in the first argument!");
+  static_assert(
+      amount >= 0,
+      "The amount of deleted elements in EraseFirst MUST be non-negative!");
+};
+
+template<class TList, auto E, int amount>
+struct EraseFirstImpl<TList, E, amount, true> {
+  using IList = fast::IndicesOf<TList, E>;
+  using HIList = fast::Head<IList, amount>;
+  using type = fast::Cut<TList, HIList>;
+};
+} // namespace detail
+//--------------------------------------------------------------------------------
+// EraseLast
+//--------------------------------------------------------------------------------
+
+namespace detail {
+
+template<class TList, auto E, int amount,
+         bool isCorrect = (ListAndElementCheck<TList, E> && amount >= 0)>
+struct EraseLastImpl;
+} // namespace detail
+
+namespace fast {
+template<class TList, auto E, int amount>
+struct EraseLast_t : detail::EraseLastImpl<TList, E, amount, true> {};
+
+template<class TList, auto E, int amount>
+using EraseLast = typename EraseLast_t<TList, E, amount>::type;
+
+template<class WList, class WE, class Wamount>
+struct EraseLast_w
+    : EraseLast_t<typename WList::type, WE::value, Wamount::value> {};
+
+template<class WList, class WE, class Wamount>
+using EraseLast_u = typename EraseLast_w<WList, WE, Wamount>::type;
+} // namespace fast
+
+template<class TList, auto E, int amount>
+struct EraseLast_t : detail::EraseLastImpl<std::remove_cv_t<TList>, E, amount> {
+};
+
+template<class TList, auto E, int amount>
+using EraseLast = typename EraseLast_t<TList, E, amount>::type;
+
+template<class WList, class WE, class Wamount>
+struct EraseLast_w
+    : EraseLast_t<typename WList::type, WE::value, Wamount::value> {};
+
+template<class WList, class WE, class Wamount>
+using EraseLast_u = typename EraseLast_w<WList, WE, Wamount>::type;
+
+namespace detail {
+
+template<class TList, auto E, int amount, bool isCorrect>
+struct EraseLastImpl {
+  static_assert(fast::isList<TList>,
+                "First argument of EraseLast MUST be an element list!");
+  static_assert(
+      Imply_u<fast::isList_t<TList>,
+              areSame2_w<Values::TypeOf_t<E>, fast::TypeOf_t<TList>>>,
+      "The type of the second argument of EraseLast MUST be the same as the "
+      "type of the elements in the list in the first argument!");
+  static_assert(
+      amount >= 0,
+      "The amount of deleted elements in EraseLast MUST be non-negative!");
+};
+
+template<class TList, auto E, int amount>
+struct EraseLastImpl<TList, E, amount, true> {
+  using IList = fast::IndicesOf<TList, E>;
+  using HIList = fast::Tail<IList, amount>;
+  using type = fast::Cut<TList, HIList>;
+};
+} // namespace detail
+//--------------------------------------------------------------------------------
+// Erase1At
+//--------------------------------------------------------------------------------
+
+namespace detail {
+template<class TList, int ind,
+         bool isCorrect = (fast::isList<TList> && ind >= 0)>
+struct Erase1AtImpl {
+  static_assert(fast::isList<TList>,
+                "The first argument of Erase1At MUST be an element lise!");
+  static_assert(ind >= 0,
+                "The second argument of Erase1At MUST be non-negative!");
+};
+
+template<class TList, int ind>
+struct Erase1AtImpl<TList, ind, true> {
+  using type = fast::Cut<TList, fast::MakeLike<TList, int, ind>>;
+};
+} // namespace detail
+
+namespace fast {
+template<class TList, int ind>
+struct Erase1At_t : detail::Erase1AtImpl<TList, ind, true> {};
+
+template<class TList, int ind>
+using Erase1At = typename Erase1At_t<TList, ind>::type;
+
+template<class WList, class WInd>
+struct Erase1At_w : Erase1At_t<typename WList::type, WInd::value> {};
+
+template<class WList, class WInd>
+using Erase1At_u = typename Erase1At_w<WList, WInd>::type;
+} // namespace fast
+
+template<class TList, int ind>
+struct Erase1At_t : detail::Erase1AtImpl<std::remove_cv_t<TList>, ind> {};
+
+template<class TList, int ind>
+using Erase1At = typename Erase1At_t<TList, ind>::type;
+
+template<class WList, class WInd>
+struct Erase1At_w : Erase1At_t<typename WList::type, WInd::value> {};
+
+template<class WList, class WInd>
+using Erase1At_u = typename Erase1At_w<WList, WInd>::type;
+//--------------------------------------------------------------------------------
+// NoDuplicates
+//--------------------------------------------------------------------------------
+
+namespace detail {
+
+template<class TList, bool isCorrect = fast::isList<TList>>
+struct NoDuplicatesImpl;
+} // namespace detail
+
+namespace fast {
+template<class TList>
+struct NoDuplicates_t : detail::NoDuplicatesImpl<TList, true> {};
+
+template<class TList>
+using NoDuplicates = typename NoDuplicates_t<TList>::type;
+
+template<class WList>
+struct NoDuplicates_w : NoDuplicates_t<typename WList::type> {};
+
+template<class WList>
+using NoDuplicates_u = typename NoDuplicates_w<WList>::type;
+} // namespace fast
+
+template<class TList>
+struct NoDuplicates_t : detail::NoDuplicatesImpl<std::remove_cv_t<TList>> {};
+
+template<class TList>
+using NoDuplicates = typename NoDuplicates_t<TList>::type;
+
+template<class WList>
+struct NoDuplicates_w : NoDuplicates_t<typename WList::type> {};
+
+template<class WList>
+using NoDuplicates_u = typename NoDuplicates_w<WList>::type;
+
+namespace detail {
+
+template<class TList, bool isCorrect>
+struct NoDuplicatesImpl {
+  static_assert(fast::isList<TList>,
+                "The argument of NoDuplicates MUST be an element list!");
+};
+
+template<class TList>
+struct NoDuplicatesImpl<TList, true> {
+  template<auto E>
+  using ExtraIndOf = fast::PopFront1<fast::IndicesOf<TList, E>>;
+  using ExtraIndPacks = TL::fast::MapFromEL<ExtraIndOf, TList>;
+  using ExtraInds = TL::fast::FoldL0<EL::fast::Merge2, ExtraIndPacks>;
+  using type = fast::Cut<TList, ExtraInds>;
+};
+
+template<template<class U, U...> class TList, class T>
+struct NoDuplicatesImpl<TList<T>, true> {
+  using type = TList<T>;
+};
+} // namespace detail
+//--------------------------------------------------------------------------------
+// Diff
+//--------------------------------------------------------------------------------
+
+namespace detail {
+
+template<class TList, class RList>
+struct DiffCheckImpl : Bool_t<false> {};
+
+template<class T, template<class U, U...> class TList, T... E1s, T... E2s>
+struct DiffCheckImpl<TList<T, E1s...>, TList<T, E2s...>> : Bool_t<true> {};
+
+template<class TList, class RList>
+constexpr bool DiffCheck = DiffCheckImpl<TList, RList>::value;
+
+template<class TList, class RList, bool isCorrect = DiffCheck<TList, RList>>
+struct DiffImpl;
+} // namespace detail
+
+namespace fast {
+template<class TList, class RList>
+struct Diff_t : detail::DiffImpl<TList, RList, true> {};
+
+template<class TList, class RList>
+using Diff = typename Diff_t<TList, RList>::type;
+
+template<class WList, class WRList>
+struct Diff_w : Diff_t<typename WList::type, typename WRList::type> {};
+
+template<class WList, class WRList>
+using Diff_u = typename Diff_w<WList, WRList>::type;
+} // namespace fast
+
+template<class TList, class RList>
+struct Diff_t
+    : detail::DiffImpl<std::remove_cv_t<TList>, std::remove_cv_t<RList>> {};
+
+template<class TList, class RList>
+using Diff = typename Diff_t<TList, RList>::type;
+
+template<class WList, class WRList>
+struct Diff_w : Diff_t<typename WList::type, typename WRList::type> {};
+
+template<class WList, class WRList>
+using Diff_u = typename Diff_w<WList, WRList>::type;
+
+namespace detail {
+
+template<class TList, class RList, bool isCorrect>
+struct DiffImpl {
+  static_assert(fast::isList<TList>,
+                "The first argument of Diff MUST be an element list!");
+  static_assert(fast::isList<RList>,
+                "The second argument of Diff MUST be an element list!");
+  static_assert(Imply_u<And_w<fast::isList_t<TList>, fast::isList_t<RList>>,
+                        fast::areSame2Lists_t<TList, RList>>,
+                "The arguments in Diff MUST be the same element lists!");
+  static_assert(
+      Imply_u<And_w<fast::isList_t<TList>, fast::isList_t<RList>>,
+              areSame2_w<fast::TypeOf_t<TList>, fast::TypeOf_t<RList>>>,
+      "The types of elements in both arguments in Diff MUST be the same!");
+};
+
+template<class TList, class RList>
+struct DiffImpl<TList, RList, true> {
+  using ListT = TL::fast::FromEList<TList, TL::List>;
+  using ListR = TL::fast::FromEList<RList, TL::List>;
+  using ListD = TL::fast::Diff<ListT, ListR>;
+  using type =
+      fast::ConvertLike<fast::FromTList<ListD, List, fast::TypeOf<TList>>,
+                        TList>;
+};
+} // namespace detail
+//--------------------------------------------------------------------------------
+// Intersect
+//--------------------------------------------------------------------------------
+
+// TO DO
+// with multiplicity
+
+//--------------------------------------------------------------------------------
+// ReplaceAt
+//--------------------------------------------------------------------------------
+
+namespace detail {
+template<class TList, class IList, auto E,
+         bool isCorrect = CutCheck<TList, IList>>
+struct ReplaceAtImpl;
+}
+
+namespace fast {
+template<class TList, class IList, auto E>
+struct ReplaceAt_t : detail::ReplaceAtImpl<TList, IList, E, true> {};
+
+template<class TList, class IList, auto E>
+using ReplaceAt = typename ReplaceAt_t<TList, IList, E>::type;
+
+template<class WList, class WIList, class WE>
+struct ReplaceAt_w
+    : ReplaceAt_t<typename WList::type, typename WIList::type, WE::value> {};
+
+template<class WList, class WIList, class WE>
+using ReplaceAt_u = typename ReplaceAt_w<WList, WIList, WE>::type;
+} // namespace fast
+
+template<class TList, class IList, auto E>
+struct ReplaceAt_t : detail::ReplaceAtImpl<std::remove_cv_t<TList>, IList, E> {
+};
+
+template<class TList, class IList, auto E>
+using ReplaceAt = typename ReplaceAt_t<TList, IList, E>::type;
+
+template<class WList, class WIList, class WE>
+struct ReplaceAt_w
+    : ReplaceAt_t<typename WList::type, typename WIList::type, WE::value> {};
+
+template<class WList, class WIList, class WE>
+using ReplaceAt_u = typename ReplaceAt_w<WList, WIList, WE>::type;
+
+namespace detail {
+
+template<class TList, class IList, auto E, bool isCorrect>
+struct ReplaceAtImpl {
+  static_assert(fast::isList<TList>,
+                "The first artument of ReplaceAt MUST be an element list!");
+  static_assert(
+      fast::isList<IList>,
+      "The second artument of ReplaceAt MUST be an element list of integers!");
+  static_assert(Imply_u<fast::isList_t<IList>,
+                        areSame2_w<Type_t<int>, fast::TypeOf_t<IList>>>,
+                "The type of indices MUST be int!");
+  using type = void;
+};
+
+template<class TList, class IList, auto E>
+struct ReplaceAtImpl<TList, IList, E, true> {
+  using EList = fast::Enum<TList>;
+  template<class Pair>
+  struct Replacer_t {
+    static constexpr int ind = Pair::first;
+    static constexpr auto X = Pair::second;
+    static constexpr auto value = (fast::Contains<IList, ind> ? E : X);
+    using value_type = fast::TypeOf<TList>;
+  };
+  template<class Pair>
+  using Replacer = Values::MakeValue<Replacer_t<Pair>::value>;
+  using type = fast::ConvertLike<fast::FromTList<TL::fast::Map<Replacer, EList>,
+                                                 List, fast::TypeOf<TList>>,
+                                 TList>;
+};
+} // namespace detail
+//--------------------------------------------------------------------------------
+// ReplaceFirst1
+//--------------------------------------------------------------------------------
+
+// TO DO
+
+//--------------------------------------------------------------------------------
+// ReplaceLast1
+//--------------------------------------------------------------------------------
+
+// TO DO
+
+//--------------------------------------------------------------------------------
+// ReplaceFirst
+//--------------------------------------------------------------------------------
+
+// TO DO Rename ReplaceFirst1
+namespace detail {
+
+template<class TList, auto E, auto N,
+         bool isCorrect = ListAndElementsCheck<TList, E, N>>
+struct ReplaceFirstImpl;
+} // namespace detail
+
+namespace fast {
+template<class TList, auto E, auto N>
+struct ReplaceFirst_t : detail::ReplaceFirstImpl<TList, E, N, true> {};
+
+template<class TList, auto E, auto N>
+using ReplaceFirst = typename ReplaceFirst_t<TList, E, N>::type;
+
+template<class WList, class WE, class WN>
+struct ReplaceFirst_w
+    : ReplaceFirst_t<typename WList::type, WE::value, WN::value> {};
+
+template<class WList, class WE, class WN>
+using ReplaceFirst_u = typename ReplaceFirst_w<WList, WE, WN>::type;
+} // namespace fast
+
+template<class TList, auto E, auto N>
+struct ReplaceFirst_t
+    : detail::ReplaceFirstImpl<std::remove_cv_t<TList>, E, N> {};
+
+template<class TList, auto E, auto N>
+using ReplaceFirst = typename ReplaceFirst_t<TList, E, N>::type;
+
+template<class WList, class WE, class WN>
+struct ReplaceFirst_w
+    : ReplaceFirst_t<typename WList::type, WE::value, WN::value> {};
+
+template<class WList, class WE, class WN>
+using ReplaceFirst_u = typename ReplaceFirst_w<WList, WE, WN>::type;
+
+namespace detail {
+
+template<class TList, auto E, auto N, bool isCorrect>
+struct ReplaceFirstImpl {
+  static_assert(fast::isList<TList>,
+                "The first argument of ReplaceFirst MUST be an element list!");
+  static_assert(
+      Imply_u<fast::isList_t<TList>,
+              areSame2_w<Values::TypeOf_t<E>, fast::TypeOf_t<TList>>>,
+      "The type of the second argument of ReplaceFirst MUST be of the "
+      "same type as the elements of the list!");
+  static_assert(Imply_u<fast::isList_t<TList>,
+                        areSame2_w<Values::TypeOf_t<N>, fast::TypeOf_t<TList>>>,
+                "The type of the third argument of ReplaceFirst MUST be of the "
+                "same type as the elements of the list!");
+};
+
+template<class TList, auto E, auto N>
+struct ReplaceFirstImpl<TList, E, N, true> {
+  static constexpr int ind = fast::IndexOfFirst<TList, E>;
+  using IList = fast::MakeLike<TList, int, ind>;
+  using type = fast::ReplaceAt<TList, IList, N>;
+};
+} // namespace detail
+//--------------------------------------------------------------------------------
+// ReplaceLast
+//--------------------------------------------------------------------------------
+
+namespace detail {
+
+template<class TList, auto E, auto N,
+         bool isCorrect = ListAndElementsCheck<TList, E, N>>
+struct ReplaceLastImpl {
+  static_assert(fast::isList<TList>,
+                "The first argument of ReplaceLast MUST be an element list!");
+  static_assert(Imply_u<fast::isList_t<TList>,
+                        areSame2_w<Values::TypeOf_t<E>, fast::TypeOf_t<TList>>>,
+                "The type of the second argument of ReplaceLast MUST be of the "
+                "same type as the elements of the list!");
+  static_assert(Imply_u<fast::isList_t<TList>,
+                        areSame2_w<Values::TypeOf_t<N>, fast::TypeOf_t<TList>>>,
+                "The type of the third argument of ReplaceLast MUST be of the "
+                "same type as the elements of the list!");
+};
+
+template<class TList, auto E, auto N>
+struct ReplaceLastImpl<TList, E, N, true> {
+  static constexpr int ind = fast::IndexOfLast<TList, E>;
+  using IList = fast::MakeLike<TList, int, ind>;
+  using type = fast::ReplaceAt<TList, IList, N>;
+};
+} // namespace detail
+
+namespace fast {
+template<class TList, auto E, auto N>
+struct ReplaceLast_t : detail::ReplaceLastImpl<TList, E, N, true> {};
+
+template<class TList, auto E, auto N>
+using ReplaceLast = typename ReplaceLast_t<TList, E, N>::type;
+
+template<class WList, class WE, class WN>
+struct ReplaceLast_w
+    : ReplaceLast_t<typename WList::type, WE::value, WN::value> {};
+
+template<class WList, class WE, class WN>
+using ReplaceLast_u = typename ReplaceLast_w<WList, WE, WN>::type;
+} // namespace fast
+
+template<class TList, auto E, auto N>
+struct ReplaceLast_t : detail::ReplaceLastImpl<std::remove_cv_t<TList>, E, N> {
+};
+
+template<class TList, auto E, auto N>
+using ReplaceLast = typename ReplaceLast_t<TList, E, N>::type;
+
+template<class WList, class WE, class WN>
+struct ReplaceLast_w
+    : ReplaceLast_t<typename WList::type, WE::value, WN::value> {};
+
+template<class WList, class WE, class WN>
+using ReplaceLast_u = typename ReplaceLast_w<WList, WE, WN>::type;
+//--------------------------------------------------------------------------------
+// ReplaceAll
+//--------------------------------------------------------------------------------
+
+namespace detail {
+
+template<class TList, auto E, auto N,
+         bool isCorrect = ListAndElementsCheck<TList, E, N>>
+struct ReplaceAllImpl {
+  static_assert(fast::isList<TList>,
+                "The first argument of ReplaceAll MUST be an element list!");
+  static_assert(Imply_u<fast::isList_t<TList>,
+                        areSame2_w<Values::TypeOf_t<E>, fast::TypeOf_t<TList>>>,
+                "The type of the second argument of ReplaceAll MUST be of the "
+                "same type as the elements of the list!");
+  static_assert(Imply_u<fast::isList_t<TList>,
+                        areSame2_w<Values::TypeOf_t<N>, fast::TypeOf_t<TList>>>,
+                "The type of the third argument of ReplaceAll MUST be of the "
+                "same type as the elements of the list!");
+};
+
+template<class TList, auto E, auto N>
+struct ReplaceAllImpl<TList, E, N, true> {
+private:
+  using T = fast::TypeOf<TList>;
+  template<T x>
+  struct ReplaceEToN : Value_t<T, (x == E ? N : x)> {};
+
+public:
+  using type = fast::MapT<ReplaceEToN, TList>;
+};
+} // namespace detail
+
+namespace fast {
+template<class TList, auto E, auto N>
+struct ReplaceAll_t : detail::ReplaceAllImpl<TList, E, N, true> {};
+
+template<class TList, auto E, auto N>
+using ReplaceAll = typename ReplaceAll_t<TList, E, N>::type;
+
+template<class WList, class WE, class WN>
+struct ReplaceAll_w : ReplaceAll_t<typename WList::type, WE::value, WN::value> {
+};
+
+template<class WList, class WE, class WN>
+using ReplaceAll_u = typename ReplaceAll_w<WList, WE, WN>::type;
+} // namespace fast
+
+template<class TList, auto E, auto N>
+struct ReplaceAll_t : detail::ReplaceAllImpl<std::remove_cv_t<TList>, E, N> {};
+
+template<class TList, auto E, auto N>
+using ReplaceAll = typename ReplaceAll_t<TList, E, N>::type;
+
+template<class WList, class WE, class WN>
+struct ReplaceAll_w : ReplaceAll_t<typename WList::type, WE::value, WN::value> {
+};
+
+template<class WList, class WE, class WN>
+using ReplaceAll_u = typename ReplaceAll_w<WList, WE, WN>::type;
+//--------------------------------------------------------------------------------
+// Sort
+//--------------------------------------------------------------------------------
+
+namespace detail {
+
+template<auto P, class TList, bool isCorrect = fast::isList<TList>>
+struct SortFImpl;
+
+template<template<auto, auto> class P, class TList,
+         bool isCorrect = fast::isList<TList>>
+struct SortTImpl;
+
+template<class P, class TList, bool isCorrect = fast::isList<TList>>
+struct SortCImpl;
+} // namespace detail
+
+namespace fast {
+template<auto P, class TList>
+struct SortF_t : detail::SortFImpl<P, TList, true> {};
+
+template<auto P, class TList>
+using SortF = typename SortF_t<P, TList>::type;
+
+template<class WP, class WList>
+struct SortF_w : SortF_t<WP::value, typename WList::type> {};
+
+template<class WP, class WList>
+using SortF_u = typename SortF_w<WP, WList>::type;
+
+template<template<auto, auto> class P, class TList>
+struct SortT_t : detail::SortTImpl<P, TList, true> {};
+
+template<template<auto, auto> class P, class TList>
+using SortT = typename SortT_t<P, TList>::type;
+
+template<class WP, class WList>
+struct SortT_w : SortT_t<WP::template type, typename WList::type> {};
+
+template<class WP, class WList>
+using SortT_u = typename SortT_w<WP, WList>::type;
+
+template<class P, class TList>
+struct SortC_t : detail::SortCImpl<P, TList, true> {};
+
+template<class P, class TList>
+using SortC = typename SortC_t<P, TList>::type;
+
+template<class WP, class WList>
+struct SortC_w : SortC_t<typename WP::type, typename WList::type> {};
+
+template<class WP, class WList>
+using SortC_u = typename SortC_w<WP, WList>::type;
+} // namespace fast
+
+template<auto P, class TList>
+struct SortF_t : detail::SortFImpl<P, std::remove_cv_t<TList>> {};
+
+template<auto P, class TList>
+using SortF = typename SortF_t<P, TList>::type;
+
+template<class WP, class WList>
+struct SortF_w : SortF_t<WP::value, typename WList::type> {};
+
+template<class WP, class WList>
+using SortF_u = typename SortF_w<WP, WList>::type;
+
+template<template<auto, auto> class P, class TList>
+struct SortT_t : detail::SortTImpl<P, std::remove_cv_t<TList>> {};
+
+template<template<auto, auto> class P, class TList>
+using SortT = typename SortT_t<P, TList>::type;
+
+template<class WP, class WList>
+struct SortT_w : SortT_t<WP::template type, typename WList::type> {};
+
+template<class WP, class WList>
+using SortT_u = typename SortT_w<WP, WList>::type;
+
+template<class P, class TList>
+struct SortC_t : detail::SortCImpl<P, std::remove_cv_t<TList>> {};
+
+template<class P, class TList>
+using SortC = typename SortC_t<P, TList>::type;
+
+template<class WP, class WList>
+struct SortC_w : SortC_t<typename WP::type, typename WList::type> {};
+
+template<class WP, class WList>
+using SortC_u = typename SortC_w<WP, WList>::type;
+
+namespace detail {
+
+template<auto P, class TList, auto E>
+struct RankFImpl {};
+
+template<auto P, template<class U, U...> class TList, class T, T... Es, auto E>
+struct RankFImpl<P, TList<T, Es...>, E> {
+  using value_type = int;
+  static constexpr value_type value = (0 + ... + (P(Es, E) ? 1 : 0));
+};
+
+template<auto P, class TList, auto E>
+constexpr int RankF = RankFImpl<P, TList, E>::value;
+
+template<template<auto, auto> class P, class TList, auto E>
+struct RankTImpl {};
+
+template<template<auto, auto> class P, template<class U, U...> class TList,
+         class T, T... Es, auto E>
+struct RankTImpl<P, TList<T, Es...>, E> {
+  using value_type = int;
+  static constexpr value_type value = (0 + ... + (P<Es, E>::value ? 1 : 0));
+};
+
+template<template<auto, auto> class P, class TList, auto E>
+constexpr int RankT = RankTImpl<P, TList, E>::value;
+
+template<class P, class TList, auto E>
+struct RankCImpl {};
+
+template<class P, template<class U, U...> class TList, class T, T... Es, auto E>
+struct RankCImpl<P, TList<T, Es...>, E> {
+  using value_type = int;
+  static constexpr value_type value = (0 + ... + (P()(Es, E) ? 1 : 0));
+};
+
+template<class P, class TList, auto E>
+constexpr int RankC = RankCImpl<P, TList, E>::value;
+
+template<class TList, class RList, class IList>
+struct SortImplHelper {};
+
+template<class TList, class RList, template<class U, U...> class IList,
+         int... inds>
+struct SortImplHelper<TList, RList, IList<int, inds...>> {
+  using RTList = fast::ZipSame<RList, TList>;
+  using D = DerivedFrom<RTList>;
+
+  template<int index>
+  struct GetValue {
+    template<int ind, auto v>
+    static constexpr auto get(Pair<ind, v>) noexcept {
+      return v;
+    }
+    static constexpr auto value = get<index>(D{});
+    using value_type = std::remove_cv_t<decltype(value)>;
+  };
+  using type =
+      fast::MakeLike<TList, fast::TypeOf<TList>, GetValue<inds>::value...>;
+};
+
+template<auto P, class TList, bool isCorrect>
+struct SortFImpl {
+  static_assert(fast::isList<TList>,
+                "The second argument of Sort MUST be an element list!");
+};
+
+template<auto P, class TList>
+struct SortFImpl<P, TList, true> {
+  template<auto v>
+  using GetRank = Values::MakeValue<RankF<P, TList, v>>;
+  using RList = fast::MapT<GetRank, TList>;
+  using IList = fast::MakeList0<int, fast::Size<TList>>;
+  using type = typename SortImplHelper<TList, RList, IList>::type;
+};
+
+template<template<auto, auto> class P, class TList, bool isCorrect>
+struct SortTImpl {
+  static_assert(fast::isList<TList>,
+                "The second argument of Sort MUST be an element list!");
+};
+
+template<template<auto, auto> class P, class TList>
+struct SortTImpl<P, TList, true> {
+  template<auto v>
+  using GetRank = Values::MakeValue<RankT<P, TList, v>>;
+  using RList = fast::MapT<GetRank, TList>;
+  using IList = fast::MakeList0<int, fast::Size<TList>>;
+  using type = typename SortImplHelper<TList, RList, IList>::type;
+};
+
+template<class P, class TList, bool isCorrect>
+struct SortCImpl {
+  static_assert(fast::isList<TList>,
+                "The second argument of Sort MUST be an element list!");
+};
+
+template<class P, class TList>
+struct SortCImpl<P, TList, true> {
+  template<auto v>
+  using GetRank = Values::MakeValue<RankC<P, TList, v>>;
+  using RList = fast::MapT<GetRank, TList>;
+  using IList = fast::MakeList0<int, fast::Size<TList>>;
+  using type = typename SortImplHelper<TList, RList, IList>::type;
+};
+} // namespace detail
+//--------------------------------------------------------------------------------
+// Join
 //--------------------------------------------------------------------------------
 
 namespace detail {
 
 template<class TList>
-struct EnumImpl {
-  static_assert(isList<TList>, "The argument of Enum MUST be an element list!");
+struct JoinCheck_t {
+  using IsList = TL::fast::isNonEmptyList_t<TList>;
+  using AreElementsLists = TL::fast::ifAll_t<fast::isList_t, TList>;
+  // template<class T>
+  // using isLikeMainList = areSame2Lists_t<T, TList>;
+  // using AreAllListsSame = ifAll_t<isLikeMainList, TList>;
+  using IsCorrect = And_w<IsList, AreElementsLists>;
+  using value_type = bool;
+  static constexpr value_type value = IsCorrect::value;
 };
 
-template<template<auto...> class TList, auto... Es>
-struct EnumImpl<TList<Es...>> {
-private:
-  using List = TList<Es...>;
-  using Indices = FromEList<EL::MakeList<int, 0, Size<List>>, TList>;
+template<class TList>
+constexpr bool JoinCheck = JoinCheck_t<TList>::value;
 
-public:
-  using type = Zip<Indices, List>;
+template<class TList, bool isCorrect = JoinCheck<TList>>
+struct JoinImpl {
+  static_assert(TL::fast::isNonEmptyList<TList>,
+                "The argument of Join MUST be a non empty type list!");
+  static_assert(Imply_u<TL::fast::isList_t<TList>,
+                        TL::fast::ifAll_t<fast::isList_t, TList>>,
+                "The argument of Join MUST be element lists!");
+  // static_assert(Imply_u<And_w<isList_t<TList>, ifAll_t<isList_t, TList>>,
+  //                       typename JoinCheck_t<TList>::AreAllListsSame>,
+  //               "The elements of the argument of Join MUST be type lists of "
+  //               "the same type as the argument of Join!");
+};
+
+template<class TList>
+struct JoinImpl<TList, true> {
+  using type = TL::fast::FoldL0<fast::Merge2, TList>;
 };
 } // namespace detail
 
+namespace fast {
 template<class TList>
-struct Enum_t : detail::EnumImpl<std::remove_cv_t<TList>> {};
+struct Join_t : detail::JoinImpl<TList, true> {};
 
 template<class TList>
-using Enum = typename Enum_t<TList>::type;
+using Join = typename Join_t<TList>::type;
 
 template<class WList>
-struct Enum_w : Enum_t<typename WList::type> {};
+struct Join_w : Join_t<typename WList::type> {};
 
 template<class WList>
-using Enum_u = typename Enum_w<WList>::type;
+using Join_u = typename Join_w<WList>::type;
+} // namespace fast
+
+template<class TList>
+struct Join_t : detail::JoinImpl<std::remove_cv_t<TList>> {};
+
+template<class TList>
+using Join = typename Join_t<TList>::type;
+
+template<class WList>
+struct Join_w : Join_t<typename WList::type> {};
+
+template<class WList>
+using Join_u = typename Join_w<WList>::type;
 //--------------------------------------------------------------------------------
 // PowerSet
 //--------------------------------------------------------------------------------
 
 namespace detail {
 
-template<class TList>
+template<class TList, bool isCorrect = fast::isList<TList>>
 struct PowerSetImpl;
 } // namespace detail
+
+namespace fast {
+template<class TList>
+struct PowerSet_t : detail::PowerSetImpl<TList, true> {};
+
+template<class TList>
+using PowerSet = typename PowerSet_t<TList>::type;
+
+template<class WList>
+struct PowerSet_w : PowerSet_t<typename WList::type> {};
+
+template<class WList>
+using PowerSet_u = typename PowerSet_w<WList>::type;
+} // namespace fast
 
 template<class TList>
 struct PowerSet_t : detail::PowerSetImpl<std::remove_cv_t<TList>> {};
@@ -1079,29 +3816,38 @@ template<class WList>
 using PowerSet_u = typename PowerSet_w<WList>::type;
 
 namespace detail {
-template<class TList>
+
+template<class TList, bool isCorrect>
 struct PowerSetImpl {
-  static_assert(isList<TList>,
+  static_assert(fast::isList<TList>,
                 "The argument of PowerSet MUST be an element list!");
 };
 
-template<template<auto...> class TList, auto E, auto... Es>
-struct PowerSetImpl<TList<E, Es...>> {
-private:
-  using TailPowerSet = PowerSet<TList<Es...>>;
+template<class TList, size_t mask, unsigned char bit>
+using ExtractElement = IfElse<
+    ((mask >> bit) & 1) != 0,
+    fast::MakeLike<TList, fast::TypeOf<TList>, fast::At<TList, int(bit)>>,
+    fast::EmptyLike<TList, fast::TypeOf<TList>>>;
 
-  template<class U>
-  using AddHeader = Prepend1<E, U>;
-
-  using HeadWithOthers = TL::Map<AddHeader, TailPowerSet>;
-
-public:
-  using type = TL::Merge2<HeadWithOthers, TailPowerSet>;
+template<class TList>
+struct PowerSetImpl<TList, true> {
+  static constexpr size_t Total = 1ull << fast::Size<TList>;
+  using MaskList = fast::MakeList0<size_t, Total>;
+  using BitList = fast::MakeList0<unsigned char, fast::Size<TList>>;
+  template<size_t mask>
+  struct Bind {
+    template<unsigned char bit>
+    using GetElem = ExtractElement<TList, mask, bit>;
+    using SubSet = fast::Join<TL::fast::MapFromEL<GetElem, BitList>>;
+  };
+  template<size_t mask>
+  using SubSet = typename Bind<mask>::SubSet;
+  using type = TL::fast::MapFromEL<SubSet, MaskList>;
 };
 
-template<template<auto...> class TList>
-struct PowerSetImpl<TList<>> {
-  using type = TL::List<TList<>>;
+template<template<class U, U...> class TList, class T>
+struct PowerSetImpl<TList<T>, true> {
+  using type = TL::List<TList<T>>;
 };
 } // namespace detail
 //--------------------------------------------------------------------------------
@@ -1110,9 +3856,23 @@ struct PowerSetImpl<TList<>> {
 
 namespace detail {
 
-template<class TList>
+template<class TList, bool isCorrect = fast::isList<TList>>
 struct PairSetImpl;
-}
+} // namespace detail
+
+namespace fast {
+template<class TList>
+struct PairSet_t : detail::PairSetImpl<TList, true> {};
+
+template<class TList>
+using PairSet = typename PairSet_t<TList>::type;
+
+template<class WList>
+struct PairSet_w : PairSet_t<typename WList::type> {};
+
+template<class WList>
+using PairSet_u = typename PairSet_w<WList>::type;
+} // namespace fast
 
 template<class TList>
 struct PairSet_t : detail::PairSetImpl<std::remove_cv_t<TList>> {};
@@ -1128,33 +3888,31 @@ using PairSet_u = typename PairSet_w<WList>::type;
 
 namespace detail {
 
-template<class TList>
+template<class TList, bool isCorrect>
 struct PairSetImpl {
-  static_assert(isList<TList>,
+  static_assert(fast::isList<TList>,
                 "The argument of PairSet MUST be an element list!");
 };
 
-template<template<auto...> class TList, auto E, auto... Es>
-struct PairSetImpl<TList<E, Es...>> {
+template<class TList>
+struct PairSetImpl<TList, true> {
 private:
-  using TailPairs = PairSet<TList<Es...>>;
-
-  template<class U>
-  using AddHeadFront = Prepend1<E, U>;
-
-  using HeadListPairs = TL::Map<AddHeadFront, TL::List<TList<E>, TList<Es>...>>;
-
-  template<class U>
-  using AddHeadBack = Append<U, E>;
-
-  using TailHeadPairs = TL::Map<AddHeadBack, TL::List<TList<Es>...>>;
+  using T = fast::TypeOf<TList>;
+  template<T x>
+  struct Bind {
+    template<T y>
+    using PairWithT = EL::fast::MakeLike<TList, T, x, y>;
+    using type = TL::fast::MapFromEL<PairWithT, TList>;
+  };
+  template<T x>
+  using AllPairsWith = typename Bind<x>::type;
 
 public:
-  using type = TL::Merge2<TL::Merge2<HeadListPairs, TailHeadPairs>, TailPairs>;
+  using type = TL::fast::Join<TL::fast::MapFromEL<AllPairsWith, TList>>;
 };
 
-template<template<auto...> class TList>
-struct PairSetImpl<TList<>> {
+template<template<class U, U...> class TList, class T>
+struct PairSetImpl<TList<T>, true> {
   using type = TL::List<>;
 };
 } // namespace detail
@@ -1164,9 +3922,23 @@ struct PairSetImpl<TList<>> {
 
 namespace detail {
 
-template<class TList>
+template<class TList, bool isCorrect = fast::isList<TList>>
 struct SymPairSetImpl;
 }
+
+namespace fast {
+template<class TList>
+struct SymPairSet_t : detail::SymPairSetImpl<TList, true> {};
+
+template<class TList>
+using SymPairSet = typename SymPairSet_t<TList>::type;
+
+template<class WList>
+struct SymPairSet_w : SymPairSet_t<typename WList::type> {};
+
+template<class WList>
+using SymPairSet_u = typename SymPairSet_w<WList>::type;
+} // namespace fast
 
 template<class TList>
 struct SymPairSet_t : detail::SymPairSetImpl<std::remove_cv_t<TList>> {};
@@ -1182,454 +3954,2143 @@ using SymPairSet_u = typename SymPairSet_w<WList>::type;
 
 namespace detail {
 
-template<class TList>
+template<class TList, bool isCorrect>
 struct SymPairSetImpl {
-  static_assert(isList<TList>,
+  static_assert(fast::isList<TList>,
                 "The argument of SymPairSet MUST be an element list!");
 };
 
-template<template<auto...> class TList, auto E, auto... Es>
-struct SymPairSetImpl<TList<E, Es...>> {
-private:
-  using SymTailPairs = SymPairSet<TList<Es...>>;
-
-  template<class U>
-  using AddHeadFront = Prepend1<E, U>;
-
-  using HeadWithTail = TL::Map<AddHeadFront, TL::List<TList<E>, TList<Es>...>>;
-
-public:
-  using type = TL::Merge2<HeadWithTail, SymTailPairs>;
+template<class TList>
+struct SymPairSetImpl<TList, true> {
+  template<int x>
+  struct Bind {
+    using Ends = fast::MakeList<int, x, fast::Size<TList>>;
+    template<int y>
+    using GetPair = fast::MakeLike<TList, fast::TypeOf<TList>, x, y>;
+    using type = TL::fast::MapFromEL<GetPair, Ends>;
+  };
+  template<int x>
+  using AllPairsOf = typename Bind<x>::type;
+  using AllPairs = TL::fast::Join<
+      TL::fast::MapFromEL<AllPairsOf, fast::MakeList0<int, fast::Size<TList>>>>;
+  template<class P>
+  using GetPair = fast::MakeLike<TList, fast::TypeOf<TList>,
+                                 fast::At<TList, fast::At<P, 0>>,
+                                 fast::At<TList, fast::At<P, 1>>>;
+  using type = TL::fast::Map<GetPair, AllPairs>;
 };
 
-template<template<auto...> class TList>
-struct SymPairSetImpl<TList<>> {
+template<template<class U, U...> class TList, class T>
+struct SymPairSetImpl<TList<T>, true> {
   using type = TL::List<>;
 };
 } // namespace detail
-} // namespace AL
-
 //--------------------------------------------------------------------------------
-// TL
-//--------------------------------------------------------------------------------
-namespace TL {
-//--------------------------------------------------------------------------------
-// Slice
+// CProd2
 //--------------------------------------------------------------------------------
 
 namespace detail {
-template<class TList, class IList>
-struct SliceCheckImpl {
-  template<class TList1, class IList1>
-  struct areIndsBounded_t {
-    template<int ind>
-    struct isBoundedBy_t : Bool_t<(0 <= ind && ind < Size<TList1>)> {};
-    using CheckList = EL::MapT<isBoundedBy_t, IList>;
-    using value_type = bool;
-    static constexpr value_type value =
-        EL::FoldLT<Logic::And2_t, true, CheckList>;
-  };
-  using value_type = bool;
-  static constexpr value_type value =
-      Logic::And_u<isList_t<TList>, EL::isList_t<IList>,
-                   Logic::areSame2_w<Values::Type_t<int>, EL::TypeOf_t<IList>>,
-                   areIndsBounded_t<TList, IList>>;
-};
 
-template<class TList, class IList>
-struct SliceCheck_t : SliceCheckImpl<TList, IList> {};
+template<class List1, class List2>
+struct CProd2CheckImpl
+    : And_w<fast::isList_t<List1>, fast::isList_t<List2>,
+            fast::areSame2Lists_t<List1, List2>,
+            areSame2_w<fast::TypeOf_t<List1>, fast::TypeOf_t<List2>>> {};
 
-template<class TList, class IList>
-constexpr bool SliceCheck = SliceCheck_t<TList, IList>::value;
+template<class List1, class List2>
+constexpr bool CProd2Check = CProd2CheckImpl<List1, List2>::value;
 
-template<class TList, class IList, bool isCorrect = SliceCheck<TList, IList>>
-struct SliceImpl {
-  static_assert(isList<TList>,
-                "The first artument of Slice MUST be an type list!");
+template<class List1, class List2, bool isCorrect = CProd2Check<List1, List2>>
+struct CProd2Impl {
+  static_assert(fast::isList<List1>,
+                "The first argument of CProd2 MUST be an element list!");
+  static_assert(fast::isList<List2>,
+                "The second argument of CProd2 MUST be an element list!");
   static_assert(
-      EL::isList<IList>,
-      "The second artument of Slice MUST be an element list of integers!");
-  static_assert(Logic::areSame2_u<Type_t<int>, EL::TypeOf_t<IList>>,
-                "The type of indices MUST be int!");
+      Imply_u<And_w<fast::isList_t<List1>, fast::isList_t<List2>>,
+              areSame2_w<fast::TypeOf_t<List1>, fast::TypeOf_t<List2>>>,
+      "The arguments of CProd2 MUST contain elements of the same type!");
   static_assert(
-      Logic::Imply_u<Logic::And_w<isList_t<TList>, EL::isList_t<IList>,
-                                  Logic::areSame2_w<Values::Type_t<int>,
-                                                    EL::TypeOf_t<IList>>>,
-                     SliceCheck_t<TList, IList>>,
-      "The indices in the second argument of Slice MUST be in bounds [0, "
-      "Size(List)) where List is the first argument!");
+      Imply_u<And_w<fast::isList_t<List1>, fast::isList_t<List2>>,
+              fast::areSame2Lists_t<List1, List2>>,
+      "The arguments of CProd2 MUST be element lists of the same kind!");
   using type = void;
 };
 
-template<class TList, template<class U, U...> class EList, int... inds>
-struct SliceImpl<TList, EList<int, inds...>, true> {
-  using type = MakeLike<At<TList, inds>..., TList>;
+template<class List1, class List2>
+struct CProd2Impl<List1, List2, true> {
+  static constexpr int size1 = fast::Size<List1>;
+  static constexpr int size2 = fast::Size<List2>;
+  static constexpr int total = size1 * size2;
+  using IndList = fast::MakeList0<int, total>;
+  using T = TypeOf<List1>;
+  template<int index>
+  using MakePair = MakeLike<List1, T, fast::At<List1, index / size2>,
+                            fast::At<List2, index % size2>>;
+  using type = TL::fast::MapFromEL<MakePair, IndList>;
 };
 } // namespace detail
 
-template<class TList, class IList>
-struct Slice_t
-    : detail::SliceImpl<std::remove_cv_t<TList>, std::remove_cv_t<IList>> {};
+namespace fast {
+template<class List1, class List2>
+struct CProd2_t : detail::CProd2Impl<List1, List2, true> {};
 
-template<class TList, class IList>
-using Slice = typename Slice_t<TList, IList>::type;
+template<class List1, class List2>
+using CProd2 = typename CProd2_t<List1, List2>::type;
 
-template<class WList, class WIList>
-struct Slice_w : Slice_t<typename WList::type, typename WIList::type> {};
+template<class WList1, class WList2>
+struct CProd2_w : CProd2_t<typename WList1::type, typename WList2::type> {};
 
-template<class WList, class WIList>
-using Slice_u = typename Slice_w<WList, WIList>::type;
+template<class WList1, class WList2>
+using CProd2_u = typename CProd2_w<WList1, WList2>::type;
+} // namespace fast
+
+template<class List1, class List2>
+struct CProd2_t
+    : detail::CProd2Impl<std::remove_cv_t<List1>, std::remove_cv_t<List2>> {};
+
+template<class List1, class List2>
+using CProd2 = typename CProd2_t<List1, List2>::type;
+
+template<class WList1, class WList2>
+struct CProd2_w : CProd2_t<typename WList1::type, typename WList2::type> {};
+
+template<class WList1, class WList2>
+using CProd2_u = typename CProd2_w<WList1, WList2>::type;
 //--------------------------------------------------------------------------------
-// EraseAt
+// CProd
 //--------------------------------------------------------------------------------
 
 namespace detail {
-
-template<class TList, class IList>
-struct EraseCheckImpl {
-  template<class TList1, class IList1>
-  struct areIndsBounded_t {
-    template<int ind>
-    struct isBoundedBy_t : Bool_t<(0 <= ind)> {};
-    using CheckList = EL::MapT<isBoundedBy_t, IList>;
-    using value_type = bool;
-    static constexpr value_type value =
-        EL::FoldLT<Logic::And2_t, true, CheckList>;
-  };
+template<class... TLists>
+struct CProdImplCheck {
+  using AreLists = Values::Bool_t<(true && ... && fast::isList<TLists>)>;
   using value_type = bool;
   static constexpr value_type value =
-      Logic::And_u<isList_t<TList>, EL::isList_t<IList>,
-                   Logic::areSame2_w<Values::Type_t<int>, EL::TypeOf_t<IList>>,
-                   areIndsBounded_t<TList, IList>>;
+      Logic::And_u<AreLists, fast::areSameLists_t<TLists...>,
+                   areSame_w<fast::TypeOf_t<TLists>...>>;
 };
 
-template<class TList, class IList>
-struct EraseCheck_t : EraseCheckImpl<TList, IList> {};
+template<class... TLists>
+constexpr bool CProdCheck = CProdImplCheck<std::remove_cv_t<TLists>...>::value;
 
-template<class TList, class IList>
-constexpr bool EraseCheck = EraseCheck_t<TList, IList>::value;
-
-template<class TList, class IList, bool isCorrect = EraseCheck<TList, IList>>
-struct EraseAtImpl {
-  static_assert(isList<TList>,
-                "The first artument of EraseAt MUST be an type list!");
+template<bool isCorrect, class... TLists>
+struct CProdImpl {
+  static_assert((true && ... && fast::isList<TLists>),
+                "The arguments of CProd MUST be element lists!");
   static_assert(
-      EL::isList<IList>,
-      "The second artument of EraseAt MUST be an element list of integers!");
-  static_assert(Logic::areSame2_u<Type_t<int>, EL::TypeOf_t<IList>>,
-                "The type of indices MUST be int!");
+      Logic::Imply_u<Values::Bool_t<(true && ... && fast::isList<TLists>)>,
+                     fast::areSameLists_t<TLists...>>,
+      "The arguments of CProd MUST be element lists of the same kind!");
   static_assert(
-      Logic::Imply_u<Logic::And_w<isList_t<TList>, EL::isList_t<IList>,
-                                  Logic::areSame2_w<Values::Type_t<int>,
-                                                    EL::TypeOf_t<IList>>>,
-                     EraseCheck_t<TList, IList>>,
-      "The indices in the second argument of EraseAt MUST be non-negative!");
+      Logic::Imply_u<Values::Bool_t<(true && ... && fast::isList<TLists>)>,
+                     areSame_w<fast::TypeOf_t<TLists>...>>,
+      "The arguments of CProd MUST be element lists with elements of the same "
+      "type!");
   using type = void;
 };
 
-template<class TList, class IList>
-struct EraseAtImpl<TList, IList, true> {
-  using SIList = EL::SortT<Logic::isGreater_t, EL::NoDuplicates<IList>>;
-  template<class TList1, class IList1>
-  struct EraseINonEmpty_t {
-    using TList2 = Erase1At<TList1, EL::Front<IList1>>;
-    using type = typename EraseAtImpl<TList2, EL::PopFront<IList1>, true>::type;
-  };
-  using type = IfElse_u<EL::isEmpty<SIList>, Type_t<TList>,
-                        EraseINonEmpty_t<TList, SIList>>;
-};
-} // namespace detail
-template<class TList, class IList>
-struct EraseAt_t
-    : detail::EraseAtImpl<std::remove_cv_t<TList>, std::remove_cv_t<IList>> {};
-
-template<class TList, class IList>
-using EraseAt = typename EraseAt_t<TList, IList>::type;
-
-template<class WList, class WIList>
-struct EraseAt_w : EraseAt_t<typename WList::type, typename WIList::type> {};
-
-template<class WList, class WIList>
-using EraseAt_u = typename EraseAt_w<WList, WIList>::type;
-//--------------------------------------------------------------------------------
-// FromEList
-//--------------------------------------------------------------------------------
-
-namespace detail {
-
-template<class TList, template<class...> class TList1>
-struct FromEListImpl {
-  static_assert(EL::isList<TList>,
-                "The first argument of FromEList MUST be an element list!");
+template<class TList, class... TLists>
+struct CProdImpl<true, TList, TLists...> {
+  using Tp = fast::TypeOf<TList>;
+  template<class U, U... Es>
+  using CList = fast::ListTemplate_t<TList>::template type<U, Es...>;
+  template<auto E>
+  using AppList = CList<Tp, E>;
+  template<class List>
+  using Split = TL::fast::MapFromEL<AppList, List>;
+  template<class List1, class List2>
+  using Op = TL::fast::Map<fast::Join, TL::fast::CProd2<List1, Split<List2>>>;
+  using Bind = BindBinOp<Op>;
+  template<class T>
+  static constexpr auto comb_t = Bind::template comb_t<T>;
+  static constexpr auto res = (comb_t<Split<TList>> + ... + comb_t<TLists>);
+  using WR = std::remove_cv_t<decltype(res)>;
+  using R = typename WR::type;
+  using type = R;
 };
 
-template<template<class U, U...> class TList, class T, T... Es,
-         template<class...> class TList1>
-struct FromEListImpl<TList<T, Es...>, TList1> {
-  using type = TList1<Value_t<T, Es>...>;
-};
+// I do not know if this is right definition.
+// Probably CProduct of one set must consists of 1-tuples and not of elements
+// It may break consistency and case of one set will be special all the time
+// template<class TList>
+// struct CProdImpl<true, TList> {
+//   using type = TList;
+// };
 
-} // namespace detail
-
-template<class TList, template<class...> class TList1 = List>
-struct FromEList_t : detail::FromEListImpl<std::remove_cv_t<TList>, TList1> {};
-
-template<class TList, template<class...> class TList1 = List>
-using FromEList = typename FromEList_t<TList, TList1>::type;
-
-template<class WList, class WList1 = ListTemplate_t<List<>>>
-struct FromEList_w : FromEList_t<typename WList::type, WList1::template type> {
-};
-
-template<class WList, class WList1 = ListTemplate_t<List<>>>
-using FromEList_u = typename FromEList_w<WList, WList1>::type;
-//--------------------------------------------------------------------------------
-// FromAList
-//--------------------------------------------------------------------------------
-
-namespace detail {
-
-template<class TList, template<class...> class TList1>
-struct FromAListImpl {
-  static_assert(AL::isList<TList>,
-                "The first argument of FromEList MUST be an element list!");
-};
-
-template<template<auto...> class TList, auto... Es,
-         template<class...> class TList1>
-struct FromAListImpl<TList<Es...>, TList1> {
-  using type = TList1<Value_t<Values::TypeOf<Es>, Es>...>;
-};
-
-} // namespace detail
-
-template<class TList, template<class...> class TList1 = List>
-struct FromAList_t : detail::FromAListImpl<std::remove_cv_t<TList>, TList1> {};
-
-template<class TList, template<class...> class TList1 = List>
-using FromAList = typename FromAList_t<TList, TList1>::type;
-
-template<class WList, class WList1 = ListTemplate_t<List<>>>
-struct FromAList_w : FromAList_t<typename WList::type, WList1::template type> {
-};
-
-template<class WList, class WList1 = ListTemplate_t<List<>>>
-using FromAList_u = typename FromAList_w<WList, WList1>::type;
-//--------------------------------------------------------------------------------
-// MapFromAL
-//--------------------------------------------------------------------------------
-
-namespace detail {
-template<template<auto> class F, class AList, template<class...> class TList,
-         bool isCorrect = AL::isList<AList>>
-struct MapFromALImpl {
-  static_assert(AL::isList<AList>,
-                "The second argument of MapFromAL MUST be an element list!");
-};
-
-template<template<auto> class F, template<auto...> class AList, auto... Es,
-         template<class...> class TList>
-struct MapFromALImpl<F, AList<Es...>, TList, true> {
-  using type = TList<F<Es>...>;
+template<>
+struct CProdImpl<true> {
+  using type = TL::List<>;
 };
 } // namespace detail
 
-template<template<auto> class F, class AList,
-         template<class...> class TList = TL::List>
-struct MapFromAL_t : detail::MapFromALImpl<F, std::remove_cv_t<AList>, TList> {
-};
+namespace fast {
+template<class... TLists>
+struct CProd_t : detail::CProdImpl<true, TLists...> {};
 
-template<template<auto> class F, class AList,
-         template<class...> class TList = TL::List>
-using MapFromAL = typename MapFromAL_t<F, AList, TList>::type;
+template<class... TLists>
+using CProd = typename CProd_t<TLists...>::type;
 
-template<class WF, class WAList, class WTList = ListTemplate_t<List<>>>
-struct MapFromAL_w : MapFromAL_t<WF::template type, typename WAList::type,
-                                 WTList::template type> {};
+template<class... WLists>
+struct CProd_w : CProd_t<typename WLists::type...> {};
 
-template<class WF, class WAList, class WTList = ListTemplate_t<List<>>>
-using MapFromAL_u = typename MapFromAL_w<WF, WAList, WTList>::type;
+template<class... WLists>
+using CProd_u = typename CProd_w<WLists...>::type;
+} // namespace fast
+
+template<class... TLists>
+struct CProd_t : detail::CProdImpl<detail::CProdCheck<TLists...>,
+                                   std::remove_cv_t<TLists>...> {};
+
+template<class... TLists>
+using CProd = typename CProd_t<TLists...>::type;
+
+template<class... WLists>
+struct CProd_w : CProd_t<typename WLists::type...> {};
+
+template<class... WLists>
+using CProd_u = typename CProd_w<WLists...>::type;
+} // namespace EL
+
+//--------------------------------------------------------------------------------
+// AL
+//--------------------------------------------------------------------------------
+namespace AL {
 //--------------------------------------------------------------------------------
 // IndicesOfIf
 //--------------------------------------------------------------------------------
 
 namespace detail {
 
-template<template<class> class P, class TList, int start = 0,
-         bool isCorrect = isList<TList>>
-struct IndicesOfIfImpl {
-  static_assert(isList<TList>,
-                "The second argument of IndicesOf MUST be a type list!");
+template<auto f, class TList, bool isCorrect = fast::isList<TList>>
+struct IndicesOfIfFImpl {
+  static_assert(fast::isList<TList>,
+                "The second argument of IndicesOf MUST be an element lists!");
 };
 
-template<template<class> class P, class TList, int start>
-struct IndicesOfIfImpl<P, TList, start, true> {
-private:
-  template<class List, template<class> class R, int s>
-  struct IndicesOfIfNonEmpty_t {
-    using TailList = typename IndicesOfIfImpl<R, PopFront<List>, s + 1>::type;
-    using type =
-        IfElse<R<Front<List>>::value, EL::Prepend1<s, TailList>, TailList>;
-  };
+template<auto f, class TList>
+struct IndicesOfIfFImpl<f, TList, true> {
+  using EList = fast::Enum<TList>;
+  template<class P>
+  struct PredF : Bool_t<f(P::second)> {};
+  using FList = TL::fast::Filter<PredF, EList>;
+  template<class P>
+  using Get = Values::MakeValue<P::first>;
+  using type =
+      fast::ConvertLike<fast::FromTList<TL::fast::Map<Get, FList>, List>,
+                        TList>;
+};
 
-public:
-  using type = IfElse_u<isEmpty<TList>, Type_t<EL::List<int>>,
-                        IndicesOfIfNonEmpty_t<TList, P, start>>;
+template<template<auto> class F, class TList,
+         bool isCorrect = fast::isList<TList>>
+struct IndicesOfIfTImpl {
+  static_assert(fast::isList<TList>,
+                "The second argument of IndicesOf MUST be an element lists!");
+};
+
+template<template<auto> class F, class TList>
+struct IndicesOfIfTImpl<F, TList, true> {
+  using EList = fast::Enum<TList>;
+  template<class P>
+  struct PredF : Bool_t<F<P::second>::value> {};
+  using FList = TL::fast::Filter<PredF, EList>;
+  template<class P>
+  using Get = Values::MakeValue<P::first>;
+  using type =
+      fast::ConvertLike<fast::FromTList<TL::fast::Map<Get, FList>, List>,
+                        TList>;
+};
+
+template<class F, class TList, bool isCorrect = fast::isList<TList>>
+struct IndicesOfIfCImpl {
+  static_assert(fast::isList<TList>,
+                "The second argument of IndicesOf MUST be an element lists!");
+};
+
+template<class F, class TList>
+struct IndicesOfIfCImpl<F, TList, true> {
+  using EList = fast::Enum<TList>;
+  template<class P>
+  struct PredF : Bool_t<F()(P::second)> {};
+  using FList = TL::fast::Filter<PredF, EList>;
+  template<class P>
+  using Get = Values::MakeValue<P::first>;
+  using type =
+      fast::ConvertLike<fast::FromTList<TL::fast::Map<Get, FList>, List>,
+                        TList>;
 };
 } // namespace detail
 
-template<template<class> class P, class TList>
-struct IndicesOfIf_t : detail::IndicesOfIfImpl<P, std::remove_cv_t<TList>> {};
+namespace fast {
+template<auto f, class TList>
+struct IndicesOfIfF_t : detail::IndicesOfIfFImpl<f, TList, true> {};
 
-template<template<class> class P, class TList>
-using IndicesOfIf = typename IndicesOfIf_t<P, TList>::type;
+template<auto f, class TList>
+using IndicesOfIfF = typename IndicesOfIfF_t<f, TList>::type;
 
-template<class WP, class WList>
-struct IndicesOfIf_w : IndicesOfIf_t<WP::template type, typename WList::type> {
+template<class WF, class WList>
+struct IndicesOfIfF_w : IndicesOfIfF_t<WF::value, typename WList::type> {};
+
+template<class WF, class WList>
+using IndicesOfIfF_u = typename IndicesOfIfF_w<WF, WList>::type;
+
+template<template<auto> class F, class TList>
+struct IndicesOfIfT_t : detail::IndicesOfIfTImpl<F, TList, true> {};
+
+template<template<auto> class F, class TList>
+using IndicesOfIfT = typename IndicesOfIfT_t<F, TList>::type;
+
+template<class WF, class WList>
+struct IndicesOfIfT_w
+    : IndicesOfIfT_t<WF::template type, typename WList::type> {};
+
+template<class WF, class WList>
+using IndicesOfIfT_u = typename IndicesOfIfT_w<WF, WList>::type;
+
+template<class F, class TList>
+struct IndicesOfIfC_t : detail::IndicesOfIfCImpl<F, TList, true> {};
+
+template<class F, class TList>
+using IndicesOfIfC = typename IndicesOfIfC_t<F, TList>::type;
+
+template<class WF, class WList>
+struct IndicesOfIfC_w
+    : IndicesOfIfC_t<typename WF::type, typename WList::type> {};
+
+template<class WF, class WList>
+using IndicesOfIfC_u = typename IndicesOfIfC_w<WF, WList>::type;
+} // namespace fast
+
+template<auto f, class TList>
+struct IndicesOfIfF_t : detail::IndicesOfIfFImpl<f, std::remove_cv_t<TList>> {};
+
+template<auto f, class TList>
+using IndicesOfIfF = typename IndicesOfIfF_t<f, TList>::type;
+
+template<class WF, class WList>
+struct IndicesOfIfF_w : IndicesOfIfF_t<WF::value, typename WList::type> {};
+
+template<class WF, class WList>
+using IndicesOfIfF_u = typename IndicesOfIfF_w<WF, WList>::type;
+
+template<template<auto> class F, class TList>
+struct IndicesOfIfT_t : detail::IndicesOfIfTImpl<F, std::remove_cv_t<TList>> {};
+
+template<template<auto> class F, class TList>
+using IndicesOfIfT = typename IndicesOfIfT_t<F, TList>::type;
+
+template<class WF, class WList>
+struct IndicesOfIfT_w
+    : IndicesOfIfT_t<WF::template type, typename WList::type> {};
+
+template<class WF, class WList>
+using IndicesOfIfT_u = typename IndicesOfIfT_w<WF, WList>::type;
+
+template<class F, class TList>
+struct IndicesOfIfC_t : detail::IndicesOfIfCImpl<F, std::remove_cv_t<TList>> {};
+
+template<class F, class TList>
+using IndicesOfIfC = typename IndicesOfIfC_t<F, TList>::type;
+
+template<class WF, class WList>
+struct IndicesOfIfC_w
+    : IndicesOfIfC_t<typename WF::type, typename WList::type> {};
+
+template<class WF, class WList>
+using IndicesOfIfC_u = typename IndicesOfIfC_w<WF, WList>::type;
+//--------------------------------------------------------------------------------
+// IndexOfFirstIf
+//--------------------------------------------------------------------------------
+
+namespace detail {
+
+template<auto f, class TList, bool isCorrect = fast::isList<TList>>
+struct IndexOfFirstIfFImpl;
+
+template<template<auto> class F, class TList,
+         bool isCorrect = fast::isList<TList>>
+struct IndexOfFirstIfTImpl;
+
+template<class F, class TList, bool isCorrect = fast::isList<TList>>
+struct IndexOfFirstIfCImpl;
+} // namespace detail
+
+namespace fast {
+template<auto f, class TList>
+struct IndexOfFirstIfF_t : detail::IndexOfFirstIfFImpl<f, TList, true> {};
+
+template<auto f, class TList>
+constexpr int IndexOfFirstIfF = IndexOfFirstIfF_t<f, TList>::value;
+
+template<class WF, class WList>
+struct IndexOfFirstIfF_w : IndexOfFirstIfF_t<WF::value, typename WList::type> {
 };
 
-template<class WP, class WList>
-using IndicesOfIf_u = typename IndicesOfIf_w<WP, WList>::type;
+template<class WF, class WList>
+constexpr int IndexOfFirstIfF_u = IndexOfFirstIfF_w<WF, WList>::value;
+
+template<template<auto> class F, class TList>
+struct IndexOfFirstIfT_t : detail::IndexOfFirstIfTImpl<F, TList, true> {};
+
+template<template<auto> class F, class TList>
+constexpr int IndexOfFirstIfT = IndexOfFirstIfT_t<F, TList>::value;
+
+template<class WF, class WList>
+struct IndexOfFirstIfT_w
+    : IndexOfFirstIfT_t<WF::template type, typename WList::type> {};
+
+template<class WF, class WList>
+constexpr int IndexOfFirstIfT_u = IndexOfFirstIfT_w<WF, WList>::value;
+
+template<class F, class TList>
+struct IndexOfFirstIfC_t : detail::IndexOfFirstIfCImpl<F, TList, true> {};
+
+template<class F, class TList>
+constexpr int IndexOfFirstIfC = IndexOfFirstIfC_t<F, TList>::value;
+
+template<class WF, class WList>
+struct IndexOfFirstIfC_w
+    : IndexOfFirstIfC_t<typename WF::type, typename WList::type> {};
+
+template<class WF, class WList>
+constexpr int IndexOfFirstIfC_u = IndexOfFirstIfC_w<WF, WList>::value;
+} // namespace fast
+
+template<auto f, class TList>
+struct IndexOfFirstIfF_t
+    : detail::IndexOfFirstIfFImpl<f, std::remove_cv_t<TList>> {};
+
+template<auto f, class TList>
+constexpr int IndexOfFirstIfF = IndexOfFirstIfF_t<f, TList>::value;
+
+template<class WF, class WList>
+struct IndexOfFirstIfF_w : IndexOfFirstIfF_t<WF::value, typename WList::type> {
+};
+
+template<class WF, class WList>
+constexpr int IndexOfFirstIfF_u = IndexOfFirstIfF_w<WF, WList>::value;
+
+template<template<auto> class F, class TList>
+struct IndexOfFirstIfT_t
+    : detail::IndexOfFirstIfTImpl<F, std::remove_cv_t<TList>> {};
+
+template<template<auto> class F, class TList>
+constexpr int IndexOfFirstIfT = IndexOfFirstIfT_t<F, TList>::value;
+
+template<class WF, class WList>
+struct IndexOfFirstIfT_w
+    : IndexOfFirstIfT_t<WF::template type, typename WList::type> {};
+
+template<class WF, class WList>
+constexpr int IndexOfFirstIfT_u = IndexOfFirstIfT_w<WF, WList>::value;
+
+template<class F, class TList>
+struct IndexOfFirstIfC_t
+    : detail::IndexOfFirstIfCImpl<F, std::remove_cv_t<TList>> {};
+
+template<class F, class TList>
+constexpr int IndexOfFirstIfC = IndexOfFirstIfC_t<F, TList>::value;
+
+template<class WF, class WList>
+struct IndexOfFirstIfC_w
+    : IndexOfFirstIfC_t<typename WF::type, typename WList::type> {};
+
+template<class WF, class WList>
+constexpr int IndexOfFirstIfC_u = IndexOfFirstIfC_w<WF, WList>::value;
+
+namespace detail {
+
+template<auto f, class TList, bool isCorrect>
+struct IndexOfFirstIfFImpl {
+  static_assert(fast::isList<TList>,
+                "The second argument of IndexOfFirst MUST be an element list!");
+};
+
+template<auto f, class TList>
+struct IndexOfFirstIfFImpl<f, TList, true> {
+  using Indices = fast::IndicesOfIfF<f, TList>;
+  using value_type = int;
+  static constexpr value_type value =
+      IfElse_v<fast::isEmpty<Indices>, Int_t<-1>, fast::Front_t<Indices>>;
+};
+
+template<template<auto> class F, class TList, bool isCorrect>
+struct IndexOfFirstIfTImpl {
+  static_assert(fast::isList<TList>,
+                "The second argument of IndexOfFirst MUST be an element list!");
+};
+
+template<template<auto> class F, class TList>
+struct IndexOfFirstIfTImpl<F, TList, true> {
+  using Indices = fast::IndicesOfIfT<F, TList>;
+  using value_type = int;
+  static constexpr value_type value =
+      IfElse_v<fast::isEmpty<Indices>, Int_t<-1>, fast::Front_t<Indices>>;
+};
+
+template<class F, class TList, bool isCorrect>
+struct IndexOfFirstIfCImpl {
+  static_assert(fast::isList<TList>,
+                "The second argument of IndexOfFirst MUST be an element list!");
+};
+
+template<class F, class TList>
+struct IndexOfFirstIfCImpl<F, TList, true> {
+  using Indices = fast::IndicesOfIfC<F, TList>;
+  using value_type = int;
+  static constexpr value_type value =
+      IfElse_v<fast::isEmpty<Indices>, Int_t<-1>, fast::Front_t<Indices>>;
+};
+} // namespace detail
+//--------------------------------------------------------------------------------
+// IndexOfLastIf
+//--------------------------------------------------------------------------------
+
+namespace detail {
+
+template<auto f, class TList, bool isCorrect = fast::isList<TList>>
+struct IndexOfLastIfFImpl {
+  static_assert(fast::isList<TList>,
+                "The second argument of IndexOfLast MUST be an element list!");
+};
+
+template<auto f, class TList>
+struct IndexOfLastIfFImpl<f, TList, true> {
+  using Indices = fast::IndicesOfIfF<f, TList>;
+  using value_type = int;
+  static constexpr value_type value =
+      IfElse_v<fast::isEmpty<Indices>, Int_t<-1>, fast::Back_t<Indices>>;
+};
+
+template<template<auto> class F, class TList,
+         bool isCorrect = fast::isList<TList>>
+struct IndexOfLastIfTImpl {
+  static_assert(fast::isList<TList>,
+                "The second argument of IndexOfLast MUST be an element list!");
+};
+
+template<template<auto> class F, class TList>
+struct IndexOfLastIfTImpl<F, TList, true> {
+  using Indices = fast::IndicesOfIfT<F, TList>;
+  using value_type = int;
+  static constexpr value_type value =
+      IfElse_v<fast::isEmpty<Indices>, Int_t<-1>, fast::Back_t<Indices>>;
+};
+
+template<class F, class TList, bool isCorrect = fast::isList<TList>>
+struct IndexOfLastIfCImpl {
+  static_assert(fast::isList<TList>,
+                "The second argument of IndexOfLast MUST be an element list!");
+};
+
+template<class F, class TList>
+struct IndexOfLastIfCImpl<F, TList, true> {
+  using Indices = fast::IndicesOfIfC<F, TList>;
+  using value_type = int;
+  static constexpr value_type value =
+      IfElse_v<fast::isEmpty<Indices>, Int_t<-1>, fast::Back_t<Indices>>;
+};
+} // namespace detail
+
+namespace fast {
+template<auto f, class TList>
+struct IndexOfLastIfF_t : detail::IndexOfLastIfFImpl<f, TList, true> {};
+
+template<auto f, class TList>
+constexpr int IndexOfLastIfF = IndexOfLastIfF_t<f, TList>::value;
+
+template<class WF, class WList>
+struct IndexOfLastIfF_w : IndexOfLastIfF_t<WF::value, typename WList::type> {};
+
+template<class WF, class WList>
+constexpr int IndexOfLastIfF_u = IndexOfLastIfF_w<WF, WList>::value;
+
+template<template<auto> class F, class TList>
+struct IndexOfLastIfT_t : detail::IndexOfLastIfTImpl<F, TList, true> {};
+
+template<template<auto> class F, class TList>
+constexpr int IndexOfLastIfT = IndexOfLastIfT_t<F, TList>::value;
+
+template<class WF, class WList>
+struct IndexOfLastIfT_w
+    : IndexOfLastIfT_t<WF::template type, typename WList::type> {};
+
+template<class WF, class WList>
+constexpr int IndexOfLastIfT_u = IndexOfLastIfT_w<WF, WList>::value;
+
+template<class F, class TList>
+struct IndexOfLastIfC_t : detail::IndexOfLastIfCImpl<F, TList, true> {};
+
+template<class F, class TList>
+constexpr int IndexOfLastIfC = IndexOfLastIfC_t<F, TList>::value;
+
+template<class WF, class WList>
+struct IndexOfLastIfC_w
+    : IndexOfLastIfC_t<typename WF::type, typename WList::type> {};
+
+template<class WF, class WList>
+constexpr int IndexOfLastIfC_u = IndexOfLastIfC_w<WF, WList>::value;
+} // namespace fast
+
+template<auto f, class TList>
+struct IndexOfLastIfF_t
+    : detail::IndexOfLastIfFImpl<f, std::remove_cv_t<TList>> {};
+
+template<auto f, class TList>
+constexpr int IndexOfLastIfF = IndexOfLastIfF_t<f, TList>::value;
+
+template<class WF, class WList>
+struct IndexOfLastIfF_w : IndexOfLastIfF_t<WF::value, typename WList::type> {};
+
+template<class WF, class WList>
+constexpr int IndexOfLastIfF_u = IndexOfLastIfF_w<WF, WList>::value;
+
+template<template<auto> class F, class TList>
+struct IndexOfLastIfT_t
+    : detail::IndexOfLastIfTImpl<F, std::remove_cv_t<TList>> {};
+
+template<template<auto> class F, class TList>
+constexpr int IndexOfLastIfT = IndexOfLastIfT_t<F, TList>::value;
+
+template<class WF, class WList>
+struct IndexOfLastIfT_w
+    : IndexOfLastIfT_t<WF::template type, typename WList::type> {};
+
+template<class WF, class WList>
+constexpr int IndexOfLastIfT_u = IndexOfLastIfT_w<WF, WList>::value;
+
+template<class F, class TList>
+struct IndexOfLastIfC_t
+    : detail::IndexOfLastIfCImpl<F, std::remove_cv_t<TList>> {};
+
+template<class F, class TList>
+constexpr int IndexOfLastIfC = IndexOfLastIfC_t<F, TList>::value;
+
+template<class WF, class WList>
+struct IndexOfLastIfC_w
+    : IndexOfLastIfC_t<typename WF::type, typename WList::type> {};
+
+template<class WF, class WList>
+constexpr int IndexOfLastIfC_u = IndexOfLastIfC_w<WF, WList>::value;
 //--------------------------------------------------------------------------------
 // IndicesOf
 //--------------------------------------------------------------------------------
 
 namespace detail {
 
-template<class TList, class T, int start = 0, bool isCorrect = isList<TList>>
+template<class TList, auto E, bool isCorrect = fast::isList<TList>>
 struct IndicesOfImpl {
-  static_assert(isList<TList>,
-                "The first argument of IndicesOf MUST be a type list!");
+  static_assert(fast::isList<TList>,
+                "The first argument of IndicesOf MUST be an element lists!");
 };
 
-template<class TList, class T, int start>
-struct IndicesOfImpl<TList, T, start, true> {
+template<class TList, auto E>
+struct IndicesOfImpl<TList, E, true> {
+  template<auto x>
+  struct P : Bool_t<x == E> {};
+  using type = fast::IndicesOfIfT<P, TList>;
+};
+} // namespace detail
+
+namespace fast {
+template<class TList, auto E>
+struct IndicesOf_t : detail::IndicesOfImpl<TList, E, true> {};
+
+template<class TList, auto E>
+using IndicesOf = typename IndicesOf_t<TList, E>::type;
+
+template<class WList, class WE>
+struct IndicesOf_w : IndicesOf_t<typename WList::type, WE::value> {};
+
+template<class WList, class WE>
+using IndicesOf_u = typename IndicesOf_w<WList, WE>::type;
+} // namespace fast
+
+template<class TList, auto E>
+struct IndicesOf_t : detail::IndicesOfImpl<std::remove_cv_t<TList>, E> {};
+
+template<class TList, auto E>
+using IndicesOf = typename IndicesOf_t<TList, E>::type;
+
+template<class WList, class WE>
+struct IndicesOf_w : IndicesOf_t<typename WList::type, WE::value> {};
+
+template<class WList, class WE>
+using IndicesOf_u = typename IndicesOf_w<WList, WE>::type;
+//--------------------------------------------------------------------------------
+// IndexOfFirst
+//--------------------------------------------------------------------------------
+
+namespace detail {
+
+template<class TList, auto E, bool isCorrect = fast::isList<TList>>
+struct IndexOfFirstImpl;
+}
+
+namespace fast {
+template<class TList, auto E>
+struct IndexOfFirst_t : detail::IndexOfFirstImpl<TList, E, true> {};
+
+template<class TList, auto E>
+constexpr int IndexOfFirst = IndexOfFirst_t<TList, E>::value;
+
+template<class WList, class WE>
+struct IndexOfFirst_w : IndexOfFirst_t<typename WList::type, WE::value> {};
+
+template<class WList, class WE>
+constexpr int IndexOfFirst_u = IndexOfFirst_w<WList, WE>::value;
+} // namespace fast
+
+template<class TList, auto E>
+struct IndexOfFirst_t : detail::IndexOfFirstImpl<std::remove_cv_t<TList>, E> {};
+
+template<class TList, auto E>
+constexpr int IndexOfFirst = IndexOfFirst_t<TList, E>::value;
+
+template<class WList, class WE>
+struct IndexOfFirst_w : IndexOfFirst_t<typename WList::type, WE::value> {};
+
+template<class WList, class WE>
+constexpr int IndexOfFirst_u = IndexOfFirst_w<WList, WE>::value;
+
+namespace detail {
+
+template<class TList, auto E, bool isCorrect>
+struct IndexOfFirstImpl {
+  static_assert(fast::isList<TList>,
+                "First argument of IndexOfFirst MUST be an element list!");
+};
+
+template<class TList, auto E>
+struct IndexOfFirstImpl<TList, E, true> {
+  using Indices = fast::IndicesOf<TList, E>;
+  using value_type = int;
+  static constexpr value_type value =
+      IfElse_v<fast::isEmpty<Indices>, Int_t<-1>, fast::Front_t<Indices>>;
+};
+} // namespace detail
+//--------------------------------------------------------------------------------
+// IndexOfLast
+//--------------------------------------------------------------------------------
+
+namespace detail {
+
+template<class TList, auto E, bool isCorrect = fast::isList<TList>>
+struct IndexOfLastImpl {
+  static_assert(fast::isList<TList>,
+                "First argument of IndexOfLast MUST be an element list!");
+};
+
+template<class TList, auto E>
+struct IndexOfLastImpl<TList, E, true> {
+  using Indices = fast::IndicesOf<TList, E>;
+  using value_type = int;
+  static constexpr value_type value =
+      IfElse_v<fast::isEmpty<Indices>, Int_t<-1>, fast::Back_t<Indices>>;
+};
+} // namespace detail
+
+namespace fast {
+template<class TList, auto E>
+struct IndexOfLast_t : detail::IndexOfLastImpl<TList, E, true> {};
+
+template<class TList, auto E>
+constexpr int IndexOfLast = IndexOfLast_t<TList, E>::value;
+
+template<class WList, class WE>
+struct IndexOfLast_w : IndexOfLast_t<typename WList::type, WE::value> {};
+
+template<class WList, class WE>
+constexpr int IndexOfLast_u = IndexOfLast_w<WList, WE>::value;
+} // namespace fast
+
+template<class TList, auto E>
+struct IndexOfLast_t : detail::IndexOfLastImpl<std::remove_cv_t<TList>, E> {};
+
+template<class TList, auto E>
+constexpr int IndexOfLast = IndexOfLast_t<TList, E>::value;
+
+template<class WList, class WE>
+struct IndexOfLast_w : IndexOfLast_t<typename WList::type, WE::value> {};
+
+template<class WList, class WE>
+constexpr int IndexOfLast_u = IndexOfLast_w<WList, WE>::value;
+//--------------------------------------------------------------------------------
+// EraseFirst1
+//--------------------------------------------------------------------------------
+
+namespace detail {
+
+template<class TList, auto E, bool isCorrect = fast::isList<TList>>
+struct EraseFirst1Impl;
+}
+
+namespace fast {
+template<class TList, auto E>
+struct EraseFirst1_t : detail::EraseFirst1Impl<TList, E, true> {};
+
+template<class TList, auto E>
+using EraseFirst1 = typename EraseFirst1_t<TList, E>::type;
+
+template<class WList, class WE>
+struct EraseFirst1_w : EraseFirst1_t<typename WList::type, WE::value> {};
+
+template<class WList, class WE>
+using EraseFirst1_u = typename EraseFirst1_w<WList, WE>::type;
+} // namespace fast
+
+template<class TList, auto E>
+struct EraseFirst1_t : detail::EraseFirst1Impl<std::remove_cv_t<TList>, E> {};
+
+template<class TList, auto E>
+using EraseFirst1 = typename EraseFirst1_t<TList, E>::type;
+
+template<class WList, class WE>
+struct EraseFirst1_w : EraseFirst1_t<typename WList::type, WE::value> {};
+
+template<class WList, class WE>
+using EraseFirst1_u = typename EraseFirst1_w<WList, WE>::type;
+
+namespace detail {
+
+template<class TList, auto E, bool isCorrect>
+struct EraseFirst1Impl {
+  static_assert(fast::isList<TList>,
+                "First argument of EraseFirst1 MUST be an element list!");
+};
+
+template<class TList, auto E>
+struct EraseFirst1Impl<TList, E, true> {
+  static constexpr int ind = fast::IndexOfFirst<TList, E>;
+  using Ind = fast::MakeLike<TList, ind>;
+  using type = fast::Cut<TList, Ind>;
+};
+} // namespace detail
+//--------------------------------------------------------------------------------
+// EraseLast1
+//--------------------------------------------------------------------------------
+
+namespace detail {
+
+template<class TList, auto E, bool isCorrect = fast::isList<TList>>
+struct EraseLast1Impl {
+  static_assert(fast::isList<TList>,
+                "First argument of EraseLast1 MUST be an element list!");
+};
+
+template<class TList, auto E>
+struct EraseLast1Impl<TList, E, true> {
+  static constexpr int ind = fast::IndexOfLast<TList, E>;
+  using Ind = fast::MakeLike<TList, ind>;
+  using type = fast::Cut<TList, Ind>;
+};
+} // namespace detail
+
+namespace fast {
+template<class TList, auto E>
+struct EraseLast1_t : detail::EraseLast1Impl<TList, E, true> {};
+
+template<class TList, auto E>
+using EraseLast1 = typename EraseLast1_t<TList, E>::type;
+
+template<class WList, class WE>
+struct EraseLast1_w : EraseLast1_t<typename WList::type, WE::value> {};
+
+template<class WList, class WE>
+using EraseLast1_u = typename EraseLast1_w<WList, WE>::type;
+} // namespace fast
+
+template<class TList, auto E>
+struct EraseLast1_t : detail::EraseLast1Impl<std::remove_cv_t<TList>, E> {};
+
+template<class TList, auto E>
+using EraseLast1 = typename EraseLast1_t<TList, E>::type;
+
+template<class WList, class WE>
+struct EraseLast1_w : EraseLast1_t<typename WList::type, WE::value> {};
+
+template<class WList, class WE>
+using EraseLast1_u = typename EraseLast1_w<WList, WE>::type;
+//--------------------------------------------------------------------------------
+// EraseAll
+//--------------------------------------------------------------------------------
+
+namespace detail {
+
+template<class TList, auto E, bool isCorrect = fast::isList<TList>>
+struct EraseAllImpl {
+  static_assert(fast::isList<TList>,
+                "First argument of EraseAll MUST be an element list!");
+};
+
+template<class TList, auto E>
+struct EraseAllImpl<TList, E, true> {
 private:
-  template<class List, class R, int s>
-  struct IndicesOfNonEmpty_t {
-    using TailList = typename IndicesOfImpl<PopFront<List>, R, s + 1>::type;
-    using type =
-        IfElse<areSame2<Front<List>, R>, EL::Prepend1<s, TailList>, TailList>;
+  struct IsNotE {
+    template<class T>
+    constexpr bool operator()(T x) const {
+      return !equal<E>(x);
+    }
   };
 
 public:
-  using type = IfElse_u<isEmpty<TList>, Type_t<EL::List<int>>,
-                        IndicesOfNonEmpty_t<TList, T, start>>;
+  using type = fast::FilterC<IsNotE, TList>;
 };
 } // namespace detail
 
-template<class TList, class T>
-struct IndicesOf_t : detail::IndicesOfImpl<std::remove_cv_t<TList>, T> {};
+namespace fast {
+template<class TList, auto E>
+struct EraseAll_t : detail::EraseAllImpl<TList, E, true> {};
 
-template<class TList, class T>
-using IndicesOf = typename IndicesOf_t<TList, T>::type;
+template<class TList, auto E>
+using EraseAll = typename EraseAll_t<TList, E>::type;
 
-template<class WList, class WT>
-struct IndicesOf_w : IndicesOf_t<typename WList::type, typename WT::type> {};
+template<class WList, class WE>
+struct EraseAll_w : EraseAll_t<typename WList::type, WE::value> {};
 
-template<class WList, class WT>
-using IndicesOf_u = typename IndicesOf_w<WList, WT>::type;
+template<class WList, class WE>
+using EraseAll_u = typename EraseAll_w<WList, WE>::type;
+} // namespace fast
+
+template<class TList, auto E>
+struct EraseAll_t : detail::EraseAllImpl<std::remove_cv_t<TList>, E> {};
+
+template<class TList, auto E>
+using EraseAll = typename EraseAll_t<TList, E>::type;
+
+template<class WList, class WE>
+struct EraseAll_w : EraseAll_t<typename WList::type, WE::value> {};
+
+template<class WList, class WE>
+using EraseAll_u = typename EraseAll_w<WList, WE>::type;
 //--------------------------------------------------------------------------------
-// Zip
+// EraseFirst
+//--------------------------------------------------------------------------------
+
+namespace detail {
+
+template<class TList, auto E, int amount,
+         bool isCorrect = (fast::isList<TList> && amount >= 0)>
+struct EraseFirstImpl;
+} // namespace detail
+
+namespace fast {
+template<class TList, auto E, int amount>
+struct EraseFirst_t : detail::EraseFirstImpl<TList, E, amount, true> {};
+
+template<class TList, auto E, int amount>
+using EraseFirst = typename EraseFirst_t<TList, E, amount>::type;
+
+template<class WList, class WE, class Wamount>
+struct EraseFirst_w
+    : EraseFirst_t<typename WList::type, WE::value, Wamount::value> {};
+
+template<class WList, class WE, class Wamount>
+using EraseFirst_u = typename EraseFirst_w<WList, WE, Wamount>::type;
+} // namespace fast
+
+template<class TList, auto E, int amount>
+struct EraseFirst_t
+    : detail::EraseFirstImpl<std::remove_cv_t<TList>, E, amount> {};
+
+template<class TList, auto E, int amount>
+using EraseFirst = typename EraseFirst_t<TList, E, amount>::type;
+
+template<class WList, class WE, class Wamount>
+struct EraseFirst_w
+    : EraseFirst_t<typename WList::type, WE::value, Wamount::value> {};
+
+template<class WList, class WE, class Wamount>
+using EraseFirst_u = typename EraseFirst_w<WList, WE, Wamount>::type;
+
+namespace detail {
+
+template<class TList, auto E, int amount, bool isCorrect>
+struct EraseFirstImpl {
+  static_assert(fast::isList<TList>,
+                "First argument of EraseFirst MUST be an element list!");
+  static_assert(
+      amount >= 0,
+      "The amount of deleted elements in EraseFirst MUST be non-negative!");
+};
+
+template<class TList, auto E, int amount>
+struct EraseFirstImpl<TList, E, amount, true> {
+  using IList = fast::IndicesOf<TList, E>;
+  using HIList = fast::Head<IList, amount>;
+  using type = fast::Cut<TList, HIList>;
+};
+} // namespace detail
+
+//--------------------------------------------------------------------------------
+// EraseLast
+//--------------------------------------------------------------------------------
+
+namespace detail {
+
+template<class TList, auto E, int amount,
+         bool isCorrect = (fast::isList<TList> && amount >= 0)>
+struct EraseLastImpl;
+} // namespace detail
+
+namespace fast {
+template<class TList, auto E, int amount>
+struct EraseLast_t : detail::EraseLastImpl<TList, E, amount, true> {};
+
+template<class TList, auto E, int amount>
+using EraseLast = typename EraseLast_t<TList, E, amount>::type;
+
+template<class WList, class WE, class Wamount>
+struct EraseLast_w
+    : EraseLast_t<typename WList::type, WE::value, Wamount::value> {};
+
+template<class WList, class WE, class Wamount>
+using EraseLast_u = typename EraseLast_w<WList, WE, Wamount>::type;
+} // namespace fast
+
+template<class TList, auto E, int amount>
+struct EraseLast_t : detail::EraseLastImpl<std::remove_cv_t<TList>, E, amount> {
+};
+
+template<class TList, auto E, int amount>
+using EraseLast = typename EraseLast_t<TList, E, amount>::type;
+
+template<class WList, class WE, class Wamount>
+struct EraseLast_w
+    : EraseLast_t<typename WList::type, WE::value, Wamount::value> {};
+
+template<class WList, class WE, class Wamount>
+using EraseLast_u = typename EraseLast_w<WList, WE, Wamount>::type;
+
+namespace detail {
+
+template<class TList, auto E, int amount, bool isCorrect>
+struct EraseLastImpl {
+  static_assert(fast::isList<TList>,
+                "First argument of EraseLast MUST be an element list!");
+  static_assert(
+      amount >= 0,
+      "The amount of deleted elements in EraseLast MUST be non-negative!");
+};
+
+template<class TList, auto E, int amount>
+struct EraseLastImpl<TList, E, amount, true> {
+  using IList = fast::IndicesOf<TList, E>;
+  using HIList = fast::Tail<IList, amount>;
+  using type = fast::Cut<TList, HIList>;
+};
+} // namespace detail
+//--------------------------------------------------------------------------------
+// Erase1At
+//--------------------------------------------------------------------------------
+
+namespace detail {
+template<class TList, int ind,
+         bool isCorrect = (fast::isList<TList> && ind >= 0)>
+struct Erase1AtImpl {
+  static_assert(fast::isList<TList>,
+                "The first argument of Erase1At MUST be an element lise!");
+  static_assert(ind >= 0,
+                "The second argument of Erase1At MUST be non-negative!");
+};
+
+template<class TList, int ind>
+struct Erase1AtImpl<TList, ind, true> {
+  using type = fast::Cut<TList, fast::MakeLike<TList, ind>>;
+};
+} // namespace detail
+
+namespace fast {
+template<class TList, int ind>
+struct Erase1At_t : detail::Erase1AtImpl<TList, ind, true> {};
+
+template<class TList, int ind>
+using Erase1At = typename Erase1At_t<TList, ind>::type;
+
+template<class WList, class WInd>
+struct Erase1At_w : Erase1At_t<typename WList::type, WInd::value> {};
+
+template<class WList, class WInd>
+using Erase1At_u = typename Erase1At_w<WList, WInd>::type;
+} // namespace fast
+
+template<class TList, int ind>
+struct Erase1At_t : detail::Erase1AtImpl<std::remove_cv_t<TList>, ind> {};
+
+template<class TList, int ind>
+using Erase1At = typename Erase1At_t<TList, ind>::type;
+
+template<class WList, class WInd>
+struct Erase1At_w : Erase1At_t<typename WList::type, WInd::value> {};
+
+template<class WList, class WInd>
+using Erase1At_u = typename Erase1At_w<WList, WInd>::type;
+//--------------------------------------------------------------------------------
+// NoDuplicates
+//--------------------------------------------------------------------------------
+
+namespace detail {
+
+template<class TList, bool isCorrect = fast::isList<TList>>
+struct NoDuplicatesImpl;
+}
+
+namespace fast {
+template<class TList>
+struct NoDuplicates_t : detail::NoDuplicatesImpl<TList, true> {};
+
+template<class TList>
+using NoDuplicates = typename NoDuplicates_t<TList>::type;
+
+template<class WList>
+struct NoDuplicates_w : NoDuplicates_t<typename WList::type> {};
+
+template<class WList>
+using NoDuplicates_u = typename NoDuplicates_w<WList>::type;
+} // namespace fast
+
+template<class TList>
+struct NoDuplicates_t : detail::NoDuplicatesImpl<std::remove_cv_t<TList>> {};
+
+template<class TList>
+using NoDuplicates = typename NoDuplicates_t<TList>::type;
+
+template<class WList>
+struct NoDuplicates_w : NoDuplicates_t<typename WList::type> {};
+
+template<class WList>
+using NoDuplicates_u = typename NoDuplicates_w<WList>::type;
+
+namespace detail {
+
+template<class TList, bool isCorrect>
+struct NoDuplicatesImpl {
+  static_assert(fast::isList<TList>,
+                "The argument of NoDuplicates MUST be an element list!");
+};
+
+template<class TList>
+struct NoDuplicatesImpl<TList, true> {
+  template<auto E>
+  using ExtraIndOf = fast::PopFront1<fast::IndicesOf<TList, E>>;
+  using ExtraIndPacks = TL::fast::MapFromAL<ExtraIndOf, TList>;
+  using ExtraInds = TL::fast::FoldL0<AL::fast::Merge2, ExtraIndPacks>;
+  using type = fast::Cut<TList, ExtraInds>;
+};
+
+template<template<auto...> class TList>
+struct NoDuplicatesImpl<TList<>, true> {
+  using type = TList<>;
+};
+} // namespace detail
+//--------------------------------------------------------------------------------
+// Diff
+//--------------------------------------------------------------------------------
+
+namespace detail {
+
+template<class TList, class RList>
+struct DiffCheckImpl : Bool_t<false> {};
+
+template<template<auto...> class TList, auto... E1s, auto... E2s>
+struct DiffCheckImpl<TList<E1s...>, TList<E2s...>> : Bool_t<true> {};
+
+template<class TList, class RList>
+constexpr bool DiffCheck = DiffCheckImpl<TList, RList>::value;
+
+template<class TList, class RList, bool isCorrect = DiffCheck<TList, RList>>
+struct DiffImpl;
+} // namespace detail
+
+namespace fast {
+template<class TList, class RList>
+struct Diff_t : detail::DiffImpl<TList, RList, true> {};
+
+template<class TList, class RList>
+using Diff = typename Diff_t<TList, RList>::type;
+
+template<class WList, class WRList>
+struct Diff_w : Diff_t<typename WList::type, typename WRList::type> {};
+
+template<class WList, class WRList>
+using Diff_u = typename Diff_w<WList, WRList>::type;
+} // namespace fast
+
+template<class TList, class RList>
+struct Diff_t
+    : detail::DiffImpl<std::remove_cv_t<TList>, std::remove_cv_t<RList>> {};
+
+template<class TList, class RList>
+using Diff = typename Diff_t<TList, RList>::type;
+
+template<class WList, class WRList>
+struct Diff_w : Diff_t<typename WList::type, typename WRList::type> {};
+
+template<class WList, class WRList>
+using Diff_u = typename Diff_w<WList, WRList>::type;
+
+namespace detail {
+
+template<class TList, class RList, bool isCorrect>
+struct DiffImpl {
+  static_assert(fast::isList<TList>,
+                "The first argument of Diff MUST be an element list!");
+  static_assert(fast::isList<RList>,
+                "The second argument of Diff MUST be an element list!");
+  static_assert(Imply_u<And_w<fast::isList_t<TList>, fast::isList_t<RList>>,
+                        fast::areSame2Lists_t<TList, RList>>,
+                "The arguments in Diff MUST be the same element lists!");
+};
+
+template<class TList, class RList>
+struct DiffImpl<TList, RList, true> {
+  using ListT = TL::fast::FromAList<TList, TL::List>;
+  using ListR = TL::fast::FromAList<RList, TL::List>;
+  using ListD = TL::fast::Diff<ListT, ListR>;
+  using type = fast::ConvertLike<fast::FromTList<ListD, List>, TList>;
+};
+} // namespace detail
+//--------------------------------------------------------------------------------
+// Intersect
+//--------------------------------------------------------------------------------
+
+// TO DO
+// with multiplicity
+
+//--------------------------------------------------------------------------------
+// ReplaceAt
+//--------------------------------------------------------------------------------
+
+namespace detail {
+template<class TList, class IList, auto E,
+         bool isCorrect = CutCheck<TList, IList>>
+struct ReplaceAtImpl;
+}
+
+namespace fast {
+template<class TList, class IList, auto E>
+struct ReplaceAt_t : detail::ReplaceAtImpl<TList, IList, E, true> {};
+
+template<class TList, class IList, auto E>
+using ReplaceAt = typename ReplaceAt_t<TList, IList, E>::type;
+
+template<class WList, class WIList, class WE>
+struct ReplaceAt_w
+    : ReplaceAt_t<typename WList::type, typename WIList::type, WE::value> {};
+
+template<class WList, class WIList, class WE>
+using ReplaceAt_u = typename ReplaceAt_w<WList, WIList, WE>::type;
+} // namespace fast
+
+template<class TList, class IList, auto E>
+struct ReplaceAt_t : detail::ReplaceAtImpl<std::remove_cv_t<TList>,
+                                           std::remove_cv_t<IList>, E> {};
+
+template<class TList, class IList, auto E>
+using ReplaceAt = typename ReplaceAt_t<TList, IList, E>::type;
+
+template<class WList, class WIList, class WE>
+struct ReplaceAt_w
+    : ReplaceAt_t<typename WList::type, typename WIList::type, WE::value> {};
+
+template<class WList, class WIList, class WE>
+using ReplaceAt_u = typename ReplaceAt_w<WList, WIList, WE>::type;
+
+namespace detail {
+
+template<class TList, class IList, auto E, bool isCorrect>
+struct ReplaceAtImpl {
+  static_assert(fast::isList<TList>,
+                "The first artument of ReplaceAt MUST be an element list!");
+  static_assert(
+      fast::isList<IList>,
+      "The second artument of ReplaceAt MUST be an element list of integers!");
+  static_assert(Imply_u<fast::isList_t<IList>, fast::ifAllT_t<IsInt, IList>>,
+                "The type of indices MUST be int!");
+  using type = void;
+};
+
+template<class TList, class IList, auto E>
+struct ReplaceAtImpl<TList, IList, E, true> {
+  using EList = fast::Enum<TList>;
+  template<class Pair>
+  struct Replacer_t {
+    static constexpr int ind = Pair::first;
+    static constexpr auto X = Pair::second;
+    static constexpr auto value = (fast::Contains<IList, ind> ? E : X);
+    using value_type = std::remove_cv_t<decltype(value)>;
+  };
+  template<class Pair>
+  using Replacer = Values::MakeValue<Replacer_t<Pair>::value>;
+  using type =
+      fast::ConvertLike<fast::FromTList<TL::fast::Map<Replacer, EList>, List>,
+                        TList>;
+};
+} // namespace detail
+//--------------------------------------------------------------------------------
+// ReplaceFirst1
+//--------------------------------------------------------------------------------
+
+// TO DO
+
+//--------------------------------------------------------------------------------
+// ReplaceLast1
+//--------------------------------------------------------------------------------
+
+// TO DO
+
+//--------------------------------------------------------------------------------
+// ReplaceFirst
+//--------------------------------------------------------------------------------
+
+namespace detail {
+
+template<class TList, auto E, auto N, bool isCorrect = fast::isList<TList>>
+struct ReplaceFirstImpl;
+}
+
+namespace fast {
+template<class TList, auto E, auto N>
+struct ReplaceFirst_t : detail::ReplaceFirstImpl<TList, E, N, true> {};
+
+template<class TList, auto E, auto N>
+using ReplaceFirst = typename ReplaceFirst_t<TList, E, N>::type;
+
+template<class WList, class WE, class WN>
+struct ReplaceFirst_w
+    : ReplaceFirst_t<typename WList::type, WE::value, WN::value> {};
+
+template<class WList, class WE, class WN>
+using ReplaceFirst_u = typename ReplaceFirst_w<WList, WE, WN>::type;
+} // namespace fast
+
+template<class TList, auto E, auto N>
+struct ReplaceFirst_t
+    : detail::ReplaceFirstImpl<std::remove_cv_t<TList>, E, N> {};
+
+template<class TList, auto E, auto N>
+using ReplaceFirst = typename ReplaceFirst_t<TList, E, N>::type;
+
+template<class WList, class WE, class WN>
+struct ReplaceFirst_w
+    : ReplaceFirst_t<typename WList::type, WE::value, WN::value> {};
+
+template<class WList, class WE, class WN>
+using ReplaceFirst_u = typename ReplaceFirst_w<WList, WE, WN>::type;
+
+namespace detail {
+
+template<class TList, auto E, auto N, bool isCorrect>
+struct ReplaceFirstImpl {
+  static_assert(fast::isList<TList>,
+                "The first argument of ReplaceFirst MUST be an element list!");
+};
+
+template<class TList, auto E, auto N>
+struct ReplaceFirstImpl<TList, E, N, true> {
+  static constexpr int ind = fast::IndexOfFirst<TList, E>;
+  using IList = fast::MakeLike<TList, ind>;
+  using type = fast::ReplaceAt<TList, IList, N>;
+};
+} // namespace detail
+//--------------------------------------------------------------------------------
+// ReplaceLast
+//--------------------------------------------------------------------------------
+
+namespace detail {
+
+template<class TList, auto E, auto N, bool isCorrect = fast::isList<TList>>
+struct ReplaceLastImpl {
+  static_assert(fast::isList<TList>,
+                "The first argument of ReplaceLast MUST be an element list!");
+};
+
+template<class TList, auto E, auto N>
+struct ReplaceLastImpl<TList, E, N, true> {
+  static constexpr int ind = fast::IndexOfLast<TList, E>;
+  using IList = fast::MakeLike<TList, ind>;
+  using type = fast::ReplaceAt<TList, IList, N>;
+};
+
+} // namespace detail
+
+namespace fast {
+template<class TList, auto E, auto N>
+struct ReplaceLast_t : detail::ReplaceLastImpl<TList, E, N, true> {};
+
+template<class TList, auto E, auto N>
+using ReplaceLast = typename ReplaceLast_t<TList, E, N>::type;
+
+template<class WList, class WE, class WN>
+struct ReplaceLast_w
+    : ReplaceLast_t<typename WList::type, WE::value, WN::value> {};
+
+template<class WList, class WE, class WN>
+using ReplaceLast_u = typename ReplaceLast_w<WList, WE, WN>::type;
+} // namespace fast
+
+template<class TList, auto E, auto N>
+struct ReplaceLast_t : detail::ReplaceLastImpl<std::remove_cv_t<TList>, E, N> {
+};
+
+template<class TList, auto E, auto N>
+using ReplaceLast = typename ReplaceLast_t<TList, E, N>::type;
+
+template<class WList, class WE, class WN>
+struct ReplaceLast_w
+    : ReplaceLast_t<typename WList::type, WE::value, WN::value> {};
+
+template<class WList, class WE, class WN>
+using ReplaceLast_u = typename ReplaceLast_w<WList, WE, WN>::type;
+//--------------------------------------------------------------------------------
+// ReplaceAll
+//--------------------------------------------------------------------------------
+
+namespace detail {
+
+template<class TList, auto E, auto N, bool isCorrect = fast::isList<TList>>
+struct ReplaceAllImpl {
+  static_assert(fast::isList<TList>,
+                "The first argument of ReplaceAll MUST be an element list!");
+};
+
+template<class TList, auto E, auto N>
+struct ReplaceAllImpl<TList, E, N, true> {
+private:
+  template<auto x>
+  struct ReplaceEToN {
+    static constexpr auto value = (Equal<x, E> ? N : x);
+    using value_type = Values::TypeOf<value>;
+  };
+
+public:
+  using type = fast::MapT<ReplaceEToN, TList>;
+};
+} // namespace detail
+
+namespace fast {
+template<class TList, auto E, auto N>
+struct ReplaceAll_t : detail::ReplaceAllImpl<TList, E, N, true> {};
+
+template<class TList, auto E, auto N>
+using ReplaceAll = typename ReplaceAll_t<TList, E, N>::type;
+
+template<class WList, class WE, class WN>
+struct ReplaceAll_w : ReplaceAll_t<typename WList::type, WE::value, WN::value> {
+};
+
+template<class WList, class WE, class WN>
+using ReplaceAll_u = typename ReplaceAll_w<WList, WE, WN>::type;
+} // namespace fast
+
+template<class TList, auto E, auto N>
+struct ReplaceAll_t : detail::ReplaceAllImpl<std::remove_cv_t<TList>, E, N> {};
+
+template<class TList, auto E, auto N>
+using ReplaceAll = typename ReplaceAll_t<TList, E, N>::type;
+
+template<class WList, class WE, class WN>
+struct ReplaceAll_w : ReplaceAll_t<typename WList::type, WE::value, WN::value> {
+};
+
+template<class WList, class WE, class WN>
+using ReplaceAll_u = typename ReplaceAll_w<WList, WE, WN>::type;
+//--------------------------------------------------------------------------------
+// Sort  /// This is not a good thing
+//--------------------------------------------------------------------------------
+
+namespace detail {
+
+template<auto P, class TList, bool isCorrect = fast::isList<TList>>
+struct SortFImpl;
+
+template<template<auto, auto> class P, class TList,
+         bool isCorrect = fast::isList<TList>>
+struct SortTImpl;
+
+template<class P, class TList, bool isCorrect = fast::isList<TList>>
+struct SortCImpl;
+} // namespace detail
+
+namespace fast {
+template<auto P, class TList>
+struct SortF_t : detail::SortFImpl<P, TList, true> {};
+
+template<auto P, class TList>
+using SortF = typename SortF_t<P, TList>::type;
+
+template<class WP, class WList>
+struct SortF_w : SortF_t<WP::value, typename WList::type> {};
+
+template<class WP, class WList>
+using SortF_u = typename SortF_w<WP, WList>::type;
+
+template<template<auto, auto> class P, class TList>
+struct SortT_t : detail::SortTImpl<P, TList, true> {};
+
+template<template<auto, auto> class P, class TList>
+using SortT = typename SortT_t<P, TList>::type;
+
+template<class WP, class WList>
+struct SortT_w : SortT_t<WP::template type, typename WList::type> {};
+
+template<class WP, class WList>
+using SortT_u = typename SortT_w<WP, WList>::type;
+
+template<class P, class TList>
+struct SortC_t : detail::SortCImpl<P, TList, true> {};
+
+template<class P, class TList>
+using SortC = typename SortC_t<P, TList>::type;
+
+template<class WP, class WList>
+struct SortC_w : SortC_t<typename WP::type, typename WList::type> {};
+
+template<class WP, class WList>
+using SortC_u = typename SortC_w<WP, WList>::type;
+} // namespace fast
+
+template<auto P, class TList>
+struct SortF_t : detail::SortFImpl<P, std::remove_cv_t<TList>> {};
+
+template<auto P, class TList>
+using SortF = typename SortF_t<P, TList>::type;
+
+template<class WP, class WList>
+struct SortF_w : SortF_t<WP::value, typename WList::type> {};
+
+template<class WP, class WList>
+using SortF_u = typename SortF_w<WP, WList>::type;
+
+template<template<auto, auto> class P, class TList>
+struct SortT_t : detail::SortTImpl<P, std::remove_cv_t<TList>> {};
+
+template<template<auto, auto> class P, class TList>
+using SortT = typename SortT_t<P, TList>::type;
+
+template<class WP, class WList>
+struct SortT_w : SortT_t<WP::template type, typename WList::type> {};
+
+template<class WP, class WList>
+using SortT_u = typename SortT_w<WP, WList>::type;
+
+template<class P, class TList>
+struct SortC_t : detail::SortCImpl<P, std::remove_cv_t<TList>> {};
+
+template<class P, class TList>
+using SortC = typename SortC_t<P, TList>::type;
+
+template<class WP, class WList>
+struct SortC_w : SortC_t<typename WP::type, typename WList::type> {};
+
+template<class WP, class WList>
+using SortC_u = typename SortC_w<WP, WList>::type;
+
+namespace detail {
+
+template<auto P, class TList, auto E>
+struct RankFImpl {};
+
+template<auto P, template<auto...> class TList, auto... Es, auto E>
+struct RankFImpl<P, TList<Es...>, E> : Int_t<(0 + ... + (P(Es, E) ? 1 : 0))> {};
+
+template<auto P, class TList, auto E>
+constexpr int RankF = RankFImpl<P, TList, E>::value;
+
+template<template<auto, auto> class P, class TList, auto E>
+struct RankTImpl {};
+
+template<template<auto, auto> class P, template<auto...> class TList,
+         auto... Es, auto E>
+struct RankTImpl<P, TList<Es...>, E>
+    : Int_t<(0 + ... + (P<Es, E>::value ? 1 : 0))> {};
+
+template<template<auto, auto> class P, class TList, auto E>
+constexpr int RankT = RankTImpl<P, TList, E>::value;
+
+template<class P, class TList, auto E>
+struct RankCImpl {};
+
+template<class P, template<auto...> class TList, auto... Es, auto E>
+struct RankCImpl<P, TList<Es...>, E> : Int_t<(0 + ... + (P()(Es, E) ? 1 : 0))> {
+};
+
+template<class P, class TList, auto E>
+constexpr int RankC = RankCImpl<P, TList, E>::value;
+
+template<class TList, class RList, class IList>
+struct SortImplHelper {};
+
+template<class TList, class RList, template<auto...> class IList, int... inds>
+struct SortImplHelper<TList, RList, IList<inds...>> {
+  using RTList = fast::ZipSame<RList, TList>;
+  using D = DerivedFrom<RTList>;
+
+  template<int index>
+  struct GetValue {
+    template<int ind, auto v>
+    static constexpr auto get(EL::Pair<ind, v>) noexcept {
+      return v;
+    }
+    static constexpr auto value = get<index>(D{});
+    using value_type = std::remove_cv_t<decltype(value)>;
+  };
+  using type = fast::MakeLike<TList, GetValue<inds>::value...>;
+};
+
+template<auto P, class TList, bool isCorrect>
+struct SortFImpl {
+  static_assert(fast::isList<TList>,
+                "The second argument of Sort MUST be an element list!");
+};
+
+template<auto P, class TList>
+struct SortFImpl<P, TList, true> {
+  template<auto v>
+  using GetRank = Values::MakeValue<RankF<P, TList, v>>;
+  using RList = fast::MapT<GetRank, TList>;
+  using IList = fast::MakeList0<int, fast::Size<TList>>;
+  using type = typename SortImplHelper<TList, RList, IList>::type;
+};
+
+template<template<auto, auto> class P, class TList, bool isCorrect>
+struct SortTImpl {
+  static_assert(fast::isList<TList>,
+                "The second argument of Sort MUST be an element list!");
+};
+
+template<template<auto, auto> class P, class TList>
+struct SortTImpl<P, TList, true> {
+  template<auto v>
+  using GetRank = Values::MakeValue<RankT<P, TList, v>>;
+  using RList = fast::MapT<GetRank, TList>;
+  using IList = fast::MakeList0<int, fast::Size<TList>>;
+  using type = typename SortImplHelper<TList, RList, IList>::type;
+};
+
+template<class P, class TList, bool isCorrect>
+struct SortCImpl {
+  static_assert(fast::isList<TList>,
+                "The second argument of Sort MUST be an element list!");
+};
+
+template<class P, class TList>
+struct SortCImpl<P, TList, true> {
+  template<auto v>
+  using GetRank = Values::MakeValue<RankC<P, TList, v>>;
+  using RList = fast::MapT<GetRank, TList>;
+  using IList = fast::MakeList0<int, fast::Size<TList>>;
+  using type = typename SortImplHelper<TList, RList, IList>::type;
+};
+} // namespace detail
+//--------------------------------------------------------------------------------
+// Join
+//--------------------------------------------------------------------------------
+
+namespace detail {
+
+template<class TList>
+struct JoinCheck_t {
+  using IsList = TL::fast::isNonEmptyList_t<TList>;
+  using AreElementsLists = TL::fast::ifAll_t<fast::isList_t, TList>;
+  // template<class T>
+  // using isLikeMainList = areSame2Lists_t<T, TList>;
+  // using AreAllListsSame = ifAll_t<isLikeMainList, TList>;
+  using IsCorrect = And_w<IsList, AreElementsLists>;
+  using value_type = bool;
+  static constexpr value_type value = IsCorrect::value;
+};
+
+template<class TList>
+constexpr bool JoinCheck = JoinCheck_t<TList>::value;
+
+template<class TList, bool isCorrect = JoinCheck<TList>>
+struct JoinImpl {
+  static_assert(TL::fast::isNonEmptyList<TList>,
+                "The argument of Join MUST be a non empty type list!");
+  static_assert(Imply_u<TL::fast::isList_t<TList>,
+                        TL::fast::ifAll_t<fast::isList_t, TList>>,
+                "The argument of Join MUST be element lists!");
+  // static_assert(Imply_u<And_w<isList_t<TList>, ifAll_t<isList_t, TList>>,
+  //                       typename JoinCheck_t<TList>::AreAllListsSame>,
+  //               "The elements of the argument of Join MUST be type lists of "
+  //               "the same type as the argument of Join!");
+};
+
+template<class TList>
+struct JoinImpl<TList, true> {
+  using type = TL::fast::FoldL0<fast::Merge2, TList>;
+};
+} // namespace detail
+
+namespace fast {
+template<class TList>
+struct Join_t : detail::JoinImpl<TList, true> {};
+
+template<class TList>
+using Join = typename Join_t<TList>::type;
+
+template<class WList>
+struct Join_w : Join_t<typename WList::type> {};
+
+template<class WList>
+using Join_u = typename Join_w<WList>::type;
+} // namespace fast
+
+template<class TList>
+struct Join_t : detail::JoinImpl<std::remove_cv_t<TList>> {};
+
+template<class TList>
+using Join = typename Join_t<TList>::type;
+
+template<class WList>
+struct Join_w : Join_t<typename WList::type> {};
+
+template<class WList>
+using Join_u = typename Join_w<WList>::type;
+//--------------------------------------------------------------------------------
+// PowerSet
+//--------------------------------------------------------------------------------
+
+namespace detail {
+
+template<class TList, bool isCorrect = fast::isList<TList>>
+struct PowerSetImpl;
+} // namespace detail
+
+namespace fast {
+template<class TList>
+struct PowerSet_t : detail::PowerSetImpl<TList, true> {};
+
+template<class TList>
+using PowerSet = typename PowerSet_t<TList>::type;
+
+template<class WList>
+struct PowerSet_w : PowerSet_t<typename WList::type> {};
+
+template<class WList>
+using PowerSet_u = typename PowerSet_w<WList>::type;
+} // namespace fast
+
+template<class TList>
+struct PowerSet_t : detail::PowerSetImpl<std::remove_cv_t<TList>> {};
+
+template<class TList>
+using PowerSet = typename PowerSet_t<TList>::type;
+
+template<class WList>
+struct PowerSet_w : PowerSet_t<typename WList::type> {};
+
+template<class WList>
+using PowerSet_u = typename PowerSet_w<WList>::type;
+
+namespace detail {
+template<class TList, bool isCorrect>
+struct PowerSetImpl {
+  static_assert(fast::isList<TList>,
+                "The argument of PowerSet MUST be an element list!");
+};
+
+template<class TList, size_t mask, unsigned char bit>
+using ExtractElement = IfElse<((mask >> bit) & 1) != 0,
+                              fast::MakeLike<TList, fast::At<TList, int(bit)>>,
+                              fast::EmptyLike<TList>>;
+
+template<class TList>
+struct PowerSetImpl<TList, true> {
+  static constexpr size_t Total = 1ull << fast::Size<TList>;
+  using MaskList = fast::MakeList0<size_t, Total>;
+  using BitList = fast::MakeList0<unsigned char, fast::Size<TList>>;
+  template<size_t mask>
+  struct Bind {
+    template<unsigned char bit>
+    using GetElem = ExtractElement<TList, mask, bit>;
+    using SubSet = fast::Join<TL::fast::MapFromAL<GetElem, BitList>>;
+  };
+  template<size_t mask>
+  using SubSet = typename Bind<mask>::SubSet;
+  using type = TL::fast::MapFromAL<SubSet, MaskList>;
+};
+
+template<template<auto...> class TList>
+struct PowerSetImpl<TList<>, true> {
+  using type = TL::List<TList<>>;
+};
+} // namespace detail
+//--------------------------------------------------------------------------------
+// PairSet
+//--------------------------------------------------------------------------------
+
+namespace detail {
+
+template<class TList, bool isCorrect = fast::isList<TList>>
+struct PairSetImpl;
+}
+
+namespace fast {
+template<class TList>
+struct PairSet_t : detail::PairSetImpl<TList, true> {};
+
+template<class TList>
+using PairSet = typename PairSet_t<TList>::type;
+
+template<class WList>
+struct PairSet_w : PairSet_t<typename WList::type> {};
+
+template<class WList>
+using PairSet_u = typename PairSet_w<WList>::type;
+
+} // namespace fast
+
+template<class TList>
+struct PairSet_t : detail::PairSetImpl<std::remove_cv_t<TList>> {};
+
+template<class TList>
+using PairSet = typename PairSet_t<TList>::type;
+
+template<class WList>
+struct PairSet_w : PairSet_t<typename WList::type> {};
+
+template<class WList>
+using PairSet_u = typename PairSet_w<WList>::type;
+
+namespace detail {
+
+template<class TList, bool isCorrect>
+struct PairSetImpl {
+  static_assert(fast::isList<TList>,
+                "The argument of PairSet MUST be an element list!");
+};
+
+template<class TList>
+struct PairSetImpl<TList, true> {
+private:
+  template<auto x>
+  struct Bind {
+    template<auto y>
+    using PairWithT = fast::MakeLike<TList, x, y>;
+    using type = TL::fast::MapFromAL<PairWithT, TList>;
+  };
+  template<auto x>
+  using AllPairsWith = typename Bind<x>::type;
+
+public:
+  using type = TL::fast::Join<TL::fast::MapFromAL<AllPairsWith, TList>>;
+};
+
+template<template<auto...> class TList>
+struct PairSetImpl<TList<>, true> {
+  using type = TL::List<>;
+};
+} // namespace detail
+//--------------------------------------------------------------------------------
+// SymPairSet
+//--------------------------------------------------------------------------------
+
+namespace detail {
+
+template<class TList, bool isCorrect = fast::isList<TList>>
+struct SymPairSetImpl;
+}
+
+namespace fast {
+template<class TList>
+struct SymPairSet_t : detail::SymPairSetImpl<TList, true> {};
+
+template<class TList>
+using SymPairSet = typename SymPairSet_t<TList>::type;
+
+template<class WList>
+struct SymPairSet_w : SymPairSet_t<typename WList::type> {};
+
+template<class WList>
+using SymPairSet_u = typename SymPairSet_w<WList>::type;
+} // namespace fast
+
+template<class TList>
+struct SymPairSet_t : detail::SymPairSetImpl<std::remove_cv_t<TList>> {};
+
+template<class TList>
+using SymPairSet = typename SymPairSet_t<TList>::type;
+
+template<class WList>
+struct SymPairSet_w : SymPairSet_t<typename WList::type> {};
+
+template<class WList>
+using SymPairSet_u = typename SymPairSet_w<WList>::type;
+
+namespace detail {
+
+template<class TList, bool isCorrect>
+struct SymPairSetImpl {
+  static_assert(fast::isList<TList>,
+                "The argument of SymPairSet MUST be an element list!");
+};
+
+template<class TList>
+struct SymPairSetImpl<TList, true> {
+  template<int x>
+  struct Bind {
+    using Ends = fast::MakeList<int, x, fast::Size<TList>>;
+    template<int y>
+    using GetPair = fast::MakeLike<TList, x, y>;
+    using type = TL::fast::MapFromAL<GetPair, Ends>;
+  };
+  template<int x>
+  using AllPairsOf = typename Bind<x>::type;
+  using AllPairs = TL::fast::Join<
+      TL::fast::MapFromAL<AllPairsOf, fast::MakeList0<int, fast::Size<TList>>>>;
+  template<class P>
+  using GetPair = fast::MakeLike<TList, fast::At<TList, fast::At<P, 0>>,
+                                 fast::At<TList, fast::At<P, 1>>>;
+  using type = TL::fast::Map<GetPair, AllPairs>;
+};
+
+template<template<auto...> class TList>
+struct SymPairSetImpl<TList<>, true> {
+  using type = TL::List<>;
+};
+} // namespace detail
+//--------------------------------------------------------------------------------
+// CProd2
+//--------------------------------------------------------------------------------
+
+namespace detail {
+
+template<class List1, class List2>
+struct CProd2CheckImpl : And_w<fast::isList_t<List1>, fast::isList_t<List2>,
+                               fast::areSame2Lists_t<List1, List2>> {};
+
+template<class List1, class List2>
+constexpr bool CProd2Check = CProd2CheckImpl<List1, List2>::value;
+
+template<class List1, class List2, bool isCorrect = CProd2Check<List1, List2>>
+struct CProd2Impl {
+  static_assert(fast::isList<List1>,
+                "The first argument of CProd2 MUST be an element list!");
+  static_assert(fast::isList<List2>,
+                "The second argument of CProd2 MUST be an element list!");
+  static_assert(
+      Imply_u<And_w<fast::isList_t<List1>, fast::isList_t<List2>>,
+              fast::areSame2Lists_t<List1, List2>>,
+      "The arguments of CProd2 MUST be element lists of the same kind!");
+  using type = void;
+};
+
+template<class List1, class List2>
+struct CProd2Impl<List1, List2, true> {
+  static constexpr int size1 = fast::Size<List1>;
+  static constexpr int size2 = fast::Size<List2>;
+  static constexpr int total = size1 * size2;
+  using IndList = fast::MakeList0<int, total>;
+  template<int index>
+  using MakePair = MakeLike<List1, fast::At<List1, index / size2>,
+                            fast::At<List2, index % size2>>;
+  using type = TL::fast::MapFromAL<MakePair, IndList>;
+};
+} // namespace detail
+
+namespace fast {
+template<class List1, class List2>
+struct CProd2_t : detail::CProd2Impl<List1, List2, true> {};
+
+template<class List1, class List2>
+using CProd2 = typename CProd2_t<List1, List2>::type;
+
+template<class WList1, class WList2>
+struct CProd2_w : CProd2_t<typename WList1::type, typename WList2::type> {};
+
+template<class WList1, class WList2>
+using CProd2_u = typename CProd2_w<WList1, WList2>::type;
+} // namespace fast
+
+template<class List1, class List2>
+struct CProd2_t
+    : detail::CProd2Impl<std::remove_cv_t<List1>, std::remove_cv_t<List2>> {};
+
+template<class List1, class List2>
+using CProd2 = typename CProd2_t<List1, List2>::type;
+
+template<class WList1, class WList2>
+struct CProd2_w : CProd2_t<typename WList1::type, typename WList2::type> {};
+
+template<class WList1, class WList2>
+using CProd2_u = typename CProd2_w<WList1, WList2>::type;
+//--------------------------------------------------------------------------------
+// CProd
+//--------------------------------------------------------------------------------
+
+namespace detail {
+template<class... TLists>
+struct CProdImplCheck {
+  using AreLists = Values::Bool_t<(true && ... && fast::isList<TLists>)>;
+  using value_type = bool;
+  static constexpr value_type value =
+      Logic::And_u<AreLists, fast::areSameLists_t<TLists...>>;
+};
+
+template<class... TLists>
+constexpr bool CProdCheck = CProdImplCheck<std::remove_cv_t<TLists>...>::value;
+
+template<bool isCorrect, class... TLists>
+struct CProdImpl {
+  static_assert((true && ... && fast::isList<TLists>),
+                "The arguments of CProd MUST be element lists!");
+  static_assert(
+      Logic::Imply_u<Values::Bool_t<(true && ... && fast::isList<TLists>)>,
+                     fast::areSameLists_t<TLists...>>,
+      "The arguments of CProd MUST be element lists of the same kind!");
+  using type = void;
+};
+
+template<class TList, class... TLists>
+struct CProdImpl<true, TList, TLists...> {
+  template<auto... Es>
+  using CList = fast::ListTemplate_t<TList>::template type<Es...>;
+  template<auto E>
+  using AppList = CList<E>;
+  template<class List>
+  using Split = TL::fast::MapFromAL<AppList, List>;
+  template<class List1, class List2>
+  using Op = TL::fast::Map<fast::Join, TL::fast::CProd2<List1, Split<List2>>>;
+  using Bind = BindBinOp<Op>;
+  template<class T>
+  static constexpr auto comb_t = Bind::template comb_t<T>;
+  static constexpr auto res = (comb_t<Split<TList>> + ... + comb_t<TLists>);
+  using WR = std::remove_cv_t<decltype(res)>;
+  using R = typename WR::type;
+  using type = R;
+};
+
+// I do not know if this is right definition.
+// Probably CProduct of one set must consists of 1-tuples and not of elements
+// It may break consistency and case of one set will be special all the time
+// template<class TList>
+// struct CProdImpl<true, TList> {
+//   using type = TList;
+// };
+
+template<>
+struct CProdImpl<true> {
+  using type = TL::List<>;
+};
+} // namespace detail
+
+namespace fast {
+template<class... TLists>
+struct CProd_t : detail::CProdImpl<true, TLists...> {};
+
+template<class... TLists>
+using CProd = typename CProd_t<TLists...>::type;
+
+template<class... WLists>
+struct CProd_w : CProd_t<typename WLists::type...> {};
+
+template<class... WLists>
+using CProd_u = typename CProd_w<WLists...>::type;
+} // namespace fast
+
+template<class... TLists>
+struct CProd_t : detail::CProdImpl<detail::CProdCheck<TLists...>,
+                                   std::remove_cv_t<TLists>...> {};
+
+template<class... TLists>
+using CProd = typename CProd_t<TLists...>::type;
+
+template<class... WLists>
+struct CProd_w : CProd_t<typename WLists::type...> {};
+
+template<class... WLists>
+using CProd_u = typename CProd_w<WLists...>::type;
+} // namespace AL
+
+namespace TL {
+//--------------------------------------------------------------------------------
+// Intersect
 //--------------------------------------------------------------------------------
 
 namespace detail {
 
 template<class TList1, class TList2>
-struct ZipCheck_t : And_w<isList_t<TList1>, isList_t<TList2>,
-                          areSame2Lists_t<TList1, TList2>> {};
-
-template<class TList1, class TList2>
-constexpr bool ZipCheck = ZipCheck_t<TList1, TList2>::value;
-
-template<class TList1, class TList2>
-struct ZipSameImpl {
-  static_assert(isList<TList1>, "Internal error of Zip!");
-  static_assert(isList<TList2>, "Internal error of Zip!");
-  static_assert(areSame2Lists<TList1, TList2>, "Internal error of Zip!");
-  static_assert(Imply_u<And_w<isList_t<TList1>, isList_t<TList2>>,
-                        isEqual_w<Size_t<TList1>, Size_t<TList2>>>,
-                "Internal error of Zip!");
-};
-
-template<template<class...> class TList, class... T1s, class... T2s>
-struct ZipSameImpl<TList<T1s...>, TList<T2s...>> {
-  using type = TList<TList<T1s, T2s>...>;
+struct Intersect2Check_t {
+  using value_type = bool;
+  static constexpr value_type value =
+      And_u<fast::isList_t<TList1>, fast::isList_t<TList2>,
+            fast::areSame2Lists_t<TList1, TList2>>;
 };
 
 template<class TList1, class TList2>
-using ZipSame = typename ZipSameImpl<TList1, TList2>::type;
+constexpr bool Intersect2Check = Intersect2Check_t<TList1, TList2>::value;
 
-template<class TList1, class TList2, bool isCorrect = ZipCheck<TList1, TList2>>
-struct ZipImpl {
-  static_assert(isList<TList1>,
-                "The first argument of Zip MUST be an type list!");
-  static_assert(isList<TList2>,
-                "The second argument of Zip MUST be an type list!");
-  static_assert(Imply_u<And_w<isList_t<TList1>, isList_t<TList2>>,
-                        areSame2Lists_t<TList1, TList2>>,
-                "The first and second artuments of Zip MUST be type lists "
-                "of the same type!");
+template<class TList1, class TList2,
+         bool isCorrect = Intersect2Check<TList1, TList2>>
+struct Intersect2Impl {
+  static_assert(fast::isList<TList1>,
+                "The first argument of Intersect2 MUST be a type list!");
+  static_assert(fast::isList<TList2>,
+                "The second argument of Intersect2 MUST be a type list!");
+  static_assert(
+      Imply_u<And_w<fast::isList_t<TList1>, fast::isList_t<TList2>>,
+              fast::areSame2Lists_t<TList1, TList2>>,
+      "The arguments of Intersect2 MUST be type lists of the same kind!");
 };
 
 template<class TList1, class TList2>
-struct ZipImpl<TList1, TList2, true> {
-private:
-  static constexpr int min =
-      (Size<TList1> < Size<TList2> ? Size<TList1> : Size<TList2>);
-  using List1Cut = PopBack<TList1, Size<TList1> - min>;
-  using List2Cut = PopBack<TList2, Size<TList2> - min>;
-
-public:
-  using type = ZipSame<List1Cut, List2Cut>;
+struct Intersect2Impl<TList1, TList2, true> {
+  template<class T>
+  using IndsOf = fast::IndicesOf<TList1, T>;
+  using IndPacks = TL::fast::Map<IndsOf, TList1>;
+  template<class T>
+  using MultOf = EL::fast::Size_t<fast::IndicesOf<TList2, T>>;
+  using MultPacks = TL::fast::Map<MultOf, TList1>;
+  using MultIndPack = fast::ZipSame<MultPacks, IndPacks>;
+  template<class Pair>
+  struct GetInd_t {
+    using MultVal_t = fast::First<Pair>;
+    using IndList = fast::Second<Pair>;
+    static constexpr int mult = MultVal_t::value;
+    using type = EL::fast::Head<IndList, mult>;
+  };
+  template<class Pair>
+  using GetInd = typename GetInd_t<Pair>::type;
+  using MIndPacks = TL::fast::Map<GetInd, MultIndPack>;
+  using Inds =
+      EL::fast::NoDuplicates<fast::FoldL0<EL::fast::Merge2, MIndPacks>>;
+  using type = fast::Slice<TList1, Inds>;
 };
-
-} // namespace detail
-
-template<class TList1, class TList2>
-struct Zip_t
-    : detail::ZipImpl<std::remove_cv_t<TList1>, std::remove_cv_t<TList2>> {};
-
-template<class TList1, class TList2>
-using Zip = typename Zip_t<TList1, TList2>::type;
-
-template<class WList1, class WList2>
-struct Zip_w : Zip_t<typename WList1::type, typename WList2::type> {};
-
-template<class WList1, class WList2>
-using Zip_u = typename Zip_w<WList1, WList2>::type;
-//--------------------------------------------------------------------------------
-// Enum
-//--------------------------------------------------------------------------------
-
-namespace detail {
-
-template<class TList, bool isCorrect = isList<TList>>
-struct EnumImpl {
-  static_assert(isList<TList>, "The argument of Enum MUST be a type list!");
-};
-
-template<template<class...> class TList, class... Es>
-struct EnumImpl<TList<Es...>, true> {
-private:
-  using List = TList<Es...>;
-  using Indices = FromEList<EL::MakeList<int, 0, Size<List>>, TList>;
-
-public:
-  using type = Zip<Indices, List>;
+template<template<class...> class TList1, class TList2>
+struct Intersect2Impl<TList1<>, TList2, true> {
+  using type = TList1<>;
 };
 } // namespace detail
 
-template<class TList>
-struct Enum_t : detail::EnumImpl<std::remove_cv_t<TList>> {};
+namespace fast {
+template<class TList1, class TList2>
+struct Intersect2_t : detail::Intersect2Impl<TList1, TList2, true> {};
 
-template<class TList>
-using Enum = typename Enum_t<TList>::type;
+template<class TList1, class TList2>
+using Intersect2 = typename Intersect2_t<TList1, TList2>::type;
 
-template<class WList>
-struct Enum_w : Enum_t<typename WList::type> {};
+template<class WList1, class WList2>
+struct Intersect2_w
+    : Intersect2_t<typename WList1::type, typename WList2::type> {};
 
-template<class WList>
-using Enum_u = typename Enum_w<WList>::type;
+template<class WList1, class WList2>
+using Intersect2_u = typename Intersect2_w<WList1, WList2>::type;
+} // namespace fast
+
+template<class TList1, class TList2>
+struct Intersect2_t : detail::Intersect2Impl<std::remove_cv_t<TList1>,
+                                             std::remove_cv_t<TList2>> {};
+
+template<class TList1, class TList2>
+using Intersect2 = typename Intersect2_t<TList1, TList2>::type;
+
+template<class WList1, class WList2>
+struct Intersect2_w
+    : Intersect2_t<typename WList1::type, typename WList2::type> {};
+
+template<class WList1, class WList2>
+using Intersect2_u = typename Intersect2_w<WList1, WList2>::type;
 } // namespace TL
 } // namespace ext

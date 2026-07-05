@@ -1,6 +1,7 @@
 #pragma once
 
 #include "Alias.h"
+#include "EListBasic.h"
 #include "Values.h"
 
 #include <algorithm>
@@ -19,6 +20,8 @@ namespace Values {
 template<std::size_t N>
 struct StringLiteral {
 
+  StringLiteral() = default;
+
   constexpr StringLiteral(const char (&str)[N]) {
     std::copy_n(str, N, data);
   }
@@ -31,6 +34,14 @@ struct StringLiteral {
     return N - 1;
   }
 
+  constexpr bool isCorrect() const {
+    for (size_t i = 0; i < size(); ++i) {
+      if (data[i] == '\0')
+        return false;
+    }
+    return data[N - 1] == '\0';
+  }
+
   constexpr std::string_view view() const {
     return {data, N};
   }
@@ -41,6 +52,10 @@ struct StringLiteral {
       std::transform(data, data + N - 1, tmp, f);
     tmp[N - 1] = '\0';
     return tmp;
+  }
+
+  constexpr char operator[](int ind) const noexcept {
+    return data[ind];
   }
 
   constexpr char front() const noexcept {
@@ -96,6 +111,9 @@ struct StringLiteral {
 
   char data[N]{};
 };
+//--------------------------------------------------------------------------------
+// operator+
+//--------------------------------------------------------------------------------
 
 template<std::size_t N, std::size_t M>
 constexpr StringLiteral<N + M - 1> operator+(const StringLiteral<N>& left,
@@ -117,6 +135,94 @@ constexpr StringLiteral<N + M - 1> operator+(const char (&left)[N],
                                              const StringLiteral<M>& right) {
   return StringLiteral(left) + right;
 }
+//--------------------------------------------------------------------------------
+// operator==, operator!=
+//--------------------------------------------------------------------------------
+
+namespace detail {
+template<class IndList>
+struct CmpImpl {};
+
+template<template<class T, T...> class List, int... ind>
+struct CmpImpl<List<int, ind...>> {
+  template<std::size_t N>
+    requires(sizeof...(ind) <= N)
+  static constexpr bool compare(const StringLiteral<N>& left,
+                                const StringLiteral<N>& right) noexcept {
+    return (true && ... && (left.data[ind] == right.data[ind]));
+  }
+};
+} // namespace detail
+
+template<std::size_t N, std::size_t M>
+constexpr bool operator==(const StringLiteral<N>&,
+                          const StringLiteral<M>&) noexcept {
+  return false;
+}
+
+template<std::size_t N>
+constexpr bool operator==(const StringLiteral<N>& left,
+                          const StringLiteral<N>& right) noexcept {
+  return detail::CmpImpl<EL::MakeList<int, 0, N>>::compare(left, right);
+}
+
+template<std::size_t N, std::size_t M>
+constexpr bool operator==(const StringLiteral<N>& left,
+                          const char (&right)[M]) noexcept {
+  return left == StringLiteral(right);
+}
+
+template<std::size_t N, std::size_t M>
+constexpr bool operator==(const char (&left)[N],
+                          const StringLiteral<M>& right) noexcept {
+  return right == left;
+}
+
+template<std::size_t N, std::size_t M>
+constexpr bool operator!=(const StringLiteral<N>& left,
+                          const StringLiteral<M>& right) noexcept {
+  return !(left == right);
+}
+
+template<std::size_t N, std::size_t M>
+constexpr bool operator!=(const StringLiteral<N>& left,
+                          const char (&right)[M]) noexcept {
+  return left != StringLiteral(right);
+}
+
+template<std::size_t N, std::size_t M>
+constexpr bool operator!=(const char (&left)[N],
+                          const StringLiteral<M>& right) noexcept {
+  return right != left;
+}
+//--------------------------------------------------------------------------------
+// isStringLiteral
+//--------------------------------------------------------------------------------
+
+namespace detail {
+template<auto v>
+struct isStringLiteralImpl : Bool_t<false> {};
+
+template<std::size_t N, StringLiteral<N> v>
+struct isStringLiteralImpl<v> : Bool_t<true> {};
+
+constexpr auto cast_out_cv(auto v) noexcept {
+  return static_cast<std::remove_cv_t<decltype(v)>>(v);
+}
+} // namespace detail
+
+template<auto v>
+struct isStringLiteral_t : detail::isStringLiteralImpl<detail::cast_out_cv(v)> {
+};
+
+template<auto v>
+constexpr bool isStringLiteral = isStringLiteral_t<v>::value;
+
+template<class WV>
+struct isStringLiteral_w : isStringLiteral_t<WV::value> {};
+
+template<class WV>
+constexpr bool isStringLiteral_u = isStringLiteral_w<WV>::value;
 //--------------------------------------------------------------------------------
 // Str_t
 //--------------------------------------------------------------------------------
@@ -140,7 +246,8 @@ struct FixedString {
 
   constexpr FixedString() = default;
 
-  template<size_t M, class = std::enable_if_t<(M <= N + 1)>>
+  template<size_t M>
+    requires(M <= N + 1)
   constexpr FixedString(const char (&buffer)[M]) {
     if (M == 0)
       return;
@@ -148,24 +255,46 @@ struct FixedString {
     std::copy_n(buffer, M - 1, data.data());
     size = M - 1;
   }
-  template<size_t M, class = std::enable_if_t<(M <= N)>>
+
+  template<size_t M>
+    requires(M <= N)
   constexpr FixedString(char (&buffer)[M]) {
     std::copy_n(buffer, M, data.data());
     size = M;
   }
 
+  template<size_t M>
+    requires(M <= N + 1)
+  constexpr operator StringLiteral<M>() const noexcept {
+    StringLiteral<M> str;
+    std::copy_n(data.data(), M - 1, str.data);
+    str.data[M - 1] = '\0';
+    return str;
+  }
+
+  constexpr bool isCorrect() const {
+    for (size_t i = 0; i < size; ++i) {
+      if (data[i] == '\0')
+        return false;
+    }
+    return true;
+  }
+
   constexpr std::string_view view() const {
     return {data.data(), size};
   }
+
   constexpr char back() const {
     return data[size - 1];
   }
+
   constexpr bool pop_back() {
     if (size == 0)
       return false;
     --size;
     return true;
   }
+
   constexpr bool append(char c) {
     if (size < N) {
       data[size++] = c;
@@ -173,6 +302,7 @@ struct FixedString {
     }
     return false;
   };
+
   template<size_t M>
   constexpr bool append(const char (&buffer)[M]) {
     if (M == 0)
@@ -184,10 +314,20 @@ struct FixedString {
     }
     return true;
   }
+
   template<size_t M>
   constexpr bool append(const FixedString<M>& str) {
     for (size_t i = 0; i < str.size; ++i) {
       bool result = append(str.data[i]);
+      if (!result)
+        return false;
+    }
+    return true;
+  }
+
+  constexpr bool append(std::string_view str) {
+    for (size_t i = 0; i < str.size(); ++i) {
+      bool result = append(str[i]);
       if (!result)
         return false;
     }
@@ -201,12 +341,12 @@ struct FixedString {
 
 namespace detail {
 
-template<class T,
-         class = std::enable_if_t<(std::is_integral_v<T> &&
-                                   !Values::isBool<T> && !Values::isChar<T>)>>
+template<class T>
+  requires(std::is_integral_v<T> && !Values::isBool<T> && !Values::isChar<T>)
 constexpr FixedString<sizeof(T) * 8> to_string(T val) {
   FixedString<sizeof(T) * 8> str{};
-  auto result = std::to_chars(&*str.data.begin(), &*str.data.end(), val);
+  auto result = std::to_chars(&*str.data.begin(),
+                              &*str.data.begin() + str.data.size(), val);
   str.size = result.ptr - &*str.data.begin();
   return str;
 }
@@ -238,6 +378,7 @@ struct UIntOfImpl<4> {
   static constexpr size_t value2 = value1 / 2;
   static constexpr size_t value3 = std::max(value2, value1 - 3);
 };
+
 template<>
 struct UIntOfImpl<8> {
   using type = uint64_t;
@@ -247,7 +388,8 @@ struct UIntOfImpl<8> {
   static constexpr size_t value3 = std::max(value2, value1 - 2);
 };
 
-template<class T, class = std::enable_if_t<std::is_floating_point_v<T>>>
+template<class T>
+  requires std::is_floating_point_v<T>
 struct UIntOf_t {
 private:
 public:
@@ -273,7 +415,8 @@ constexpr size_t PrecisionDef = UIntOf_t<T>::value2;
 template<class T>
 constexpr size_t PrecisionLimit = UIntOf_t<T>::value3;
 
-template<class T, class = std::enable_if_t<std::is_floating_point_v<T>>>
+template<class T>
+  requires std::is_floating_point_v<T>
 constexpr FixedString<UIntOfSize<T>> i_part(T value) {
   FixedString<UIntOfSize<T>> res{};
   T val = (value < 0) ? (res.append('-'), -value) : value;
@@ -282,7 +425,8 @@ constexpr FixedString<UIntOfSize<T>> i_part(T value) {
   return res;
 }
 
-template<class T, class = std::enable_if_t<std::is_floating_point_v<T>>>
+template<class T>
+  requires std::is_floating_point_v<T>
 constexpr FixedString<FractionSize<T>> f_part(T value, int precision) {
   T fpart = value - static_cast<UIntOf<T>>(value);
   precision = std::min<int>(precision, PrecisionLimit<T>);
@@ -306,16 +450,45 @@ constexpr auto trim(FixedString<M> str) {
   return str;
 }
 
-template<class T, class = std::enable_if_t<std::is_floating_point_v<T>>>
+#if defined(_MSC_VER)
+template<typename T>
+  requires std::is_floating_point_v<T>
+constexpr bool is_nan(T value) noexcept {
+  return value != value;
+}
+#else
+template<typename T>
+  requires std::is_floating_point_v<T>
+constexpr bool is_nan(T value) noexcept {
+  return std::isnan(value);
+}
+#endif
+
+#if defined(_MSC_VER)
+template<typename T>
+  requires std::is_floating_point_v<T>
+constexpr bool is_infinity(T value) noexcept {
+  if (value != value)
+    return false;
+  return (value == value + 1.0) && (value != 0.0);
+}
+#else
+template<typename T>
+  requires std::is_floating_point_v<T>
+constexpr bool is_infinity(T value) noexcept {
+  return std::isinf(value);
+}
+#endif
+
+template<class T>
+  requires std::is_floating_point_v<T>
 constexpr auto to_string(T Value, int precision = PrecisionLimit<T>) {
   constexpr size_t str_size = UIntOfSize<T> * 2;
 
-  // not constexpr for MSVC
-  if (std::isnan(Value)) {
+  if (is_nan(Value)) {
     return FixedString<str_size>("nan");
   }
-  // not constexpr for MSVC
-  if (std::isinf(Value)) {
+  if (is_infinity(Value)) {
     if (Value < 0)
       return FixedString<str_size>("-inf");
     return FixedString<str_size>("inf");
@@ -334,7 +507,7 @@ template<FixedString str>
 struct Context {
   static constexpr StringLiteral<str.size + 1> make() {
     char tmp[str.size + 1]{};
-    std::copy_n(str.data.data(), str.size, tmp);
+    std::copy_n(&*str.data.begin(), str.size, tmp);
     tmp[str.size] = '\0';
     return tmp;
   }
@@ -343,18 +516,22 @@ struct Context {
 template<auto val>
 constexpr bool isIntegralOrFloat = std::is_integral_v<decltype(val)> ||
                                    std::is_floating_point_v<decltype(val)>;
-template<auto val>
-using enableIfIntegralOrFloat = std::enable_if_t<isIntegralOrFloat<val>>;
 } // namespace detail
 
-template<auto val, class = detail::enableIfIntegralOrFloat<val>>
+template<auto val>
+  requires detail::isIntegralOrFloat<val>
 constexpr auto toStringLiteral() {
   return detail::Context<detail::to_string(val)>::make();
 }
 
 template<auto val>
-struct ToStringLiteral_t
-    : Value_t<decltype(toStringLiteral<val>()), toStringLiteral<val>()> {};
+  requires isStringLiteral<val>
+constexpr auto toStringLiteral() {
+  return val;
+}
+
+template<auto val>
+struct ToStringLiteral_t : Values::MakeValue<toStringLiteral<val>()> {};
 
 template<auto val>
 constexpr auto ToStringLiteral = ToStringLiteral_t<val>::value;

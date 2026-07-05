@@ -44,8 +44,10 @@ struct TupleImpl<List<int>> {};
 } // namespace detail
 
 template<class... Ts>
-struct Tuple : detail::TupleImpl<EL::MakeList<int, 0, sizeof...(Ts)>, Ts...> {
-  using Base = detail::TupleImpl<EL::MakeList<int, 0, sizeof...(Ts)>, Ts...>;
+struct Tuple
+    : detail::TupleImpl<EL::fast::MakeList0<int, sizeof...(Ts)>, Ts...> {
+  using Base =
+      detail::TupleImpl<EL::fast::MakeList0<int, sizeof...(Ts)>, Ts...>;
   using Base::Base;
   static constexpr int size = sizeof...(Ts);
 };
@@ -54,8 +56,9 @@ struct Tuple : detail::TupleImpl<EL::MakeList<int, 0, sizeof...(Ts)>, Ts...> {
 //--------------------------------------------------------------------------------
 
 template<class... Ts>
-constexpr Tuple<std::unwrap_ref_decay_t<Ts>...> MakeTuple(Ts&&... args) {
-  return Tuple<std::unwrap_ref_decay_t<Ts>...>(Forward<Ts>(args)...);
+constexpr Tuple<std::unwrap_ref_decay_t<Ts>...>
+MakeTuple(Ts&&... args) noexcept {
+  return Tuple<std::unwrap_ref_decay_t<Ts>...>(std::forward<Ts>(args)...);
 }
 //--------------------------------------------------------------------------------
 // isTuple
@@ -94,7 +97,7 @@ template<class T, int ind>
 struct TypeAtCheck_t {
   using IsTuple = isTuple_t<T>;
   using IsNonNegative = Bool_t<ind >= 0>;
-  using IsBounded = Logic::isLess_w<Int_t<ind>, TL::Size_t<T>>;
+  using IsBounded = Logic::isLess_w<Int_t<ind>, TL::fast::Size_t<T>>;
   using value_type = bool;
   static constexpr value_type value =
       Logic::And_u<IsTuple, IsNonNegative, IsBounded>;
@@ -109,7 +112,8 @@ struct TypeAtImpl {
   static_assert(ind >= 0,
                 "The second argument of TypeAt MUST be non-negative!");
   static_assert(
-      Logic::Imply_u<isTuple_t<T>, Logic::isLess_w<Int_t<ind>, TL::Size_t<T>>>,
+      Logic::Imply_u<isTuple_t<T>,
+                     Logic::isLess_w<Int_t<ind>, TL::fast::Size_t<T>>>,
       "The second argument of TypeAt MUST be less than the amount of types in "
       "the Tuple!");
   using type = void;
@@ -265,7 +269,7 @@ namespace detail {
 template<template<auto> class F, class Ind, template<class...> class Tuple,
          auto t>
 struct ApplyByIndicesImpl {
-  static_assert(EL::isList<Ind>, "Internal error of Apply!");
+  static_assert(EL::fast::isList<Ind>, "Internal error of Apply!");
 };
 
 template<template<auto> class F, template<class...> class Tuple, auto t,
@@ -282,14 +286,14 @@ constexpr auto ApplyByIndices = ApplyByIndicesImpl<F, Ind, Tuple, t>::value;
 
 template<template<auto> class F, class T, auto t>
 struct ApplyImpl {
-  static_assert(TL::isList<T>,
+  static_assert(TL::fast::isList<T>,
                 "The second element of Apply MUST be of Tuple-like type!");
 };
 
 template<template<auto> class F, class... Ts, template<class...> class Tuple,
-         Tuple<Ts...> t>
+         auto t>
 struct ApplyImpl<F, Tuple<Ts...>, t> {
-  using Indices = EL::MakeList<int, 0, TL::Size<Tuple<Ts...>>>;
+  using Indices = EL::fast::MakeList0<int, TL::fast::Size<Tuple<Ts...>>>;
   static constexpr auto value = ApplyByIndices<F, Indices, Tuple, t>;
   using value_type = TypeOf<value>;
   using type = value_type;
@@ -317,14 +321,14 @@ struct Identity {
 template<template<auto> class F, class Ind, template<class...> class Tuple,
          auto t>
 struct FilterByIndicesImpl {
-  static_assert(EL::isList<Ind>, "Internal error of Filter!");
+  static_assert(EL::fast::isList<Ind>, "Internal error of Filter!");
 };
 
 template<template<auto> class F, template<class...> class Tuple, auto t,
          int... es>
 struct FilterByIndicesImpl<F, EL::List<int, es...>, Tuple, t> {
   using DIList = EL::List<int, (F<Get<es>(t)>::value ? es : -1)...>;
-  using IList = EL::EraseAll<DIList, -1>;
+  using IList = EL::fast::EraseAll<DIList, -1>;
   using FT = ApplyByIndicesImpl<Identity, IList, Tuple, t>;
   static constexpr auto value = FT::value;
   using value_type = FT::value_type;
@@ -336,14 +340,14 @@ constexpr auto FilterByIndices = FilterByIndicesImpl<F, Ind, Tuple, t>::value;
 
 template<template<auto> class F, class T, auto t>
 struct FilterImpl {
-  static_assert(TL::isList<T>,
+  static_assert(TL::fast::isList<T>,
                 "The second element of Filter MUST be of Tuple-like type!");
 };
 
 template<template<auto> class F, class... Ts, template<class...> class Tuple,
-         Tuple<Ts...> t>
+         auto t>
 struct FilterImpl<F, Tuple<Ts...>, t> {
-  using Indices = EL::MakeList<int, 0, TL::Size<Tuple<Ts...>>>;
+  using Indices = EL::fast::MakeList0<int, TL::fast::Size<Tuple<Ts...>>>;
   static constexpr auto value = FilterByIndices<F, Indices, Tuple, t>;
   using value_type = TypeOf<value>;
   using type = value_type;

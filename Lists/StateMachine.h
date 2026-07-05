@@ -2,6 +2,7 @@
 
 #include "SMBack.h"
 #include "SMConverter.h"
+#include "SMLogger.h"
 
 namespace ext {
 namespace SM {
@@ -61,7 +62,7 @@ Tuple<Ref<Args1>..., Ref<Args2>...> mergeAsRefs(Tuple<Args1...>& t1,
 }
 } // namespace detail
 
-template<class Edges, class EnExList, class AState, class Data,
+template<class Log, class Edges, class EnExList, class AState, class Data,
          class ExtData = Tuple<>>
 struct AnonymousTransitOnce : detail::Storage<ExtData> {
   using Base = detail::Storage<ExtData>;
@@ -94,11 +95,11 @@ struct AnonymousTransitOnce : detail::Storage<ExtData> {
   bool impl_call(TL::List<Deps...>) const {
     static_assert(areSame2<From, std::remove_cvref_t<From>>);
     if constexpr (TL::isEmpty<ExtData>) {
-      return Back::TransitionFrom<AState, From, void, Edges, EnExList>(
+      return Back::TransitionFrom<AState, From, void, Edges, EnExList, Log>(
           state_, Values::Get<Deps>(data_)...);
     } else {
       auto data = detail::mergeAsRefs(data_, Base::edata_);
-      return Back::TransitionFrom<AState, From, void, Edges, EnExList>(
+      return Back::TransitionFrom<AState, From, void, Edges, EnExList, Log>(
           state_, Values::Get<detail::Ref<Deps>>(data)...);
     }
   }
@@ -110,8 +111,8 @@ struct AnonymousTransitOnce : detail::Storage<ExtData> {
 // ForceMove
 //--------------------------------------------------------------------------------
 
-template<class Edges, class EnExList, class AState, class Target, class Data,
-         class ExtData = Tuple<>>
+template<class Log, class Edges, class EnExList, class AState, class Target,
+         class Data, class ExtData = Tuple<>>
 struct ForceMove : detail::Storage<ExtData> {
   using Base = detail::Storage<ExtData>;
   static_assert(areSame2<Target, std::remove_cvref_t<Target>>);
@@ -135,11 +136,11 @@ struct ForceMove : detail::Storage<ExtData> {
   template<class Source, class... Deps>
   bool impl_call(TL::List<Deps...>) const {
     if constexpr (TL::isEmpty<ExtData>) {
-      return Back::ForceTransition<AState, Source, Target, EnExList>(
+      return Back::ForceTransition<AState, Source, Target, EnExList, Log>(
           state_, target_, Values::Get<Deps>(data_)...);
     } else {
       auto data = detail::mergeAsRefs(data_, Base::edata_);
-      return Back::ForceTransition<AState, Source, Target, EnExList>(
+      return Back::ForceTransition<AState, Source, Target, EnExList, Log>(
           state_, target_, Values::Get<detail::Ref<Deps>>(data)...);
     }
   }
@@ -152,8 +153,8 @@ struct ForceMove : detail::Storage<ExtData> {
 // ProcessOnce
 //--------------------------------------------------------------------------------
 
-template<class Edges, class EnExList, class AState, class Event, class Data,
-         class ExtData = Tuple<>>
+template<class Log, class Edges, class EnExList, class AState, class Event,
+         class Data, class ExtData = Tuple<>>
 struct ProcessOnce : detail::Storage<ExtData> {
   using Base = detail::Storage<ExtData>;
   static_assert(areSame2<Event, std::remove_cvref_t<Event>>);
@@ -178,11 +179,11 @@ struct ProcessOnce : detail::Storage<ExtData> {
   template<class Source, class... Deps>
   bool impl_call(TL::List<Deps...>) const {
     if constexpr (TL::isEmpty<ExtData>) {
-      return Back::TransitionFrom<AState, Source, Event, Edges, EnExList>(
+      return Back::TransitionFrom<AState, Source, Event, Edges, EnExList, Log>(
           state_, event_, Values::Get<Deps>(data_)...);
     } else {
       auto data = detail::mergeAsRefs(data_, Base::edata_);
-      return Back::TransitionFrom<AState, Source, Event, Edges, EnExList>(
+      return Back::TransitionFrom<AState, Source, Event, Edges, EnExList, Log>(
           state_, event_, Values::Get<detail::Ref<Deps>>(data)...);
     }
   }
@@ -225,72 +226,289 @@ struct TupleHelper<Tuple<Deps...>> {
 //--------------------------------------------------------------------------------
 // State Machine implementation
 //--------------------------------------------------------------------------------
-template<class Edges, class TEnExList, class States, class InitStates,
-         class TFinalStates, class TEvents, class TDeps, class TExtDeps,
-         bool isCorrect = true>
-class SM {
-  static_assert(false, "Incorrect data for State Machine!");
-};
 
 template<class TEdges, class TEnExList, class TStates, class InitStates,
-         class TFinalStates, class TEvents, class... Deps, class TExtDeps>
-class SM<TEdges, TEnExList, TStates, InitStates, TFinalStates, TEvents,
-         Tuple<Deps...>, TExtDeps, true> {
+         class TFinalStates, class TEvents, class TDeps, class TExtDeps,
+         class TLog>
+class SmData {
 public:
   using States = TStates;
   using Edges = TEdges;
   using Idle = Back::IdleState;
 
-private:
+protected:
   using StatesExt = TL::PushFront1<Idle, States>;
   using EnExListExt = TL::PushFront1<Back::IdleEnEx, TEnExList>;
   using AState = TL::Convert<StatesExt, std::variant>;
-  using Self = SM;
-  using Data = Tuple<Deps...>;
+  using Data = TDeps;
   using ExtData = TExtDeps;
-  static constexpr bool hasExtDeps = true;
+  static constexpr bool hasExtDeps = !TL::isEmpty<TExtDeps>;
+  using Log = TLog;
+  using BLog = Log::Base;
+  using LogSilent = Logger::Silent;
+  using Self = SmData;
+  using SelfSilent = SmData<TEdges, TEnExList, TStates, InitStates,
+                            TFinalStates, TEvents, TDeps, TExtDeps, LogSilent>;
 
 public:
-  using DepList = TL::List<Deps...>;
+  using DepList = TL::Convert<TDeps, TL::List>;
   using ExtDepList = TL::Convert<ExtData, TL::List>;
   using Initial = TL::Front<InitStates>;
   using FinalStates = TFinalStates;
   using Events = TEvents;
 
-  // static constexpr auto p = (print<Tuple<Deps...>>(), 0);
-  // I do not know what is the correct behaviour for copy!
-  SM() = default;
-  template<class... Args>
-  SM(Args&&... args)
-      : data_(TupleHelper<Data>::make(std::forward<Args>(args)...)) {
+private:
+  template<class TEdges2, class TEnExList2, class TStates2, class InitStates2,
+           class TFinalStates2, class TEvents2, class TDeps2, class TExtDeps2,
+           class TLog2>
+  friend class SmData;
+
+  struct Silent {};
+
+  template<class TLog2>
+  SmData(const SmData<TEdges, TEnExList, TStates, InitStates, TFinalStates,
+                      TEvents, TDeps, TExtDeps, TLog2>& other,
+         Silent)
+      : state_(other.state_), data_(other.data_) {
   }
-  SM(const SM&) = default;
-  SM(SM&& other)
-  noexcept
+
+  template<class TLog2>
+  SmData(SmData<TEdges, TEnExList, TStates, InitStates, TFinalStates, TEvents,
+                TDeps, TExtDeps, TLog2>&& other,
+         Silent) noexcept
       : state_(std::exchange(other.state_, Idle{})),
         data_(std::move(other.data_)) {
   }
-  SM& operator=(const SM& other) = default;
-  SM& operator=(SM&& other) noexcept {
-    SM tmp = std::move(other);
-    std::swap(state_, tmp.state_);
-    std::swap(data_, tmp.data_);
+
+  SmData(const SmData& other, Silent)
+      : state_(other.state_), data_(other.data_) {
+  }
+
+  SmData(SmData&& other, Silent) noexcept
+      : state_(std::exchange(other.state_, Idle{})),
+        data_(std::move(other.data_)) {
+  }
+
+  static void move_asignment_silent(SmData* This, SelfSilent&& other) noexcept {
+    SelfSilent tmp = std::move(other);
+    std::swap(This->state_, tmp.state_);
+    std::swap(This->data_, tmp.data_);
+  }
+
+public:
+  // static constexpr auto p = (print<Tuple<Deps...>>(), 0);
+  // I do not know what is the correct behaviour for copy!
+  SmData() {
+    Log() << "SM()\n";
+  }
+
+  template<class... Args>
+  SmData(Args&&... args)
+      : data_(TupleHelper<Data>::make(std::forward<Args>(args)...)) {
+    Log() << "SM(";
+    BLog().template printCommaSplit<Args...>();
+    BLog() << ") -> " << Values::type_t<Data> << '\n';
+  }
+
+  SmData(const SmData& other) : SmData(other, Silent{}) {
+    Log() << "SM(const SM&)\n";
+  }
+
+  SmData(SmData&& other) noexcept : SmData(std::move(other), Silent{}) {
+    Log() << "SM(SM&&)\n";
+  }
+
+  SmData& operator=(const SmData& other) {
+    move_asignment_silent(this, SelfSilent(other, Silent{}));
+    Log() << "op=(const SM&)\n";
     return *this;
   }
-  ~SM() noexcept {
+
+  SmData& operator=(SmData&& other) noexcept {
+    SelfSilent tmp = SelfSilent(std::move(other), Silent{});
+    std::swap(state_, tmp.state_);
+    std::swap(data_, tmp.data_);
+    Log() << "op=(SM&&)\n";
+    return *this;
+  }
+
+  ~SmData() noexcept {
+    Log() << "~SM()\n";
+    using NLog = Log::Next;
     reset();
   }
+
+  template<class TLog2>
+  SmData(const SmData<TEdges, TEnExList, TStates, InitStates, TFinalStates,
+                      TEvents, TDeps, TExtDeps, TLog2>& other)
+      : SmData(other, Silent{}) {
+    Log() << "SM<Log1>(const SM(Log2>&)\n";
+  }
+
+  template<class TLog2>
+  SmData(SmData<TEdges, TEnExList, TStates, InitStates, TFinalStates, TEvents,
+                TDeps, TExtDeps, TLog2>&& other) noexcept
+      : SmData(std::move(other), Silent{}) {
+    Log() << "SM<Log1>(SM(Log2>&&)\n";
+  }
+
+  template<class State>
+  bool isAt() const {
+    using PState = std::remove_cvref_t<State>;
+    bool res = std::visit(Visitors::IsAt<PState>{}, state_);
+    Log() << "isAt<" << Values::type_t<State> << ">() -> " << res << '\n';
+    return res;
+  }
+
+  void reset() {
+    reset_<Log>();
+  }
+
+  bool isComplete() const {
+    return isComplete_<Log>();
+  }
+
+  bool isStarted() const {
+    return isStarted_<Log>();
+  }
+
+  bool isRunning() const {
+    return isRunning_<Log>();
+  }
+
+protected:
+  template<class Event>
+  static constexpr bool acceptEvent() noexcept {
+    using PEvent = std::remove_cvref_t<Event>;
+    return TL::Contains<Events, PEvent>;
+  }
+
+  template<class State>
+  static constexpr bool isValidState() noexcept {
+    using PState = std::remove_cvref_t<State>;
+    return TL::Contains<States, PState>;
+  }
+
+  template<class State>
+  static constexpr bool isFinalState() noexcept {
+    using PState = std::remove_cvref_t<State>;
+    return TL::Contains<FinalStates, PState>;
+  }
+
+  template<class State>
+  static constexpr bool isInitialState() noexcept {
+    using PState = std::remove_cvref_t<State>;
+    return areSame2<Initial, PState>;
+  }
+
+  template<class FLog, class State>
+  bool forceMoveTo(State&& target) {
+    using PState = std::remove_cvref_t<State>;
+    using NLog = FLog::Next;
+    FLog() << "forceMoveTo(" << Values::type_t<State&&> << ")\n";
+    using ActionVisitor =
+        Visitors::ForceMove<NLog, Edges, EnExListExt, AState, PState, Data>;
+    std::visit(ActionVisitor(state_, target, data_), state_);
+    return true;
+  }
+
+  template<class FLog = Log>
+  void reset_() {
+    using NLog = FLog::Next;
+    FLog() << "reset()\n";
+    forceMoveTo<NLog>(Idle{});
+  }
+
+  template<class FLog = Log>
+  bool isComplete_() const {
+    bool res = std::visit(Visitors::IsComplete<FinalStates>{}, state_);
+    FLog() << "isComplete() -> " << res << "\n";
+    return res;
+  }
+
+  template<class FLog = Log>
+  bool isStarted_() const {
+    bool res = !std::holds_alternative<Idle>(state_);
+    FLog() << "isStarted() -> " << res << "\n";
+    return res;
+  }
+
+  template<class FLog = Log>
+  bool isRunning_() const {
+    bool res = isStarted_<LogSilent>() && !isComplete_<LogSilent>();
+    FLog() << "isRunning() -> " << res << "\n";
+    return res;
+  }
+
+  AState state_ = Idle{};
+  Data data_;
+};
+
+template<class Edges, class TEnExList, class States, class InitStates,
+         class TFinalStates, class TEvents, class TDeps, class TExtDeps,
+         class TLog, bool isCorrect = true>
+class SM {
+  static_assert(false, "Incorrect data for State Machine!");
+};
+
+template<class TEdges, class TEnExList, class TStates, class InitStates,
+         class TFinalStates, class TEvents, class... Deps, class TExtDeps,
+         class TLog>
+class SM<TEdges, TEnExList, TStates, InitStates, TFinalStates, TEvents,
+         Tuple<Deps...>, TExtDeps, TLog, true>
+    : public SmData<TEdges, TEnExList, TStates, InitStates, TFinalStates,
+                    TEvents, Tuple<Deps...>, TExtDeps, TLog> {
+  using Base = SmData<TEdges, TEnExList, TStates, InitStates, TFinalStates,
+                      TEvents, Tuple<Deps...>, TExtDeps, TLog>;
+  using Base::Base;
+
+public:
+  using States = Base::States;
+  using Edges = Base::Edges;
+  using Idle = Base::Idle;
+
+private:
+  using StatesExt = Base::StatesExt;
+  using EnExListExt = Base::EnExListExt;
+  using AState = Base::AState;
+  using Data = Base::Data;
+  using ExtData = Base::ExtData;
+  using Log = Base::Log;
+  using LogSilent = Logger::Silent;
+
+public:
+  using DepList = Base::DepList;
+  using ExtDepList = Base::ExtDepList;
+  using Initial = Base::Initial;
+  using FinalStates = Base::FinalStates;
+  using Events = Base::Events;
+
+  using Base::isAt;
+  using Base::isComplete;
+  using Base::isRunning;
+  using Base::isStarted;
+  using Base::reset;
+
+  using Base::acceptEvent;
+  using Base::isFinalState;
+  using Base::isInitialState;
+  using Base::isValidState;
 
   template<class Event>
   bool process(Event&& event, ExtData& ext) {
     using PEvent = std::remove_cvref_t<Event>;
-    if (!isRunning())
+    using BLog = Log::Base;
+    using NLog = Log::Next;
+    Log() << "process(";
+    BLog().template printCommaSplit<Event&&, ExtData&>();
+    BLog() << ")\n";
+    if (!Base::template isRunning_<NLog>())
       return false;
-    if constexpr (acceptEvent<PEvent>()) {
-      if (!processOnce(std::forward<Event>(event), ext)) {
+    if constexpr (Base::template acceptEvent<PEvent>()) {
+      if (!processOnce<NLog>(std::forward<Event>(event), ext)) {
         return false;
       }
-      processAnonymous(ext);
+      processAnonymous<NLog>(ext);
       return true;
     } else {
       return false;
@@ -298,21 +516,15 @@ public:
   }
 
   template<class State>
-  bool isAt() const {
-    using PState = std::remove_cvref_t<State>;
-    return std::visit(Visitors::IsAt<PState>{}, state_);
-  }
-
-  void reset() {
-    forceMoveTo(Idle{});
-  }
-
-  template<class State>
   bool start(State&& s, ExtData& ext) {
     using PState = std::remove_cvref_t<State>;
-    if constexpr (isValidState<PState>()) {
-      forceMoveTo<PState>(std::forward<State>(s), ext);
-      processAnonymous<PState>(ext);
+    using BLog = Log::Base;
+    using NLog = Log::Next;
+    Log() << "start(";
+    BLog().template printCommaSplit<PState, ExtData&>() << ")\n";
+    if constexpr (Base::template isValidState<PState>()) {
+      forceMoveTo<PState, NLog>(std::forward<State>(s), ext);
+      processAnonymous<PState, NLog>(ext);
       return true;
     } else {
       return false;
@@ -329,167 +541,144 @@ public:
     return start<Initial>(ext);
   }
 
-  bool isComplete() const {
-    return std::visit(Visitors::IsComplete<FinalStates>{}, state_);
-  }
-
-  bool isStarted() const {
-    return !std::holds_alternative<Idle>(state_);
-  }
-
-  bool isRunning() const {
-    return isStarted() && !isComplete();
-  }
-
-  template<class Event>
-  static constexpr bool acceptEvent() noexcept {
-    using PEvent = std::remove_cvref_t<Event>;
-    return TL::Contains<Events, PEvent>;
-  }
-
-  template<class State>
-  static constexpr bool isValidState() noexcept {
-    using PState = std::remove_cvref_t<State>;
-    return TL::Contains<States, PState>;
-  }
-
-  template<class State>
-  static constexpr bool isFinalState() noexcept {
-    using PState = std::remove_cvref_t<State>;
-    return TL::Contains<FinalStates, PState>;
-  }
-
-  template<class State>
-  static constexpr bool isInitialState() noexcept {
-    using PState = std::remove_cvref_t<State>;
-    return areSame2<Initial, PState>;
-  }
-
 private:
-  template<class Event>
+  template<class FLog, class Event>
   bool processOnce(Event&& event, ExtData& ext) {
-    assert(isRunning());
+    assert(Base::template isRunning_<LogSilent>());
     static_assert(areSame2<Event, std::remove_cvref_t<Event>>);
-    using ActionVisitor =
-        Visitors::ProcessOnce<Edges, EnExListExt, AState, Event, Data, ExtData>;
+    using BLog = FLog::Base;
+    using NLog = FLog::Next;
+    FLog() << "processOnce(";
+    BLog().template printCommaSplit<Event&&, ExtData&>() << ")\n";
+    using ActionVisitor = Visitors::ProcessOnce<NLog, Edges, EnExListExt,
+                                                AState, Event, Data, ExtData>;
     return std::visit(ActionVisitor(state_, event, data_, ext), state_);
   }
 
   // Force move should not trigger on_entry and on_exit actions
-  // It MUST be allowed for transition between pseudostates
-  template<class State>
+  // It MUST be allowed for transition between pseudostates only
+  template<class State, class FLog>
   bool forceMoveTo(State&& target, ExtData& ext) {
-    using PState = std::remove_cvref_t<State>;
-    using ActionVisitor =
-        Visitors::ForceMove<Edges, EnExListExt, AState, PState, Data, ExtData>;
+    static_assert(areSame2<State, std::remove_cvref_t<State>>);
+    using BLog = FLog::Base;
+    using NLog = FLog::Next;
+    FLog() << "forceMoveTo<" << Values::type_t<State> << ">("
+           << Values::type_t<ExtData&> << ")\n";
+    using ActionVisitor = Visitors::ForceMove<NLog, Edges, EnExListExt, AState,
+                                              State, Data, ExtData>;
     std::visit(ActionVisitor(state_, target, data_, ext), state_);
     return true;
   }
 
-  // required for the reset method
-  template<class State>
-  bool forceMoveTo(State&& target) {
-    using PState = std::remove_cvref_t<State>;
-    using ActionVisitor =
-        Visitors::ForceMove<Edges, EnExListExt, AState, PState, Data>;
-    std::visit(ActionVisitor(state_, target, data_), state_);
-    return true;
-  }
-
-  template<class State>
+  template<class State, class FLog>
   bool processAnonymousOnce(ExtData& ext) {
     static_assert(areSame2<State, std::remove_cvref_t<State>>);
-    using ActionVisitor = Visitors::AnonymousTransitOnce<Edges, EnExListExt,
-                                                         AState, Data, ExtData>;
+    using BLog = FLog::Base;
+    using NLog = FLog::Next;
+    FLog() << "processAnonymousOnce<" << Values::type_t<State> << ">("
+           << Values::type_t<ExtData&> << ")\n";
+    using ActionVisitor =
+        Visitors::AnonymousTransitOnce<NLog, Edges, EnExListExt, AState, Data,
+                                       ExtData>;
     return ActionVisitor(state_, data_, ext).template call<State>();
   }
 
+  template<class FLog>
   bool processAnonymousOnce(ExtData& ext) {
-    using ActionVisitor = Visitors::AnonymousTransitOnce<Edges, EnExListExt,
-                                                         AState, Data, ExtData>;
+    using BLog = FLog::Base;
+    using NLog = FLog::Next;
+    FLog() << "processAnonymousOnce(" << Values::type_t<ExtData&> << ")\n";
+    using ActionVisitor =
+        Visitors::AnonymousTransitOnce<NLog, Edges, EnExListExt, AState, Data,
+                                       ExtData>;
     return std::visit(ActionVisitor(state_, data_, ext), state_);
   }
 
-  template<class State>
+  template<class State, class FLog>
   bool processAnonymous(ExtData& ext) {
     static_assert(areSame2<State, std::remove_cvref_t<State>>);
-    if (!processAnonymousOnce<State>(ext))
+    using BLog = FLog::Base;
+    using NLog = FLog::Next;
+    FLog() << "processAnonymous<" << Values::type_t<State> << ">("
+           << Values::type_t<ExtData&> << ")\n";
+    if (!processAnonymousOnce<State, NLog>(ext))
       return false;
-    while (processAnonymousOnce(ext)) {
+    while (processAnonymousOnce<NLog>(ext)) {
     }
     return true;
   }
 
+  template<class FLog>
   bool processAnonymous(ExtData& ext) {
-    if (!processAnonymousOnce(ext))
+    using BLog = FLog::Base;
+    using NLog = FLog::Next;
+    FLog() << "processAnonymous(" << Values::type_t<ExtData&> << ")\n";
+    if (!processAnonymousOnce<NLog>(ext))
       return false;
-    while (processAnonymousOnce(ext)) {
+    while (processAnonymousOnce<NLog>(ext)) {
     }
     return true;
   }
 
-  AState state_ = Idle{};
-  Data data_;
+  using Base::data_;
+  using Base::state_;
 };
 
 template<class TEdges, class TEnExList, class TStates, class InitStates,
-         class TFinalStates, class TEvents, class... Deps>
+         class TFinalStates, class TEvents, class... Deps, class TLog>
 class SM<TEdges, TEnExList, TStates, InitStates, TFinalStates, TEvents,
-         Tuple<Deps...>, Tuple<>, true> {
+         Tuple<Deps...>, Tuple<>, TLog, true>
+    : public SmData<TEdges, TEnExList, TStates, InitStates, TFinalStates,
+                    TEvents, Tuple<Deps...>, Tuple<>, TLog> {
+  using Base = SmData<TEdges, TEnExList, TStates, InitStates, TFinalStates,
+                      TEvents, Tuple<Deps...>, Tuple<>, TLog>;
+  using Base::Base;
+
 public:
-  using States = TStates;
-  using Edges = TEdges;
-  using Idle = Back::IdleState;
+  using States = Base::States;
+  using Edges = Base::Edges;
+  using Idle = Base::Idle;
 
 private:
-  using StatesExt = TL::PushFront1<Idle, States>;
-  using EnExListExt = TL::PushFront1<Back::IdleEnEx, TEnExList>;
-  using AState = TL::Convert<StatesExt, std::variant>;
-  using Self = SM;
-  using Data = Tuple<Deps...>;
-  static constexpr bool hasExtDeps = false;
+  using StatesExt = Base::StatesExt;
+  using EnExListExt = Base::EnExListExt;
+  using AState = Base::AState;
+  using Data = Base::Data;
+  using ExtData = Base::ExtData;
+  using Log = Base::Log;
+  using LogSilent = Logger::Silent;
 
 public:
-  using DepList = TL::List<Deps...>;
-  using ExtDepList = TL::List<>;
-  using Initial = TL::Front<InitStates>;
-  using FinalStates = TFinalStates;
-  using Events = TEvents;
+  using DepList = Base::DepList;
+  using ExtDepList = Base::ExtDepList;
+  using Initial = Base::Initial;
+  using FinalStates = Base::FinalStates;
+  using Events = Base::Events;
 
-  // static constexpr auto p = (print<Tuple<Deps...>>(), 0);
-  // I do not know what is the correct behaviour for copy!
-  SM() = default;
-  template<class... Args>
-  SM(Args&&... args)
-      : data_(TupleHelper<Data>::make(std::forward<Args>(args)...)) {
-  }
-  SM(const SM&) = default;
-  SM(SM&& other)
-  noexcept
-      : state_(std::exchange(other.state_, Idle{})),
-        data_(std::move(other.data_)) {
-  }
-  SM& operator=(const SM& other) = default;
-  SM& operator=(SM&& other) noexcept {
-    SM tmp = std::move(other);
-    std::swap(state_, tmp.state_);
-    std::swap(data_, tmp.data_);
-    return *this;
-  }
-  ~SM() noexcept {
-    reset();
-  }
+  using Base::isAt;
+  using Base::isComplete;
+  using Base::isRunning;
+  using Base::isStarted;
+  using Base::reset;
+
+  using Base::acceptEvent;
+  using Base::isFinalState;
+  using Base::isInitialState;
+  using Base::isValidState;
 
   template<class Event>
   bool process(Event&& event) {
     using PEvent = std::remove_cvref_t<Event>;
-    if (!isRunning())
+    using BLog = Log::Base;
+    using NLog = Log::Next;
+    Log() << "process(" << Values::type_t<Event&&> << ")\n";
+    if (!Base::template isRunning_<NLog>())
       return false;
-    if constexpr (acceptEvent<PEvent>()) {
-      if (!processOnce(std::forward<Event>(event))) {
+    if constexpr (Base::template acceptEvent<PEvent>()) {
+      if (!processOnce<NLog>(std::forward<Event>(event))) {
         return false;
       }
-      processAnonymous();
+      processAnonymous<NLog>();
       return true;
     } else {
       return false;
@@ -497,21 +686,14 @@ public:
   }
 
   template<class State>
-  bool isAt() const {
-    using PState = std::remove_cvref_t<State>;
-    return std::visit(Visitors::IsAt<PState>{}, state_);
-  }
-
-  void reset() {
-    forceMoveTo(Idle{});
-  }
-
-  template<class State>
   bool start(State&& s) {
     using PState = std::remove_cvref_t<State>;
-    if constexpr (isValidState<PState>()) {
-      forceMoveTo<PState>(std::forward<State>(s));
-      processAnonymous<PState>();
+    using BLog = Log::Base;
+    using NLog = Log::Next;
+    Log() << "start(" << Values::type_t<State&&> << ")\n";
+    if constexpr (Base::template isValidState<PState>()) {
+      forceMoveTo<PState, NLog>(std::forward<State>(s));
+      processAnonymous<PState, NLog>();
       return true;
     } else {
       return false;
@@ -528,100 +710,84 @@ public:
     return start<Initial>();
   }
 
-  bool isComplete() const {
-    return std::visit(Visitors::IsComplete<FinalStates>{}, state_);
-  }
-
-  bool isStarted() const {
-    return !std::holds_alternative<Idle>(state_);
-  }
-
-  bool isRunning() const {
-    return isStarted() && !isComplete();
-  }
-
-  template<class Event>
-  static constexpr bool acceptEvent() noexcept {
-    using PEvent = std::remove_cvref_t<Event>;
-    return TL::Contains<Events, PEvent>;
-  }
-
-  template<class State>
-  static constexpr bool isValidState() noexcept {
-    using PState = std::remove_cvref_t<State>;
-    return TL::Contains<States, PState>;
-  }
-
-  template<class State>
-  static constexpr bool isFinalState() noexcept {
-    using PState = std::remove_cvref_t<State>;
-    return TL::Contains<FinalStates, PState>;
-  }
-
-  template<class State>
-  static constexpr bool isInitialState() noexcept {
-    using PState = std::remove_cvref_t<State>;
-    return areSame2<Initial, PState>;
-  }
-
 private:
-  template<class Event>
+  template<class FLog, class Event>
   bool processOnce(Event&& event) {
-    assert(isRunning());
+    assert(Base::template isRunning_<LogSilent>());
     static_assert(areSame2<Event, std::remove_cvref_t<Event>>);
+    using BLog = FLog::Base;
+    using NLog = FLog::Next;
+    FLog() << "processOnce(" << Values::type_t<Event&&> << ")\n";
     using ActionVisitor =
-        Visitors::ProcessOnce<Edges, EnExListExt, AState, Event, Data>;
+        Visitors::ProcessOnce<NLog, Edges, EnExListExt, AState, Event, Data>;
     return std::visit(ActionVisitor(state_, event, data_), state_);
   }
 
   // Force move should not trigger on_entry and on_exit actions
   // It MUST be allowed for transition between pseudostates
-  template<class State>
+  template<class State, class FLog>
   bool forceMoveTo(State&& target) {
-    using PState = std::remove_cvref_t<State>;
+    static_assert(areSame2<State, std::remove_cvref_t<State>>);
+    using BLog = FLog::Base;
+    using NLog = FLog::Next;
+    FLog() << "forceMoveTo(" << Values::type_t<State&&> << ")\n";
     using ActionVisitor =
-        Visitors::ForceMove<Edges, EnExListExt, AState, PState, Data>;
+        Visitors::ForceMove<NLog, Edges, EnExListExt, AState, State, Data>;
     std::visit(ActionVisitor(state_, target, data_), state_);
     return true;
   }
 
-  template<class State>
+  template<class State, class FLog>
   bool processAnonymousOnce() {
     static_assert(areSame2<State, std::remove_cvref_t<State>>);
+    using BLog = FLog::Base;
+    using NLog = FLog::Next;
+    FLog() << "processAnonymousOnce<" << Values::type_t<State> << ">()\n";
     using ActionVisitor =
-        Visitors::AnonymousTransitOnce<Edges, EnExListExt, AState, Data>;
+        Visitors::AnonymousTransitOnce<NLog, Edges, EnExListExt, AState, Data>;
     return ActionVisitor(state_, data_).template call<State>();
   }
 
+  template<class FLog>
   bool processAnonymousOnce() {
+    using BLog = FLog::Base;
+    using NLog = FLog::Next;
+    FLog() << "processAnonymousOnce()\n";
     using ActionVisitor =
-        Visitors::AnonymousTransitOnce<Edges, EnExListExt, AState, Data>;
+        Visitors::AnonymousTransitOnce<NLog, Edges, EnExListExt, AState, Data>;
     return std::visit(ActionVisitor(state_, data_), state_);
   }
 
-  template<class State>
+  template<class State, class FLog>
   bool processAnonymous() {
     static_assert(areSame2<State, std::remove_cvref_t<State>>);
-    if (!processAnonymousOnce<State>())
+    using BLog = FLog::Base;
+    using NLog = FLog::Next;
+    FLog() << "processAnonymous<" << Values::type_t<State> << ">()\n";
+    if (!processAnonymousOnce<State, NLog>())
       return false;
-    while (processAnonymousOnce()) {
+    while (processAnonymousOnce<NLog>()) {
     }
     return true;
   }
 
+  template<class FLog>
   bool processAnonymous() {
-    if (!processAnonymousOnce())
+    using BLog = FLog::Base;
+    using NLog = FLog::Next;
+    FLog() << "processAnonymous()\n";
+    if (!processAnonymousOnce<NLog>())
       return false;
-    while (processAnonymousOnce()) {
+    while (processAnonymousOnce<NLog>()) {
     }
     return true;
   }
 
-  AState state_ = Idle{};
-  Data data_;
+  using Base::data_;
+  using Base::state_;
 };
 
-template<class SmTable, class ExtDepList>
+template<class SmTable, class ExtDepList, class Log>
 struct SmFromTable_t {
   static_assert(Fun::hasDefaultOperator<SmTable>,
                 "The first argument of State Machine template MUST be a "
@@ -669,19 +835,21 @@ struct SmFromTable_t {
   using Deps = TL::Diff<Back::ExtractDependencies<Edges, EnExListT>, ExtDeps>;
 
   using type = SM<Edges, EnExListT, States, InitStates, FinalStates, Events,
-                  Deps, ExtDeps>;
+                  Deps, ExtDeps, Log>;
 };
 
-template<class SmTable, class ExtDepList>
-using SmFromTable = typename SmFromTable_t<SmTable, ExtDepList>::type;
+template<class SmTable, class ExtDepList, class Log>
+using SmFromTable = typename SmFromTable_t<SmTable, ExtDepList, Log>::type;
 } // namespace Implementation
 //--------------------------------------------------------------------------------
 // State Machine
 //--------------------------------------------------------------------------------
 
-template<class SmTable, class ExtDepList = TL::List<>>
-class StateMachine : public Implementation::SmFromTable<SmTable, ExtDepList> {
-  using Base = Implementation::SmFromTable<SmTable, ExtDepList>;
+template<class SmTable, class ExtDepList = TL::List<>,
+         class Log = Logger::Silent>
+class StateMachine
+    : public Implementation::SmFromTable<SmTable, ExtDepList, Log> {
+  using Base = Implementation::SmFromTable<SmTable, ExtDepList, Log>;
   using Base::Base;
 };
 } // namespace SM

@@ -1,10 +1,12 @@
 #pragma once
 
 #include "Signature.h"
-#include "ValuesBasic.h"
 
 template<class>
 struct Out;
+
+template<auto>
+struct Val;
 
 template<class...>
 struct List {};

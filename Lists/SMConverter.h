@@ -357,7 +357,7 @@ using TrimEdges_u = typename TrimEdges_w<WEdges>::type;
 
 namespace detail {
 template<class TList, class States,
-         bool isCorrect = TL::isList<TList>&& TL::isList<States>>
+         bool isCorrect = TL::isList<TList> && TL::isList<States>>
 struct ExtractEntryExitImpl {};
 
 template<class EnExList, class States>
@@ -372,7 +372,7 @@ struct ExtractEntryExitImpl<EnExList, States, true> {
                          TL::Filter<DSL::StateOp::Bind<St>::template isSame_t,
                                     EnExList>>>>;
   // using Empty = TL::EmptyLike<EnExList>;
-  // using LNoAction = TL::MakeLike<Core::NoAction, Empty>;
+  // using LNoAction = TL::MakeLike<Empty, Core::NoAction>;
   // TO DO
   // Need to check that OnEntryList has atmost 1 element
   using OnEntryActions = TL::Map<OnEntryList, States>;
