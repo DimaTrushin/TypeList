@@ -5,8 +5,7 @@
 #include "SMCore.h"
 #include "Signature.h"
 #include "Tuple.h"
-
-#include "Print.h"
+#include "SMLogger.h"
 
 #include <cassert>
 #include <variant>

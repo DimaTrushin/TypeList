@@ -1,6 +1,3 @@
-// #include "Lists/ListToStream.h"
-// #include "Lists/Lists.h"
-// #include "Lists/Print.h"
 #include "Lists/StateMachine.h"
 #include "test1.h"
 
@@ -517,7 +514,7 @@ void test() {
   // (void)b2;
   // result3* b3;
   // (void)b3;
-  // result4* b4;
+      // result4* b4;
   // (void)b4;
   // print<result>();
   // PrintI<First<ResV2>>;
@@ -966,14 +963,14 @@ int main() {
   // ALIfAllExistsNone::test();
   // ArgDispatch2::test();
   // Cascade::test();
-  Edges::test();
+  // Edges::test();
   // TupleTest::test();
   // TypeName::test();
   StateMachine::test();
-  SM2::test();
-  SM3::test();
-  SM4::test();
-  SM5::test();
+  // SM2::test();
+  // SM3::test();
+  // SM4::test();
+  // SM5::test();
   Access::test();
   Access1::test();
   Access2::test();

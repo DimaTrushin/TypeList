@@ -7,34 +7,42 @@ add_executable(CppPlayground4 main.cpp
 )
 
 target_sources(CppPlayground4 PRIVATE
-    Lists/Logic.h
-    Lists/Print.h
-    Lists/EListBasic.h
-    Lists/TListBasic.h
-    Lists/Lists.h
     Lists/Alias.h
-    Lists/Loop.h
     Lists/AListBasic.h
-    Lists/Values.h
-    Lists/StringLiteral.h
-    Lists/ListToStream.h
-    Lists/ValuesBasic.h
-    Lists/Signature.h
     Lists/AnyPtr.h
     Lists/ArgDispatcher.h
-    Lists/MTList.h
-    Lists/TFunction.h
-    Lists/Tuple.h
     Lists/CascadeCall.h
-    Lists/SMFront.h
-    Lists/SMConverter.h
+    Lists/EListBasic.h
+    Lists/LContainers.h
+    Lists/Lists.h
+    Lists/ListToStream.h
+    Lists/Logic.h
+    Lists/Loop.h
+    Lists/MTList.h
+    Lists/Print.h
+    Lists/Signature.h
     Lists/SMBack.h
+    Lists/SMConverter.h
     Lists/SMCore.h
+    Lists/SMFront.h
     Lists/StateMachine.h
+    Lists/StringLiteral.h
+    Lists/TFunction.h
+    Lists/TListBasic.h
+    Lists/Tuple.h
+    Lists/TypeName.h
+    Lists/Values.h
+    Lists/ValuesBasic.h
     test1.h
 )
 
-target_compile_features(CppPlayground4 PRIVATE cxx_std_23)
+if(MSVC)
+    target_compile_options(CppPlayground4 PRIVATE /std:c++latest)
+    target_compile_options(CppPlayground4 PRIVATE /permissive-)
+else()
+    target_compile_options(CppPlayground4 PRIVATE -std=c++26)
+    # target_compile_options(TList PRIVATE -ftemplate-depth=10000)
+endif()
 
 include(GNUInstallDirs)
 install(TARGETS CppPlayground4
