@@ -2,6 +2,11 @@ cmake_minimum_required(VERSION 3.16)
 
 project(CppPlayground4 LANGUAGES CXX)
 
+set(CMAKE_CXX_STANDARD 23)
+set(CMAKE_CXX_STANDARD_REQUIRED ON)
+set(CMAKE_CXX_EXTENSIONS OFF)
+set(CMAKE_EXPORT_COMPILE_COMMANDS ON)
+
 add_executable(CppPlayground4 main.cpp
  test1.cpp
 )
@@ -37,11 +42,7 @@ target_sources(CppPlayground4 PRIVATE
 )
 
 if(MSVC)
-    target_compile_options(CppPlayground4 PRIVATE /std:c++latest)
     target_compile_options(CppPlayground4 PRIVATE /permissive-)
-else()
-    target_compile_options(CppPlayground4 PRIVATE -std=c++26)
-    # target_compile_options(TList PRIVATE -ftemplate-depth=10000)
 endif()
 
 include(GNUInstallDirs)

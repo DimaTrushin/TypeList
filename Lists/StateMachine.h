@@ -3,6 +3,7 @@
 #include "SMBack.h"
 #include "SMConverter.h"
 #include "SMLogger.h"
+#include <type_traits>
 
 namespace ext {
 namespace SM {
@@ -215,7 +216,7 @@ struct TupleHelper<Tuple<Deps...>> {
   using Data = Tuple<Deps...>;
   template<class... Args>
   static Data make(Args&&... args) {
-    using ArgList = TL::List<Args...>;
+    using ArgList = TL::List<std::remove_cvref_t<Args>...>;
     return Data{
         (TL::IndexOfFirst<ArgList, Deps> == -1
              ? Deps{}

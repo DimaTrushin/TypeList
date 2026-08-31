@@ -6,7 +6,6 @@
 #include "Values.h"
 
 #include <cstddef>
-#include <cstdint>
 
 namespace ext {
 //--------------------------------------------------------------------------------
