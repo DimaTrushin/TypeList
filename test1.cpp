@@ -460,7 +460,7 @@ auto auto_resolve(Ret (Class::*mem)(Args...), priority<0>) {
 template<class Fun> // Fun = R(As...) const
 struct Sig {
   template<class T>
-  constexpr Fun T::*operator()(Fun T::*t) const
+  constexpr Fun T::* operator()(Fun T::* t) const
       /* nolint */ volatile noexcept {
     return t;
   }
@@ -489,7 +489,7 @@ struct SigImpl : Sig<R(As...) const> {
   using Sig<R(As...) const>::operator();
 
   template<class T>
-  constexpr Fun T::*operator()(Fun T::*t) const noexcept {
+  constexpr Fun T::* operator()(Fun T::* t) const noexcept {
     return t;
   }
   // constexpr Fun* operator()(Fun* t) const noexcept {
@@ -677,12 +677,12 @@ template<class signature>
 struct Sig {
   template<class T>
   constexpr const AddConstThis<signature> T::*
-  operator()(AddConstThis<signature> T::*f) const volatile noexcept {
+  operator()(AddConstThis<signature> T::* f) const volatile noexcept {
     return static_cast<AddConstThis<signature> T::*>(f);
   }
   template<class T>
   constexpr RemoveConstThis<signature> T::*
-  operator()(RemoveConstThis<signature> T::*f) const noexcept {
+  operator()(RemoveConstThis<signature> T::* f) const noexcept {
     return static_cast<RemoveConstThis<signature> T::*>(f);
   }
   constexpr const RemoveConstThis<signature>*
@@ -855,7 +855,7 @@ using namespace ext::Values;
   template<class T, class R, class Flag = void>                                \
   struct has_##member##_OfTypeImpl : Bool_t<false> {};                         \
   template<class T, class R>                                                   \
-  struct has_##member##_OfTypeImpl<T, R, ForgetT<decltype(T::member)>>                   \
+  struct has_##member##_OfTypeImpl<T, R, ForgetT<decltype(T::member)>>         \
       : isOfType_t<T::member, R> {};                                           \
   }
 
@@ -1117,7 +1117,8 @@ template<class T, class Flag = void>
 struct hasUniqueOperatorImpl : Bool_t<false> {};
 
 template<class T>
-struct hasUniqueOperatorImpl<T, ForgetT<decltype(&T::operator())>> : Bool_t<true> {};
+struct hasUniqueOperatorImpl<T, ForgetT<decltype(&T::operator())>>
+    : Bool_t<true> {};
 
 } // namespace detail
 
@@ -1150,7 +1151,8 @@ template<class signature, class T, class Flag = void>
 struct hasOpSigImpl : Bool_t<false> {};
 
 template<class signature, class T>
-struct hasOpSigImpl<signature, T, ForgetT<decltype(sig<signature>(&T::operator()))>>
+struct hasOpSigImpl<signature, T,
+                    ForgetT<decltype(sig<signature>(&T::operator()))>>
     : Bool_t<true> {};
 } // namespace detail
 
@@ -1283,7 +1285,8 @@ template<class T, class Flag = void>
 struct hasUniqueOperatorImpl : Bool_t<false> {};
 
 template<class T>
-struct hasUniqueOperatorImpl<T, ForgetT<decltype(&T::operator())>> : Bool_t<true> {};
+struct hasUniqueOperatorImpl<T, ForgetT<decltype(&T::operator())>>
+    : Bool_t<true> {};
 
 } // namespace detail
 

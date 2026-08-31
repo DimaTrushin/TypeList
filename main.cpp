@@ -402,7 +402,7 @@ struct ApImpl {
 };
 
 template<class WF, class WT>
-using Ap = typename ApImpl<WF, WT>::type;
+using Ap = typename ApImpl<WF, WT>::Extract;
 
 template<class S>
 struct Const {
@@ -514,7 +514,7 @@ void test() {
   // (void)b2;
   // result3* b3;
   // (void)b3;
-      // result4* b4;
+  // result4* b4;
   // (void)b4;
   // print<result>();
   // PrintI<First<ResV2>>;
@@ -545,9 +545,9 @@ private:
   int hidden_field = 42;
 };
 
-int Target::*extracted_field_ptr;
+int Target::* extracted_field_ptr;
 
-template<typename Tag, int Target::*MemberPtr>
+template<typename Tag, int Target::* MemberPtr>
 struct FieldRobber {
   // A friend function definition inside a template can use its template
   // parameters
@@ -583,7 +583,7 @@ struct OpenAccess {
 };
 
 #if defined(_MSC_VER)
-//#pragma warning(push)
+// #pragma warning(push)
 #elif defined(__GNUC__) || defined(__clang__)
 #pragma GCC diagnostic push
 #pragma GCC diagnostic ignored "-Wnon-template-friend"
@@ -595,7 +595,7 @@ struct Tag {
   constexpr friend type member(TTag);
 };
 #if defined(_MSC_VER)
-//#pragma warning(pop)
+// #pragma warning(pop)
 #elif defined(__GNUC__) || defined(__clang__)
 #pragma GCC diagnostic pop
 #endif
@@ -645,7 +645,7 @@ struct Rob {
 };
 
 #if defined(_MSC_VER)
-//#pragma warning(push)
+// #pragma warning(push)
 #elif defined(__GNUC__) || defined(__clang__)
 #pragma GCC diagnostic push
 #pragma GCC diagnostic ignored "-Wnon-template-friend"
@@ -658,7 +658,7 @@ struct TagBase {
 };
 
 #if defined(_MSC_VER)
-//#pragma warning(pop)
+// #pragma warning(pop)
 #elif defined(__GNUC__) || defined(__clang__)
 #pragma GCC diagnostic pop
 #endif

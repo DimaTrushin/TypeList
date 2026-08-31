@@ -43,7 +43,7 @@ struct StringLiteral {
   }
 
   constexpr std::string_view view() const {
-    return {data, N};
+    return {data, N - 1};
   }
 
   constexpr StringLiteral map(auto f) const noexcept {

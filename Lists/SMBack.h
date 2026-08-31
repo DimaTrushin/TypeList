@@ -171,25 +171,25 @@ struct OnExit_t : OnExitW<Node> {};
 template<class T>
 struct Bind {
 
-    template<class Node>
-    using isSame_t = Logic::areSame2_t<T, std::remove_cv_t<State<Node>>>;
-    template<class Node>
-    static constexpr bool isSame = isSame_t<Node>::value;
+  template<class Node>
+  using isSame_t = Logic::areSame2_t<T, std::remove_cv_t<State<Node>>>;
+  template<class Node>
+  static constexpr bool isSame = isSame_t<Node>::value;
 
-    // template<class Node>
-    // using isSimilar_t = areSimilar_t<T, State<Node>>;
-    // template<class Node>
-    // static constexpr bool isSimilar = isSimilar_t<Node>::value;
+  // template<class Node>
+  // using isSimilar_t = areSimilar_t<T, State<Node>>;
+  // template<class Node>
+  // static constexpr bool isSimilar = isSimilar_t<Node>::value;
 
-    template<class Node>
-    using Contains_t = TL::Contains_t<T, std::remove_cv_t<State<Node>>>;
-    template<class Node>
-    static constexpr bool Contains = Contains_t<Node>::value;
+  template<class Node>
+  using Contains_t = TL::Contains_t<T, std::remove_cv_t<State<Node>>>;
+  template<class Node>
+  static constexpr bool Contains = Contains_t<Node>::value;
 
-    // template<class Node>
-    // using ContainsSimilar_t = Back::ContainsSimilar_t<T, State<Node>>;
-    // template<class Node>
-    // static constexpr bool ContainsSimilar = ContainsSimilar_t<Node>::value;
+  // template<class Node>
+  // using ContainsSimilar_t = Back::ContainsSimilar_t<T, State<Node>>;
+  // template<class Node>
+  // static constexpr bool ContainsSimilar = ContainsSimilar_t<Node>::value;
 };
 } // namespace StateOp
 //--------------------------------------------------------------------------------
@@ -273,35 +273,35 @@ constexpr bool isLoop = isLoop_t<Edge>::value;
 
 template<class T>
 struct Bind {
-    template<class Edge>
-    using isSourceSame_t = Logic::areSame2_t<T, std::remove_cv_t<Source<Edge>>>;
-    template<class Edge>
-    static constexpr bool isSourceSame = isSourceSame_t<Edge>::value;
+  template<class Edge>
+  using isSourceSame_t = Logic::areSame2_t<T, std::remove_cv_t<Source<Edge>>>;
+  template<class Edge>
+  static constexpr bool isSourceSame = isSourceSame_t<Edge>::value;
 
-    // template<class Edge>
-    // using isSourceSimilar_t = areSimilar_t<T, Source<Edge>>;
-    // template<class Edge>
-    // static constexpr bool isSourceSimilar = isSourceSimilar_t<Edge>::value;
+  // template<class Edge>
+  // using isSourceSimilar_t = areSimilar_t<T, Source<Edge>>;
+  // template<class Edge>
+  // static constexpr bool isSourceSimilar = isSourceSimilar_t<Edge>::value;
 
-    template<class Edge>
-    using isTargetSame_t = Logic::areSame2_t<T, std::remove_cv_t<Target<Edge>>>;
-    template<class Edge>
-    static constexpr bool isTargetSame = isTargetSame_t<Edge>::value;
+  template<class Edge>
+  using isTargetSame_t = Logic::areSame2_t<T, std::remove_cv_t<Target<Edge>>>;
+  template<class Edge>
+  static constexpr bool isTargetSame = isTargetSame_t<Edge>::value;
 
-    // template<class Edge>
-    // using isTargetSimilar_t = areSimilar_t<T, Target<Edge>>;
-    // template<class Edge>
-    // static constexpr bool isTargetSimilar = isTargetSimilar_t<Edge>::value;
+  // template<class Edge>
+  // using isTargetSimilar_t = areSimilar_t<T, Target<Edge>>;
+  // template<class Edge>
+  // static constexpr bool isTargetSimilar = isTargetSimilar_t<Edge>::value;
 
-    template<class Edge>
-    using isEventSame_t = Logic::areSame2_t<T, std::remove_cv_t<Event<Edge>>>;
-    template<class Edge>
-    static constexpr bool isEventSame = isEventSame_t<Edge>::value;
+  template<class Edge>
+  using isEventSame_t = Logic::areSame2_t<T, std::remove_cv_t<Event<Edge>>>;
+  template<class Edge>
+  static constexpr bool isEventSame = isEventSame_t<Edge>::value;
 
-    // template<class Edge>
-    // using isEventSimilar_t = areSimilar_t<T, Source<Edge>>;
-    // template<class Edge>
-    // static constexpr bool isEventSimilar = isEventSimilar_t<Edge>::value;
+  // template<class Edge>
+  // using isEventSimilar_t = areSimilar_t<T, Source<Edge>>;
+  // template<class Edge>
+  // static constexpr bool isEventSimilar = isEventSimilar_t<Edge>::value;
 };
 } // namespace EdgeOp
 //--------------------------------------------------------------------------------
@@ -311,18 +311,18 @@ struct Bind {
 namespace detail {
 template<class EnExList>
 struct isEnExImpl {
-    using IsList = TL::fast::isList_t<EnExList>;
-    using IsCorrectSize = isEqual_w<TL::fast::Size_t<EnExList>, Int_t<3>>;
-    using IsOnEntryCorrect =
-        And_w<Values::isValue_t<StateOp::OnEntryW<EnExList>>,
-              Fun::isUniquelyCallable_w<StateOp::OnEntryType_t<EnExList>>>;
-    using IsOnExitCorrect =
-        And_w<Values::isValue_t<StateOp::OnExitW<EnExList>>,
-              Fun::isUniquelyCallable_w<StateOp::OnExitType_t<EnExList>>>;
-    using IsCorrect =
-        And_w<IsList, IsCorrectSize, IsOnEntryCorrect, IsOnExitCorrect>;
-    using value_type = bool;
-    static constexpr value_type value = IsCorrect::value;
+  using IsList = TL::fast::isList_t<EnExList>;
+  using IsCorrectSize = isEqual_w<TL::fast::Size_t<EnExList>, Int_t<3>>;
+  using IsOnEntryCorrect =
+      And_w<Values::isValue_t<StateOp::OnEntryW<EnExList>>,
+            Fun::isUniquelyCallable_w<StateOp::OnEntryType_t<EnExList>>>;
+  using IsOnExitCorrect =
+      And_w<Values::isValue_t<StateOp::OnExitW<EnExList>>,
+            Fun::isUniquelyCallable_w<StateOp::OnExitType_t<EnExList>>>;
+  using IsCorrect =
+      And_w<IsList, IsCorrectSize, IsOnEntryCorrect, IsOnExitCorrect>;
+  using value_type = bool;
+  static constexpr value_type value = IsCorrect::value;
 };
 } // namespace detail
 
@@ -356,18 +356,18 @@ constexpr bool isEnExList_u = isEnExList_w<WList>::value;
 namespace detail {
 template<class Edge>
 struct isEdgeImpl {
-    using IsList = TL::fast::isList_t<Edge>;
-    using IsCorrectSize = isEqual_w<TL::fast::Size_t<Edge>, Int_t<5>>;
-    using IsGuardCorrect =
-        And_w<Values::isValue_t<EdgeOp::GuardW<Edge>>,
-              Fun::isUniquelyCallable_w<EdgeOp::GuardType_t<Edge>>>;
-    using IsActionCorrect =
-        And_w<Values::isValue_t<EdgeOp::ActionW<Edge>>,
-              Fun::isUniquelyCallable_w<EdgeOp::ActionType_t<Edge>>>;
-    using IsCorrect =
-        And_w<IsList, IsCorrectSize, IsGuardCorrect, IsActionCorrect>;
-    using value_type = bool;
-    static constexpr value_type value = IsCorrect::value;
+  using IsList = TL::fast::isList_t<Edge>;
+  using IsCorrectSize = isEqual_w<TL::fast::Size_t<Edge>, Int_t<5>>;
+  using IsGuardCorrect =
+      And_w<Values::isValue_t<EdgeOp::GuardW<Edge>>,
+            Fun::isUniquelyCallable_w<EdgeOp::GuardType_t<Edge>>>;
+  using IsActionCorrect =
+      And_w<Values::isValue_t<EdgeOp::ActionW<Edge>>,
+            Fun::isUniquelyCallable_w<EdgeOp::ActionType_t<Edge>>>;
+  using IsCorrect =
+      And_w<IsList, IsCorrectSize, IsGuardCorrect, IsActionCorrect>;
+  using value_type = bool;
+  static constexpr value_type value = IsCorrect::value;
 };
 } // namespace detail
 
@@ -403,20 +403,20 @@ namespace detail {
 template<class Edges, class StatesEnEx,
          bool isCorrect = (isEdgeList<Edges> && isEnExList<StatesEnEx>)>
 struct ExtractStatesImpl {
-    static_assert(isEdgeList<Edges>,
-                  "The first argument of ExtractStates MUST be an edge list!");
-    static_assert(isEnExList<StatesEnEx>,
-                  "The second argument of ExtractStates MUST be a list of states "
-                  "with entry/exit actions!");
+  static_assert(isEdgeList<Edges>,
+                "The first argument of ExtractStates MUST be an edge list!");
+  static_assert(isEnExList<StatesEnEx>,
+                "The second argument of ExtractStates MUST be a list of states "
+                "with entry/exit actions!");
 };
 
 template<class Edges, class StatesEnEx>
 struct ExtractStatesImpl<Edges, StatesEnEx, true> {
-    using States = TL::fast::Map<StateOp::State, StatesEnEx>;
-    using Sources = TL::fast::Map<EdgeOp::Source, Edges>;
-    using Targets = TL::fast::Map<EdgeOp::Target, Edges>;
-    using type = TL::fast::NoDuplicates<TL::fast::Map<
-        std::remove_cvref_t, TL::fast::Merge<States, Sources, Targets>>>;
+  using States = TL::fast::Map<StateOp::State, StatesEnEx>;
+  using Sources = TL::fast::Map<EdgeOp::Source, Edges>;
+  using Targets = TL::fast::Map<EdgeOp::Target, Edges>;
+  using type = TL::fast::NoDuplicates<TL::fast::Map<
+      std::remove_cvref_t, TL::fast::Merge<States, Sources, Targets>>>;
 };
 } // namespace detail
 
@@ -441,14 +441,14 @@ using ExtractStates_u = typename ExtractStates_w<WEdges, WStatesEnEx>::type;
 namespace detail {
 template<class Edges, bool isCorrect = isEdgeList<Edges>>
 struct ExtractEventsImpl {
-    static_assert(isEdgeList<Edges>,
-                  "The argument of ExtractEvents MUST be an edge list!");
+  static_assert(isEdgeList<Edges>,
+                "The argument of ExtractEvents MUST be an edge list!");
 };
 
 template<class Edges>
 struct ExtractEventsImpl<Edges, true> {
-    using type = TL::fast::NoDuplicates<TL::fast::Map<
-        std::remove_cvref_t, TL::fast::Map<EdgeOp::template Event, Edges>>>;
+  using type = TL::fast::NoDuplicates<TL::fast::Map<
+      std::remove_cvref_t, TL::fast::Map<EdgeOp::template Event, Edges>>>;
 };
 } // namespace detail
 
@@ -470,14 +470,14 @@ using ExtractEvents_u = typename ExtractEvents_w<WEdges>::type;
 namespace detail {
 template<class TList, class State, bool isCorrect = isEdgeList<TList>>
 struct EdgesFromImpl {
-    static_assert(isEdgeList<TList>,
-                  "The first argument of EdgesFrom MUST be an edge list!");
+  static_assert(isEdgeList<TList>,
+                "The first argument of EdgesFrom MUST be an edge list!");
 };
 
 template<class TList, class State>
 struct EdgesFromImpl<TList, State, true> {
-    using type =
-        TL::fast::Filter<EdgeOp::Bind<State>::template isSourceSame_t, TList>;
+  using type =
+      TL::fast::Filter<EdgeOp::Bind<State>::template isSourceSame_t, TList>;
 };
 } // namespace detail
 
@@ -501,14 +501,14 @@ using EdgesFrom_u = typename EdgesFrom_w<WList, WState>::type;
 namespace detail {
 template<class TList, class Event, bool isCorrect = isEdgeList<TList>>
 struct EdgesByImpl {
-    static_assert(isEdgeList<TList>,
-                  "The first argument of EdgesBy MUST be an edge list!");
+  static_assert(isEdgeList<TList>,
+                "The first argument of EdgesBy MUST be an edge list!");
 };
 
 template<class TList, class Event>
 struct EdgesByImpl<TList, Event, true> {
-    using type =
-        TL::fast::Filter<EdgeOp::Bind<Event>::template isEventSame_t, TList>;
+  using type =
+      TL::fast::Filter<EdgeOp::Bind<Event>::template isEventSame_t, TList>;
 };
 } // namespace detail
 
@@ -550,8 +550,8 @@ namespace detail {
 template<class Edges, class States, class Current,
          class Visited = TL::fast::EmptyLike<Edges>,
          bool isCorrect =
-         (isEdgeList<Edges> && TL::fast::isList<States> &&
-          TL::fast::isList<Current> && TL::fast::isList<Visited>)>
+             (isEdgeList<Edges> && TL::fast::isList<States> &&
+              TL::fast::isList<Current> && TL::fast::isList<Visited>)>
 struct ExtractReachableImpl;
 } // namespace detail
 
@@ -579,39 +579,39 @@ namespace detail {
 template<class Edges, class States, class Current, class Visited,
          bool isCorrect>
 struct ExtractReachableImpl {
-    static_assert(
-        isEdgeList<Edges>,
-        "The first argument of ExtractReachable MUST be a list of edges!");
-    static_assert(
-        TL::fast::isList<States>,
-        "The second argument of ExtractReachable MUST be a list of states!");
-    static_assert(
-        TL::fast::isList<Current>,
-        "The third argument of ExtractReachable MUST be a list of states!");
+  static_assert(
+      isEdgeList<Edges>,
+      "The first argument of ExtractReachable MUST be a list of edges!");
+  static_assert(
+      TL::fast::isList<States>,
+      "The second argument of ExtractReachable MUST be a list of states!");
+  static_assert(
+      TL::fast::isList<Current>,
+      "The third argument of ExtractReachable MUST be a list of states!");
 };
 
 template<class Edges, class States, class Current, class Visited>
 struct ExtractReachableImpl<Edges, States, Current, Visited, true> {
 
-    template<class T>
-    struct FindNewNeighbours_t {
-        using EdgesFromT = EdgesFrom<Edges, T>;
-        using NeighboursOfT =
-            TL::fast::NoDuplicates<TL::fast::Map<EdgeOp::Target, EdgesFromT>>;
-        using NewNeighboursOfT = TL::fast::Diff<NeighboursOfT, Visited>;
-        using type = NewNeighboursOfT;
-    };
+  template<class T>
+  struct FindNewNeighbours_t {
+    using EdgesFromT = EdgesFrom<Edges, T>;
+    using NeighboursOfT =
+        TL::fast::NoDuplicates<TL::fast::Map<EdgeOp::Target, EdgesFromT>>;
+    using NewNeighboursOfT = TL::fast::Diff<NeighboursOfT, Visited>;
+    using type = NewNeighboursOfT;
+  };
 
-    template<class T>
-    using FindNewNeighbours = typename FindNewNeighbours_t<T>::type;
+  template<class T>
+  using FindNewNeighbours = typename FindNewNeighbours_t<T>::type;
 
-    using Next = TL::fast::NoDuplicates<
-        TL::fast::Join<TL::fast::Map<FindNewNeighbours, Current>>>;
-    using NVisited = TL::fast::NoDuplicates<TL::fast::Merge2<Current, Visited>>;
+  using Next = TL::fast::NoDuplicates<
+      TL::fast::Join<TL::fast::Map<FindNewNeighbours, Current>>>;
+  using NVisited = TL::fast::NoDuplicates<TL::fast::Merge2<Current, Visited>>;
 
-    using type = Logic::IfElse_u<
-        TL::fast::isEmpty<Next>, Type_t<NVisited>,
-        ExtractReachableImpl<Edges, States, Next, NVisited, true>>;
+  using type = Logic::IfElse_u<
+      TL::fast::isEmpty<Next>, Type_t<NVisited>,
+      ExtractReachableImpl<Edges, States, Next, NVisited, true>>;
 };
 } // namespace detail
 //--------------------------------------------------------------------------------
@@ -752,13 +752,13 @@ using ExtractOnExitArgs_u = typename ExtractOnExitArgs_w<WEdges>::type;
 
 template<class Edges, class StatesEnEx>
 struct ExtractAllArgs_t {
-    using GuardTypeList = ExtractGuardTypes<Edges>;
-    using ActionTypeList = ExtractActionTypes<Edges>;
-    using OnEntryTypeList = ExtractOnEntryTypes<StatesEnEx>;
-    using OnExitTypeList = ExtractOnExitTypes<StatesEnEx>;
-    using FList = TL::fast::Merge<GuardTypeList, ActionTypeList, OnEntryTypeList,
-                                  OnExitTypeList>;
-    using type = detail::ExtractArgs<FList>;
+  using GuardTypeList = ExtractGuardTypes<Edges>;
+  using ActionTypeList = ExtractActionTypes<Edges>;
+  using OnEntryTypeList = ExtractOnEntryTypes<StatesEnEx>;
+  using OnExitTypeList = ExtractOnExitTypes<StatesEnEx>;
+  using FList = TL::fast::Merge<GuardTypeList, ActionTypeList, OnEntryTypeList,
+                                OnExitTypeList>;
+  using type = detail::ExtractArgs<FList>;
 };
 
 template<class Edges, class StatesEnEx>
@@ -777,9 +777,9 @@ using ExtractAllArgs_u = typename ExtractAllArgs_w<WEdges, WStatesEnEx>::type;
 namespace detail {
 template<class TList>
 struct MakeNonConstLRef_t {
-    using NoCVRefList = TL::fast::Map<std::remove_cvref_t, TList>;
-    using RefList = TL::fast::Map<std::add_lvalue_reference_t, NoCVRefList>;
-    using type = TL::fast::NoDuplicates<RefList>;
+  using NoCVRefList = TL::fast::Map<std::remove_cvref_t, TList>;
+  using RefList = TL::fast::Map<std::add_lvalue_reference_t, NoCVRefList>;
+  using type = TL::fast::NoDuplicates<RefList>;
 };
 
 template<class TList>
@@ -810,18 +810,18 @@ namespace detail {
 
 template<class Edges, class EnExList,
          bool isCorrect =
-         (TL::fast::isList<Edges> && TL::fast::isList<EnExList>)>
+             (TL::fast::isList<Edges> && TL::fast::isList<EnExList>)>
 struct ExtractDependenciesImpl {};
 
 template<class Edges, class EnExList>
 struct ExtractDependenciesImpl<Edges, EnExList, true> {
-    using Args = ExtractAllArgs<Edges, EnExList>;
-    using List = TL::fast::NoDuplicates<TL::fast::Map<std::remove_cvref_t, Args>>;
-    using States = ExtractStates<Edges, EnExList>;
-    using Events = ExtractEvents<Edges>;
-    using SEList = TL::fast::Merge2<States, Events>;
-    using Dependencies = TL::fast::Diff<List, SEList>;
-    using type = TL::fast::Convert<Dependencies, Values::Tuple>;
+  using Args = ExtractAllArgs<Edges, EnExList>;
+  using List = TL::fast::NoDuplicates<TL::fast::Map<std::remove_cvref_t, Args>>;
+  using States = ExtractStates<Edges, EnExList>;
+  using Events = ExtractEvents<Edges>;
+  using SEList = TL::fast::Merge2<States, Events>;
+  using Dependencies = TL::fast::Diff<List, SEList>;
+  using type = TL::fast::Convert<Dependencies, Values::Tuple>;
 };
 } // namespace detail
 
@@ -904,7 +904,7 @@ namespace detail {
 template<class AState, class Source, class Target, class SourceNode,
          class TargetNode, class ArgList, class Log>
 struct ForceTransitionUnPack {
-    static_assert(False<AState>, "Internal Error of EdgeTransition!");
+  static_assert(False<AState>, "Internal Error of EdgeTransition!");
 };
 
 template<class AState, class Source, class Target, class SourceNode,
@@ -912,63 +912,63 @@ template<class AState, class Source, class Target, class SourceNode,
          class Log>
 struct ForceTransitionUnPack<AState, Source, Target, SourceNode, TargetNode,
                              List<Args&...>, Log> {
-    static_assert(areSame2<Source, std::remove_cvref_t<Source>>,
-                  "Not normalized Source!");
-    static_assert(areSame2<Target, std::remove_cvref_t<Target>>,
-                  "Not normalized Target!");
-    static constexpr auto on_exit = StateOp::OnExit<SourceNode>;
-    static constexpr auto on_entry = StateOp::OnEntry<TargetNode>;
+  static_assert(areSame2<Source, std::remove_cvref_t<Source>>,
+                "Not normalized Source!");
+  static_assert(areSame2<Target, std::remove_cvref_t<Target>>,
+                "Not normalized Target!");
+  static constexpr auto on_exit = StateOp::OnExit<SourceNode>;
+  static constexpr auto on_entry = StateOp::OnEntry<TargetNode>;
 
-    using BLog = Log::Base;
-    using NLog = Log::Next;
+  using BLog = Log::Base;
+  using NLog = Log::Next;
 
-    static void exit_source(Source& source, Args&... args) {
-        NLog() << "Exiting: " << Values::type_t<Source> << " Params: ";
-        BLog().template printCommaSplit<Args&...>() << '\n';
-        Fun::auto_call<on_exit>(source, args...);
-    }
+  static void exit_source(Source& source, Args&... args) {
+    NLog() << "Exiting: " << Values::type_t<Source> << " Params: ";
+    BLog().template printCommaSplit<Args&...>() << '\n';
+    Fun::auto_call<on_exit>(source, args...);
+  }
 
-    static void enter_target(Target& target, Args&... args) {
-        NLog() << "Entering: " << Values::type_t<Target> << " Params: ";
-        BLog().template printCommaSplit<Args&...>() << '\n';
-        Fun::auto_call<on_entry>(target, args...);
-    }
+  static void enter_target(Target& target, Args&... args) {
+    NLog() << "Entering: " << Values::type_t<Target> << " Params: ";
+    BLog().template printCommaSplit<Args&...>() << '\n';
+    Fun::auto_call<on_entry>(target, args...);
+  }
 
-    static bool exec(AState& current, Target& target, Args&... args) {
-        assert(std::get_if<Source>(&current));
-        Source& source = *std::get_if<Source>(&current);
-        Log() << "Force: " << Values::type_t<Source> << " -> "
-              << Values::type_t<Target> << '\n';
-        exit_source(source, args...);
-        enter_target(target, args...);
-        current = std::move(target);
-        return true;
-    }
+  static bool exec(AState& current, Target& target, Args&... args) {
+    assert(std::get_if<Source>(&current));
+    Source& source = *std::get_if<Source>(&current);
+    Log() << "Force: " << Values::type_t<Source> << " -> "
+          << Values::type_t<Target> << '\n';
+    exit_source(source, args...);
+    enter_target(target, args...);
+    current = std::move(target);
+    return true;
+  }
 };
 
 template<class AState, class Source, class Target, class EnExList, class Log>
 struct ForceTransitionImpl {
-    static_assert(areSame2<Source, std::remove_cvref_t<Source>>,
-                  "Not normalized Source!");
-    static_assert(areSame2<Target, std::remove_cvref_t<Target>>,
-                  "Not normalized Target!");
-    using SourceNode = TL::fast::Front<
-        TL::fast::Filter<StateOp::Bind<Source>::template isSame_t, EnExList>>;
-    using TargetNode = TL::fast::Front<
-        TL::fast::Filter<StateOp::Bind<Target>::template isSame_t, EnExList>>;
+  static_assert(areSame2<Source, std::remove_cvref_t<Source>>,
+                "Not normalized Source!");
+  static_assert(areSame2<Target, std::remove_cvref_t<Target>>,
+                "Not normalized Target!");
+  using SourceNode = TL::fast::Front<
+      TL::fast::Filter<StateOp::Bind<Source>::template isSame_t, EnExList>>;
+  using TargetNode = TL::fast::Front<
+      TL::fast::Filter<StateOp::Bind<Target>::template isSame_t, EnExList>>;
 
-    using ExitArgs = Fun::ArgsOf<StateOp::OnExitType<SourceNode>>;
-    using EntryArgs = Fun::ArgsOf<StateOp::OnEntryType<TargetNode>>;
-    using Args = TL::fast::NoDuplicates<TL::fast::Merge2<ExitArgs, EntryArgs>>;
+  using ExitArgs = Fun::ArgsOf<StateOp::OnExitType<SourceNode>>;
+  using EntryArgs = Fun::ArgsOf<StateOp::OnEntryType<TargetNode>>;
+  using Args = TL::fast::NoDuplicates<TL::fast::Merge2<ExitArgs, EntryArgs>>;
 
-    using Refs = MakeNonConstLRef<Args>;
-    using RefsNoStates = TL::fast::Diff<Refs, TL::List<Source&, Target&>>;
-    using DepList = TL::fast::Map<std::remove_cvref_t, RefsNoStates>;
+  using Refs = MakeNonConstLRef<Args>;
+  using RefsNoStates = TL::fast::Diff<Refs, TL::List<Source&, Target&>>;
+  using DepList = TL::fast::Map<std::remove_cvref_t, RefsNoStates>;
 
-    static constexpr auto value =
-        ForceTransitionUnPack<AState, Source, Target, SourceNode, TargetNode,
-                              RefsNoStates, Log>::exec;
-    using value_type = Values::TypeOf<value>;
+  static constexpr auto value =
+      ForceTransitionUnPack<AState, Source, Target, SourceNode, TargetNode,
+                            RefsNoStates, Log>::exec;
+  using value_type = Values::TypeOf<value>;
 };
 } // namespace detail
 //--------------------------------------------------------------------------------
@@ -1001,118 +1001,118 @@ namespace detail {
 template<class AState, class Edge, class ArgList, class SourceExit,
          class TargetEntry, class Log>
 struct EdgeTransitionUnPack {
-    static_assert(False<AState>, "Internall Error of EdgeTransition!");
+  static_assert(False<AState>, "Internall Error of EdgeTransition!");
 };
 
 template<class AState, class Edge, class... Args, template<class...> class List,
          class SourceExit, class TargetEntry, class Log>
 struct EdgeTransitionUnPack<AState, Edge, List<Args&...>, SourceExit,
                             TargetEntry, Log> {
-    using Source = EdgeOp::Source<Edge>;
-    using Target = EdgeOp::Target<Edge>;
-    using Event = EdgeOp::Event<Edge>;
-    static_assert(areSame2<Source, std::remove_cvref_t<Source>>,
-                  "Not normalized Source!");
-    static_assert(areSame2<Target, std::remove_cvref_t<Target>>,
-                  "Not normalized Target!");
-    static_assert(areSame2<Event, std::remove_cvref_t<Event>>,
-                  "Not normalized Event!");
-    using GuardType = EdgeOp::GuardType<Edge>;
-    static constexpr auto guard = EdgeOp::Guard<Edge>;
-    using ActionType = EdgeOp::ActionType<Edge>;
-    static constexpr auto action = EdgeOp::Action<Edge>;
+  using Source = EdgeOp::Source<Edge>;
+  using Target = EdgeOp::Target<Edge>;
+  using Event = EdgeOp::Event<Edge>;
+  static_assert(areSame2<Source, std::remove_cvref_t<Source>>,
+                "Not normalized Source!");
+  static_assert(areSame2<Target, std::remove_cvref_t<Target>>,
+                "Not normalized Target!");
+  static_assert(areSame2<Event, std::remove_cvref_t<Event>>,
+                "Not normalized Event!");
+  using GuardType = EdgeOp::GuardType<Edge>;
+  static constexpr auto guard = EdgeOp::Guard<Edge>;
+  using ActionType = EdgeOp::ActionType<Edge>;
+  static constexpr auto action = EdgeOp::Action<Edge>;
 
-    static constexpr auto on_exit = SourceExit::value;
-    static constexpr auto on_entry = TargetEntry::value;
-    static constexpr bool isInternal = EdgeOp::isInternal<Edge>;
-    static constexpr bool isLoop = EdgeOp::isLoop<Edge>;
+  static constexpr auto on_exit = SourceExit::value;
+  static constexpr auto on_entry = TargetEntry::value;
+  static constexpr bool isInternal = EdgeOp::isInternal<Edge>;
+  static constexpr bool isLoop = EdgeOp::isLoop<Edge>;
 
-    using BLog = Log::Base;
-    using NLog = Log::Next;
+  using BLog = Log::Base;
+  using NLog = Log::Next;
 
-    template<template<class...> class TList1, class... Args1>
-    static void printList(TList1<Args1...>) {
-        BLog() << "[";
-        BLog().template printCommaSplit<Args1...>();
-        BLog() << "]";
+  template<template<class...> class TList1, class... Args1>
+  static void printList(TList1<Args1...>) {
+    BLog() << "[";
+    BLog().template printCommaSplit<Args1...>();
+    BLog() << "]";
+  }
+
+  static bool check_guard(Source& source, Args&... args) {
+    bool res = Fun::auto_call<guard>(source, args...);
+    NLog() << "guard(" << Values::type_t<Source&>;
+    if constexpr (sizeof...(Args) != 0) {
+      BLog() << ", ";
+      BLog().template printCommaSplit<Args&...>();
     }
+    BLog() << ") -> " << res << '\n';
+    return res;
+  }
 
-    static bool check_guard(Source& source, Args&... args) {
-        bool res = Fun::auto_call<guard>(source, args...);
-        NLog() << "guard(" << Values::type_t<Source&>;
-        if constexpr (sizeof...(Args) != 0) {
-            BLog() << ", ";
-            BLog().template printCommaSplit<Args&...>();
-        }
-        BLog() << ") -> " << res << '\n';
-        return res;
-    }
+  static void exit_source(Source& source, Args&... args) {
+    NLog() << "Exiting: " << Values::type_t<Source> << " Params: ";
+    BLog().template printCommaSplit<Args&...>() << '\n';
+    Fun::auto_call<on_exit>(source, args...);
+  }
 
-    static void exit_source(Source& source, Args&... args) {
-        NLog() << "Exiting: " << Values::type_t<Source> << " Params: ";
-        BLog().template printCommaSplit<Args&...>() << '\n';
-        Fun::auto_call<on_exit>(source, args...);
+  static void do_action(Source& source, Target& target, Args&... args) {
+    NLog() << "action: " << Values::type_t<Source> << " -> "
+           << Values::type_t<Target> << " Params: ";
+    if constexpr (sizeof...(Args) != 0) {
+      BLog().template printCommaSplit<Args&...>();
     }
+    BLog() << "\n";
+    Fun::auto_call<action>(source, target, args...);
+  }
 
-    static void do_action(Source& source, Target& target, Args&... args) {
-        NLog() << "action: " << Values::type_t<Source> << " -> "
-               << Values::type_t<Target> << " Params: ";
-        if constexpr (sizeof...(Args) != 0) {
-            BLog().template printCommaSplit<Args&...>();
-        }
-        BLog() << "\n";
-        Fun::auto_call<action>(source, target, args...);
+  static void do_inter_action(Source& source, Args&... args) {
+    NLog() << "action: " << Values::type_t<Source> << " -> "
+           << Values::type_t<Source> << " Params: ";
+    if constexpr (sizeof...(Args) != 0) {
+      BLog().template printCommaSplit<Args&...>();
     }
+    BLog() << "\n";
+    Fun::auto_call<action>(source, args...);
+  }
 
-    static void do_inter_action(Source& source, Args&... args) {
-        NLog() << "action: " << Values::type_t<Source> << " -> "
-               << Values::type_t<Source> << " Params: ";
-        if constexpr (sizeof...(Args) != 0) {
-            BLog().template printCommaSplit<Args&...>();
-        }
-        BLog() << "\n";
-        Fun::auto_call<action>(source, args...);
-    }
+  static void enter_target(Target& target, Args&... args) {
+    NLog() << "Entering: " << Values::type_t<Target> << " Params: ";
+    BLog().template printCommaSplit<Args&...>() << '\n';
+    Fun::auto_call<on_entry>(target, args...);
+  }
 
-    static void enter_target(Target& target, Args&... args) {
-        NLog() << "Entering: " << Values::type_t<Target> << " Params: ";
-        BLog().template printCommaSplit<Args&...>() << '\n';
-        Fun::auto_call<on_entry>(target, args...);
+  static bool exec(AState& current, Args&... args) {
+    assert(std::get_if<Source>(&current));
+    Source& source = *std::get_if<Source>(&current);
+    Log() << "Try: " << Values::type_t<Source> << " -> "
+          << Values::type_t<Target> << '\n';
+    if (!check_guard(source, args...))
+      return false;
+    if constexpr (isLoop && !isInternal) {
+      // TO DO
+      // need to allow same type arguments, but make a policy for them
+      exit_source(source, args...);
+      do_inter_action(source, args...);
+      enter_target(source, args...);
+    } else if constexpr (isInternal) {
+      do_inter_action(source, args...);
+    } else {
+      Target target;
+      exit_source(source, args...);
+      do_action(source, target, args...);
+      enter_target(target, args...);
+      current = std::move(target);
     }
-
-    static bool exec(AState& current, Args&... args) {
-        assert(std::get_if<Source>(&current));
-        Source& source = *std::get_if<Source>(&current);
-        Log() << "Try: " << Values::type_t<Source> << " -> "
-              << Values::type_t<Target> << '\n';
-        if (!check_guard(source, args...))
-            return false;
-        if constexpr (isLoop && !isInternal) {
-            // TO DO
-            // need to allow same type arguments, but make a policy for them
-            exit_source(source, args...);
-            do_inter_action(source, args...);
-            enter_target(source, args...);
-        } else if constexpr (isInternal) {
-            do_inter_action(source, args...);
-        } else {
-            Target target;
-            exit_source(source, args...);
-            do_action(source, target, args...);
-            enter_target(target, args...);
-            current = std::move(target);
-        }
-        return true;
-    }
+    return true;
+  }
 };
 
 template<class AState, class Edge, class ArgList, class SourceExit,
          class TargetEntry, class Log>
 struct EdgeTransitionImpl {
-    static constexpr auto value =
-        EdgeTransitionUnPack<AState, Edge, ArgList, SourceExit, TargetEntry,
-                             Log>::exec;
-    using value_type = Values::TypeOf<value>;
+  static constexpr auto value =
+      EdgeTransitionUnPack<AState, Edge, ArgList, SourceExit, TargetEntry,
+                           Log>::exec;
+  using value_type = Values::TypeOf<value>;
 };
 } // namespace detail
 //--------------------------------------------------------------------------------
@@ -1142,81 +1142,81 @@ namespace detail {
 template<class AState, class Source, class ArgList, class EdgesOut,
          class EnExList, class Log>
 struct TransitionFromUnPack {
-    static_assert(False<AState>, "Internal error of TransitionFrom!");
+  static_assert(False<AState>, "Internal error of TransitionFrom!");
 };
 
 template<class AState, class Source, template<class...> class TList,
          class... Args, class EdgesOut, class EnExList, class Log>
 struct TransitionFromUnPack<AState, Source, TList<Args&...>, EdgesOut, EnExList,
                             Log> {
-    using NLog = Log::Next;
-    using BLog = Log::Base;
+  using NLog = Log::Next;
+  using BLog = Log::Base;
 
-    using ArgList = TList<Args&...>;
+  using ArgList = TList<Args&...>;
 
-    using EdgeSourceEnExList =
-        TL::fast::Filter<StateOp::Bind<Source>::template isSame_t, EnExList>;
-    using SourceExit = StateOp::OnExitW<TL::fast::Front<EdgeSourceEnExList>>;
+  using EdgeSourceEnExList =
+      TL::fast::Filter<StateOp::Bind<Source>::template isSame_t, EnExList>;
+  using SourceExit = StateOp::OnExitW<TL::fast::Front<EdgeSourceEnExList>>;
 
-    template<class Edge>
-    using EdgeTargetEnExList =
-        TL::fast::Filter<StateOp::Bind<EdgeOp::Target<Edge>>::template isSame_t,
-                         EnExList>;
-    template<class Edge>
-    using TargetEntry =
-        StateOp::OnEntryW<TL::fast::Front<EdgeTargetEnExList<Edge>>>;
-    template<class Edge>
-    using EdgeTransitionT = EdgeTransition_t<AState, Edge, ArgList, SourceExit,
-                                             TargetEntry<Edge>, NLog>;
+  template<class Edge>
+  using EdgeTargetEnExList =
+      TL::fast::Filter<StateOp::Bind<EdgeOp::Target<Edge>>::template isSame_t,
+                       EnExList>;
+  template<class Edge>
+  using TargetEntry =
+      StateOp::OnEntryW<TL::fast::Front<EdgeTargetEnExList<Edge>>>;
+  template<class Edge>
+  using EdgeTransitionT = EdgeTransition_t<AState, Edge, ArgList, SourceExit,
+                                           TargetEntry<Edge>, NLog>;
 
-    using FListT = TL::fast::Map<EdgeTransitionT, EdgesOut>;
-    using FList = AL::fast::FromTList<FListT>;
-    using TargetList = TL::fast::Map<EdgeOp::template Target, EdgesOut>;
+  using FListT = TL::fast::Map<EdgeTransitionT, EdgesOut>;
+  using FList = AL::fast::FromTList<FListT>;
+  using TargetList = TL::fast::Map<EdgeOp::template Target, EdgesOut>;
 
-    template<template<class...> class TList1, class... Args1>
-    static void printList(TList1<Args1...>) {
-        BLog() << "[";
-        BLog().template printCommaSplit<Args1...>();
-        BLog() << "]";
-    }
+  template<template<class...> class TList1, class... Args1>
+  static void printList(TList1<Args1...>) {
+    BLog() << "[";
+    BLog().template printCommaSplit<Args1...>();
+    BLog() << "]";
+  }
 
-    static bool exec(AState& current, Args&... args) {
-        Log() << "Transition(" << TL::fast::Size<TargetList> << "): "
-              << Values::type_t<Source> << " -> ";
-        printList(TargetList{});
-        BLog() << '\n';
-        return Fun::cascade_call<FList>(current, args...) != -1;
-    }
+  static bool exec(AState& current, Args&... args) {
+    Log() << "Transition(" << TL::fast::Size<TargetList> << "): "
+          << Values::type_t<Source> << " -> ";
+    printList(TargetList{});
+    BLog() << '\n';
+    return Fun::cascade_call<FList>(current, args...) != -1;
+  }
 };
 
 template<class AState, class Source, class Event, class Edges, class StatesEnEx,
          class Log>
 struct TransitionFromImpl {
-    static_assert(areSame2<Event, std::remove_cvref_t<Event>>,
-                  "Not normalized Event!");
-    using EdgesOut = EdgesFromBy<Edges, Source, Event>;
-    using States = TL::fast::NoDuplicates<TL::fast::PushFront1<
-        Source, ExtractStates<EdgesOut, TL::fast::EmptyLike<EdgesOut>>>>;
-    using EnExFromList =
-        TL::fast::Filter<StateOp::Bind<States>::template Contains_t, StatesEnEx>;
+  static_assert(areSame2<Event, std::remove_cvref_t<Event>>,
+                "Not normalized Event!");
+  using EdgesOut = EdgesFromBy<Edges, Source, Event>;
+  using States = TL::fast::NoDuplicates<TL::fast::PushFront1<
+      Source, ExtractStates<EdgesOut, TL::fast::EmptyLike<EdgesOut>>>>;
+  using EnExFromList =
+      TL::fast::Filter<StateOp::Bind<States>::template Contains_t, StatesEnEx>;
 
-    using Args = ExtractAllArgs<EdgesOut, EnExFromList>;
-    using Refs = MakeNonConstLRef<Args>;
-    using RefsNoStates = TL::fast::Diff<Refs, MakeNonConstLRef<States>>;
-    static constexpr bool isAnonymous = areSame2<Event, void>;
+  using Args = ExtractAllArgs<EdgesOut, EnExFromList>;
+  using Refs = MakeNonConstLRef<Args>;
+  using RefsNoStates = TL::fast::Diff<Refs, MakeNonConstLRef<States>>;
+  static constexpr bool isAnonymous = areSame2<Event, void>;
 
-    using ArgList =
-        IfElse_u<isAnonymous, Type_t<RefsNoStates>,
-                 TL::fast::NoDuplicates_w<TL::PushFront1_w<
-                     std::add_lvalue_reference<Event>, Type_t<RefsNoStates>>>>;
-    using DepList =
-        TL::fast::EraseAll<TL::fast::Map<std::remove_cvref_t, RefsNoStates>,
-                           Event>;
+  using ArgList =
+      IfElse_u<isAnonymous, Type_t<RefsNoStates>,
+               TL::fast::NoDuplicates_w<TL::PushFront1_w<
+                   std::add_lvalue_reference<Event>, Type_t<RefsNoStates>>>>;
+  using DepList =
+      TL::fast::EraseAll<TL::fast::Map<std::remove_cvref_t, RefsNoStates>,
+                         Event>;
 
-    static constexpr auto value =
-        TransitionFromUnPack<AState, Source, ArgList, EdgesOut, EnExFromList,
-                             Log>::exec;
-    using value_type = Values::TypeOf<value>;
+  static constexpr auto value =
+      TransitionFromUnPack<AState, Source, ArgList, EdgesOut, EnExFromList,
+                           Log>::exec;
+  using value_type = Values::TypeOf<value>;
 };
 } // namespace detail
 //--------------------------------------------------------------------------------
@@ -1227,23 +1227,23 @@ namespace detail {
 
 template<class Edges, class S, class Visited = TL::fast::EmptyLike<Edges>>
 struct hasNoCycleFrom_t {
-    static constexpr bool isSVisited = TL::fast::Contains<Visited, S>;
+  static constexpr bool isSVisited = TL::fast::Contains<Visited, S>;
 
-    template<class S1, class Visited1>
-    struct hasNoCycleFromNonVis_t {
-        using EdgesFromS = EdgesFrom<Edges, S1>;
-        using Visited2 = TL::fast::Append<Visited1, S1>;
-        template<class Edge>
-        using hasNoCycleAfter_t =
-            hasNoCycleFrom_t<Edges, EdgeOp::Target<Edge>, Visited2>;
-        using value_type = bool;
-        static constexpr value_type value =
-            TL::fast::ifAll<hasNoCycleAfter_t, EdgesFromS>;
-    };
-
+  template<class S1, class Visited1>
+  struct hasNoCycleFromNonVis_t {
+    using EdgesFromS = EdgesFrom<Edges, S1>;
+    using Visited2 = TL::fast::Append<Visited1, S1>;
+    template<class Edge>
+    using hasNoCycleAfter_t =
+        hasNoCycleFrom_t<Edges, EdgeOp::Target<Edge>, Visited2>;
     using value_type = bool;
     static constexpr value_type value =
-        IfElse_v<isSVisited, Bool_t<false>, hasNoCycleFromNonVis_t<S, Visited>>;
+        TL::fast::ifAll<hasNoCycleAfter_t, EdgesFromS>;
+  };
+
+  using value_type = bool;
+  static constexpr value_type value =
+      IfElse_v<isSVisited, Bool_t<false>, hasNoCycleFromNonVis_t<S, Visited>>;
 };
 
 template<class Edges, class S>
@@ -1252,18 +1252,18 @@ constexpr bool hasNoCycleFrom =
 
 template<class Edges, bool isCorrect = isEdgeList<Edges>>
 struct isDAGImpl {
-    static_assert(isEdgeList<Edges>,
-                  "The argument of isDAG MUST be a list of edges!");
+  static_assert(isEdgeList<Edges>,
+                "The argument of isDAG MUST be a list of edges!");
 };
 
 template<class Edges>
 struct isDAGImpl<Edges, true> {
-    using States = ExtractStates<Edges, TL::fast::EmptyLike<Edges>>;
-    template<class S>
-    using hasNoCycleFromT = hasNoCycleFrom_t<Edges, S>;
+  using States = ExtractStates<Edges, TL::fast::EmptyLike<Edges>>;
+  template<class S>
+  using hasNoCycleFromT = hasNoCycleFrom_t<Edges, S>;
 
-    using value_type = bool;
-    static constexpr value_type value = TL::fast::ifAll<hasNoCycleFromT, States>;
+  using value_type = bool;
+  static constexpr value_type value = TL::fast::ifAll<hasNoCycleFromT, States>;
 };
 } // namespace detail
 
@@ -1285,22 +1285,22 @@ constexpr bool isDAG_u = isDAG_w<WEdges>::value;
 namespace detail {
 template<class Edges, class F, bool isCorrect = isEdgeList<Edges>>
 struct areAnonymousValidAtImpl {
-    static_assert(
-        isEdgeList<Edges>,
-        "The first argument of areAnonymousValidAt MUST be a list of edges!");
+  static_assert(
+      isEdgeList<Edges>,
+      "The first argument of areAnonymousValidAt MUST be a list of edges!");
 };
 
 template<class Edges, class F>
 struct areAnonymousValidAtImpl<Edges, F, true> {
-    using AnonymousEdgesAt = EdgesFromBy<Edges, F, void>;
+  using AnonymousEdgesAt = EdgesFromBy<Edges, F, void>;
 
-    template<class Edge>
-    struct hasNonTrivialGuard_t
-        : Logic::Not_w<areSame2_t<EdgeOp::GuardW<Edge>, Core::NoGuard>> {};
-    using value_type = bool;
-    static constexpr bool value =
-        Imply<(TL::fast::Size<AnonymousEdgesAt> > 1),
-              TL::fast::ifAll<hasNonTrivialGuard_t, AnonymousEdgesAt>>;
+  template<class Edge>
+  struct hasNonTrivialGuard_t
+      : Logic::Not_w<areSame2_t<EdgeOp::GuardW<Edge>, Core::NoGuard>> {};
+  using value_type = bool;
+  static constexpr bool value =
+      Imply<(TL::fast::Size<AnonymousEdgesAt> > 1),
+            TL::fast::ifAll<hasNonTrivialGuard_t, AnonymousEdgesAt>>;
 };
 } // namespace detail
 
@@ -1325,19 +1325,19 @@ constexpr bool areAnonymousValidAt_u = areAnonymousValidAt_w<WEdges, WF>::value;
 namespace detail {
 template<class Edges, bool isCorrect = isEdgeList<Edges>>
 struct areAnonymousValidImpl {
-    static_assert(
-        isEdgeList<Edges>,
-        "The first argument of areAnonymousValid MUST be a list of edges!");
+  static_assert(
+      isEdgeList<Edges>,
+      "The first argument of areAnonymousValid MUST be a list of edges!");
 };
 
 template<class Edges>
 struct areAnonymousValidImpl<Edges, true> {
-    using States = ExtractStates<Edges, TL::List<>>;
-    template<class S>
-    using hasValidEdgesAt = areAnonymousValidAt_t<Edges, S>;
+  using States = ExtractStates<Edges, TL::List<>>;
+  template<class S>
+  using hasValidEdgesAt = areAnonymousValidAt_t<Edges, S>;
 
-    using value_type = bool;
-    static constexpr value_type value = TL::fast::ifAll<hasValidEdgesAt, States>;
+  using value_type = bool;
+  static constexpr value_type value = TL::fast::ifAll<hasValidEdgesAt, States>;
 };
 } // namespace detail
 
@@ -1360,8 +1360,8 @@ constexpr bool areAnonymousValid_u = areAnonymousValid_w<WEdges>::value;
 namespace detail {
 template<class Edges, class F, bool isCorrect = isEdgeList<Edges>>
 struct hasNoOutEdgesImpl {
-    static_assert(isEdgeList<Edges>,
-                  "The first argument of hasNoOutEdges MUST be a list of edges!");
+  static_assert(isEdgeList<Edges>,
+                "The first argument of hasNoOutEdges MUST be a list of edges!");
 };
 
 template<class Edges, class F>
@@ -1390,16 +1390,16 @@ constexpr bool hasNoOutEdges_u = hasNoOutEdges_w<WEdges, WF>::value;
 namespace detail {
 template<class Edges, class FList, bool isCorrect = isEdgeList<Edges>>
 struct areFinalValidImpl {
-    static_assert(isEdgeList<Edges>,
-                  "The first argument of areFinalValid MUST be a list of edges!");
+  static_assert(isEdgeList<Edges>,
+                "The first argument of areFinalValid MUST be a list of edges!");
 };
 
 template<class Edges, class FList>
 struct areFinalValidImpl<Edges, FList, true> {
-    template<class T>
-    using hasNoOutEdges = hasNoOutEdges_t<Edges, T>;
-    using value_type = bool;
-    static constexpr value_type value = TL::fast::ifAll<hasNoOutEdges, FList>;
+  template<class T>
+  using hasNoOutEdges = hasNoOutEdges_t<Edges, T>;
+  using value_type = bool;
+  static constexpr value_type value = TL::fast::ifAll<hasNoOutEdges, FList>;
 };
 } // namespace detail
 

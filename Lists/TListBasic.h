@@ -1730,7 +1730,7 @@ struct CutImpl<TList, IList, false, true> {
 
 namespace fast {
 template<class TList, class IList>
-struct Cut_t : detail::CutImpl<TList, IList, true> {};
+struct Cut_t : detail::CutImpl<TList, IList, EL::fast::isList<IList>, true> {};
 
 template<class TList, class IList>
 using Cut = typename Cut_t<TList, IList>::type;

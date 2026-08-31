@@ -5,6 +5,7 @@
 #include "TListBasic.h"
 #include "Values.h"
 
+#include <cstddef>
 #include <cstdint>
 
 namespace ext {
@@ -949,7 +950,7 @@ template<class TList, class T>
 constexpr int IndexOfLast = IndexOfLast_t<TList, T>::value;
 
 template<class WList, class WT>
-struct IndexOfLast_w : IndexOfLast_t<typename WList::type, typename WT::value> {
+struct IndexOfLast_w : IndexOfLast_t<typename WList::type, typename WT::type> {
 };
 
 template<class WList, class WT>

@@ -1,7 +1,6 @@
 #pragma once
 
-#include "EListBasic.h"
-#include "TListBasic.h"
+#include "Lists.h"
 
 #include <utility>
 
@@ -35,7 +34,7 @@ struct TupleImpl<List<int, inds...>, Ts...> : Node<inds, Ts>... {
   template<class... Args,
            class = std::enable_if_t<(sizeof...(Args) == sizeof...(Ts))>>
   constexpr TupleImpl(Args&&... args)
-      : Node<inds, Ts>{std::forward<Ts>(args)}... {
+      : Node<inds, Ts>{std::forward<Args>(args)}... {
   }
 };
 
