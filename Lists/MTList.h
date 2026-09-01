@@ -54,8 +54,8 @@ using Logic::Type_t;
 using Logic::Value_t;
 using Values::Int_t;
 
-using Logic::isEqual_u;
-using Logic::isEqual_w;
+using Logic::areEqualValues_u;
+using Logic::areEqualValues_w;
 using Logic::isGreater_u;
 using Logic::isGreater_w;
 using Logic::isLess_u;

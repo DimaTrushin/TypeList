@@ -1605,7 +1605,7 @@ namespace detail {
 template<class Edge>
 struct isEdgeImpl {
   using IsList = TL::isList_t<Edge>;
-  using IsCorrectSize = isEqual_w<TL::Size_t<Edge>, Int_t<7>>;
+  using IsCorrectSize = areEqualValues_w<TL::Size_t<Edge>, Int_t<7>>;
   using IsSourceStatusCorrect = TL::Contains_w<Type_t<Core::StateStatusList>,
                                                EdgeOp::SourceStatusOf_t<Edge>>;
   using IsTargetStatusCorrect = TL::Contains_w<Type_t<Core::StateStatusList>,
@@ -1650,7 +1650,7 @@ constexpr bool isEdgeList_u = isEdgeList_w<WList>::value;
 
 template<class Table>
 struct hasUniqueInitial_t
-    : isEqual_w<TL::Size_w<ExtractInitV_t<Table>>, Int_t<1>> {};
+    : areEqualValues_w<TL::Size_w<ExtractInitV_t<Table>>, Int_t<1>> {};
 
 template<class Table>
 constexpr bool hasUniqueInitial = hasUniqueInitial_t<Table>::value;

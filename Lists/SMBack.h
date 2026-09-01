@@ -50,10 +50,10 @@ using Values::Int_t;
 using Values::Type_t;
 using Values::Value_t;
 
-using Logic::isEqual;
-using Logic::isEqual_t;
-using Logic::isEqual_u;
-using Logic::isEqual_w;
+using Logic::areEqualValues;
+using Logic::areEqualValues_t;
+using Logic::areEqualValues_u;
+using Logic::areEqualValues_w;
 
 namespace Back {
 //--------------------------------------------------------------------------------
@@ -312,7 +312,7 @@ namespace detail {
 template<class EnExList>
 struct isEnExImpl {
   using IsList = TL::fast::isList_t<EnExList>;
-  using IsCorrectSize = isEqual_w<TL::fast::Size_t<EnExList>, Int_t<3>>;
+  using IsCorrectSize = areEqualValues_w<TL::fast::Size_t<EnExList>, Int_t<3>>;
   using IsOnEntryCorrect =
       And_w<Values::isValue_t<StateOp::OnEntryW<EnExList>>,
             Fun::isUniquelyCallable_w<StateOp::OnEntryType_t<EnExList>>>;
@@ -357,7 +357,7 @@ namespace detail {
 template<class Edge>
 struct isEdgeImpl {
   using IsList = TL::fast::isList_t<Edge>;
-  using IsCorrectSize = isEqual_w<TL::fast::Size_t<Edge>, Int_t<5>>;
+  using IsCorrectSize = areEqualValues_w<TL::fast::Size_t<Edge>, Int_t<5>>;
   using IsGuardCorrect =
       And_w<Values::isValue_t<EdgeOp::GuardW<Edge>>,
             Fun::isUniquelyCallable_w<EdgeOp::GuardType_t<Edge>>>;

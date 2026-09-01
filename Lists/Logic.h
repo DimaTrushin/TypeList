@@ -6,13 +6,18 @@
 namespace ext {
 namespace Logic {
 //--------------------------------------------------------------------------------
-// Bool_t, bool_t, Type_t, Value_t
+// Bool_t, bool_v, Type_t, Value_t
 //--------------------------------------------------------------------------------
 
 using Values::Bool_t;
 using Values::bool_v;
 using Values::Type_t;
 using Values::Value_t;
+
+using Values::MakeValue;
+using Values::MakeValue_t;
+using Values::MakeValue_u;
+using Values::MakeValue_w;
 //--------------------------------------------------------------------------------
 // False / True
 //--------------------------------------------------------------------------------
@@ -184,7 +189,7 @@ constexpr bool Not = Not_t<C>::value;
 namespace detail {
 template<class W1, class W2>
 struct ImplyImpl : Or_w<Not_w<W1>, W2> {};
-}; // namespace detail
+} // namespace detail
 
 // A => B
 template<class W1, class W2>
@@ -204,7 +209,7 @@ constexpr bool Imply = Imply_t<A, B>::value;
 
 namespace detail {
 template<class W1, class W2>
-struct EquivImpl : And_w<Imply_w<W1, W2>, Imply_w<W2, W1>> {};
+struct EquivImpl : Bool_t<(bool(W1::value) == bool(W2::value))> {};
 } // namespace detail
 
 // A <=> B
@@ -274,7 +279,7 @@ struct areSame_t : detail::areSameImpl<Type_t<Ts>...> {};
 template<class... Ts>
 constexpr bool areSame = areSame_t<Ts...>::value;
 //--------------------------------------------------------------------------------
-// isLess, isNotLess, isGreater, isNotGreater, isEqual
+// isLess, isNotLess, isGreater, isNotGreater, areEqualValues
 //--------------------------------------------------------------------------------
 
 namespace detail {
@@ -292,7 +297,7 @@ template<class W1, class W2>
 struct isNotGreaterImpl : Bool_t<(W1::value <= W2::value)> {};
 
 template<class W1, class W2>
-struct isEqualImpl : Bool_t<(W1::value == W2::value)> {};
+struct areEqualValuesImpl : Bool_t<(W1::value == W2::value)> {};
 } // namespace detail
 
 template<class W1, class W2>
@@ -302,8 +307,7 @@ template<class W1, class W2>
 constexpr bool isLess_u = isLess_w<W1, W2>::value;
 
 template<auto A, auto B>
-struct isLess_t
-    : isLess_w<Value_t<Values::TypeOf<A>, A>, Value_t<Values::TypeOf<B>, B>> {};
+struct isLess_t : isLess_w<MakeValue_t<A>, MakeValue_t<B>> {};
 
 template<auto A, auto B>
 constexpr bool isLess = isLess_t<A, B>::value;
@@ -315,8 +319,7 @@ template<class W1, class W2>
 constexpr bool isNotLess_u = isNotLess_w<W1, W2>::value;
 
 template<auto A, auto B>
-struct isNotLess_t : isNotLess_w<Value_t<Values::TypeOf<A>, A>,
-                                 Value_t<Values::TypeOf<B>, B>> {};
+struct isNotLess_t : isNotLess_w<MakeValue_t<A>, MakeValue_t<B>> {};
 
 template<auto A, auto B>
 constexpr bool isNotLess = isNotLess_t<A, B>::value;
@@ -328,8 +331,7 @@ template<class W1, class W2>
 constexpr bool isGreater_u = isGreater_w<W1, W2>::value;
 
 template<auto A, auto B>
-struct isGreater_t : isGreater_w<Value_t<Values::TypeOf<A>, A>,
-                                 Value_t<Values::TypeOf<B>, B>> {};
+struct isGreater_t : isGreater_w<MakeValue_t<A>, MakeValue_t<B>> {};
 
 template<auto A, auto B>
 constexpr bool isGreater = isGreater_t<A, B>::value;
@@ -341,24 +343,21 @@ template<class W1, class W2>
 constexpr bool isNotGreater_u = isNotGreater_w<W1, W2>::value;
 
 template<auto A, auto B>
-struct isNotGreater_t : isNotGreater_w<Value_t<Values::TypeOf<A>, A>,
-                                       Value_t<Values::TypeOf<B>, B>> {};
+struct isNotGreater_t : isNotGreater_w<MakeValue_t<A>, MakeValue_t<B>> {};
 
 template<auto A, auto B>
 constexpr bool isNotGreater = isNotGreater_t<A, B>::value;
 
 template<class W1, class W2>
-struct isEqual_w : detail::isEqualImpl<W1, W2> {};
+struct areEqualValues_w : detail::areEqualValuesImpl<W1, W2> {};
 
 template<class W1, class W2>
-constexpr bool isEqual_u = isEqual_w<W1, W2>::value;
+constexpr bool areEqualValues_u = areEqualValues_w<W1, W2>::value;
 
 template<auto A, auto B>
-struct isEqual_t
-    : isEqual_w<Value_t<Values::TypeOf<A>, A>, Value_t<Values::TypeOf<B>, B>> {
-};
+struct areEqualValues_t : areEqualValues_w<MakeValue_t<A>, MakeValue_t<B>> {};
 
 template<auto A, auto B>
-constexpr bool isEqual = isEqual_t<A, B>::value;
+constexpr bool areEqualValues = areEqualValues_t<A, B>::value;
 } // namespace Logic
 } // namespace ext

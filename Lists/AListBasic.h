@@ -57,8 +57,8 @@ using Logic::Type_t;
 using Logic::Value_t;
 using Values::Int_t;
 
-using Logic::isEqual_u;
-using Logic::isEqual_w;
+using Logic::areEqualValues_u;
+using Logic::areEqualValues_w;
 using Logic::isGreater_u;
 using Logic::isGreater_w;
 using Logic::isLess_u;
@@ -1184,7 +1184,7 @@ template <class TList1, class TList2>
 struct ZipSameCheck_t
     : Imply_w<And_w<fast::isList_t<TList1>, fast::isList_t<TList2>>,
               And_w<fast::areSame2Lists_t<TList1, TList2>,
-                    isEqual_w<fast::Size_t<TList1>, fast::Size_t<TList2>>>> {};
+                    areEqualValues_w<fast::Size_t<TList1>, fast::Size_t<TList2>>>> {};
 
 template <class TList1, class TList2>
 constexpr bool ZipSameCheck = ZipSameCheck_t<TList1, TList2>::value;
@@ -1198,7 +1198,7 @@ struct ZipSameImpl {
                 "The second argument of ZipSame MUST be an element list!");
   static_assert(
       Imply_u<And_w<fast::isList_t<TList1>, fast::isList_t<TList2>>,
-              isEqual_w<fast::Size_t<TList1>, fast::Size_t<TList2>>>,
+              areEqualValues_w<fast::Size_t<TList1>, fast::Size_t<TList2>>>,
       "The arguments of ZipSame MUST be element lists of the same size!");
 };
 
