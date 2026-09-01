@@ -307,7 +307,7 @@ template<class W1, class W2>
 constexpr bool isLess_u = isLess_w<W1, W2>::value;
 
 template<auto A, auto B>
-struct isLess_t : isLess_w<MakeValue_t<A>, MakeValue_t<B>> {};
+struct isLess_t : isLess_w<MakeValue<A>, MakeValue<B>> {};
 
 template<auto A, auto B>
 constexpr bool isLess = isLess_t<A, B>::value;
@@ -319,7 +319,7 @@ template<class W1, class W2>
 constexpr bool isNotLess_u = isNotLess_w<W1, W2>::value;
 
 template<auto A, auto B>
-struct isNotLess_t : isNotLess_w<MakeValue_t<A>, MakeValue_t<B>> {};
+struct isNotLess_t : isNotLess_w<MakeValue<A>, MakeValue<B>> {};
 
 template<auto A, auto B>
 constexpr bool isNotLess = isNotLess_t<A, B>::value;
@@ -331,7 +331,7 @@ template<class W1, class W2>
 constexpr bool isGreater_u = isGreater_w<W1, W2>::value;
 
 template<auto A, auto B>
-struct isGreater_t : isGreater_w<MakeValue_t<A>, MakeValue_t<B>> {};
+struct isGreater_t : isGreater_w<MakeValue<A>, MakeValue<B>> {};
 
 template<auto A, auto B>
 constexpr bool isGreater = isGreater_t<A, B>::value;
@@ -343,7 +343,7 @@ template<class W1, class W2>
 constexpr bool isNotGreater_u = isNotGreater_w<W1, W2>::value;
 
 template<auto A, auto B>
-struct isNotGreater_t : isNotGreater_w<MakeValue_t<A>, MakeValue_t<B>> {};
+struct isNotGreater_t : isNotGreater_w<MakeValue<A>, MakeValue<B>> {};
 
 template<auto A, auto B>
 constexpr bool isNotGreater = isNotGreater_t<A, B>::value;
@@ -355,7 +355,7 @@ template<class W1, class W2>
 constexpr bool areEqualValues_u = areEqualValues_w<W1, W2>::value;
 
 template<auto A, auto B>
-struct areEqualValues_t : areEqualValues_w<MakeValue_t<A>, MakeValue_t<B>> {};
+struct areEqualValues_t : areEqualValues_w<MakeValue<A>, MakeValue<B>> {};
 
 template<auto A, auto B>
 constexpr bool areEqualValues = areEqualValues_t<A, B>::value;
