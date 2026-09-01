@@ -23,7 +23,6 @@ target_sources(CppPlayground4 PRIVATE
     Lists/ListToStream.h
     Lists/Logic.h
     Lists/Loop.h
-    Lists/MTList.h
     Lists/Print.h
     Lists/Signature.h
     Lists/SMBack.h
