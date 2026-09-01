@@ -13,6 +13,7 @@ FetchContent_MakeAvailable(googletest)
 
 add_executable(typelist_tests
     ValuesBasic_test.cpp
+    Values_test.cpp
     Logic_test.cpp
 )
 

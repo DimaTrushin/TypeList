@@ -7,13 +7,8 @@ namespace Values {
 // isOfType
 //--------------------------------------------------------------------------------
 
-namespace detail {
 template<auto v, class T>
-struct isOfTypeImpl : Logic::areSame2_t<TypeOf<v>, std::remove_cv_t<T>> {};
-} // namespace detail
-
-template<auto v, class T>
-struct isOfType_t : detail::isOfTypeImpl<v, T> {};
+struct isOfType_t : Logic::areSame2_t<TypeOf<v>, std::remove_cv_t<T>> {};
 
 template<auto v, class T>
 constexpr bool isOfType = isOfType_t<v, T>::value;
@@ -27,14 +22,8 @@ constexpr bool isOfType_u = isOfType_w<Wv, WT>::value;
 // Forget
 //--------------------------------------------------------------------------------
 
-namespace detail {
-
 template<class... T>
-struct ForgetTImpl : Type_t<void>, Int_t<0> {};
-} // namespace detail
-
-template<class... T>
-struct ForgetT_t : detail::ForgetTImpl<T...> {};
+struct ForgetT_t : Type_t<void>, Int_t<0> {};
 
 template<class... T>
 using ForgetT = typename ForgetT_t<T...>::type;
@@ -51,17 +40,11 @@ constexpr auto ForgetT_v = ForgetT_t<T...>::value;
 // hasType
 //--------------------------------------------------------------------------------
 
-namespace detail {
-
 template<class T, class Flag = void>
-struct hasTypeImpl : Bool_t<false> {};
+struct hasType_t : Bool_t<false> {};
 
 template<class T>
-struct hasTypeImpl<T, ForgetT<typename T::type>> : Bool_t<true> {};
-} // namespace detail
-
-template<class T>
-struct hasType_t : detail::hasTypeImpl<T> {};
+struct hasType_t<T, ForgetT<typename T::type>> : Bool_t<true> {};
 
 template<class T>
 constexpr bool hasType = hasType_t<T>::value;
@@ -94,22 +77,22 @@ struct ForgetTLImpl : Type_t<void> {};
 
 template<template<class...> class T>
 using ForgetTL = typename ForgetTLImpl<T>::type;
-
-template<class T, class Flag = void>
-struct hasListTemplateTypeImpl : Bool_t<false> {};
-
-template<class T>
-struct hasListTemplateTypeImpl<T, ForgetAL<T::template type>> : Bool_t<true> {};
-
-template<class T>
-struct hasListTemplateTypeImpl<T, ForgetEL<T::template type>> : Bool_t<true> {};
-
-template<class T>
-struct hasListTemplateTypeImpl<T, ForgetTL<T::template type>> : Bool_t<true> {};
 } // namespace detail
 
+template<class T, class Flag = void>
+struct hasListTemplateType_t : Bool_t<false> {};
+
 template<class T>
-struct hasListTemplateType_t : detail::hasListTemplateTypeImpl<T> {};
+struct hasListTemplateType_t<T, detail::ForgetAL<T::template type>>
+    : Bool_t<true> {};
+
+template<class T>
+struct hasListTemplateType_t<T, detail::ForgetEL<T::template type>>
+    : Bool_t<true> {};
+
+template<class T>
+struct hasListTemplateType_t<T, detail::ForgetTL<T::template type>>
+    : Bool_t<true> {};
 
 template<class T>
 constexpr bool hasListTemplateType = hasListTemplateType_t<T>::value;
@@ -123,17 +106,11 @@ constexpr bool hasListTemplateType_u = hasListTemplateType_w<W>::value;
 // hasValue
 //--------------------------------------------------------------------------------
 
-namespace detail {
-
 template<class T, class Flag = void>
-struct hasValueImpl : Bool_t<false> {};
+struct hasValue_t : Bool_t<false> {};
 
 template<class T>
-struct hasValueImpl<T, ForgetT<decltype(T::value)>> : Bool_t<true> {};
-} // namespace detail
-
-template<class T>
-struct hasValue_t : detail::hasValueImpl<T> {};
+struct hasValue_t<T, ForgetT<decltype(T::value)>> : Bool_t<true> {};
 
 template<class T>
 constexpr bool hasValue = hasValue_t<T>::value;
@@ -147,17 +124,12 @@ constexpr bool hasValue_u = hasValue_w<W>::value;
 // hasValueOfType
 //--------------------------------------------------------------------------------
 
-namespace detail {
 template<class T, class R, class Flag = void>
-struct hasValueOfTypeImpl : Bool_t<false> {};
+struct hasValueOfType_t : Bool_t<false> {};
 
 template<class T, class R>
-struct hasValueOfTypeImpl<T, R, ForgetT<decltype(T::value)>>
+struct hasValueOfType_t<T, R, ForgetT<decltype(T::value)>>
     : isOfType_t<T::value, R> {};
-} // namespace detail
-
-template<class T, class R>
-struct hasValueOfType_t : detail::hasValueOfTypeImpl<T, R> {};
 
 template<class T, class R>
 constexpr bool hasValueOfType = hasValueOfType_t<T, R>::value;
@@ -170,30 +142,15 @@ template<class WT, class WR>
 constexpr bool hasValueOfType_u = hasValueOfType_w<WT, WR>::value;
 //--------------------------------------------------------------------------------
 // isValue, isBool, isChar, isUChar, isShort, isUShort, isInt, isUInt,
-// isLongLong, isULongLong, isFloat, isDouble
+// isLong, isULong, isLongLong, isULongLong, isFloat, isDouble
 //--------------------------------------------------------------------------------
 
-namespace detail {
 template<class T, class Flag = void>
-struct isValueImpl : Bool_t<false> {};
+struct isValue_t : Bool_t<false> {};
 
 template<class T>
-struct isValueImpl<T, ForgetT<decltype(T::value), typename T::value_type>>
+struct isValue_t<T, ForgetT<decltype(T::value), typename T::value_type>>
     : isOfType_t<T::value, typename T::value_type> {};
-
-template<class T, class R, class Flag = void>
-struct isValueOfTypeImpl : Bool_t<false> {};
-
-template<class T, class R>
-struct isValueOfTypeImpl<T, R,
-                         ForgetT<decltype(T::value), typename T::value_type>>
-    : Logic::And_t<isOfType<T::value, typename T::value_type>,
-                   Logic::areSame2<std::remove_cv_t<typename T::value_type>,
-                                   std::remove_cv_t<R>>> {};
-} // namespace detail
-
-template<class T>
-struct isValue_t : detail::isValueImpl<T> {};
 
 template<class T>
 constexpr bool isValue = isValue_t<T>::value;
@@ -203,6 +160,17 @@ struct isValue_w : isValue_t<typename W::type> {};
 
 template<class W>
 constexpr bool isValue_u = isValue_w<W>::value;
+
+namespace detail {
+template<class T, class R>
+struct isValueOfTypeImpl : Bool_t<false> {};
+
+template<class T, class R>
+  requires isValue<T>
+struct isValueOfTypeImpl<T, R>
+    : Logic::areSame2_t<std::remove_cv_t<typename T::value_type>,
+                        std::remove_cv_t<R>> {};
+} // namespace detail
 
 template<class T>
 struct isBool_t : detail::isValueOfTypeImpl<T, bool> {};
@@ -287,6 +255,30 @@ struct isUInt_w : isUInt_t<typename W::type> {};
 
 template<class W>
 constexpr bool isUInt_u = isUInt_w<W>::value;
+
+template<class T>
+struct isLong_t : detail::isValueOfTypeImpl<T, long> {};
+
+template<class T>
+constexpr bool isLong = isLong_t<T>::value;
+
+template<class W>
+struct isLong_w : isLong_t<typename W::type> {};
+
+template<class W>
+constexpr bool isLong_u = isLong_w<W>::value;
+
+template<class T>
+struct isULong_t : detail::isValueOfTypeImpl<T, unsigned long> {};
+
+template<class T>
+constexpr bool isULong = isULong_t<T>::value;
+
+template<class W>
+struct isULong_w : isULong_t<typename W::type> {};
+
+template<class W>
+constexpr bool isULong_u = isULong_w<W>::value;
 
 template<class T>
 struct isLongLong_t : detail::isValueOfTypeImpl<T, long long> {};
