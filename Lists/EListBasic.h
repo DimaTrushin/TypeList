@@ -5,6 +5,7 @@
 #include "Values.h"
 
 #include <limits>
+#include <type_traits>
 #include <utility>
 
 namespace ext {
@@ -1122,13 +1123,15 @@ template<template<auto> class TF, class T, template<class U, U...> class TList>
 struct MapTImpl<TF, TList<T>> {
   // There is no way to pass a dummy to the template parameter, this is the best
   // try among all possible ones
-  using type = TList<decltype(TF<T{}>::value)>;
+  using type = TList<std::remove_cvref_t<decltype(TF<T{}>::value)>>;
 };
 
 template<template<auto> class TF, class T, template<class U, U...> class TList,
          T E0, T... Es>
 struct MapTImpl<TF, TList<T, E0, Es...>> {
-  using type = TList<decltype(TF<E0>::value), TF<E0>::value, TF<Es>::value...>;
+  using type =
+      TList<std::remove_cvref_t<decltype(TF<E0>::value)>, TF<E0>::value,
+            TF<Es>::value...>;
 };
 
 template<class T, class TF>

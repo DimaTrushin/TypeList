@@ -169,8 +169,7 @@ TEST(ListsEL, EraseReplaceNoDuplicatesDiff) {
                               EVec<int, 9, 2, 1, 3, 9>>));
   EXPECT_TRUE((std::is_same_v<ext::EL::ReplaceFirst<L, 1, 9>, EVec<int, 9, 2, 1, 3, 1>>));
   EXPECT_TRUE((std::is_same_v<ext::EL::ReplaceLast<L, 1, 9>, EVec<int, 1, 2, 1, 3, 9>>));
-  EXPECT_TRUE((std::is_same_v<ext::EL::ReplaceAll<L, 1, 9>,
-                              EVec<const int, 9, 2, 9, 3, 9>>));
+  EXPECT_TRUE((std::is_same_v<ext::EL::ReplaceAll<L, 1, 9>, EVec<int, 9, 2, 9, 3, 9>>));
 
   EXPECT_TRUE((std::is_same_v<ext::EL::NoDuplicates<EVec<int, 1, 2, 1, 3, 2>>,
                               EVec<int, 1, 2, 3>>));

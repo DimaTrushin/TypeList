@@ -145,13 +145,13 @@ TEST(EListBasic_MapFilter, MapFTC) {
   EXPECT_TRUE(
       (std::is_same_v<MapF<twice, EVec<int, 1, 2, 3>>, EVec<int, 2, 4, 6>>));
   EXPECT_TRUE(
-      (std::is_same_v<MapT<TwiceT, EVec<int, 1, 2, 3>>, EVec<const int, 2, 4, 6>>));
+      (std::is_same_v<MapT<TwiceT, EVec<int, 1, 2, 3>>, EVec<int, 2, 4, 6>>));
   EXPECT_TRUE(
       (std::is_same_v<MapC<TwiceC, EVec<int, 1, 2, 3>>, EVec<int, 2, 4, 6>>));
   EXPECT_TRUE((std::is_same_v<MapF<twice, EVec<int>>, EVec<int>>));
-  EXPECT_TRUE((std::is_same_v<MapT<TwiceT, EVec<int>>, EVec<const int>>));
+  EXPECT_TRUE((std::is_same_v<MapT<TwiceT, EVec<int>>, EVec<int>>));
   EXPECT_TRUE(
-      (std::is_same_v<MapT_u<TwiceTW, Type_t<EVec<int, 3>>>, EVec<const int, 6>>));
+      (std::is_same_v<MapT_u<TwiceTW, Type_t<EVec<int, 3>>>, EVec<int, 6>>));
 }
 
 TEST(EListBasic_MapFilter, FilterLogicJoinSplit) {
