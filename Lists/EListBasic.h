@@ -2,6 +2,7 @@
 
 #include "LContainers.h"
 #include "Logic.h"
+#include "Values.h"
 
 #include <limits>
 #include <utility>
@@ -2561,61 +2562,103 @@ struct MergeImpl<true, TList> {
 namespace detail {
 
 template<auto P, class TList>
+struct isPredicateFOnList_t : Bool_t<false> {};
+
+template<auto P, class T, template<class U, U...> class TList, T... Es>
+struct isPredicateFOnList_t<P, TList<T, Es...>>
+    : Bool_t<(true && ... &&
+              std::is_invocable_r_v<bool, decltype(P), decltype(Es)>)> {};
+
+template<auto P, class TList>
+constexpr bool isPredicateFOnList = isPredicateFOnList_t<P, TList>::value;
+
+template<template<auto> class P, class TList>
+struct isPredicateTOnList_t : Bool_t<false> {};
+
+template<template<auto> class P, class T, template<class U, U...> class TList,
+         T... Es>
+struct isPredicateTOnList_t<P, TList<T, Es...>>
+    : And_w<Values::hasValueOfType_t<P<Es>, bool>...> {};
+
+template<template<auto> class P, class TList>
+constexpr bool isPredicateTOnList = isPredicateTOnList_t<P, TList>::value;
+
+template<class P, class TList>
+struct isPredicateCOnList_t : Bool_t<false> {};
+
+template<class P, class T, template<class U, U...> class TList, T... Es>
+struct isPredicateCOnList_t<P, TList<T, Es...>>
+    : Bool_t<(true && ... && std::is_invocable_r_v<bool, P, decltype(Es)>)> {};
+
+template<class P, class TList>
+constexpr bool isPredicateCOnList = isPredicateCOnList_t<P, TList>::value;
+
+template<auto P, class TList, bool isCorrect = isPredicateFOnList<P, TList>>
 struct FilterFImpl {
   static_assert(fast::isList<TList>,
                 "The second argument of Filter MUST be an element list!");
+  static_assert(
+      Imply_u<fast::isList_t<TList>, isPredicateFOnList_t<P, TList>>,
+      "The first argument of Filter MUST be a Predicate on elements!");
   using type = void;
 };
 
 template<class T, auto P, template<class U, U...> class TList, T... Es>
-struct FilterFImpl<P, TList<T, Es...>> {
+struct FilterFImpl<P, TList<T, Es...>, true> {
   using type = fast::Merge<IfElse<P(Es), TList<T, Es>, TList<T>>...>;
 };
 
 template<class T, auto P, template<class U, U...> class TList>
-struct FilterFImpl<P, TList<T>> {
+struct FilterFImpl<P, TList<T>, true> {
   using type = TList<T>;
 };
 
-template<template<auto> class P, class TList>
+template<template<auto> class P, class TList,
+         bool isCorrect = isPredicateTOnList<P, TList>>
 struct FilterTImpl {
   static_assert(fast::isList<TList>,
                 "The second argument of Filter MUST be an element list!");
+  static_assert(
+      Imply_u<fast::isList_t<TList>, isPredicateTOnList_t<P, TList>>,
+      "The first argument of Filter MUST be a Predicate on elements!");
   using type = void;
 };
 
 template<template<auto> class P, class T, template<class U, U...> class TList,
          T... Es>
-struct FilterTImpl<P, TList<T, Es...>> {
+struct FilterTImpl<P, TList<T, Es...>, true> {
   using type = fast::Merge<IfElse<P<Es>::value, TList<T, Es>, TList<T>>...>;
 };
 
 template<template<auto> class P, class T, template<class U, U...> class TList>
-struct FilterTImpl<P, TList<T>> {
+struct FilterTImpl<P, TList<T>, true> {
   using type = TList<T>;
 };
 
-template<class P, class TList>
+template<class P, class TList, bool isCorrect = isPredicateCOnList<P, TList>>
 struct FilterCImpl {
   static_assert(fast::isList<TList>,
                 "The second argument of Filter MUST be an element list!");
+  static_assert(
+      Imply_u<fast::isList_t<TList>, isPredicateCOnList_t<P, TList>>,
+      "The first argument of Filter MUST be a Predicate on elements!");
   using type = void;
 };
 
 template<class T, class P, template<class U, U...> class TList, T... Es>
-struct FilterCImpl<P, TList<T, Es...>> {
+struct FilterCImpl<P, TList<T, Es...>, true> {
   using type = fast::Merge<IfElse<P()(Es), TList<T, Es>, TList<T>>...>;
 };
 
 template<class T, class P, template<class U, U...> class TList>
-struct FilterCImpl<P, TList<T>> {
+struct FilterCImpl<P, TList<T>, true> {
   using type = TList<T>;
 };
 } // namespace detail
 
 namespace fast {
 template<auto P, class TList>
-struct FilterF_t : detail::FilterFImpl<P, TList> {};
+struct FilterF_t : detail::FilterFImpl<P, TList, true> {};
 
 template<auto P, class TList>
 using FilterF = typename FilterF_t<P, TList>::type;
@@ -2627,7 +2670,7 @@ template<class WP, class WList>
 using FilterF_u = typename FilterF_w<WP, WList>::type;
 
 template<template<auto> class P, class TList>
-struct FilterT_t : detail::FilterTImpl<P, TList> {};
+struct FilterT_t : detail::FilterTImpl<P, TList, true> {};
 
 template<template<auto> class P, class TList>
 using FilterT = typename FilterT_t<P, TList>::type;
@@ -2639,7 +2682,7 @@ template<class WP, class WList>
 using FilterT_u = typename FilterT_w<WP, WList>::type;
 
 template<class P, class TList>
-struct FilterC_t : detail::FilterCImpl<P, TList> {};
+struct FilterC_t : detail::FilterCImpl<P, TList, true> {};
 
 template<class P, class TList>
 using FilterC = typename FilterC_t<P, TList>::type;
