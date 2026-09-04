@@ -1769,7 +1769,7 @@ template<template<class, class> class P, class TList,
          template<class...> class IList, int... inds>
 struct SortImplHelper<P, TList, IList<Values::Value_t<int, inds>...>> {
   template<int index>
-  struct GetType {
+  struct GetType_t {
     template<class... Ts>
     using MyList = fast::ListTemplate_t<TList>::template type<Ts...>;
     template<class T>
@@ -1783,6 +1783,8 @@ struct SortImplHelper<P, TList, IList<Values::Value_t<int, inds>...>> {
     }
     using type = decltype(get<index>(D{}));
   };
+  template<int index>
+  using GetType = typename GetType_t<index>::type;
   using type = fast::MakeLike<TList, GetType<inds>...>;
 };
 
@@ -5501,7 +5503,7 @@ struct ReplaceAll_w : ReplaceAll_t<typename WList::type, WE::value, WN::value> {
 template<class WList, class WE, class WN>
 using ReplaceAll_u = typename ReplaceAll_w<WList, WE, WN>::type;
 //--------------------------------------------------------------------------------
-// Sort  /// This is not a good thing
+// Sort
 //--------------------------------------------------------------------------------
 
 namespace detail {
@@ -5627,19 +5629,8 @@ struct SortImplHelper {};
 
 template<class TList, class RList, template<auto...> class IList, int... inds>
 struct SortImplHelper<TList, RList, IList<inds...>> {
-  using RTList = fast::ZipSame<RList, TList>;
-  using D = DerivedFrom<RTList>;
-
-  template<int index>
-  struct GetValue {
-    template<int ind, auto v>
-    static constexpr auto get(EL::Pair<ind, v>) noexcept {
-      return v;
-    }
-    static constexpr auto value = get<index>(std::declval<D>());
-    using value_type = std::remove_cv_t<decltype(value)>;
-  };
-  using type = fast::MakeLike<TList, GetValue<inds>::value...>;
+  using type =
+      fast::Slice<TList, IList<fast::IndexOfFirst<RList, inds>...>>;
 };
 
 template<auto P, class TList>

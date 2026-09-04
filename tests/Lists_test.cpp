@@ -21,13 +21,24 @@ struct AVec {};
 template<class T>
 struct isInt : std::bool_constant<std::is_same_v<T, int>> {};
 
+template<class A, class B>
+struct ValLess : std::bool_constant<(A::value < B::value)> {};
+
 constexpr bool isOdd(int x) { return x % 2 != 0; }
+constexpr bool less(int a, int b) { return a < b; }
+
+template<auto A, auto B>
+struct LessT : std::bool_constant<(A < B)> {};
 
 template<auto E>
 struct IsOddT : std::bool_constant<(E % 2 != 0)> {};
 
 struct IsOddC {
   constexpr bool operator()(int x) const { return x % 2 != 0; }
+};
+
+struct LessC {
+  constexpr bool operator()(auto a, auto b) const { return a < b; }
 };
 
 template<auto E>
@@ -88,6 +99,13 @@ TEST(ListsTL, EraseReplaceNoDuplicatesDiff) {
 }
 
 TEST(ListsTL, SortPowerPairCProdJoin) {
+  using Unsorted = Vec<Int_t<3>, Int_t<1>, Int_t<2>>;
+  EXPECT_TRUE((std::is_same_v<ext::TL::Sort<ValLess, Unsorted>,
+                              Vec<Int_t<1>, Int_t<2>, Int_t<3>>>));
+  EXPECT_TRUE((std::is_same_v<ext::TL::Sort<ValLess, Vec<>>, Vec<>>));
+  EXPECT_TRUE((std::is_same_v<ext::TL::Sort<ValLess, ext::TL::List<Int_t<2>, Int_t<0>>>,
+                              ext::TL::List<Int_t<0>, Int_t<2>>>));
+
   EXPECT_TRUE((std::is_same_v<ext::TL::PowerSet<Vec<>>, Vec<Vec<>>>));
   EXPECT_TRUE((std::is_same_v<ext::TL::PowerSet<ext::TL::List<int, char>>,
                               ext::TL::List<ext::TL::List<>, ext::TL::List<int>,
@@ -179,6 +197,12 @@ TEST(ListsEL, EraseReplaceNoDuplicatesDiff) {
 }
 
 TEST(ListsEL, SortPowerPairCProdJoin) {
+  EXPECT_TRUE((std::is_same_v<ext::EL::SortT<LessT, EVec<int, 3, 1, 2>>,
+                              EVec<int, 1, 2, 3>>));
+  EXPECT_TRUE((std::is_same_v<ext::EL::SortF<less, EVec<int, 3, 1, 2>>,
+                              EVec<int, 1, 2, 3>>));
+  EXPECT_TRUE((std::is_same_v<ext::EL::SortT<LessT, EVec<int>>, EVec<int>>));
+
   EXPECT_TRUE((std::is_same_v<ext::EL::PowerSet<EVec<int>>,
                               ext::TL::List<EVec<int>>>));
   EXPECT_TRUE((std::is_same_v<ext::EL::PowerSet<EVec<int, 1, 2>>,
@@ -247,6 +271,13 @@ TEST(ListsAL, EraseReplaceNoDuplicatesDiff) {
 }
 
 TEST(ListsAL, SortPowerPairCProdJoin) {
+  EXPECT_TRUE((std::is_same_v<ext::AL::SortT<LessT, AVec<3, 1, 2>>, AVec<1, 2, 3>>));
+  EXPECT_TRUE((std::is_same_v<ext::AL::SortF<less, AVec<3, 1, 2>>, AVec<1, 2, 3>>));
+  EXPECT_TRUE((std::is_same_v<ext::AL::SortC<LessC, AVec<3, 1, 2>>, AVec<1, 2, 3>>));
+  EXPECT_TRUE((std::is_same_v<ext::AL::SortT<LessT, AVec<>>, AVec<>>));
+  EXPECT_TRUE((std::is_same_v<ext::AL::SortT<LessT, ext::AL::List<2, 0>>,
+                              ext::AL::List<0, 2>>));
+
   EXPECT_TRUE((std::is_same_v<ext::AL::PowerSet<AVec<>>, ext::TL::List<AVec<>>>));
   EXPECT_TRUE((std::is_same_v<ext::AL::PowerSet<AVec<1, 2>>,
                               ext::TL::List<AVec<>, AVec<1>, AVec<2>, AVec<1, 2>>>));
