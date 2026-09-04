@@ -15,6 +15,10 @@ add_executable(typelist_tests
     ValuesBasic_test.cpp
     Values_test.cpp
     Logic_test.cpp
+    TListBasic_test.cpp
+    EListBasic_test.cpp
+    AListBasic_test.cpp
+    Lists_test.cpp
 )
 
 target_include_directories(typelist_tests PRIVATE
