@@ -1485,9 +1485,11 @@ namespace detail {
 
 template<class TList1, class TList2>
 struct ZipSameCheck_t
-    : And_w<fast::isList_t<TList1>, fast::isList_t<TList2>,
-            fast::areSame2Lists_t<TList1, TList2>,
-            areEqualValues_w<fast::Size_t<TList1>, fast::Size_t<TList2>>> {};
+    : Imply_w<
+          And_w<fast::isList_t<TList1>, fast::isList_t<TList2>>,
+          And_w<fast::areSame2Lists_t<TList1, TList2>,
+                areEqualValues_w<fast::Size_t<TList1>, fast::Size_t<TList2>>>> {
+};
 
 template<class TList1, class TList2>
 constexpr bool ZipSameCheck = ZipSameCheck_t<TList1, TList2>::value;
@@ -1921,6 +1923,331 @@ template<class Op, class T, template<class U, U...> class TList, T E1, T... Es>
 struct FoldL0CImpl<Op, TList<T, E1, Es...>>
     : fast::FoldLC_t<Op, E1, TList<T, Es...>> {};
 } // namespace detail
+//--------------------------------------------------------------------------------
+// ifAll
+//--------------------------------------------------------------------------------
+
+namespace detail {
+template<auto P, class TList>
+struct ifAllFImpl {
+  static_assert(fast::isList<TList>,
+                "The second argument of ifAll MUST be an element list!");
+};
+
+template<auto P, class T, template<class U, U...> class TList, T... Es>
+struct ifAllFImpl<P, TList<T, Es...>> : Bool_t<(true && ... && P(Es))> {};
+
+template<template<auto> class P, class TList>
+struct ifAllTImpl {
+  static_assert(fast::isList<TList>,
+                "The second argument of ifAll MUST be an element list!");
+};
+
+template<template<auto> class P, class T, template<class U, U...> class TList,
+         T... Es>
+struct ifAllTImpl<P, TList<T, Es...>>
+    : Bool_t<(true && ... && P<Es>::value)> {};
+
+template<class P, class TList>
+struct ifAllCImpl {
+  static_assert(fast::isList<TList>,
+                "The second argument of ifAll MUST be an element list!");
+};
+
+template<class P, class T, template<class U, U...> class TList, T... Es>
+struct ifAllCImpl<P, TList<T, Es...>> : Bool_t<(true && ... && P()(Es))> {};
+} // namespace detail
+
+namespace fast {
+template<auto P, class TList>
+struct ifAllF_t : detail::ifAllFImpl<P, TList> {};
+
+template<auto P, class TList>
+constexpr bool ifAllF = ifAllF_t<P, TList>::value;
+
+template<class WP, class WList>
+struct ifAllF_w : ifAllF_t<WP::value, typename WList::type> {};
+
+template<class WP, class WList>
+constexpr bool ifAllF_u = ifAllF_w<WP, WList>::value;
+
+template<template<auto> class P, class TList>
+struct ifAllT_t : detail::ifAllTImpl<P, TList> {};
+
+template<template<auto> class P, class TList>
+constexpr bool ifAllT = ifAllT_t<P, TList>::value;
+
+template<class WP, class WList>
+struct ifAllT_w : ifAllT_t<WP::template type, typename WList::type> {};
+
+template<class WP, class WList>
+constexpr bool ifAllT_u = ifAllT_w<WP, WList>::value;
+
+template<class P, class TList>
+struct ifAllC_t : detail::ifAllCImpl<P, TList> {};
+
+template<class P, class TList>
+constexpr bool ifAllC = ifAllC_t<P, TList>::value;
+
+template<class WP, class WList>
+struct ifAllC_w : ifAllC_t<typename WP::type, typename WList::type> {};
+
+template<class WP, class WList>
+constexpr bool ifAllC_u = ifAllC_w<WP, WList>::value;
+} // namespace fast
+
+template<auto P, class TList>
+struct ifAllF_t : detail::ifAllFImpl<P, std::remove_cv_t<TList>> {};
+
+template<auto P, class TList>
+constexpr bool ifAllF = ifAllF_t<P, TList>::value;
+
+template<class WP, class WList>
+struct ifAllF_w : ifAllF_t<WP::value, typename WList::type> {};
+
+template<class WP, class WList>
+constexpr bool ifAllF_u = ifAllF_w<WP, WList>::value;
+
+template<template<auto> class P, class TList>
+struct ifAllT_t : detail::ifAllTImpl<P, std::remove_cv_t<TList>> {};
+
+template<template<auto> class P, class TList>
+constexpr bool ifAllT = ifAllT_t<P, TList>::value;
+
+template<class WP, class WList>
+struct ifAllT_w : ifAllT_t<WP::template type, typename WList::type> {};
+
+template<class WP, class WList>
+constexpr bool ifAllT_u = ifAllT_w<WP, WList>::value;
+
+template<class P, class TList>
+struct ifAllC_t : detail::ifAllCImpl<P, std::remove_cv_t<TList>> {};
+
+template<class P, class TList>
+constexpr bool ifAllC = ifAllC_t<P, TList>::value;
+
+template<class WP, class WList>
+struct ifAllC_w : ifAllC_t<typename WP::type, typename WList::type> {};
+
+template<class WP, class WList>
+constexpr bool ifAllC_u = ifAllC_w<WP, WList>::value;
+//--------------------------------------------------------------------------------
+// ifExists
+//--------------------------------------------------------------------------------
+
+namespace detail {
+template<auto P, class TList>
+struct ifExistsFImpl {
+  static_assert(fast::isList<TList>,
+                "The second argument of ifExists MUST be an element list!");
+};
+
+template<auto P, class T, template<class U, U...> class TList, T... Es>
+struct ifExistsFImpl<P, TList<T, Es...>> : Bool_t<(false || ... || P(Es))> {};
+
+template<template<auto> class P, class TList>
+struct ifExistsTImpl {
+  static_assert(fast::isList<TList>,
+                "The second argument of ifExists MUST be an element list!");
+};
+
+template<template<auto> class P, class T, template<class U, U...> class TList,
+         T... Es>
+struct ifExistsTImpl<P, TList<T, Es...>>
+    : Bool_t<(false || ... || P<Es>::value)> {};
+
+template<class P, class TList>
+struct ifExistsCImpl {
+  static_assert(fast::isList<TList>,
+                "The second argument of ifExists MUST be an element list!");
+};
+
+template<class P, class T, template<class U, U...> class TList, T... Es>
+struct ifExistsCImpl<P, TList<T, Es...>> : Bool_t<(false || ... || P()(Es))> {};
+} // namespace detail
+
+namespace fast {
+template<auto P, class TList>
+struct ifExistsF_t : detail::ifExistsFImpl<P, TList> {};
+
+template<auto P, class TList>
+constexpr bool ifExistsF = ifExistsF_t<P, TList>::value;
+
+template<class WP, class WList>
+struct ifExistsF_w : ifExistsF_t<WP::value, typename WList::type> {};
+
+template<class WP, class WList>
+constexpr bool ifExistsF_u = ifExistsF_w<WP, WList>::value;
+
+template<template<auto> class P, class TList>
+struct ifExistsT_t : detail::ifExistsTImpl<P, TList> {};
+
+template<template<auto> class P, class TList>
+constexpr bool ifExistsT = ifExistsT_t<P, TList>::value;
+
+template<class WP, class WList>
+struct ifExistsT_w : ifExistsT_t<WP::template type, typename WList::type> {};
+
+template<class WP, class WList>
+constexpr bool ifExistsT_u = ifExistsT_w<WP, WList>::value;
+
+template<class P, class TList>
+struct ifExistsC_t : detail::ifExistsCImpl<P, TList> {};
+
+template<class P, class TList>
+constexpr bool ifExistsC = ifExistsC_t<P, TList>::value;
+
+template<class WP, class WList>
+struct ifExistsC_w : ifExistsC_t<typename WP::type, typename WList::type> {};
+
+template<class WP, class WList>
+constexpr bool ifExistsC_u = ifExistsC_w<WP, WList>::value;
+} // namespace fast
+
+template<auto P, class TList>
+struct ifExistsF_t : detail::ifExistsFImpl<P, std::remove_cv_t<TList>> {};
+
+template<auto P, class TList>
+constexpr bool ifExistsF = ifExistsF_t<P, TList>::value;
+
+template<class WP, class WList>
+struct ifExistsF_w : ifExistsF_t<WP::value, typename WList::type> {};
+
+template<class WP, class WList>
+constexpr bool ifExistsF_u = ifExistsF_w<WP, WList>::value;
+
+template<template<auto> class P, class TList>
+struct ifExistsT_t : detail::ifExistsTImpl<P, std::remove_cv_t<TList>> {};
+
+template<template<auto> class P, class TList>
+constexpr bool ifExistsT = ifExistsT_t<P, TList>::value;
+
+template<class WP, class WList>
+struct ifExistsT_w : ifExistsT_t<WP::template type, typename WList::type> {};
+
+template<class WP, class WList>
+constexpr bool ifExistsT_u = ifExistsT_w<WP, WList>::value;
+
+template<class P, class TList>
+struct ifExistsC_t : detail::ifExistsCImpl<P, std::remove_cv_t<TList>> {};
+
+template<class P, class TList>
+constexpr bool ifExistsC = ifExistsC_t<P, TList>::value;
+
+template<class WP, class WList>
+struct ifExistsC_w : ifExistsC_t<typename WP::type, typename WList::type> {};
+
+template<class WP, class WList>
+constexpr bool ifExistsC_u = ifExistsC_w<WP, WList>::value;
+//--------------------------------------------------------------------------------
+// ifNone
+//--------------------------------------------------------------------------------
+
+namespace detail {
+
+template<auto P, class TList>
+struct ifNoneFImpl {
+  static_assert(fast::isList<TList>,
+                "The second argument of ifNone MUST be an element list!");
+};
+
+template<auto P, class T, template<class U, U...> class TList, T... Es>
+struct ifNoneFImpl<P, TList<T, Es...>> : Bool_t<(true && ... && !P(Es))> {};
+
+template<template<auto> class P, class TList>
+struct ifNoneTImpl {
+  static_assert(fast::isList<TList>,
+                "The second argument of ifNone MUST be an element list!");
+};
+
+template<template<auto> class P, class T, template<class U, U...> class TList,
+         T... Es>
+struct ifNoneTImpl<P, TList<T, Es...>>
+    : Bool_t<(true && ... && !P<Es>::value)> {};
+
+template<class P, class TList>
+struct ifNoneCImpl {
+  static_assert(fast::isList<TList>,
+                "The second argument of ifNone MUST be an element list!");
+};
+
+template<class P, class T, template<class U, U...> class TList, T... Es>
+struct ifNoneCImpl<P, TList<T, Es...>> : Bool_t<(true && ... && !P()(Es))> {};
+} // namespace detail
+
+namespace fast {
+template<auto P, class TList>
+struct ifNoneF_t : detail::ifNoneFImpl<P, TList> {};
+
+template<auto P, class TList>
+constexpr bool ifNoneF = ifNoneF_t<P, TList>::value;
+
+template<class WP, class WList>
+struct ifNoneF_w : ifNoneF_t<WP::value, typename WList::type> {};
+
+template<class WP, class WList>
+constexpr bool ifNoneF_u = ifNoneF_w<WP, WList>::value;
+
+template<template<auto> class P, class TList>
+struct ifNoneT_t : detail::ifNoneTImpl<P, TList> {};
+
+template<template<auto> class P, class TList>
+constexpr bool ifNoneT = ifNoneT_t<P, TList>::value;
+
+template<class WP, class WList>
+struct ifNoneT_w : ifNoneT_t<WP::template type, typename WList::type> {};
+
+template<class WP, class WList>
+constexpr bool ifNoneT_u = ifNoneT_w<WP, WList>::value;
+
+template<class P, class TList>
+struct ifNoneC_t : detail::ifNoneCImpl<P, TList> {};
+
+template<class P, class TList>
+constexpr bool ifNoneC = ifNoneC_t<P, TList>::value;
+
+template<class WP, class WList>
+struct ifNoneC_w : ifNoneC_t<typename WP::type, typename WList::type> {};
+
+template<class WP, class WList>
+constexpr bool ifNoneC_u = ifNoneC_w<WP, WList>::value;
+} // namespace fast
+
+template<auto P, class TList>
+struct ifNoneF_t : detail::ifNoneFImpl<P, std::remove_cv_t<TList>> {};
+
+template<auto P, class TList>
+constexpr bool ifNoneF = ifNoneF_t<P, TList>::value;
+
+template<class WP, class WList>
+struct ifNoneF_w : ifNoneF_t<WP::value, typename WList::type> {};
+
+template<class WP, class WList>
+constexpr bool ifNoneF_u = ifNoneF_w<WP, WList>::value;
+
+template<template<auto> class P, class TList>
+struct ifNoneT_t : detail::ifNoneTImpl<P, std::remove_cv_t<TList>> {};
+
+template<template<auto> class P, class TList>
+constexpr bool ifNoneT = ifNoneT_t<P, TList>::value;
+
+template<class WP, class WList>
+struct ifNoneT_w : ifNoneT_t<WP::template type, typename WList::type> {};
+
+template<class WP, class WList>
+constexpr bool ifNoneT_u = ifNoneT_w<WP, WList>::value;
+
+template<class P, class TList>
+struct ifNoneC_t : detail::ifNoneCImpl<P, std::remove_cv_t<TList>> {};
+
+template<class P, class TList>
+constexpr bool ifNoneC = ifNoneC_t<P, TList>::value;
+
+template<class WP, class WList>
+struct ifNoneC_w : ifNoneC_t<typename WP::type, typename WList::type> {};
+
+template<class WP, class WList>
+constexpr bool ifNoneC_u = ifNoneC_w<WP, WList>::value;
 //--------------------------------------------------------------------------------
 // At
 //--------------------------------------------------------------------------------
@@ -2866,331 +3193,6 @@ struct FoldR0CImpl<Op, TList<T, E1, Es...>>
     : fast::FoldRC_t<Op, fast::PopBack1<TList<T, E1, Es...>>,
                      fast::Back<TList<T, E1, Es...>>> {};
 } // namespace detail
-//--------------------------------------------------------------------------------
-// ifAll
-//--------------------------------------------------------------------------------
-
-namespace detail {
-template<auto P, class TList>
-struct ifAllFImpl {
-  static_assert(fast::isList<TList>,
-                "The second argument of ifAll MUST be an element list!");
-};
-
-template<auto P, class T, template<class U, U...> class TList, T... Es>
-struct ifAllFImpl<P, TList<T, Es...>> : Bool_t<(true && ... && P(Es))> {};
-
-template<template<auto> class P, class TList>
-struct ifAllTImpl {
-  static_assert(fast::isList<TList>,
-                "The second argument of ifAll MUST be an element list!");
-};
-
-template<template<auto> class P, class T, template<class U, U...> class TList,
-         T... Es>
-struct ifAllTImpl<P, TList<T, Es...>>
-    : Bool_t<(true && ... && P<Es>::value)> {};
-
-template<class P, class TList>
-struct ifAllCImpl {
-  static_assert(fast::isList<TList>,
-                "The second argument of ifAll MUST be an element list!");
-};
-
-template<class P, class T, template<class U, U...> class TList, T... Es>
-struct ifAllCImpl<P, TList<T, Es...>> : Bool_t<(true && ... && P()(Es))> {};
-} // namespace detail
-
-namespace fast {
-template<auto P, class TList>
-struct ifAllF_t : detail::ifAllFImpl<P, TList> {};
-
-template<auto P, class TList>
-constexpr bool ifAllF = ifAllF_t<P, TList>::value;
-
-template<class WP, class WList>
-struct ifAllF_w : ifAllF_t<WP::value, typename WList::type> {};
-
-template<class WP, class WList>
-constexpr bool ifAllF_u = ifAllF_w<WP, WList>::value;
-
-template<template<auto> class P, class TList>
-struct ifAllT_t : detail::ifAllTImpl<P, TList> {};
-
-template<template<auto> class P, class TList>
-constexpr bool ifAllT = ifAllT_t<P, TList>::value;
-
-template<class WP, class WList>
-struct ifAllT_w : ifAllT_t<WP::template type, typename WList::type> {};
-
-template<class WP, class WList>
-constexpr bool ifAllT_u = ifAllT_w<WP, WList>::value;
-
-template<class P, class TList>
-struct ifAllC_t : detail::ifAllCImpl<P, TList> {};
-
-template<class P, class TList>
-constexpr bool ifAllC = ifAllC_t<P, TList>::value;
-
-template<class WP, class WList>
-struct ifAllC_w : ifAllC_t<typename WP::type, typename WList::type> {};
-
-template<class WP, class WList>
-constexpr bool ifAllC_u = ifAllC_w<WP, WList>::value;
-} // namespace fast
-
-template<auto P, class TList>
-struct ifAllF_t : detail::ifAllFImpl<P, std::remove_cv_t<TList>> {};
-
-template<auto P, class TList>
-constexpr bool ifAllF = ifAllF_t<P, TList>::value;
-
-template<class WP, class WList>
-struct ifAllF_w : ifAllF_t<WP::value, typename WList::type> {};
-
-template<class WP, class WList>
-constexpr bool ifAllF_u = ifAllF_w<WP, WList>::value;
-
-template<template<auto> class P, class TList>
-struct ifAllT_t : detail::ifAllTImpl<P, std::remove_cv_t<TList>> {};
-
-template<template<auto> class P, class TList>
-constexpr bool ifAllT = ifAllT_t<P, TList>::value;
-
-template<class WP, class WList>
-struct ifAllT_w : ifAllT_t<WP::template type, typename WList::type> {};
-
-template<class WP, class WList>
-constexpr bool ifAllT_u = ifAllT_w<WP, WList>::value;
-
-template<class P, class TList>
-struct ifAllC_t : detail::ifAllCImpl<P, std::remove_cv_t<TList>> {};
-
-template<class P, class TList>
-constexpr bool ifAllC = ifAllC_t<P, TList>::value;
-
-template<class WP, class WList>
-struct ifAllC_w : ifAllC_t<typename WP::type, typename WList::type> {};
-
-template<class WP, class WList>
-constexpr bool ifAllC_u = ifAllC_w<WP, WList>::value;
-//--------------------------------------------------------------------------------
-// ifExists
-//--------------------------------------------------------------------------------
-
-namespace detail {
-template<auto P, class TList>
-struct ifExistsFImpl {
-  static_assert(fast::isList<TList>,
-                "The second argument of ifExists MUST be an element list!");
-};
-
-template<auto P, class T, template<class U, U...> class TList, T... Es>
-struct ifExistsFImpl<P, TList<T, Es...>> : Bool_t<(false || ... || P(Es))> {};
-
-template<template<auto> class P, class TList>
-struct ifExistsTImpl {
-  static_assert(fast::isList<TList>,
-                "The second argument of ifExists MUST be an element list!");
-};
-
-template<template<auto> class P, class T, template<class U, U...> class TList,
-         T... Es>
-struct ifExistsTImpl<P, TList<T, Es...>>
-    : Bool_t<(false || ... || P<Es>::value)> {};
-
-template<class P, class TList>
-struct ifExistsCImpl {
-  static_assert(fast::isList<TList>,
-                "The second argument of ifExists MUST be an element list!");
-};
-
-template<class P, class T, template<class U, U...> class TList, T... Es>
-struct ifExistsCImpl<P, TList<T, Es...>> : Bool_t<(false || ... || P()(Es))> {};
-} // namespace detail
-
-namespace fast {
-template<auto P, class TList>
-struct ifExistsF_t : detail::ifExistsFImpl<P, TList> {};
-
-template<auto P, class TList>
-constexpr bool ifExistsF = ifExistsF_t<P, TList>::value;
-
-template<class WP, class WList>
-struct ifExistsF_w : ifExistsF_t<WP::value, typename WList::type> {};
-
-template<class WP, class WList>
-constexpr bool ifExistsF_u = ifExistsF_w<WP, WList>::value;
-
-template<template<auto> class P, class TList>
-struct ifExistsT_t : detail::ifExistsTImpl<P, TList> {};
-
-template<template<auto> class P, class TList>
-constexpr bool ifExistsT = ifExistsT_t<P, TList>::value;
-
-template<class WP, class WList>
-struct ifExistsT_w : ifExistsT_t<WP::template type, typename WList::type> {};
-
-template<class WP, class WList>
-constexpr bool ifExistsT_u = ifExistsT_w<WP, WList>::value;
-
-template<class P, class TList>
-struct ifExistsC_t : detail::ifExistsCImpl<P, TList> {};
-
-template<class P, class TList>
-constexpr bool ifExistsC = ifExistsC_t<P, TList>::value;
-
-template<class WP, class WList>
-struct ifExistsC_w : ifExistsC_t<typename WP::type, typename WList::type> {};
-
-template<class WP, class WList>
-constexpr bool ifExistsC_u = ifExistsC_w<WP, WList>::value;
-} // namespace fast
-
-template<auto P, class TList>
-struct ifExistsF_t : detail::ifExistsFImpl<P, std::remove_cv_t<TList>> {};
-
-template<auto P, class TList>
-constexpr bool ifExistsF = ifExistsF_t<P, TList>::value;
-
-template<class WP, class WList>
-struct ifExistsF_w : ifExistsF_t<WP::value, typename WList::type> {};
-
-template<class WP, class WList>
-constexpr bool ifExistsF_u = ifExistsF_w<WP, WList>::value;
-
-template<template<auto> class P, class TList>
-struct ifExistsT_t : detail::ifExistsTImpl<P, std::remove_cv_t<TList>> {};
-
-template<template<auto> class P, class TList>
-constexpr bool ifExistsT = ifExistsT_t<P, TList>::value;
-
-template<class WP, class WList>
-struct ifExistsT_w : ifExistsT_t<WP::template type, typename WList::type> {};
-
-template<class WP, class WList>
-constexpr bool ifExistsT_u = ifExistsT_w<WP, WList>::value;
-
-template<class P, class TList>
-struct ifExistsC_t : detail::ifExistsCImpl<P, std::remove_cv_t<TList>> {};
-
-template<class P, class TList>
-constexpr bool ifExistsC = ifExistsC_t<P, TList>::value;
-
-template<class WP, class WList>
-struct ifExistsC_w : ifExistsC_t<typename WP::type, typename WList::type> {};
-
-template<class WP, class WList>
-constexpr bool ifExistsC_u = ifExistsC_w<WP, WList>::value;
-//--------------------------------------------------------------------------------
-// ifNone
-//--------------------------------------------------------------------------------
-
-namespace detail {
-
-template<auto P, class TList>
-struct ifNoneFImpl {
-  static_assert(fast::isList<TList>,
-                "The second argument of ifNone MUST be an element list!");
-};
-
-template<auto P, class T, template<class U, U...> class TList, T... Es>
-struct ifNoneFImpl<P, TList<T, Es...>> : Bool_t<(true && ... && !P(Es))> {};
-
-template<template<auto> class P, class TList>
-struct ifNoneTImpl {
-  static_assert(fast::isList<TList>,
-                "The second argument of ifNone MUST be an element list!");
-};
-
-template<template<auto> class P, class T, template<class U, U...> class TList,
-         T... Es>
-struct ifNoneTImpl<P, TList<T, Es...>>
-    : Bool_t<(true && ... && !P<Es>::value)> {};
-
-template<class P, class TList>
-struct ifNoneCImpl {
-  static_assert(fast::isList<TList>,
-                "The second argument of ifNone MUST be an element list!");
-};
-
-template<class P, class T, template<class U, U...> class TList, T... Es>
-struct ifNoneCImpl<P, TList<T, Es...>> : Bool_t<(true && ... && !P()(Es))> {};
-} // namespace detail
-
-namespace fast {
-template<auto P, class TList>
-struct ifNoneF_t : detail::ifNoneFImpl<P, TList> {};
-
-template<auto P, class TList>
-constexpr bool ifNoneF = ifNoneF_t<P, TList>::value;
-
-template<class WP, class WList>
-struct ifNoneF_w : ifNoneF_t<WP::value, typename WList::type> {};
-
-template<class WP, class WList>
-constexpr bool ifNoneF_u = ifNoneF_w<WP, WList>::value;
-
-template<template<auto> class P, class TList>
-struct ifNoneT_t : detail::ifNoneTImpl<P, TList> {};
-
-template<template<auto> class P, class TList>
-constexpr bool ifNoneT = ifNoneT_t<P, TList>::value;
-
-template<class WP, class WList>
-struct ifNoneT_w : ifNoneT_t<WP::template type, typename WList::type> {};
-
-template<class WP, class WList>
-constexpr bool ifNoneT_u = ifNoneT_w<WP, WList>::value;
-
-template<class P, class TList>
-struct ifNoneC_t : detail::ifNoneCImpl<P, TList> {};
-
-template<class P, class TList>
-constexpr bool ifNoneC = ifNoneC_t<P, TList>::value;
-
-template<class WP, class WList>
-struct ifNoneC_w : ifNoneC_t<typename WP::type, typename WList::type> {};
-
-template<class WP, class WList>
-constexpr bool ifNoneC_u = ifNoneC_w<WP, WList>::value;
-} // namespace fast
-
-template<auto P, class TList>
-struct ifNoneF_t : detail::ifNoneFImpl<P, std::remove_cv_t<TList>> {};
-
-template<auto P, class TList>
-constexpr bool ifNoneF = ifNoneF_t<P, TList>::value;
-
-template<class WP, class WList>
-struct ifNoneF_w : ifNoneF_t<WP::value, typename WList::type> {};
-
-template<class WP, class WList>
-constexpr bool ifNoneF_u = ifNoneF_w<WP, WList>::value;
-
-template<template<auto> class P, class TList>
-struct ifNoneT_t : detail::ifNoneTImpl<P, std::remove_cv_t<TList>> {};
-
-template<template<auto> class P, class TList>
-constexpr bool ifNoneT = ifNoneT_t<P, TList>::value;
-
-template<class WP, class WList>
-struct ifNoneT_w : ifNoneT_t<WP::template type, typename WList::type> {};
-
-template<class WP, class WList>
-constexpr bool ifNoneT_u = ifNoneT_w<WP, WList>::value;
-
-template<class P, class TList>
-struct ifNoneC_t : detail::ifNoneCImpl<P, std::remove_cv_t<TList>> {};
-
-template<class P, class TList>
-constexpr bool ifNoneC = ifNoneC_t<P, TList>::value;
-
-template<class WP, class WList>
-struct ifNoneC_w : ifNoneC_t<typename WP::type, typename WList::type> {};
-
-template<class WP, class WList>
-constexpr bool ifNoneC_u = ifNoneC_w<WP, WList>::value;
 //--------------------------------------------------------------------------------
 // Max, Min, Sum, Prod
 //--------------------------------------------------------------------------------

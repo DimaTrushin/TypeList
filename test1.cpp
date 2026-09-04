@@ -2603,7 +2603,7 @@ constexpr auto get_type_name(const char* ptr, EL::List<int, inds...>) {
 
 template<class T>
 constexpr const char* get_type_name() {
-#if defined(__GNUC__)
+#if defined(__GNUC__) && !defined(__clang__)
   static constexpr int cexpr_l = 9;
   static constexpr int ret_l = 11;
   static constexpr int namesp_l = 8;

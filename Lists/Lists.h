@@ -3257,14 +3257,12 @@ struct DiffImpl<TList, RList, true> {
 //--------------------------------------------------------------------------------
 
 namespace detail {
-template<class TList, class IList, auto E,
-         bool isCorrect = CutCheck<TList, IList>>
-struct ReplaceAtImpl;
+template<class TList, class IList, auto E> struct ReplaceAtImpl;
 }
 
 namespace fast {
 template<class TList, class IList, auto E>
-struct ReplaceAt_t : detail::ReplaceAtImpl<TList, IList, E, true> {};
+struct ReplaceAt_t : detail::ReplaceAtImpl<TList, IList, E> {};
 
 template<class TList, class IList, auto E>
 using ReplaceAt = typename ReplaceAt_t<TList, IList, E>::type;
@@ -3293,7 +3291,7 @@ using ReplaceAt_u = typename ReplaceAt_w<WList, WIList, WE>::type;
 
 namespace detail {
 
-template<class TList, class IList, auto E, bool isCorrect>
+template<class TList, class IList, auto E>
 struct ReplaceAtImpl {
   static_assert(fast::isList<TList>,
                 "The first artument of ReplaceAt MUST be an element list!");
@@ -3306,8 +3304,11 @@ struct ReplaceAtImpl {
   using type = void;
 };
 
-template<class TList, class IList, auto E>
-struct ReplaceAtImpl<TList, IList, E, true> {
+template<class T, template<class U, U...> class L, T... Es,
+         template<class U, U...> class IL, int... inds, T E>
+struct ReplaceAtImpl<L<T, Es...>, IL<int, inds...>, E> {
+  using TList = L<T, Es...>;
+  using IList = IL<int, inds...>;
   using EList = fast::Enum<TList>;
   template<class Pair>
   struct Replacer_t {
@@ -5162,14 +5163,12 @@ struct DiffImpl<TList, RList, true> {
 //--------------------------------------------------------------------------------
 
 namespace detail {
-template<class TList, class IList, auto E,
-         bool isCorrect = CutCheck<TList, IList>>
-struct ReplaceAtImpl;
+template<class TList, class IList, auto E> struct ReplaceAtImpl;
 }
 
 namespace fast {
 template<class TList, class IList, auto E>
-struct ReplaceAt_t : detail::ReplaceAtImpl<TList, IList, E, true> {};
+struct ReplaceAt_t : detail::ReplaceAtImpl<TList, IList, E> {};
 
 template<class TList, class IList, auto E>
 using ReplaceAt = typename ReplaceAt_t<TList, IList, E>::type;
@@ -5198,7 +5197,7 @@ using ReplaceAt_u = typename ReplaceAt_w<WList, WIList, WE>::type;
 
 namespace detail {
 
-template<class TList, class IList, auto E, bool isCorrect>
+template<class TList, class IList, auto E>
 struct ReplaceAtImpl {
   static_assert(fast::isList<TList>,
                 "The first artument of ReplaceAt MUST be an element list!");
@@ -5210,8 +5209,11 @@ struct ReplaceAtImpl {
   using type = void;
 };
 
-template<class TList, class IList, auto E>
-struct ReplaceAtImpl<TList, IList, E, true> {
+template<template<auto...> class L, auto... Es, template<auto...> class IL,
+         int... inds, auto E>
+struct ReplaceAtImpl<L<Es...>, IL<inds...>, E> {
+  using TList = L<Es...>;
+  using IList = IL<inds...>;
   using EList = fast::Enum<TList>;
   template<class Pair>
   struct Replacer_t {
