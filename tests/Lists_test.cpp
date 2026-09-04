@@ -41,6 +41,24 @@ struct LessC {
   constexpr bool operator()(auto a, auto b) const { return a < b; }
 };
 
+struct ValLessW {
+  template<class A, class B>
+  using type = ValLess<A, B>;
+};
+
+struct LessTW {
+  template<auto A, auto B>
+  using type = LessT<A, B>;
+};
+
+struct LessFW {
+  static constexpr auto value = less;
+};
+
+struct LessCW {
+  using type = LessC;
+};
+
 template<auto E>
 using TwiceWrap = Int_t<static_cast<int>(E) * 2>;
 
@@ -98,14 +116,24 @@ TEST(ListsTL, EraseReplaceNoDuplicatesDiff) {
                               Vec<int, int>>));
 }
 
-TEST(ListsTL, SortPowerPairCProdJoin) {
+TEST(ListsTL, Sort) {
   using Unsorted = Vec<Int_t<3>, Int_t<1>, Int_t<2>>;
-  EXPECT_TRUE((std::is_same_v<ext::TL::Sort<ValLess, Unsorted>,
-                              Vec<Int_t<1>, Int_t<2>, Int_t<3>>>));
+  using Sorted = Vec<Int_t<1>, Int_t<2>, Int_t<3>>;
+  EXPECT_TRUE((std::is_same_v<ext::TL::Sort<ValLess, Unsorted>, Sorted>));
+  EXPECT_TRUE((std::is_same_v<typename ext::TL::Sort_t<ValLess, Unsorted>::type,
+                              Sorted>));
+  EXPECT_TRUE((std::is_same_v<ext::TL::Sort_u<ValLessW, Type_t<Unsorted>>, Sorted>));
+  EXPECT_TRUE((std::is_same_v<ext::TL::fast::Sort<ValLess, Unsorted>, Sorted>));
+
   EXPECT_TRUE((std::is_same_v<ext::TL::Sort<ValLess, Vec<>>, Vec<>>));
+  EXPECT_TRUE((std::is_same_v<ext::TL::Sort<ValLess, Vec<Int_t<7>>>, Vec<Int_t<7>>>));
+  EXPECT_TRUE((std::is_same_v<ext::TL::Sort<ValLess, Sorted>, Sorted>));
+  EXPECT_TRUE((std::is_same_v<ext::TL::Sort<ValLess, const Unsorted>, Sorted>));
   EXPECT_TRUE((std::is_same_v<ext::TL::Sort<ValLess, ext::TL::List<Int_t<2>, Int_t<0>>>,
                               ext::TL::List<Int_t<0>, Int_t<2>>>));
+}
 
+TEST(ListsTL, PowerPairCProdJoin) {
   EXPECT_TRUE((std::is_same_v<ext::TL::PowerSet<Vec<>>, Vec<Vec<>>>));
   EXPECT_TRUE((std::is_same_v<ext::TL::PowerSet<ext::TL::List<int, char>>,
                               ext::TL::List<ext::TL::List<>, ext::TL::List<int>,
@@ -196,13 +224,42 @@ TEST(ListsEL, EraseReplaceNoDuplicatesDiff) {
                               EVec<int, 1, 1>>));
 }
 
-TEST(ListsEL, SortPowerPairCProdJoin) {
-  EXPECT_TRUE((std::is_same_v<ext::EL::SortT<LessT, EVec<int, 3, 1, 2>>,
-                              EVec<int, 1, 2, 3>>));
-  EXPECT_TRUE((std::is_same_v<ext::EL::SortF<less, EVec<int, 3, 1, 2>>,
-                              EVec<int, 1, 2, 3>>));
-  EXPECT_TRUE((std::is_same_v<ext::EL::SortT<LessT, EVec<int>>, EVec<int>>));
+TEST(ListsEL, Sort) {
+  using Unsorted = EVec<int, 3, 1, 2>;
+  using Sorted = EVec<int, 1, 2, 3>;
+  EXPECT_TRUE((std::is_same_v<ext::EL::SortT<LessT, Unsorted>, Sorted>));
+  EXPECT_TRUE((std::is_same_v<ext::EL::SortF<less, Unsorted>, Sorted>));
+  EXPECT_TRUE((std::is_same_v<ext::EL::SortC<LessC, Unsorted>, Sorted>));
+  EXPECT_TRUE(
+      (std::is_same_v<typename ext::EL::SortT_t<LessT, Unsorted>::type, Sorted>));
+  EXPECT_TRUE(
+      (std::is_same_v<typename ext::EL::SortF_t<less, Unsorted>::type, Sorted>));
+  EXPECT_TRUE(
+      (std::is_same_v<typename ext::EL::SortC_t<LessC, Unsorted>::type, Sorted>));
+  EXPECT_TRUE((std::is_same_v<ext::EL::SortT_u<LessTW, Type_t<Unsorted>>, Sorted>));
+  EXPECT_TRUE((std::is_same_v<ext::EL::SortF_u<LessFW, Type_t<Unsorted>>, Sorted>));
+  EXPECT_TRUE((std::is_same_v<ext::EL::SortC_u<LessCW, Type_t<Unsorted>>, Sorted>));
+  EXPECT_TRUE((std::is_same_v<ext::EL::fast::SortT<LessT, Unsorted>, Sorted>));
+  EXPECT_TRUE((std::is_same_v<ext::EL::fast::SortF<less, Unsorted>, Sorted>));
+  EXPECT_TRUE((std::is_same_v<ext::EL::fast::SortC<LessC, Unsorted>, Sorted>));
 
+  EXPECT_TRUE((std::is_same_v<ext::EL::SortT<LessT, EVec<int>>, EVec<int>>));
+  EXPECT_TRUE((std::is_same_v<ext::EL::SortF<less, EVec<int>>, EVec<int>>));
+  EXPECT_TRUE((std::is_same_v<ext::EL::SortC<LessC, EVec<int>>, EVec<int>>));
+  EXPECT_TRUE((std::is_same_v<ext::EL::SortT<LessT, EVec<int, 7>>, EVec<int, 7>>));
+  EXPECT_TRUE((std::is_same_v<ext::EL::SortF<less, EVec<int, 7>>, EVec<int, 7>>));
+  EXPECT_TRUE((std::is_same_v<ext::EL::SortC<LessC, EVec<int, 7>>, EVec<int, 7>>));
+  EXPECT_TRUE((std::is_same_v<ext::EL::SortT<LessT, Sorted>, Sorted>));
+  EXPECT_TRUE((std::is_same_v<ext::EL::SortF<less, const Unsorted>, Sorted>));
+  EXPECT_TRUE((std::is_same_v<ext::EL::SortT<LessT, ext::EL::List<int, 2, 0>>,
+                              ext::EL::List<int, 0, 2>>));
+  EXPECT_TRUE((std::is_same_v<ext::EL::SortF<less, ext::EL::List<int, 2, 0>>,
+                              ext::EL::List<int, 0, 2>>));
+  EXPECT_TRUE((std::is_same_v<ext::EL::SortC<LessC, ext::EL::List<int, 2, 0>>,
+                              ext::EL::List<int, 0, 2>>));
+}
+
+TEST(ListsEL, PowerPairCProdJoin) {
   EXPECT_TRUE((std::is_same_v<ext::EL::PowerSet<EVec<int>>,
                               ext::TL::List<EVec<int>>>));
   EXPECT_TRUE((std::is_same_v<ext::EL::PowerSet<EVec<int, 1, 2>>,
@@ -270,14 +327,44 @@ TEST(ListsAL, EraseReplaceNoDuplicatesDiff) {
   EXPECT_TRUE((std::is_same_v<ext::AL::Diff<AVec<1, 1, 2, 1>, AVec<1, 2>>, AVec<1, 1>>));
 }
 
-TEST(ListsAL, SortPowerPairCProdJoin) {
-  EXPECT_TRUE((std::is_same_v<ext::AL::SortT<LessT, AVec<3, 1, 2>>, AVec<1, 2, 3>>));
-  EXPECT_TRUE((std::is_same_v<ext::AL::SortF<less, AVec<3, 1, 2>>, AVec<1, 2, 3>>));
-  EXPECT_TRUE((std::is_same_v<ext::AL::SortC<LessC, AVec<3, 1, 2>>, AVec<1, 2, 3>>));
+TEST(ListsAL, Sort) {
+  using Unsorted = AVec<3, 1, 2>;
+  using Sorted = AVec<1, 2, 3>;
+  EXPECT_TRUE((std::is_same_v<ext::AL::SortT<LessT, Unsorted>, Sorted>));
+  EXPECT_TRUE((std::is_same_v<ext::AL::SortF<less, Unsorted>, Sorted>));
+  EXPECT_TRUE((std::is_same_v<ext::AL::SortC<LessC, Unsorted>, Sorted>));
+  EXPECT_TRUE(
+      (std::is_same_v<typename ext::AL::SortT_t<LessT, Unsorted>::type, Sorted>));
+  EXPECT_TRUE(
+      (std::is_same_v<typename ext::AL::SortF_t<less, Unsorted>::type, Sorted>));
+  EXPECT_TRUE(
+      (std::is_same_v<typename ext::AL::SortC_t<LessC, Unsorted>::type, Sorted>));
+  EXPECT_TRUE((std::is_same_v<ext::AL::SortT_u<LessTW, Type_t<Unsorted>>, Sorted>));
+  EXPECT_TRUE((std::is_same_v<ext::AL::SortF_u<LessFW, Type_t<Unsorted>>, Sorted>));
+  EXPECT_TRUE((std::is_same_v<ext::AL::SortC_u<LessCW, Type_t<Unsorted>>, Sorted>));
+  EXPECT_TRUE((std::is_same_v<ext::AL::fast::SortT<LessT, Unsorted>, Sorted>));
+  EXPECT_TRUE((std::is_same_v<ext::AL::fast::SortF<less, Unsorted>, Sorted>));
+  EXPECT_TRUE((std::is_same_v<ext::AL::fast::SortC<LessC, Unsorted>, Sorted>));
+
   EXPECT_TRUE((std::is_same_v<ext::AL::SortT<LessT, AVec<>>, AVec<>>));
+  EXPECT_TRUE((std::is_same_v<ext::AL::SortF<less, AVec<>>, AVec<>>));
+  EXPECT_TRUE((std::is_same_v<ext::AL::SortC<LessC, AVec<>>, AVec<>>));
+  EXPECT_TRUE((std::is_same_v<ext::AL::SortT<LessT, AVec<7>>, AVec<7>>));
+  EXPECT_TRUE((std::is_same_v<ext::AL::SortF<less, AVec<7>>, AVec<7>>));
+  EXPECT_TRUE((std::is_same_v<ext::AL::SortC<LessC, AVec<7>>, AVec<7>>));
+  EXPECT_TRUE((std::is_same_v<ext::AL::SortT<LessT, Sorted>, Sorted>));
+  EXPECT_TRUE((std::is_same_v<ext::AL::SortF<less, const Unsorted>, Sorted>));
   EXPECT_TRUE((std::is_same_v<ext::AL::SortT<LessT, ext::AL::List<2, 0>>,
                               ext::AL::List<0, 2>>));
+  EXPECT_TRUE((std::is_same_v<ext::AL::SortF<less, ext::AL::List<2, 0>>,
+                              ext::AL::List<0, 2>>));
+  EXPECT_TRUE((std::is_same_v<ext::AL::SortC<LessC, ext::AL::List<2, 0>>,
+                              ext::AL::List<0, 2>>));
+  EXPECT_TRUE((std::is_same_v<ext::AL::SortT<LessT, AVec<3, 1L, 2>>, AVec<1L, 2, 3>>));
+  EXPECT_TRUE((std::is_same_v<ext::AL::SortC<LessC, AVec<3, 1L, 2>>, AVec<1L, 2, 3>>));
+}
 
+TEST(ListsAL, PowerPairCProdJoin) {
   EXPECT_TRUE((std::is_same_v<ext::AL::PowerSet<AVec<>>, ext::TL::List<AVec<>>>));
   EXPECT_TRUE((std::is_same_v<ext::AL::PowerSet<AVec<1, 2>>,
                               ext::TL::List<AVec<>, AVec<1>, AVec<2>, AVec<1, 2>>>));
