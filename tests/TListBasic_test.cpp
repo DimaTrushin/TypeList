@@ -90,6 +90,7 @@ TEST(TListBasic_Build, AppendPrependMerge) {
   EXPECT_TRUE((std::is_same_v<Prepend1<bool, Vec<int, char>>, Vec<bool, int, char>>));
   EXPECT_TRUE((std::is_same_v<PushFront1<bool, Seq<int>>, Seq<bool, int>>));
   EXPECT_TRUE((std::is_same_v<Prepend<long, Vec<int, char>>, Vec<long, int, char>>));
+  EXPECT_TRUE((std::is_same_v<PushFront<bool, Vec<int, char>>, Vec<bool, int, char>>));
   EXPECT_TRUE((std::is_same_v<Prepend<Vec<int>>, Vec<int>>));
 
   EXPECT_TRUE(

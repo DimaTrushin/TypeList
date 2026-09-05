@@ -1749,18 +1749,10 @@ struct SortImpl {
   using type = void;
 };
 
-template<template<class, class> class P, class TList, class T>
-struct RankImpl {};
-
-template<template<class, class> class P, template<class...> class TList,
-         class... Ts, class T>
-struct RankImpl<P, TList<Ts...>, T> {
-  using value_type = int;
-  static constexpr value_type value = (0 + ... + (P<Ts, T>::value ? 1 : 0));
-};
-
-template<template<class, class> class P, class TList, class T>
-constexpr int Rank = RankImpl<P, TList, T>::value;
+template<template<class, class> class P, class TList, int j, int i>
+constexpr bool precedes =
+    P<fast::At<TList, j>, fast::At<TList, i>>::value ||
+    (j < i && !P<fast::At<TList, i>, fast::At<TList, j>>::value);
 
 template<template<class, class> class P, class TList, class IList>
 struct SortImplHelper {};
@@ -1768,15 +1760,16 @@ struct SortImplHelper {};
 template<template<class, class> class P, class TList,
          template<class...> class IList, int... inds>
 struct SortImplHelper<P, TList, IList<Values::Value_t<int, inds>...>> {
+  template<int i>
+  static constexpr int rank =
+      (0 + ... + (precedes<P, TList, inds, i> ? 1 : 0));
+  using RList = fast::MakeLike<TList, Values::Int_t<rank<inds>>...>;
+  using RTList = fast::ZipSame<RList, TList>;
+  using D = DerivedFrom<RTList>;
   template<int index>
   struct GetType_t {
     template<class... Ts>
     using MyList = fast::ListTemplate_t<TList>::template type<Ts...>;
-    template<class T>
-    using GetRank = Values::Int_t<Rank<P, TList, T>>;
-    using RList = fast::Map<GetRank, TList>;
-    using RTList = fast::ZipSame<RList, TList>;
-    using D = DerivedFrom<RTList>;
     template<int ind, class T>
     static constexpr T get(MyList<Values::Int_t<ind>, T>) noexcept {
       return T{};
@@ -3657,42 +3650,54 @@ using SortC_u = typename SortC_w<WP, WList>::type;
 
 namespace detail {
 
-template<auto P, class TList, auto E>
-struct RankFImpl {};
+template<auto P, class TList, int j, int i>
+constexpr bool precedesF =
+    P(fast::At<TList, j>, fast::At<TList, i>) ||
+    (j < i && !P(fast::At<TList, i>, fast::At<TList, j>));
 
-template<auto P, template<class U, U...> class TList, class T, T... Es, auto E>
-struct RankFImpl<P, TList<T, Es...>, E> {
-  using value_type = int;
-  static constexpr value_type value = (0 + ... + (P(Es, E) ? 1 : 0));
+template<template<auto, auto> class P, class TList, int j, int i>
+constexpr bool precedesT =
+    P<fast::At<TList, j>, fast::At<TList, i>>::value ||
+    (j < i && !P<fast::At<TList, i>, fast::At<TList, j>>::value);
+
+template<class P, class TList, int j, int i>
+constexpr bool precedesC =
+    P()(fast::At<TList, j>, fast::At<TList, i>) ||
+    (j < i && !P()(fast::At<TList, i>, fast::At<TList, j>));
+
+template<auto P, class TList, class IList>
+struct RankListF;
+
+template<auto P, class TList, template<class U, U...> class IL, int... js>
+struct RankListF<P, TList, IL<int, js...>> {
+  template<int i>
+  static constexpr int rank =
+      (0 + ... + (precedesF<P, TList, js, i> ? 1 : 0));
+  using type = fast::MakeLike<TList, int, rank<js>...>;
 };
 
-template<auto P, class TList, auto E>
-constexpr int RankF = RankFImpl<P, TList, E>::value;
+template<template<auto, auto> class P, class TList, class IList>
+struct RankListT;
 
-template<template<auto, auto> class P, class TList, auto E>
-struct RankTImpl {};
-
-template<template<auto, auto> class P, template<class U, U...> class TList,
-         class T, T... Es, auto E>
-struct RankTImpl<P, TList<T, Es...>, E> {
-  using value_type = int;
-  static constexpr value_type value = (0 + ... + (P<Es, E>::value ? 1 : 0));
+template<template<auto, auto> class P, class TList,
+         template<class U, U...> class IL, int... js>
+struct RankListT<P, TList, IL<int, js...>> {
+  template<int i>
+  static constexpr int rank =
+      (0 + ... + (precedesT<P, TList, js, i> ? 1 : 0));
+  using type = fast::MakeLike<TList, int, rank<js>...>;
 };
 
-template<template<auto, auto> class P, class TList, auto E>
-constexpr int RankT = RankTImpl<P, TList, E>::value;
+template<class P, class TList, class IList>
+struct RankListC;
 
-template<class P, class TList, auto E>
-struct RankCImpl {};
-
-template<class P, template<class U, U...> class TList, class T, T... Es, auto E>
-struct RankCImpl<P, TList<T, Es...>, E> {
-  using value_type = int;
-  static constexpr value_type value = (0 + ... + (P()(Es, E) ? 1 : 0));
+template<class P, class TList, template<class U, U...> class IL, int... js>
+struct RankListC<P, TList, IL<int, js...>> {
+  template<int i>
+  static constexpr int rank =
+      (0 + ... + (precedesC<P, TList, js, i> ? 1 : 0));
+  using type = fast::MakeLike<TList, int, rank<js>...>;
 };
-
-template<class P, class TList, auto E>
-constexpr int RankC = RankCImpl<P, TList, E>::value;
 
 template<class TList, class RList, class IList>
 struct SortImplHelper {};
@@ -3726,10 +3731,8 @@ struct SortFImpl {
 template<auto P, template<class U, U...> class L, class T, T... Es>
 struct SortFImpl<P, L<T, Es...>> {
   using TList = L<T, Es...>;
-  template<auto v>
-  using GetRank = Values::MakeValue<RankF<P, TList, v>>;
-  using RList = fast::MapT<GetRank, TList>;
   using IList = fast::MakeList0<int, fast::Size<TList>>;
+  using RList = typename RankListF<P, TList, IList>::type;
   using type = typename SortImplHelper<TList, RList, IList>::type;
 };
 
@@ -3744,10 +3747,8 @@ template<template<auto, auto> class P, template<class U, U...> class L, class T,
          T... Es>
 struct SortTImpl<P, L<T, Es...>> {
   using TList = L<T, Es...>;
-  template<auto v>
-  using GetRank = Values::MakeValue<RankT<P, TList, v>>;
-  using RList = fast::MapT<GetRank, TList>;
   using IList = fast::MakeList0<int, fast::Size<TList>>;
+  using RList = typename RankListT<P, TList, IList>::type;
   using type = typename SortImplHelper<TList, RList, IList>::type;
 };
 
@@ -3761,10 +3762,8 @@ struct SortCImpl {
 template<class P, template<class U, U...> class L, class T, T... Es>
 struct SortCImpl<P, L<T, Es...>> {
   using TList = L<T, Es...>;
-  template<auto v>
-  using GetRank = Values::MakeValue<RankC<P, TList, v>>;
-  using RList = fast::MapT<GetRank, TList>;
   using IList = fast::MakeList0<int, fast::Size<TList>>;
+  using RList = typename RankListC<P, TList, IList>::type;
   using type = typename SortImplHelper<TList, RList, IList>::type;
 };
 } // namespace detail
@@ -5594,35 +5593,54 @@ using SortC_u = typename SortC_w<WP, WList>::type;
 
 namespace detail {
 
-template<auto P, class TList, auto E>
-struct RankFImpl {};
+template<auto P, class TList, int j, int i>
+constexpr bool precedesF =
+    P(fast::At<TList, j>, fast::At<TList, i>) ||
+    (j < i && !P(fast::At<TList, i>, fast::At<TList, j>));
 
-template<auto P, template<auto...> class TList, auto... Es, auto E>
-struct RankFImpl<P, TList<Es...>, E> : Int_t<(0 + ... + (P(Es, E) ? 1 : 0))> {};
+template<template<auto, auto> class P, class TList, int j, int i>
+constexpr bool precedesT =
+    P<fast::At<TList, j>, fast::At<TList, i>>::value ||
+    (j < i && !P<fast::At<TList, i>, fast::At<TList, j>>::value);
 
-template<auto P, class TList, auto E>
-constexpr int RankF = RankFImpl<P, TList, E>::value;
+template<class P, class TList, int j, int i>
+constexpr bool precedesC =
+    P()(fast::At<TList, j>, fast::At<TList, i>) ||
+    (j < i && !P()(fast::At<TList, i>, fast::At<TList, j>));
 
-template<template<auto, auto> class P, class TList, auto E>
-struct RankTImpl {};
+template<auto P, class TList, class IList>
+struct RankListF;
 
-template<template<auto, auto> class P, template<auto...> class TList,
-         auto... Es, auto E>
-struct RankTImpl<P, TList<Es...>, E>
-    : Int_t<(0 + ... + (P<Es, E>::value ? 1 : 0))> {};
-
-template<template<auto, auto> class P, class TList, auto E>
-constexpr int RankT = RankTImpl<P, TList, E>::value;
-
-template<class P, class TList, auto E>
-struct RankCImpl {};
-
-template<class P, template<auto...> class TList, auto... Es, auto E>
-struct RankCImpl<P, TList<Es...>, E> : Int_t<(0 + ... + (P()(Es, E) ? 1 : 0))> {
+template<auto P, class TList, template<auto...> class IL, int... js>
+struct RankListF<P, TList, IL<js...>> {
+  template<int i>
+  static constexpr int rank =
+      (0 + ... + (precedesF<P, TList, js, i> ? 1 : 0));
+  using type = fast::MakeLike<TList, rank<js>...>;
 };
 
-template<class P, class TList, auto E>
-constexpr int RankC = RankCImpl<P, TList, E>::value;
+template<template<auto, auto> class P, class TList, class IList>
+struct RankListT;
+
+template<template<auto, auto> class P, class TList, template<auto...> class IL,
+         int... js>
+struct RankListT<P, TList, IL<js...>> {
+  template<int i>
+  static constexpr int rank =
+      (0 + ... + (precedesT<P, TList, js, i> ? 1 : 0));
+  using type = fast::MakeLike<TList, rank<js>...>;
+};
+
+template<class P, class TList, class IList>
+struct RankListC;
+
+template<class P, class TList, template<auto...> class IL, int... js>
+struct RankListC<P, TList, IL<js...>> {
+  template<int i>
+  static constexpr int rank =
+      (0 + ... + (precedesC<P, TList, js, i> ? 1 : 0));
+  using type = fast::MakeLike<TList, rank<js>...>;
+};
 
 template<class TList, class RList, class IList>
 struct SortImplHelper {};
@@ -5643,10 +5661,8 @@ struct SortFImpl {
 template<auto P, template<auto...> class L, auto... Es>
 struct SortFImpl<P, L<Es...>> {
   using TList = L<Es...>;
-  template<auto v>
-  using GetRank = Values::MakeValue<RankF<P, TList, v>>;
-  using RList = fast::MapT<GetRank, TList>;
   using IList = fast::MakeList0<int, fast::Size<TList>>;
+  using RList = typename RankListF<P, TList, IList>::type;
   using type = typename SortImplHelper<TList, RList, IList>::type;
 };
 
@@ -5660,10 +5676,8 @@ struct SortTImpl {
 template<template<auto, auto> class P, template<auto...> class L, auto... Es>
 struct SortTImpl<P, L<Es...>> {
   using TList = L<Es...>;
-  template<auto v>
-  using GetRank = Values::MakeValue<RankT<P, TList, v>>;
-  using RList = fast::MapT<GetRank, TList>;
   using IList = fast::MakeList0<int, fast::Size<TList>>;
+  using RList = typename RankListT<P, TList, IList>::type;
   using type = typename SortImplHelper<TList, RList, IList>::type;
 };
 
@@ -5677,10 +5691,8 @@ struct SortCImpl {
 template<class P, template<auto...> class L, auto... Es>
 struct SortCImpl<P, L<Es...>> {
   using TList = L<Es...>;
-  template<auto v>
-  using GetRank = Values::MakeValue<RankC<P, TList, v>>;
-  using RList = fast::MapT<GetRank, TList>;
   using IList = fast::MakeList0<int, fast::Size<TList>>;
+  using RList = typename RankListC<P, TList, IList>::type;
   using type = typename SortImplHelper<TList, RList, IList>::type;
 };
 } // namespace detail

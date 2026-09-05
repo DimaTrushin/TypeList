@@ -20,6 +20,7 @@ constexpr int twice(int x) { return x * 2; }
 constexpr bool isOdd(int x) { return x % 2 != 0; }
 constexpr bool isPos(int x) { return x > 0; }
 constexpr int add(int a, int b) { return a + b; }
+constexpr int sub(int a, int b) { return a - b; }
 
 template<auto E>
 struct TwiceT {
@@ -37,6 +38,11 @@ struct AddT {
   static constexpr auto value = A + B;
 };
 
+template<auto A, auto B>
+struct SubT {
+  static constexpr auto value = A - B;
+};
+
 struct TwiceC {
   constexpr int operator()(int x) const { return x * 2; }
 };
@@ -47,6 +53,10 @@ struct IsOddC {
 
 struct AddC {
   constexpr int operator()(int a, int b) const { return a + b; }
+};
+
+struct SubC {
+  constexpr int operator()(int a, int b) const { return a - b; }
 };
 
 struct TwiceTW {
@@ -86,6 +96,9 @@ TEST(EListBasic_Identity, EmptyConvertMakeLike) {
                               List<int, 1, 2>>));
   EXPECT_TRUE((std::is_same_v<MakeLike<ESeq<int, 1>, int, 7, 8>, ESeq<int, 7, 8>>));
   EXPECT_TRUE((std::is_same_v<MakeLike<EVec<int>, long>, EVec<long>>));
+
+  using LT = ListTemplate_t<EVec<int, 1>>;
+  EXPECT_TRUE((std::is_same_v<LT::template type<long, 7, 8>, EVec<long, 7, 8>>));
 }
 
 TEST(EListBasic_Identity, SizeEmptyFrontBack) {
@@ -101,6 +114,8 @@ TEST(EListBasic_Identity, SizeEmptyFrontBack) {
   EXPECT_EQ((Front<EVec<int, 9, 8, 7>>), 9);
   EXPECT_EQ((Back<EVec<int, 9, 8, 7>>), 7);
   EXPECT_EQ((At<EVec<int, 9, 8, 7>, 1>), 8);
+  EXPECT_EQ((First<EVec<int, 9, 8, 7>>), 9);
+  EXPECT_EQ((Second<EVec<int, 9, 8, 7>>), 8);
   EXPECT_EQ((Front<const EVec<int, 4, 5>>), 4);
 }
 
@@ -114,6 +129,8 @@ TEST(EListBasic_Build, AppendPrependMerge) {
       (std::is_same_v<PushFront1<0, ESeq<int, 1>>, ESeq<int, 0, 1>>));
   EXPECT_TRUE(
       (std::is_same_v<Prepend<EVec<int, 3, 4>, 1, 2>, EVec<int, 1, 2, 3, 4>>));
+  EXPECT_TRUE(
+      (std::is_same_v<PushFront<EVec<int, 3, 4>, 1, 2>, EVec<int, 1, 2, 3, 4>>));
 
   EXPECT_TRUE(
       (std::is_same_v<Merge2<EVec<int, 1, 2>, EVec<int, 3>>, EVec<int, 1, 2, 3>>));
@@ -172,6 +189,12 @@ TEST(EListBasic_MapFilter, FilterLogicJoinSplit) {
   EXPECT_FALSE((ifExistsT<IsOddT, EVec<int>>));
   EXPECT_TRUE((ifNoneT<IsOddT, EVec<int, 2, 4>>));
   EXPECT_TRUE((ifNoneF<isOdd, EVec<int>>));
+  EXPECT_TRUE((ifAllC<IsOddC, EVec<int, 1, 3>>));
+  EXPECT_FALSE((ifAllC<IsOddC, EVec<int, 1, 2>>));
+  EXPECT_TRUE((ifExistsC<IsOddC, EVec<int, 2, 3>>));
+  EXPECT_FALSE((ifExistsC<IsOddC, EVec<int, 2, 4>>));
+  EXPECT_TRUE((ifNoneC<IsOddC, EVec<int, 2, 4>>));
+  EXPECT_FALSE((ifNoneC<IsOddC, EVec<int, 1, 2>>));
 
   EXPECT_TRUE((std::is_same_v<Split<EVec<int, 1, 2, 3>>,
                               TL::List<EVec<int, 1>, EVec<int, 2>, EVec<int, 3>>>));
@@ -190,6 +213,12 @@ TEST(EListBasic_Query, CountContainsFoldReduce) {
   EXPECT_EQ((FoldL0F<add, EVec<int, 1, 2, 3>>), 6);
   EXPECT_EQ((FoldL0T<AddT, EVec<int, 1, 2, 3>>), 6);
   EXPECT_EQ((FoldL0C<AddC, EVec<int, 4, 5>>), 9);
+  EXPECT_EQ((FoldRF<sub, EVec<int, 1, 2>, 10>), 9);
+  EXPECT_EQ((FoldRT<SubT, EVec<int, 1, 2>, 10>), 9);
+  EXPECT_EQ((FoldRC<SubC, EVec<int, 1, 2>, 10>), 9);
+  EXPECT_EQ((FoldR0F<sub, EVec<int, 1, 2, 3>>), 2);
+  EXPECT_EQ((FoldR0T<SubT, EVec<int, 1, 2, 3>>), 2);
+  EXPECT_EQ((FoldR0C<SubC, EVec<int, 1, 2, 3>>), 2);
 
   EXPECT_EQ((Max<EVec<int, 3, 1, 4, 2>>), 4);
   EXPECT_EQ((Min<EVec<int, 3, 1, 4, 2>>), 1);

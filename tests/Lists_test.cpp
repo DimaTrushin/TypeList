@@ -114,6 +114,12 @@ TEST(ListsTL, EraseReplaceNoDuplicatesDiff) {
   EXPECT_TRUE((std::is_same_v<ext::TL::NoDuplicates<Vec<>>, Vec<>>));
   EXPECT_TRUE((std::is_same_v<ext::TL::Diff<Vec<int, int, char, int>, Vec<int, char>>,
                               Vec<int, int>>));
+  EXPECT_TRUE((std::is_same_v<ext::TL::Intersect2<Vec<int, char, int, double, int>,
+                                                 Vec<int, int, char>>,
+                              Vec<int, int, char>>));
+  EXPECT_TRUE((std::is_same_v<ext::TL::Intersect2<Vec<int, char>, Vec<bool, double>>,
+                              Vec<>>));
+  EXPECT_TRUE((std::is_same_v<ext::TL::Intersect2<Vec<>, Vec<int>>, Vec<>>));
 }
 
 TEST(ListsTL, Sort) {
@@ -131,6 +137,8 @@ TEST(ListsTL, Sort) {
   EXPECT_TRUE((std::is_same_v<ext::TL::Sort<ValLess, const Unsorted>, Sorted>));
   EXPECT_TRUE((std::is_same_v<ext::TL::Sort<ValLess, ext::TL::List<Int_t<2>, Int_t<0>>>,
                               ext::TL::List<Int_t<0>, Int_t<2>>>));
+  EXPECT_TRUE((std::is_same_v<ext::TL::Sort<ValLess, Vec<Int_t<2>, Int_t<1>, Int_t<2>>>,
+                              Vec<Int_t<1>, Int_t<2>, Int_t<2>>>));
 }
 
 TEST(ListsTL, PowerPairCProdJoin) {
@@ -257,6 +265,12 @@ TEST(ListsEL, Sort) {
                               ext::EL::List<int, 0, 2>>));
   EXPECT_TRUE((std::is_same_v<ext::EL::SortC<LessC, ext::EL::List<int, 2, 0>>,
                               ext::EL::List<int, 0, 2>>));
+  EXPECT_TRUE((std::is_same_v<ext::EL::SortT<LessT, EVec<int, 2, 1, 2>>,
+                              EVec<int, 1, 2, 2>>));
+  EXPECT_TRUE((std::is_same_v<ext::EL::SortF<less, EVec<int, 2, 1, 2>>,
+                              EVec<int, 1, 2, 2>>));
+  EXPECT_TRUE((std::is_same_v<ext::EL::SortC<LessC, EVec<int, 2, 1, 2>>,
+                              EVec<int, 1, 2, 2>>));
 }
 
 TEST(ListsEL, PowerPairCProdJoin) {
@@ -270,6 +284,10 @@ TEST(ListsEL, PowerPairCProdJoin) {
   EXPECT_TRUE((std::is_same_v<ext::EL::PairSet<EVec<int, 1, 2>>,
                               ext::TL::List<EVec<int, 1, 1>, EVec<int, 1, 2>,
                                            EVec<int, 2, 1>, EVec<int, 2, 2>>>));
+  EXPECT_TRUE((std::is_same_v<ext::EL::SymPairSet<EVec<int>>, ext::TL::List<>>));
+  EXPECT_TRUE((std::is_same_v<ext::EL::SymPairSet<EVec<int, 1, 2>>,
+                              ext::TL::List<EVec<int, 1, 1>, EVec<int, 1, 2>,
+                                           EVec<int, 2, 2>>>));
 
   EXPECT_TRUE((std::is_same_v<ext::EL::CProd2<EVec<int, 1, 2>, EVec<int, 3>>,
                               ext::TL::List<EVec<int, 1, 3>, EVec<int, 2, 3>>>));
@@ -286,6 +304,8 @@ TEST(ListsEL, PowerPairCProdJoin) {
 TEST(ListsEL, Conversions) {
   EXPECT_TRUE((std::is_same_v<ext::AL::FromEList<EVec<int, 1, 2>, AVec>, AVec<1, 2>>));
   EXPECT_TRUE((std::is_same_v<ext::EL::FromAList<AVec<1, 2>, EVec, int>, EVec<int, 1, 2>>));
+  EXPECT_TRUE((std::is_same_v<ext::EL::FromAList0<AVec<1, 2, 3>, EVec>,
+                              EVec<int, 1, 2, 3>>));
 }
 
 //--------------------------------------------------------------------------------
@@ -362,6 +382,9 @@ TEST(ListsAL, Sort) {
                               ext::AL::List<0, 2>>));
   EXPECT_TRUE((std::is_same_v<ext::AL::SortT<LessT, AVec<3, 1L, 2>>, AVec<1L, 2, 3>>));
   EXPECT_TRUE((std::is_same_v<ext::AL::SortC<LessC, AVec<3, 1L, 2>>, AVec<1L, 2, 3>>));
+  EXPECT_TRUE((std::is_same_v<ext::AL::SortT<LessT, AVec<2, 1, 2>>, AVec<1, 2, 2>>));
+  EXPECT_TRUE((std::is_same_v<ext::AL::SortF<less, AVec<2, 1, 2>>, AVec<1, 2, 2>>));
+  EXPECT_TRUE((std::is_same_v<ext::AL::SortC<LessC, AVec<2, 1, 2>>, AVec<1, 2, 2>>));
 }
 
 TEST(ListsAL, PowerPairCProdJoin) {
@@ -373,6 +396,9 @@ TEST(ListsAL, PowerPairCProdJoin) {
   EXPECT_TRUE((std::is_same_v<ext::AL::PairSet<AVec<1, 2>>,
                               ext::TL::List<AVec<1, 1>, AVec<1, 2>, AVec<2, 1>,
                                            AVec<2, 2>>>));
+  EXPECT_TRUE((std::is_same_v<ext::AL::SymPairSet<AVec<>>, ext::TL::List<>>));
+  EXPECT_TRUE((std::is_same_v<ext::AL::SymPairSet<AVec<1, 2>>,
+                              ext::TL::List<AVec<1, 1>, AVec<1, 2>, AVec<2, 2>>>));
 
   EXPECT_TRUE((std::is_same_v<ext::AL::CProd2<AVec<1, 2>, AVec<3>>,
                               ext::TL::List<AVec<1, 3>, AVec<2, 3>>>));
