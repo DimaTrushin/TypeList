@@ -7,42 +7,69 @@
 namespace ext {
 namespace TypeName {
 using Values::StringLiteral;
+
+namespace detail {
+constexpr std::string_view extract_pretty_type(std::string_view pretty) noexcept {
+#if defined(_MSC_VER) && !defined(__clang__)
+  constexpr std::string_view noexcept_sfx = " noexcept";
+  constexpr std::string_view void_sfx = "(void)";
+  if (pretty.ends_with(noexcept_sfx))
+    pretty.remove_suffix(noexcept_sfx.size());
+  if (pretty.ends_with(void_sfx))
+    pretty.remove_suffix(void_sfx.size());
+  if (pretty.empty() || pretty.back() != '>')
+    return pretty;
+
+  const std::size_t end = pretty.size() - 1;
+  int depth = 0;
+  for (std::size_t i = pretty.size(); i-- > 0;) {
+    if (pretty[i] == '>')
+      ++depth;
+    else if (pretty[i] == '<') {
+      --depth;
+      if (depth == 0)
+        return pretty.substr(i + 1, end - (i + 1));
+    }
+  }
+  return pretty;
+#else
+  constexpr std::string_view marker = "T = ";
+  const auto start = pretty.find(marker);
+  if (start == std::string_view::npos)
+    return pretty;
+  const auto from = start + marker.size();
+  const auto end = pretty.rfind(']');
+  if (end == std::string_view::npos || end < from)
+    return pretty.substr(from);
+  return pretty.substr(from, end - from);
+#endif
+}
+
+template<std::size_t N>
+constexpr StringLiteral<N> to_string_literal(std::string_view sv) noexcept {
+  char buf[N]{};
+  const std::size_t n = sv.size() < N - 1 ? sv.size() : N - 1;
+  for (std::size_t i = 0; i < n; ++i)
+    buf[i] = sv[i];
+  return buf;
+}
+} // namespace detail
+
 //--------------------------------------------------------------------------------
 // full
 //--------------------------------------------------------------------------------
 
 template<class T>
 constexpr auto full() noexcept {
-  static constexpr int type = 4;
-  static constexpr int nspace = 13;
 #if defined(_MSC_VER) && !defined(__clang__)
-  static constexpr Values::StringLiteral str = __FUNCSIG__;
-  static constexpr int spec = 7;
-  static constexpr int fname1 = 5;
-  static constexpr int fname2 = 16;
-  static constexpr int front = type + 1 + spec + 1 + nspace + 2 + fname1;
-  static constexpr int back = fname2;
-  return str.template pop_front<front>().template pop_back<back>();
-#elif defined(__clang__)
-  Values::StringLiteral str = __PRETTY_FUNCTION__;
-  static constexpr int fname = 6;
-  static constexpr int withgap = 4;
-  static constexpr int front = type + 1 + nspace + 2 + fname + 1 + withgap + 1;
-  static constexpr int back = 1;
-  return str.template pop_front<front>().template pop_back<back>();
-#elif defined(__GNUC__)
-  Values::StringLiteral str = __PRETTY_FUNCTION__;
-  static constexpr int cexpr = 9;
-  static constexpr int fname = 6;
-  static constexpr int withgap = 9;
-  static constexpr int front =
-      cexpr + 1 + type + 1 + nspace + 2 + fname + 1 + withgap + 1;
-  static constexpr int back = 1;
-  return str.template pop_front<front>().template pop_back<back>();
-#elif defined(__ICCARM__)
-  Values::StringLiteral str = __PRETTY_FUNCTION__;
-  return str;
+  constexpr std::string_view pretty = __FUNCSIG__;
+#elif defined(__clang__) || defined(__GNUC__) || defined(__ICCARM__)
+  constexpr std::string_view pretty = __PRETTY_FUNCTION__;
+#else
+  constexpr std::string_view pretty{};
 #endif
+  constexpr auto name = detail::extract_pretty_type(pretty);
+  return detail::to_string_literal<name.size() + 1>(name);
 }
 //--------------------------------------------------------------------------------
 // breaf
