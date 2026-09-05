@@ -1,5 +1,6 @@
 #include "Lists/Tuple.h"
 
+#include <functional>
 #include <gtest/gtest.h>
 #include <string>
 #include <tuple>
@@ -13,14 +14,19 @@ using ext::Values::Filter_t;
 using ext::Values::Forward;
 using ext::Values::ForwardAsTuple;
 using ext::Values::Get;
+using ext::Values::get;
 using ext::Values::Int_t;
 using ext::Values::isTuple;
+using ext::Values::isTuple_t;
 using ext::Values::isTuple_u;
+using ext::Values::isTuple_w;
 using ext::Values::MakeTuple;
 using ext::Values::Tuple;
 using ext::Values::Type_t;
 using ext::Values::TypeAt;
+using ext::Values::TypeAt_t;
 using ext::Values::TypeAt_u;
+using ext::Values::TypeAt_w;
 
 namespace {
 
@@ -30,11 +36,25 @@ struct Twice {
 };
 
 template<auto x>
+struct AsLong {
+  static constexpr long value = x;
+};
+
+template<auto x>
 struct IsOdd {
   static constexpr bool value = (x % 2) != 0;
 };
 
+template<auto x>
+struct Always {
+  static constexpr bool value = true;
+};
+
+template<auto t>
+constexpr auto nttp_first = Get<0>(t);
+
 constexpr Tuple<int, int, int> nums(1, 2, 3);
+constexpr Tuple<int, char> pair(7, 'z');
 
 } // namespace
 
@@ -42,24 +62,46 @@ TEST(Tuple, IdentityAndSize) {
   EXPECT_TRUE((isTuple<Tuple<>>));
   EXPECT_TRUE((isTuple<Tuple<int, double>>));
   EXPECT_TRUE((isTuple<const Tuple<char>>));
+  EXPECT_TRUE((isTuple<volatile Tuple<int>>));
   EXPECT_FALSE((isTuple<int>));
+  EXPECT_FALSE((isTuple<ext::TL::List<int, char>>));
+  EXPECT_TRUE((isTuple_t<Tuple<int>>::value));
+  EXPECT_TRUE((isTuple_w<Type_t<Tuple<>>>::value));
   EXPECT_TRUE((isTuple_u<Type_t<Tuple<int>>>));
+  EXPECT_FALSE((isTuple_u<Type_t<int>>));
 
   EXPECT_EQ((Tuple<>::size), 0);
   EXPECT_EQ((Tuple<int, char, double>::size), 3);
   EXPECT_EQ((std::tuple_size_v<Tuple<int, char>>), 2u);
+  EXPECT_EQ((std::tuple_size_v<const Tuple<int, char>>), 2u);
   EXPECT_TRUE(
       (std::is_same_v<std::tuple_element_t<1, Tuple<int, char>>, char>));
+}
+
+TEST(Tuple, IsATypeList) {
+  using T = Tuple<int, char, double>;
+  EXPECT_TRUE((ext::TL::isList<T>));
+  EXPECT_EQ((ext::TL::Size<T>), 3);
+  EXPECT_TRUE((std::is_same_v<ext::TL::At<T, 1>, char>));
+  EXPECT_TRUE((ext::TL::Contains<T, double>));
+  EXPECT_FALSE((ext::TL::Contains<T, float>));
 }
 
 TEST(Tuple, ConstructAndMake) {
   Tuple<> empty;
   EXPECT_EQ(empty.size, 0);
 
+  Tuple<int, char> def{};
+  EXPECT_EQ(Get<0>(def), 0);
+  EXPECT_EQ(Get<1>(def), '\0');
+
   Tuple<int> y(2);
   EXPECT_EQ(Get<0>(y), 2);
   EXPECT_FALSE((std::is_convertible_v<int, Tuple<int>>));
   EXPECT_TRUE((std::is_constructible_v<Tuple<int>, int>));
+  EXPECT_TRUE((std::is_constructible_v<Tuple<int>, double>));
+  EXPECT_FALSE((std::is_constructible_v<Tuple<int, int>, int>));
+  EXPECT_FALSE((std::is_constructible_v<Tuple<int>, std::string>));
 
   int w = 1;
   Tuple<int&> yr{w};
@@ -67,14 +109,22 @@ TEST(Tuple, ConstructAndMake) {
   Get<0>(yr) = 7;
   EXPECT_EQ(w, 7);
 
+  auto none = MakeTuple();
+  EXPECT_TRUE((std::is_same_v<decltype(none), Tuple<>>));
+
   auto m = MakeTuple(w, 2.5);
   EXPECT_TRUE((std::is_same_v<decltype(m), Tuple<int, double>>));
   EXPECT_EQ(Get<0>(m), 7);
   EXPECT_TRUE((noexcept(MakeTuple(1, 2))));
 
+  auto r = MakeTuple(std::ref(w));
+  EXPECT_TRUE((std::is_same_v<decltype(r), Tuple<int&>>));
+  Get<0>(r) = 9;
+  EXPECT_EQ(w, 9);
+
   auto f = ForwardAsTuple(w, 3);
   EXPECT_TRUE((std::is_same_v<decltype(f), Tuple<int&, int&&>>));
-  EXPECT_EQ(Get<0>(f), 7);
+  EXPECT_EQ(Get<0>(f), 9);
 }
 
 TEST(Tuple, TypeAtAndGet) {
@@ -82,17 +132,25 @@ TEST(Tuple, TypeAtAndGet) {
   EXPECT_TRUE((std::is_same_v<TypeAt<T, 0>, int>));
   EXPECT_TRUE((std::is_same_v<TypeAt<T, 1>, double>));
   EXPECT_TRUE((std::is_same_v<TypeAt<const T, 2>, char>));
+  EXPECT_TRUE((std::is_same_v<typename TypeAt_t<T, 0>::type, int>));
+  EXPECT_TRUE(
+      (std::is_same_v<typename TypeAt_w<Type_t<T>, Int_t<2>>::type, char>));
   EXPECT_TRUE((std::is_same_v<TypeAt_u<Type_t<T>, Int_t<1>>, double>));
+  EXPECT_TRUE((std::is_same_v<TypeAt<Tuple<int&>, 0>, int&>));
 
   T z(1, 2.5, 'a');
+  EXPECT_TRUE((std::is_same_v<decltype(Get<0>(z)), int&>));
   EXPECT_EQ(Get<0>(z), 1);
   EXPECT_EQ(Get<1>(z), 2.5);
   EXPECT_EQ(Get<2>(z), 'a');
   EXPECT_EQ(Get<int>(z), 1);
   EXPECT_EQ(Get<char>(z), 'a');
+  Get<int>(z) = 8;
+  EXPECT_EQ(Get<0>(z), 8);
 
   const T cz = z;
-  EXPECT_EQ(Get<0>(cz), 1);
+  EXPECT_TRUE((std::is_same_v<decltype(Get<0>(cz)), const int&>));
+  EXPECT_EQ(Get<0>(cz), 8);
   EXPECT_EQ(Get<double>(cz), 2.5);
 
   Tuple<int, int> dup(4, 5);
@@ -101,8 +159,24 @@ TEST(Tuple, TypeAtAndGet) {
 
   std::string s = "hi";
   Tuple<std::string> ts(std::move(s));
+  EXPECT_TRUE((std::is_same_v<decltype(Get<0>(std::move(ts))), std::string&&>));
   std::string out = Get<0>(std::move(ts));
   EXPECT_EQ(out, "hi");
+
+  Tuple<std::string, int> mixed("ab", 1);
+  std::string taken = Get<std::string>(std::move(mixed));
+  EXPECT_EQ(taken, "ab");
+
+  EXPECT_EQ(nttp_first<pair>, 7);
+  EXPECT_EQ(Get<1>(pair), 'z');
+}
+
+TEST(Tuple, AdlGet) {
+  Tuple<int, char> t(3, 'x');
+  EXPECT_EQ(get<0>(t), 3);
+  EXPECT_EQ(get<1>(t), 'x');
+  EXPECT_EQ(get<0>(std::as_const(t)), 3);
+  EXPECT_TRUE((std::is_same_v<decltype(get<0>(std::move(t))), int&&>));
 }
 
 TEST(Tuple, StructuredBindings) {
@@ -115,6 +189,10 @@ TEST(Tuple, StructuredBindings) {
   auto [c, d] = ct;
   EXPECT_EQ(c, 1);
   EXPECT_EQ(d, 2.25);
+
+  auto [p, q] = Tuple<int, char>(4, 'y');
+  EXPECT_EQ(p, 4);
+  EXPECT_EQ(q, 'y');
 
   int n = 0;
   Tuple<int&> r{n};
@@ -133,16 +211,27 @@ TEST(Tuple, ApplyAndFilter) {
   EXPECT_TRUE((std::is_same_v<Apply_t<Twice, nums>, Tuple<int, int, int>>));
   EXPECT_TRUE((std::is_same_v<Filter_t<IsOdd, nums>, Tuple<int, int>>));
 
+  constexpr auto as_long = Apply<AsLong, nums>;
+  EXPECT_TRUE((std::is_same_v<Apply_t<AsLong, nums>, Tuple<long, long, long>>));
+  EXPECT_EQ(Get<0>(as_long), 1);
+  EXPECT_EQ(Get<2>(as_long), 3);
+
   constexpr auto odds = Filter<IsOdd, nums>;
   EXPECT_EQ(odds.size, 2);
   EXPECT_EQ(Get<0>(odds), 1);
   EXPECT_EQ(Get<1>(odds), 3);
 
+  constexpr auto all = Filter<Always, nums>;
+  EXPECT_EQ(all.size, 3);
+  EXPECT_EQ(Get<1>(all), 2);
+
   constexpr Tuple<> empty;
   constexpr auto empty_map = Apply<Twice, empty>;
   EXPECT_EQ(empty_map.size, 0);
+  EXPECT_TRUE((std::is_same_v<Apply_t<Twice, empty>, Tuple<>>));
   constexpr auto empty_filter = Filter<IsOdd, empty>;
   EXPECT_EQ(empty_filter.size, 0);
+  EXPECT_TRUE((std::is_same_v<Filter_t<IsOdd, empty>, Tuple<>>));
 
   constexpr Tuple<int, int> evens(2, 4);
   constexpr auto none = Filter<IsOdd, evens>;
@@ -155,4 +244,7 @@ TEST(Tuple, Forward) {
   EXPECT_EQ(&r, &x);
   int&& rr = Forward<int>(x);
   EXPECT_EQ(&rr, &x);
+  int y = 5;
+  int&& moved = Forward<int>(std::move(y));
+  EXPECT_EQ(&moved, &y);
 }
