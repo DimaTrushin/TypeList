@@ -1651,6 +1651,64 @@ struct ReplaceLast_w : ReplaceLast_t<typename WList::type, typename WT::type,
 template<class WList, class WT, class WU>
 using ReplaceLast_u = typename ReplaceLast_w<WList, WT, WU>::type;
 //--------------------------------------------------------------------------------
+// ReplaceFirst1
+//--------------------------------------------------------------------------------
+
+namespace fast {
+template<class TList, class T, class U>
+using ReplaceFirst1_t = ReplaceFirst_t<TList, T, U>;
+
+template<class TList, class T, class U>
+using ReplaceFirst1 = ReplaceFirst<TList, T, U>;
+
+template<class WList, class WT, class WU>
+using ReplaceFirst1_w = ReplaceFirst_w<WList, WT, WU>;
+
+template<class WList, class WT, class WU>
+using ReplaceFirst1_u = ReplaceFirst_u<WList, WT, WU>;
+} // namespace fast
+
+template<class TList, class T, class U>
+using ReplaceFirst1_t = ReplaceFirst_t<TList, T, U>;
+
+template<class TList, class T, class U>
+using ReplaceFirst1 = ReplaceFirst<TList, T, U>;
+
+template<class WList, class WT, class WU>
+using ReplaceFirst1_w = ReplaceFirst_w<WList, WT, WU>;
+
+template<class WList, class WT, class WU>
+using ReplaceFirst1_u = ReplaceFirst_u<WList, WT, WU>;
+//--------------------------------------------------------------------------------
+// ReplaceLast1
+//--------------------------------------------------------------------------------
+
+namespace fast {
+template<class TList, class T, class U>
+using ReplaceLast1_t = ReplaceLast_t<TList, T, U>;
+
+template<class TList, class T, class U>
+using ReplaceLast1 = ReplaceLast<TList, T, U>;
+
+template<class WList, class WT, class WU>
+using ReplaceLast1_w = ReplaceLast_w<WList, WT, WU>;
+
+template<class WList, class WT, class WU>
+using ReplaceLast1_u = ReplaceLast_u<WList, WT, WU>;
+} // namespace fast
+
+template<class TList, class T, class U>
+using ReplaceLast1_t = ReplaceLast_t<TList, T, U>;
+
+template<class TList, class T, class U>
+using ReplaceLast1 = ReplaceLast<TList, T, U>;
+
+template<class WList, class WT, class WU>
+using ReplaceLast1_w = ReplaceLast_w<WList, WT, WU>;
+
+template<class WList, class WT, class WU>
+using ReplaceLast1_u = ReplaceLast_u<WList, WT, WU>;
+//--------------------------------------------------------------------------------
 // ReplaceAll
 //--------------------------------------------------------------------------------
 
@@ -2205,6 +2263,20 @@ struct RemoveCVRecImpl<volatile TList<T, E, Es...>> {
   using type = TList<RemoveCVRec<T>, E, Es...>;
 };
 } // namespace detail
+
+namespace fast {
+template<class TList1, class TList2>
+struct Intersect2_t;
+
+template<class TList1, class TList2>
+using Intersect2 = typename Intersect2_t<TList1, TList2>::type;
+} // namespace fast
+
+template<class TList1, class TList2>
+struct Intersect2_t;
+
+template<class TList1, class TList2>
+using Intersect2 = typename Intersect2_t<TList1, TList2>::type;
 } // namespace TL
 
 //--------------------------------------------------------------------------------
@@ -3284,12 +3356,147 @@ struct DiffImpl<TList, RList, true> {
 };
 } // namespace detail
 //--------------------------------------------------------------------------------
+// Intersect2
+//--------------------------------------------------------------------------------
+
+namespace detail {
+
+template<class TList1, class TList2>
+struct Intersect2CheckImpl : Bool_t<false> {};
+
+template<class T, template<class U, U...> class L, T... E1s, T... E2s>
+struct Intersect2CheckImpl<L<T, E1s...>, L<T, E2s...>> : Bool_t<true> {};
+
+template<class TList1, class TList2>
+constexpr bool Intersect2Check = Intersect2CheckImpl<TList1, TList2>::value;
+
+template<class TList1, class TList2,
+         bool isCorrect = Intersect2Check<TList1, TList2>>
+struct Intersect2Impl {
+  static_assert(fast::isList<TList1>,
+                "The first argument of Intersect2 MUST be an element list!");
+  static_assert(fast::isList<TList2>,
+                "The second argument of Intersect2 MUST be an element list!");
+  static_assert(Imply_u<And_w<fast::isList_t<TList1>, fast::isList_t<TList2>>,
+                        fast::areSame2Lists_t<TList1, TList2>>,
+                "The arguments of Intersect2 MUST be the same element lists!");
+  static_assert(
+      Imply_u<And_w<fast::isList_t<TList1>, fast::isList_t<TList2>>,
+              areSame2_w<fast::TypeOf_t<TList1>, fast::TypeOf_t<TList2>>>,
+      "The types of elements in both arguments of Intersect2 MUST be the same!");
+  using type = void;
+};
+
+template<class TList1, class TList2>
+struct Intersect2Impl<TList1, TList2, true> {
+  using ListT = TL::fast::FromEList<TList1, TL::List>;
+  using ListR = TL::fast::FromEList<TList2, TL::List>;
+  using ListI = TL::fast::Intersect2<ListT, ListR>;
+  using type =
+      fast::ConvertLike<fast::FromTList<ListI, List, fast::TypeOf<TList1>>,
+                        TList1>;
+};
+} // namespace detail
+
+namespace fast {
+template<class TList1, class TList2>
+struct Intersect2_t : detail::Intersect2Impl<TList1, TList2, true> {};
+
+template<class TList1, class TList2>
+using Intersect2 = typename Intersect2_t<TList1, TList2>::type;
+
+template<class WList1, class WList2>
+struct Intersect2_w
+    : Intersect2_t<typename WList1::type, typename WList2::type> {};
+
+template<class WList1, class WList2>
+using Intersect2_u = typename Intersect2_w<WList1, WList2>::type;
+} // namespace fast
+
+template<class TList1, class TList2>
+struct Intersect2_t : detail::Intersect2Impl<std::remove_cv_t<TList1>,
+                                             std::remove_cv_t<TList2>> {};
+
+template<class TList1, class TList2>
+using Intersect2 = typename Intersect2_t<TList1, TList2>::type;
+
+template<class WList1, class WList2>
+struct Intersect2_w
+    : Intersect2_t<typename WList1::type, typename WList2::type> {};
+
+template<class WList1, class WList2>
+using Intersect2_u = typename Intersect2_w<WList1, WList2>::type;
+//--------------------------------------------------------------------------------
 // Intersect
 //--------------------------------------------------------------------------------
 
-// TO DO
-// with multiplicity
+namespace detail {
 
+template<class... TLists>
+struct IntersectCheckImpl {
+  using AreLists = Values::Bool_t<(true && ... && fast::isList<TLists>)>;
+  using value_type = bool;
+  static constexpr value_type value =
+      Logic::And_u<Values::Bool_t<(sizeof...(TLists) > 0)>, AreLists,
+                   fast::areSameLists_t<TLists...>,
+                   areSame_w<fast::TypeOf_t<TLists>...>>;
+};
+
+template<class... TLists>
+constexpr bool IntersectCheck =
+    IntersectCheckImpl<std::remove_cv_t<TLists>...>::value;
+
+template<bool isCorrect, class... TLists>
+struct IntersectImpl {
+  static_assert(sizeof...(TLists) > 0,
+                "Intersect MUST be given at least one element list!");
+  static_assert((true && ... && fast::isList<TLists>),
+                "The arguments of Intersect MUST be element lists!");
+  static_assert(
+      Logic::Imply_u<Values::Bool_t<(true && ... && fast::isList<TLists>)>,
+                     fast::areSameLists_t<TLists...>>,
+      "The arguments of Intersect MUST be element lists of the same kind!");
+  static_assert(
+      Logic::Imply_u<Values::Bool_t<(true && ... && fast::isList<TLists>)>,
+                     areSame_w<fast::TypeOf_t<TLists>...>>,
+      "The arguments of Intersect MUST be element lists with elements of the "
+      "same type!");
+  using type = void;
+};
+
+template<class TList, class... TLists>
+struct IntersectImpl<true, TList, TLists...> {
+  using Pack = TL::List<TList, TLists...>;
+  using type = TL::fast::FoldL0<fast::Intersect2, Pack>;
+};
+} // namespace detail
+
+namespace fast {
+template<class... TLists>
+struct Intersect_t : detail::IntersectImpl<true, TLists...> {};
+
+template<class... TLists>
+using Intersect = typename Intersect_t<TLists...>::type;
+
+template<class... WLists>
+struct Intersect_w : Intersect_t<typename WLists::type...> {};
+
+template<class... WLists>
+using Intersect_u = typename Intersect_w<WLists...>::type;
+} // namespace fast
+
+template<class... TLists>
+struct Intersect_t : detail::IntersectImpl<detail::IntersectCheck<TLists...>,
+                                           std::remove_cv_t<TLists>...> {};
+
+template<class... TLists>
+using Intersect = typename Intersect_t<TLists...>::type;
+
+template<class... WLists>
+struct Intersect_w : Intersect_t<typename WLists::type...> {};
+
+template<class... WLists>
+using Intersect_u = typename Intersect_w<WLists...>::type;
 //--------------------------------------------------------------------------------
 // ReplaceAt
 //--------------------------------------------------------------------------------
@@ -3363,22 +3570,9 @@ struct ReplaceAtImpl<L<T, Es...>, IL<int, inds...>, E> {
 };
 } // namespace detail
 //--------------------------------------------------------------------------------
-// ReplaceFirst1
-//--------------------------------------------------------------------------------
-
-// TO DO
-
-//--------------------------------------------------------------------------------
-// ReplaceLast1
-//--------------------------------------------------------------------------------
-
-// TO DO
-
-//--------------------------------------------------------------------------------
 // ReplaceFirst
 //--------------------------------------------------------------------------------
 
-// TO DO Rename ReplaceFirst1
 namespace detail {
 
 template<class TList, auto E, auto N,
@@ -3498,6 +3692,64 @@ struct ReplaceLast_w
 
 template<class WList, class WE, class WN>
 using ReplaceLast_u = typename ReplaceLast_w<WList, WE, WN>::type;
+//--------------------------------------------------------------------------------
+// ReplaceFirst1
+//--------------------------------------------------------------------------------
+
+namespace fast {
+template<class TList, auto E, auto N>
+using ReplaceFirst1_t = ReplaceFirst_t<TList, E, N>;
+
+template<class TList, auto E, auto N>
+using ReplaceFirst1 = ReplaceFirst<TList, E, N>;
+
+template<class WList, class WE, class WN>
+using ReplaceFirst1_w = ReplaceFirst_w<WList, WE, WN>;
+
+template<class WList, class WE, class WN>
+using ReplaceFirst1_u = ReplaceFirst_u<WList, WE, WN>;
+} // namespace fast
+
+template<class TList, auto E, auto N>
+using ReplaceFirst1_t = ReplaceFirst_t<TList, E, N>;
+
+template<class TList, auto E, auto N>
+using ReplaceFirst1 = ReplaceFirst<TList, E, N>;
+
+template<class WList, class WE, class WN>
+using ReplaceFirst1_w = ReplaceFirst_w<WList, WE, WN>;
+
+template<class WList, class WE, class WN>
+using ReplaceFirst1_u = ReplaceFirst_u<WList, WE, WN>;
+//--------------------------------------------------------------------------------
+// ReplaceLast1
+//--------------------------------------------------------------------------------
+
+namespace fast {
+template<class TList, auto E, auto N>
+using ReplaceLast1_t = ReplaceLast_t<TList, E, N>;
+
+template<class TList, auto E, auto N>
+using ReplaceLast1 = ReplaceLast<TList, E, N>;
+
+template<class WList, class WE, class WN>
+using ReplaceLast1_w = ReplaceLast_w<WList, WE, WN>;
+
+template<class WList, class WE, class WN>
+using ReplaceLast1_u = ReplaceLast_u<WList, WE, WN>;
+} // namespace fast
+
+template<class TList, auto E, auto N>
+using ReplaceLast1_t = ReplaceLast_t<TList, E, N>;
+
+template<class TList, auto E, auto N>
+using ReplaceLast1 = ReplaceLast<TList, E, N>;
+
+template<class WList, class WE, class WN>
+using ReplaceLast1_w = ReplaceLast_w<WList, WE, WN>;
+
+template<class WList, class WE, class WN>
+using ReplaceLast1_u = ReplaceLast_u<WList, WE, WN>;
 //--------------------------------------------------------------------------------
 // ReplaceAll
 //--------------------------------------------------------------------------------
@@ -5251,12 +5503,135 @@ struct DiffImpl<TList, RList, true> {
 };
 } // namespace detail
 //--------------------------------------------------------------------------------
+// Intersect2
+//--------------------------------------------------------------------------------
+
+namespace detail {
+
+template<class TList1, class TList2>
+struct Intersect2CheckImpl : Bool_t<false> {};
+
+template<template<auto...> class L, auto... E1s, auto... E2s>
+struct Intersect2CheckImpl<L<E1s...>, L<E2s...>> : Bool_t<true> {};
+
+template<class TList1, class TList2>
+constexpr bool Intersect2Check = Intersect2CheckImpl<TList1, TList2>::value;
+
+template<class TList1, class TList2,
+         bool isCorrect = Intersect2Check<TList1, TList2>>
+struct Intersect2Impl {
+  static_assert(fast::isList<TList1>,
+                "The first argument of Intersect2 MUST be an element list!");
+  static_assert(fast::isList<TList2>,
+                "The second argument of Intersect2 MUST be an element list!");
+  static_assert(Imply_u<And_w<fast::isList_t<TList1>, fast::isList_t<TList2>>,
+                        fast::areSame2Lists_t<TList1, TList2>>,
+                "The arguments of Intersect2 MUST be the same element lists!");
+  using type = void;
+};
+
+template<class TList1, class TList2>
+struct Intersect2Impl<TList1, TList2, true> {
+  using ListT = TL::fast::FromAList<TList1, TL::List>;
+  using ListR = TL::fast::FromAList<TList2, TL::List>;
+  using ListI = TL::fast::Intersect2<ListT, ListR>;
+  using type = fast::ConvertLike<fast::FromTList<ListI, List>, TList1>;
+};
+} // namespace detail
+
+namespace fast {
+template<class TList1, class TList2>
+struct Intersect2_t : detail::Intersect2Impl<TList1, TList2, true> {};
+
+template<class TList1, class TList2>
+using Intersect2 = typename Intersect2_t<TList1, TList2>::type;
+
+template<class WList1, class WList2>
+struct Intersect2_w
+    : Intersect2_t<typename WList1::type, typename WList2::type> {};
+
+template<class WList1, class WList2>
+using Intersect2_u = typename Intersect2_w<WList1, WList2>::type;
+} // namespace fast
+
+template<class TList1, class TList2>
+struct Intersect2_t : detail::Intersect2Impl<std::remove_cv_t<TList1>,
+                                             std::remove_cv_t<TList2>> {};
+
+template<class TList1, class TList2>
+using Intersect2 = typename Intersect2_t<TList1, TList2>::type;
+
+template<class WList1, class WList2>
+struct Intersect2_w
+    : Intersect2_t<typename WList1::type, typename WList2::type> {};
+
+template<class WList1, class WList2>
+using Intersect2_u = typename Intersect2_w<WList1, WList2>::type;
+//--------------------------------------------------------------------------------
 // Intersect
 //--------------------------------------------------------------------------------
 
-// TO DO
-// with multiplicity
+namespace detail {
 
+template<class... TLists>
+struct IntersectCheckImpl {
+  using AreLists = Values::Bool_t<(true && ... && fast::isList<TLists>)>;
+  using value_type = bool;
+  static constexpr value_type value =
+      Logic::And_u<Values::Bool_t<(sizeof...(TLists) > 0)>, AreLists,
+                   fast::areSameLists_t<TLists...>>;
+};
+
+template<class... TLists>
+constexpr bool IntersectCheck =
+    IntersectCheckImpl<std::remove_cv_t<TLists>...>::value;
+
+template<bool isCorrect, class... TLists>
+struct IntersectImpl {
+  static_assert(sizeof...(TLists) > 0,
+                "Intersect MUST be given at least one element list!");
+  static_assert((true && ... && fast::isList<TLists>),
+                "The arguments of Intersect MUST be element lists!");
+  static_assert(
+      Logic::Imply_u<Values::Bool_t<(true && ... && fast::isList<TLists>)>,
+                     fast::areSameLists_t<TLists...>>,
+      "The arguments of Intersect MUST be element lists of the same kind!");
+  using type = void;
+};
+
+template<class TList, class... TLists>
+struct IntersectImpl<true, TList, TLists...> {
+  using Pack = TL::List<TList, TLists...>;
+  using type = TL::fast::FoldL0<fast::Intersect2, Pack>;
+};
+} // namespace detail
+
+namespace fast {
+template<class... TLists>
+struct Intersect_t : detail::IntersectImpl<true, TLists...> {};
+
+template<class... TLists>
+using Intersect = typename Intersect_t<TLists...>::type;
+
+template<class... WLists>
+struct Intersect_w : Intersect_t<typename WLists::type...> {};
+
+template<class... WLists>
+using Intersect_u = typename Intersect_w<WLists...>::type;
+} // namespace fast
+
+template<class... TLists>
+struct Intersect_t : detail::IntersectImpl<detail::IntersectCheck<TLists...>,
+                                           std::remove_cv_t<TLists>...> {};
+
+template<class... TLists>
+using Intersect = typename Intersect_t<TLists...>::type;
+
+template<class... WLists>
+struct Intersect_w : Intersect_t<typename WLists::type...> {};
+
+template<class... WLists>
+using Intersect_u = typename Intersect_w<WLists...>::type;
 //--------------------------------------------------------------------------------
 // ReplaceAt
 //--------------------------------------------------------------------------------
@@ -5328,18 +5703,6 @@ struct ReplaceAtImpl<L<Es...>, IL<inds...>, E> {
                         TList>;
 };
 } // namespace detail
-//--------------------------------------------------------------------------------
-// ReplaceFirst1
-//--------------------------------------------------------------------------------
-
-// TO DO
-
-//--------------------------------------------------------------------------------
-// ReplaceLast1
-//--------------------------------------------------------------------------------
-
-// TO DO
-
 //--------------------------------------------------------------------------------
 // ReplaceFirst
 //--------------------------------------------------------------------------------
@@ -5447,6 +5810,64 @@ struct ReplaceLast_w
 
 template<class WList, class WE, class WN>
 using ReplaceLast_u = typename ReplaceLast_w<WList, WE, WN>::type;
+//--------------------------------------------------------------------------------
+// ReplaceFirst1
+//--------------------------------------------------------------------------------
+
+namespace fast {
+template<class TList, auto E, auto N>
+using ReplaceFirst1_t = ReplaceFirst_t<TList, E, N>;
+
+template<class TList, auto E, auto N>
+using ReplaceFirst1 = ReplaceFirst<TList, E, N>;
+
+template<class WList, class WE, class WN>
+using ReplaceFirst1_w = ReplaceFirst_w<WList, WE, WN>;
+
+template<class WList, class WE, class WN>
+using ReplaceFirst1_u = ReplaceFirst_u<WList, WE, WN>;
+} // namespace fast
+
+template<class TList, auto E, auto N>
+using ReplaceFirst1_t = ReplaceFirst_t<TList, E, N>;
+
+template<class TList, auto E, auto N>
+using ReplaceFirst1 = ReplaceFirst<TList, E, N>;
+
+template<class WList, class WE, class WN>
+using ReplaceFirst1_w = ReplaceFirst_w<WList, WE, WN>;
+
+template<class WList, class WE, class WN>
+using ReplaceFirst1_u = ReplaceFirst_u<WList, WE, WN>;
+//--------------------------------------------------------------------------------
+// ReplaceLast1
+//--------------------------------------------------------------------------------
+
+namespace fast {
+template<class TList, auto E, auto N>
+using ReplaceLast1_t = ReplaceLast_t<TList, E, N>;
+
+template<class TList, auto E, auto N>
+using ReplaceLast1 = ReplaceLast<TList, E, N>;
+
+template<class WList, class WE, class WN>
+using ReplaceLast1_w = ReplaceLast_w<WList, WE, WN>;
+
+template<class WList, class WE, class WN>
+using ReplaceLast1_u = ReplaceLast_u<WList, WE, WN>;
+} // namespace fast
+
+template<class TList, auto E, auto N>
+using ReplaceLast1_t = ReplaceLast_t<TList, E, N>;
+
+template<class TList, auto E, auto N>
+using ReplaceLast1 = ReplaceLast<TList, E, N>;
+
+template<class WList, class WE, class WN>
+using ReplaceLast1_w = ReplaceLast_w<WList, WE, WN>;
+
+template<class WList, class WE, class WN>
+using ReplaceLast1_u = ReplaceLast_u<WList, WE, WN>;
 //--------------------------------------------------------------------------------
 // ReplaceAll
 //--------------------------------------------------------------------------------
@@ -6124,7 +6545,7 @@ using CProd_u = typename CProd_w<WLists...>::type;
 
 namespace TL {
 //--------------------------------------------------------------------------------
-// Intersect
+// Intersect2
 //--------------------------------------------------------------------------------
 
 namespace detail {
@@ -6187,9 +6608,6 @@ namespace fast {
 template<class TList1, class TList2>
 struct Intersect2_t : detail::Intersect2Impl<TList1, TList2, true> {};
 
-template<class TList1, class TList2>
-using Intersect2 = typename Intersect2_t<TList1, TList2>::type;
-
 template<class WList1, class WList2>
 struct Intersect2_w
     : Intersect2_t<typename WList1::type, typename WList2::type> {};
@@ -6202,14 +6620,76 @@ template<class TList1, class TList2>
 struct Intersect2_t : detail::Intersect2Impl<std::remove_cv_t<TList1>,
                                              std::remove_cv_t<TList2>> {};
 
-template<class TList1, class TList2>
-using Intersect2 = typename Intersect2_t<TList1, TList2>::type;
-
 template<class WList1, class WList2>
 struct Intersect2_w
     : Intersect2_t<typename WList1::type, typename WList2::type> {};
 
 template<class WList1, class WList2>
 using Intersect2_u = typename Intersect2_w<WList1, WList2>::type;
+//--------------------------------------------------------------------------------
+// Intersect
+//--------------------------------------------------------------------------------
+
+namespace detail {
+
+template<class... TLists>
+struct IntersectCheckImpl {
+  using AreLists = Values::Bool_t<(true && ... && fast::isList<TLists>)>;
+  using value_type = bool;
+  static constexpr value_type value =
+      Logic::And_u<Values::Bool_t<(sizeof...(TLists) > 0)>, AreLists,
+                   fast::areSameLists_t<TLists...>>;
+};
+
+template<class... TLists>
+constexpr bool IntersectCheck =
+    IntersectCheckImpl<std::remove_cv_t<TLists>...>::value;
+
+template<bool isCorrect, class... TLists>
+struct IntersectImpl {
+  static_assert(sizeof...(TLists) > 0,
+                "Intersect MUST be given at least one type list!");
+  static_assert((true && ... && fast::isList<TLists>),
+                "The arguments of Intersect MUST be type lists!");
+  static_assert(
+      Logic::Imply_u<Values::Bool_t<(true && ... && fast::isList<TLists>)>,
+                     fast::areSameLists_t<TLists...>>,
+      "The arguments of Intersect MUST be type lists of the same kind!");
+  using type = void;
+};
+
+template<class TList, class... TLists>
+struct IntersectImpl<true, TList, TLists...> {
+  using Pack = fast::MakeLike<TList, TList, TLists...>;
+  using type = fast::FoldL0<fast::Intersect2, Pack>;
+};
+} // namespace detail
+
+namespace fast {
+template<class... TLists>
+struct Intersect_t : detail::IntersectImpl<true, TLists...> {};
+
+template<class... TLists>
+using Intersect = typename Intersect_t<TLists...>::type;
+
+template<class... WLists>
+struct Intersect_w : Intersect_t<typename WLists::type...> {};
+
+template<class... WLists>
+using Intersect_u = typename Intersect_w<WLists...>::type;
+} // namespace fast
+
+template<class... TLists>
+struct Intersect_t : detail::IntersectImpl<detail::IntersectCheck<TLists...>,
+                                           std::remove_cv_t<TLists>...> {};
+
+template<class... TLists>
+using Intersect = typename Intersect_t<TLists...>::type;
+
+template<class... WLists>
+struct Intersect_w : Intersect_t<typename WLists::type...> {};
+
+template<class... WLists>
+using Intersect_u = typename Intersect_w<WLists...>::type;
 } // namespace TL
 } // namespace ext
