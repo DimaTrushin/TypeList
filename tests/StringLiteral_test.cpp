@@ -1,0 +1,168 @@
+#include "Lists/StringLiteral.h"
+
+#include <charconv>
+#include <cstdint>
+#include <gtest/gtest.h>
+#include <limits>
+#include <string>
+#include <string_view>
+#include <system_error>
+#include <type_traits>
+
+using ext::Values::Int_t;
+using ext::Values::isStringLiteral;
+using ext::Values::isStringLiteral_t;
+using ext::Values::isStringLiteral_u;
+using ext::Values::isStringLiteral_w;
+using ext::Values::Str_t;
+using ext::Values::str_v;
+using ext::Values::StringLiteral;
+using ext::Values::toStringLiteral;
+using ext::Values::detail::to_string;
+
+TEST(StringLiteral, SizeAndView) {
+  constexpr StringLiteral empty = "";
+  EXPECT_EQ(empty.size(), 0u);
+  EXPECT_EQ(empty.capacity(), 1u);
+  EXPECT_EQ(empty.view(), std::string_view{});
+  EXPECT_TRUE(empty.isCorrect());
+
+  constexpr StringLiteral abc = "abc";
+  EXPECT_EQ(abc.size(), 3u);
+  EXPECT_EQ(abc.capacity(), 4u);
+  EXPECT_EQ(abc.view(), std::string_view{"abc"});
+  EXPECT_TRUE(abc.isCorrect());
+  EXPECT_FALSE((std::is_default_constructible_v<StringLiteral<4>>));
+}
+
+TEST(StringLiteral, IndexFrontBack) {
+  constexpr StringLiteral abc = "abc";
+  constexpr char a0 = abc[0];
+  constexpr char a2 = abc[2];
+  static_assert(a0 == 'a');
+  static_assert(a2 == 'c');
+  EXPECT_EQ(abc[0], 'a');
+  EXPECT_EQ(abc[2], 'c');
+  EXPECT_EQ(abc.front(), 'a');
+  EXPECT_EQ(abc.back(), 'c');
+
+  constexpr auto pre = abc.front<2>();
+  EXPECT_EQ(pre.view(), std::string_view{"ab"});
+  constexpr auto suf = abc.back<2>();
+  EXPECT_EQ(suf.view(), std::string_view{"bc"});
+  constexpr auto clamped = abc.front<10>();
+  EXPECT_EQ(clamped.view(), std::string_view{"abc"});
+}
+
+TEST(StringLiteral, Pop) {
+  constexpr StringLiteral abc = "abc";
+  EXPECT_EQ(abc.pop_front().view(), std::string_view{"bc"});
+  EXPECT_EQ(abc.pop_back().view(), std::string_view{"ab"});
+  EXPECT_EQ(abc.pop_front<2>().view(), std::string_view{"c"});
+  EXPECT_EQ(abc.pop_back<2>().view(), std::string_view{"a"});
+
+  constexpr StringLiteral empty = "";
+  EXPECT_EQ(empty.pop_front<1>().view(), std::string_view{});
+  EXPECT_EQ(empty.pop_back<5>().view(), std::string_view{});
+}
+
+TEST(StringLiteral, ConcatAndCompare) {
+  constexpr StringLiteral a = "ab";
+  constexpr StringLiteral b = "cd";
+  EXPECT_EQ((a + b).view(), std::string_view{"abcd"});
+  EXPECT_EQ((a + "cd").view(), std::string_view{"abcd"});
+  EXPECT_EQ(("ab" + b).view(), std::string_view{"abcd"});
+
+  EXPECT_TRUE(a == StringLiteral{"ab"});
+  EXPECT_TRUE(a == "ab");
+  EXPECT_TRUE("ab" == a);
+  EXPECT_FALSE(a == b);
+  EXPECT_FALSE(a == "abc");
+  EXPECT_TRUE(a != b);
+  EXPECT_TRUE(a != "a");
+}
+
+TEST(StringLiteral, Map) {
+  constexpr auto up = StringLiteral{"abc"}.map([](char c) { return c + 1; });
+  EXPECT_EQ(up.view(), std::string_view{"bcd"});
+}
+
+TEST(StringLiteral, IdentityAndWrapper) {
+  constexpr StringLiteral hello = "hello";
+  EXPECT_TRUE((isStringLiteral<hello>));
+  EXPECT_TRUE((isStringLiteral_t<hello>::value));
+  EXPECT_FALSE((isStringLiteral<42>));
+  EXPECT_TRUE((isStringLiteral_u<Str_t<"hi">>));
+  EXPECT_TRUE((isStringLiteral_w<Str_t<"hi">>::value));
+  EXPECT_EQ((str_v<"xy">()).view(), std::string_view{"xy"});
+}
+
+TEST(StringLiteral, ToStringLiteralBuiltins) {
+  EXPECT_EQ((toStringLiteral<0>().view()), std::string_view{"0"});
+  EXPECT_EQ((toStringLiteral<-1>().view()), std::string_view{"-1"});
+  EXPECT_EQ((toStringLiteral<true>().view()), std::string_view{"true"});
+  EXPECT_EQ((toStringLiteral<false>().view()), std::string_view{"false"});
+  EXPECT_EQ((toStringLiteral<'A'>().view()), std::string_view{"A"});
+  EXPECT_EQ(
+      (toStringLiteral<std::numeric_limits<std::int64_t>::min()>().view()),
+      std::string_view{"-9223372036854775808"});
+
+  EXPECT_EQ((toStringLiteral<123.456>().view()), std::string_view{"123.456"});
+  EXPECT_EQ((toStringLiteral<0.0001>().view()), std::string_view{"0.0001"});
+  EXPECT_EQ((toStringLiteral<-123.456>().view()), std::string_view{"-123.456"});
+  EXPECT_EQ((toStringLiteral<1.0>().view()), std::string_view{"1"});
+
+  EXPECT_EQ(to_string(0.999999999999999).view(), std::string_view{"1"});
+  EXPECT_EQ(to_string(9.999999999999999).view(), std::string_view{"10"});
+  EXPECT_EQ(to_string(0.999999f).view(), std::string_view{"1"});
+  EXPECT_EQ(to_string(9.999999f).view(), std::string_view{"10"});
+
+  EXPECT_EQ((toStringLiteral<1e20>().view()), std::string_view{"1e+20"});
+  EXPECT_EQ((toStringLiteral<1e-20>().view()), std::string_view{"1e-20"});
+  EXPECT_EQ(to_string(-0.0).view(), std::string_view{"-0"});
+  EXPECT_EQ(to_string(std::numeric_limits<double>::infinity()).view(),
+            std::string_view{"inf"});
+  EXPECT_EQ(to_string(-std::numeric_limits<double>::infinity()).view(),
+            std::string_view{"-inf"});
+  EXPECT_EQ(to_string(std::numeric_limits<double>::quiet_NaN()).view(),
+            std::string_view{"nan"});
+}
+
+TEST(StringLiteral, AllLength6DecimalStringsRoundTrip) {
+  static constexpr std::string_view alphabet = "0123456789.+-";
+  constexpr int A = static_cast<int>(alphabet.size());
+  constexpr int L = 6;
+  int total = 1;
+  for (int i = 0; i < L; ++i)
+    total *= A;
+
+  int parsed = 0;
+  int mismatches = 0;
+  for (int n = 0; n < total; ++n) {
+    char s[L];
+    int x = n;
+    for (int i = 0; i < L; ++i) {
+      s[i] = alphabet[x % A];
+      x /= A;
+    }
+
+    double v = 0;
+    auto r = std::from_chars(s, s + L, v);
+    if (r.ec != std::errc{} || r.ptr != s + L)
+      continue;
+    ++parsed;
+
+    auto out = to_string(v);
+    double back = 0;
+    auto r2 =
+        std::from_chars(out.data.data(), out.data.data() + out.size, back);
+    if (r2.ec != std::errc{} || back != v) {
+      ADD_FAILURE() << "in=[" << std::string_view(s, L) << "] v=" << v
+                    << " out=[" << out.view() << "] back=" << back;
+      if (++mismatches >= 20)
+        break;
+    }
+  }
+  EXPECT_EQ(mismatches, 0);
+  EXPECT_GT(parsed, 1000);
+}

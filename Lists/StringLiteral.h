@@ -1,6 +1,5 @@
 #pragma once
 
-#include "EListBasic.h"
 #include "Values.h"
 
 #include <algorithm>
@@ -8,6 +7,9 @@
 #include <charconv>
 #include <cmath>
 #include <cstdint>
+#include <cstdlib>
+#include <limits>
+#include <ostream>
 #include <string_view>
 
 namespace ext {
@@ -16,10 +18,21 @@ namespace Values {
 // StringLiteral
 //--------------------------------------------------------------------------------
 
+namespace detail {
+[[noreturn]] inline void stringLiteralIndexError() noexcept {
+  std::abort();
+}
+
+constexpr int checkStringIndex(int ind, int n) noexcept {
+  if (ind < 0 || ind >= n)
+    stringLiteralIndexError();
+  return ind;
+}
+} // namespace detail
+
 template<std::size_t N>
 struct StringLiteral {
-
-  StringLiteral() = default;
+  static_assert(N > 0, "StringLiteral capacity MUST be at least 1!");
 
   constexpr StringLiteral(const char (&str)[N]) {
     std::copy_n(str, N, data);
@@ -34,7 +47,7 @@ struct StringLiteral {
   }
 
   constexpr bool isCorrect() const {
-    for (size_t i = 0; i < size(); ++i) {
+    for (std::size_t i = 0; i < size(); ++i) {
       if (data[i] == '\0')
         return false;
     }
@@ -54,13 +67,15 @@ struct StringLiteral {
   }
 
   constexpr char operator[](int ind) const noexcept {
-    return data[ind];
+    return data[detail::checkStringIndex(ind, static_cast<int>(size()))];
   }
 
   constexpr char front() const noexcept {
+    static_assert(N > 1, "front() of an empty StringLiteral is invalid!");
     return data[0];
   }
   constexpr char back() const noexcept {
+    static_assert(N > 1, "back() of an empty StringLiteral is invalid!");
     return data[N - 2];
   }
 
@@ -101,10 +116,12 @@ struct StringLiteral {
   }
 
   constexpr StringLiteral<N - 1> pop_front() const noexcept {
+    static_assert(N > 1, "pop_front() of an empty StringLiteral is invalid!");
     return pop_front<1>();
   }
 
   constexpr StringLiteral<N - 1> pop_back() const noexcept {
+    static_assert(N > 1, "pop_back() of an empty StringLiteral is invalid!");
     return pop_back<1>();
   }
 
@@ -138,21 +155,6 @@ constexpr StringLiteral<N + M - 1> operator+(const char (&left)[N],
 // operator==, operator!=
 //--------------------------------------------------------------------------------
 
-namespace detail {
-template<class IndList>
-struct CmpImpl {};
-
-template<template<class T, T...> class List, int... ind>
-struct CmpImpl<List<int, ind...>> {
-  template<std::size_t N>
-    requires(sizeof...(ind) <= N)
-  static constexpr bool compare(const StringLiteral<N>& left,
-                                const StringLiteral<N>& right) noexcept {
-    return (true && ... && (left.data[ind] == right.data[ind]));
-  }
-};
-} // namespace detail
-
 template<std::size_t N, std::size_t M>
 constexpr bool operator==(const StringLiteral<N>&,
                           const StringLiteral<M>&) noexcept {
@@ -162,7 +164,11 @@ constexpr bool operator==(const StringLiteral<N>&,
 template<std::size_t N>
 constexpr bool operator==(const StringLiteral<N>& left,
                           const StringLiteral<N>& right) noexcept {
-  return detail::CmpImpl<EL::fast::MakeList0<int, N>>::compare(left, right);
+  for (std::size_t i = 0; i < N; ++i) {
+    if (left.data[i] != right.data[i])
+      return false;
+  }
+  return true;
 }
 
 template<std::size_t N, std::size_t M>
@@ -204,15 +210,10 @@ struct isStringLiteralImpl : Bool_t<false> {};
 
 template<std::size_t N, StringLiteral<N> v>
 struct isStringLiteralImpl<v> : Bool_t<true> {};
-
-constexpr auto cast_out_cv(auto v) noexcept {
-  return static_cast<std::remove_cv_t<decltype(v)>>(v);
-}
 } // namespace detail
 
 template<auto v>
-struct isStringLiteral_t : detail::isStringLiteralImpl<detail::cast_out_cv(v)> {
-};
+struct isStringLiteral_t : detail::isStringLiteralImpl<v> {};
 
 template<auto v>
 constexpr bool isStringLiteral = isStringLiteral_t<v>::value;
@@ -265,10 +266,10 @@ struct FixedString {
   template<size_t M>
     requires(M <= N + 1)
   constexpr operator StringLiteral<M>() const noexcept {
-    StringLiteral<M> str;
-    std::copy_n(data.data(), M - 1, str.data);
-    str.data[M - 1] = '\0';
-    return str;
+    char tmp[M]{};
+    std::copy_n(data.data(), M - 1, tmp);
+    tmp[M - 1] = '\0';
+    return tmp;
   }
 
   constexpr bool isCorrect() const {
@@ -300,7 +301,7 @@ struct FixedString {
       return true;
     }
     return false;
-  };
+  }
 
   template<size_t M>
   constexpr bool append(const char (&buffer)[M]) {
@@ -341,12 +342,15 @@ struct FixedString {
 namespace detail {
 
 template<class T>
-  requires(std::is_integral_v<T> && !Values::isBool<T> && !Values::isChar<T>)
+  requires(std::is_integral_v<T> &&
+           !std::is_same_v<std::remove_cv_t<T>, bool> &&
+           !std::is_same_v<std::remove_cv_t<T>, char>)
 constexpr FixedString<sizeof(T) * 8> to_string(T val) {
   FixedString<sizeof(T) * 8> str{};
-  auto result = std::to_chars(&*str.data.begin(),
-                              &*str.data.begin() + str.data.size(), val);
-  str.size = result.ptr - &*str.data.begin();
+  auto result =
+      std::to_chars(str.data.data(), str.data.data() + str.data.size(), val);
+  if (result.ec == std::errc{})
+    str.size = static_cast<std::size_t>(result.ptr - str.data.data());
   return str;
 }
 
@@ -388,10 +392,8 @@ struct UIntOfImpl<8> {
 };
 
 template<class T>
-  requires std::is_floating_point_v<T>
+  requires std::is_floating_point_v<T> && (sizeof(T) == 4 || sizeof(T) == 8)
 struct UIntOf_t {
-private:
-public:
   using type = typename UIntOfImpl<sizeof(T)>::type;
   static constexpr size_t value = UIntOfImpl<sizeof(T)>::value;
   static constexpr size_t value1 = UIntOfImpl<sizeof(T)>::value1;
@@ -409,35 +411,59 @@ template<class T>
 constexpr size_t FractionSize = UIntOf_t<T>::value1;
 
 template<class T>
-constexpr size_t PrecisionDef = UIntOf_t<T>::value2;
-
-template<class T>
 constexpr size_t PrecisionLimit = UIntOf_t<T>::value3;
 
 template<class T>
-  requires std::is_floating_point_v<T>
-constexpr FixedString<UIntOfSize<T>> i_part(T value) {
-  FixedString<UIntOfSize<T>> res{};
-  T val = (value < 0) ? (res.append('-'), -value) : value;
-  UIntOf<T> ipart = static_cast<UIntOf<T>>(val);
-  res.append(to_string(ipart));
-  return res;
+constexpr bool is_nan(T value) noexcept {
+  return value != value;
+}
+
+template<class T>
+constexpr bool is_infinity(T value) noexcept {
+  return value == std::numeric_limits<T>::infinity() ||
+         value == -std::numeric_limits<T>::infinity();
 }
 
 template<class T>
   requires std::is_floating_point_v<T>
-constexpr FixedString<FractionSize<T>> f_part(T value, int precision) {
-  T fpart = value - static_cast<UIntOf<T>>(value);
-  precision = std::min<int>(precision, PrecisionLimit<T>);
-  UIntOf<T> scaled =
-      static_cast<UIntOf<T>>(fpart * pow10_table[precision] + 0.5);
-  FixedString<FractionSize<T>> tmp{};
-  tmp.size = precision;
+constexpr bool uint_fits(T val) noexcept {
+  using U = UIntOf<T>;
+  constexpr int half_bits = std::numeric_limits<U>::digits / 2;
+  constexpr T bound = T(U(1) << half_bits) * T(U(1) << half_bits);
+  return val < bound;
+}
+
+template<size_t N, class U>
+constexpr void append_decimal(FixedString<N>& res, U ipart, U frac,
+                              int precision) {
+  res.append(to_string(ipart));
+  if (precision <= 0)
+    return;
+  res.append('.');
+  char digits[17]{};
   for (int i = precision - 1; i >= 0; --i) {
-    tmp.data[i] = (scaled % 10) + '0';
-    scaled /= 10;
+    digits[i] = static_cast<char>('0' + (frac % 10));
+    frac /= 10;
   }
-  return tmp;
+  for (int i = 0; i < precision; ++i)
+    res.append(digits[i]);
+}
+
+template<class T>
+  requires std::is_floating_point_v<T>
+constexpr void split_round(T val, int precision, UIntOf<T>& ipart,
+                           UIntOf<T>& frac) {
+  using U = UIntOf<T>;
+  ipart = static_cast<U>(val);
+  T fpart = val - static_cast<T>(ipart);
+  T scale = static_cast<T>(pow10_table[precision]);
+  T rounded = fpart * scale + T(0.5);
+  if (rounded >= scale) {
+    if (ipart != std::numeric_limits<U>::max())
+      ++ipart;
+    rounded = T(0);
+  }
+  frac = static_cast<U>(rounded);
 }
 
 template<size_t M>
@@ -449,44 +475,25 @@ constexpr auto trim(FixedString<M> str) {
   return str;
 }
 
-#if defined(_MSC_VER)
-template<typename T>
-  requires std::is_floating_point_v<T>
-constexpr bool is_nan(T value) noexcept {
-  return value != value;
-}
-#else
-template<typename T>
-  requires std::is_floating_point_v<T>
-constexpr bool is_nan(T value) noexcept {
-  return std::isnan(value);
-}
-#endif
-
-#if defined(_MSC_VER)
-template<typename T>
-  requires std::is_floating_point_v<T>
-constexpr bool is_infinity(T value) noexcept {
-  if (value != value)
-    return false;
-  return (value == value + 1.0) && (value != 0.0);
-}
-#else
-template<typename T>
-  requires std::is_floating_point_v<T>
-constexpr bool is_infinity(T value) noexcept {
-  return std::isinf(value);
-}
-#endif
-
 template<class T>
   requires std::is_floating_point_v<T>
+constexpr bool use_scientific(T val, int precision) noexcept {
+  if (!uint_fits(val))
+    return true;
+  if (val >= T(1))
+    return false;
+  T scale = static_cast<T>(pow10_table[precision]);
+  return val * scale + T(0.5) < T(1);
+}
+
+template<class T>
+  requires std::is_floating_point_v<T> && (sizeof(T) == 4 || sizeof(T) == 8)
 constexpr auto to_string(T Value, int precision = PrecisionLimit<T>) {
   constexpr size_t str_size = UIntOfSize<T> * 2;
+  using U = UIntOf<T>;
 
-  if (is_nan(Value)) {
+  if (is_nan(Value))
     return FixedString<str_size>("nan");
-  }
   if (is_infinity(Value)) {
     if (Value < 0)
       return FixedString<str_size>("-inf");
@@ -494,11 +501,54 @@ constexpr auto to_string(T Value, int precision = PrecisionLimit<T>) {
   }
 
   precision = std::min<int>(precision, PrecisionLimit<T>);
+  if (precision < 0)
+    precision = 0;
+
   FixedString<str_size> res;
-  T val = (Value < 0) ? (res.append('-'), -Value) : Value;
-  res.append(i_part(val));
-  res.append('.');
-  res.append(f_part(val, precision));
+  const bool neg = std::signbit(Value);
+  T val = neg ? -Value : Value;
+  if (neg)
+    res.append('-');
+
+  if (val == T(0)) {
+    res.append('0');
+    return res;
+  }
+
+  U ipart{};
+  U frac{};
+  int exp = 0;
+  if (use_scientific(val, precision)) {
+    T m = val;
+    while (m >= T(10) && exp < 400) {
+      m /= T(10);
+      ++exp;
+    }
+    while (m > T(0) && m < T(1) && exp > -400) {
+      m *= T(10);
+      --exp;
+    }
+    if (m >= T(10)) {
+      m /= T(10);
+      ++exp;
+    }
+    split_round(m, precision, ipart, frac);
+    while (ipart >= 10) {
+      ipart /= 10;
+      ++exp;
+      frac = 0;
+    }
+    append_decimal(res, ipart, frac, precision);
+    res = trim(res);
+    res.append('e');
+    if (exp >= 0)
+      res.append('+');
+    res.append(to_string(exp));
+    return res;
+  }
+
+  split_round(val, precision, ipart, frac);
+  append_decimal(res, ipart, frac, precision);
   return trim(res);
 }
 
