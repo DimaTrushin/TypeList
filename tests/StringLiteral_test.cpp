@@ -4,6 +4,7 @@
 #include <cstdint>
 #include <gtest/gtest.h>
 #include <limits>
+#include <sstream>
 #include <string>
 #include <string_view>
 #include <system_error>
@@ -17,7 +18,10 @@ using ext::Values::isStringLiteral_w;
 using ext::Values::Str_t;
 using ext::Values::str_v;
 using ext::Values::StringLiteral;
+using ext::Values::ToStringLiteral;
 using ext::Values::toStringLiteral;
+using ext::Values::ToStringLiteral_t;
+using ext::Values::ToStringLiteral_u;
 using ext::Values::detail::to_string;
 
 TEST(StringLiteral, SizeAndView) {
@@ -52,6 +56,8 @@ TEST(StringLiteral, IndexFrontBack) {
   EXPECT_EQ(suf.view(), std::string_view{"bc"});
   constexpr auto clamped = abc.front<10>();
   EXPECT_EQ(clamped.view(), std::string_view{"abc"});
+  constexpr auto back_clamped = abc.back<10>();
+  EXPECT_EQ(back_clamped.view(), std::string_view{"abc"});
 }
 
 TEST(StringLiteral, Pop) {
@@ -64,14 +70,19 @@ TEST(StringLiteral, Pop) {
   constexpr StringLiteral empty = "";
   EXPECT_EQ(empty.pop_front<1>().view(), std::string_view{});
   EXPECT_EQ(empty.pop_back<5>().view(), std::string_view{});
+  EXPECT_EQ(abc.pop_front<10>().view(), std::string_view{});
+  EXPECT_EQ(abc.pop_back<10>().view(), std::string_view{});
 }
 
 TEST(StringLiteral, ConcatAndCompare) {
   constexpr StringLiteral a = "ab";
   constexpr StringLiteral b = "cd";
+  constexpr StringLiteral empty = "";
   EXPECT_EQ((a + b).view(), std::string_view{"abcd"});
   EXPECT_EQ((a + "cd").view(), std::string_view{"abcd"});
   EXPECT_EQ(("ab" + b).view(), std::string_view{"abcd"});
+  EXPECT_EQ((empty + a).view(), std::string_view{"ab"});
+  EXPECT_EQ((a + empty).view(), std::string_view{"ab"});
 
   EXPECT_TRUE(a == StringLiteral{"ab"});
   EXPECT_TRUE(a == "ab");
@@ -80,11 +91,16 @@ TEST(StringLiteral, ConcatAndCompare) {
   EXPECT_FALSE(a == "abc");
   EXPECT_TRUE(a != b);
   EXPECT_TRUE(a != "a");
+  EXPECT_TRUE(empty == "");
+  EXPECT_TRUE(empty != a);
 }
 
 TEST(StringLiteral, Map) {
   constexpr auto up = StringLiteral{"abc"}.map([](char c) { return c + 1; });
   EXPECT_EQ(up.view(), std::string_view{"bcd"});
+  constexpr auto empty_map =
+      StringLiteral{""}.map([](char c) { return c + 1; });
+  EXPECT_EQ(empty_map.size(), 0u);
 }
 
 TEST(StringLiteral, IdentityAndWrapper) {
@@ -106,6 +122,9 @@ TEST(StringLiteral, ToStringLiteralBuiltins) {
   EXPECT_EQ(
       (toStringLiteral<std::numeric_limits<std::int64_t>::min()>().view()),
       std::string_view{"-9223372036854775808"});
+  EXPECT_EQ(
+      (toStringLiteral<std::numeric_limits<std::uint64_t>::max()>().view()),
+      std::string_view{"18446744073709551615"});
 
   EXPECT_EQ((toStringLiteral<123.456>().view()), std::string_view{"123.456"});
   EXPECT_EQ((toStringLiteral<0.0001>().view()), std::string_view{"0.0001"});
@@ -126,6 +145,24 @@ TEST(StringLiteral, ToStringLiteralBuiltins) {
             std::string_view{"-inf"});
   EXPECT_EQ(to_string(std::numeric_limits<double>::quiet_NaN()).view(),
             std::string_view{"nan"});
+  EXPECT_EQ(to_string(std::numeric_limits<float>::infinity()).view(),
+            std::string_view{"inf"});
+  EXPECT_EQ(to_string(std::numeric_limits<float>::quiet_NaN()).view(),
+            std::string_view{"nan"});
+}
+
+TEST(StringLiteral, ToStringLiteralWrappersAndIdentity) {
+  constexpr StringLiteral hi = "hi";
+  EXPECT_EQ((toStringLiteral<hi>().view()), std::string_view{"hi"});
+  EXPECT_EQ((ToStringLiteral_t<42>::value.view()), std::string_view{"42"});
+  EXPECT_EQ((ToStringLiteral<42>.view()), std::string_view{"42"});
+  EXPECT_EQ((ToStringLiteral_u<Str_t<"ab">>.view()), std::string_view{"ab"});
+}
+
+TEST(StringLiteral, Stream) {
+  std::ostringstream os;
+  os << StringLiteral{"xyz"};
+  EXPECT_EQ(os.str(), "xyz");
 }
 
 TEST(StringLiteral, AllLength6DecimalStringsRoundTrip) {

@@ -1,16 +1,18 @@
 #pragma once
 
-#include "Values.h"
+#include "ValuesBasic.h"
 
 #include <algorithm>
 #include <array>
 #include <charconv>
 #include <cmath>
+#include <cstddef>
 #include <cstdint>
 #include <cstdlib>
 #include <limits>
 #include <ostream>
 #include <string_view>
+#include <type_traits>
 
 namespace ext {
 namespace Values {
@@ -79,35 +81,35 @@ struct StringLiteral {
     return data[N - 2];
   }
 
-  template<size_t K>
+  template<std::size_t K>
   constexpr StringLiteral<(K < N ? K : N - 1) + 1> front() const noexcept {
-    static constexpr size_t K0 = (K < N ? K : N - 1);
+    static constexpr std::size_t K0 = (K < N ? K : N - 1);
     char tmp[K0 + 1];
     std::copy_n(data, K0, tmp);
     tmp[K0] = '\0';
     return tmp;
   }
 
-  template<size_t K>
+  template<std::size_t K>
   constexpr StringLiteral<(K < N ? K : N - 1) + 1> back() const noexcept {
-    static constexpr size_t K0 = (K < N ? K : N - 1);
+    static constexpr std::size_t K0 = (K < N ? K : N - 1);
     char tmp[K0 + 1];
     std::copy_n(data + (N - K0 - 1), K0, tmp);
     tmp[K0] = '\0';
     return tmp;
   }
 
-  template<size_t K>
+  template<std::size_t K>
   constexpr StringLiteral<(K < N ? N - K : 1)> pop_front() const noexcept {
-    static constexpr size_t K0 = (K < N ? K : N - 1);
+    static constexpr std::size_t K0 = (K < N ? K : N - 1);
     char tmp[N - K0];
     std::copy_n(data + K0, N - K0, tmp);
     return tmp;
   }
 
-  template<size_t K>
+  template<std::size_t K>
   constexpr StringLiteral<(K < N ? N - K : 1)> pop_back() const noexcept {
-    static constexpr size_t K0 = (K < N ? K : N - 1);
+    static constexpr std::size_t K0 = (K < N ? K : N - 1);
     char tmp[N - K0];
     if constexpr (N - K0 > 1)
       std::copy_n(data, N - K0 - 1, tmp);
@@ -238,15 +240,15 @@ constexpr Str_t<str> str_v = {};
 
 namespace detail {
 
-template<size_t N>
+template<std::size_t N>
 struct FixedString {
 
   std::array<char, N> data{};
-  size_t size = 0;
+  std::size_t size = 0;
 
   constexpr FixedString() = default;
 
-  template<size_t M>
+  template<std::size_t M>
     requires(M <= N + 1)
   constexpr FixedString(const char (&buffer)[M]) {
     if (M == 0)
@@ -256,14 +258,14 @@ struct FixedString {
     size = M - 1;
   }
 
-  template<size_t M>
+  template<std::size_t M>
     requires(M <= N)
   constexpr FixedString(char (&buffer)[M]) {
     std::copy_n(buffer, M, data.data());
     size = M;
   }
 
-  template<size_t M>
+  template<std::size_t M>
     requires(M <= N + 1)
   constexpr operator StringLiteral<M>() const noexcept {
     char tmp[M]{};
@@ -273,7 +275,7 @@ struct FixedString {
   }
 
   constexpr bool isCorrect() const {
-    for (size_t i = 0; i < size; ++i) {
+    for (std::size_t i = 0; i < size; ++i) {
       if (data[i] == '\0')
         return false;
     }
@@ -303,11 +305,11 @@ struct FixedString {
     return false;
   }
 
-  template<size_t M>
+  template<std::size_t M>
   constexpr bool append(const char (&buffer)[M]) {
     if (M == 0)
       return true;
-    for (size_t i = 0; i < M - 1; ++i) {
+    for (std::size_t i = 0; i < M - 1; ++i) {
       bool result = append(buffer[i]);
       if (!result)
         return false;
@@ -315,9 +317,9 @@ struct FixedString {
     return true;
   }
 
-  template<size_t M>
+  template<std::size_t M>
   constexpr bool append(const FixedString<M>& str) {
-    for (size_t i = 0; i < str.size; ++i) {
+    for (std::size_t i = 0; i < str.size; ++i) {
       bool result = append(str.data[i]);
       if (!result)
         return false;
@@ -326,7 +328,7 @@ struct FixedString {
   }
 
   constexpr bool append(std::string_view str) {
-    for (size_t i = 0; i < str.size(); ++i) {
+    for (std::size_t i = 0; i < str.size(); ++i) {
       bool result = append(str[i]);
       if (!result)
         return false;
@@ -370,48 +372,48 @@ inline constexpr std::array<double, 17> pow10_table = {
     1e0, 1e1,  1e2,  1e3,  1e4,  1e5,  1e6,  1e7, 1e8,
     1e9, 1e10, 1e11, 1e12, 1e13, 1e14, 1e15, 1e16};
 
-template<size_t size>
+template<std::size_t size>
 struct UIntOfImpl {};
 
 template<>
 struct UIntOfImpl<4> {
   using type = uint32_t;
-  static constexpr size_t value = 32;
-  static constexpr size_t value1 = value / 4;
-  static constexpr size_t value2 = value1 / 2;
-  static constexpr size_t value3 = std::max(value2, value1 - 3);
+  static constexpr std::size_t value = 32;
+  static constexpr std::size_t value1 = value / 4;
+  static constexpr std::size_t value2 = value1 / 2;
+  static constexpr std::size_t value3 = std::max(value2, value1 - 3);
 };
 
 template<>
 struct UIntOfImpl<8> {
   using type = uint64_t;
-  static constexpr size_t value = 64;
-  static constexpr size_t value1 = value / 4;
-  static constexpr size_t value2 = value1 / 2;
-  static constexpr size_t value3 = std::max(value2, value1 - 2);
+  static constexpr std::size_t value = 64;
+  static constexpr std::size_t value1 = value / 4;
+  static constexpr std::size_t value2 = value1 / 2;
+  static constexpr std::size_t value3 = std::max(value2, value1 - 2);
 };
 
 template<class T>
   requires std::is_floating_point_v<T> && (sizeof(T) == 4 || sizeof(T) == 8)
 struct UIntOf_t {
   using type = typename UIntOfImpl<sizeof(T)>::type;
-  static constexpr size_t value = UIntOfImpl<sizeof(T)>::value;
-  static constexpr size_t value1 = UIntOfImpl<sizeof(T)>::value1;
-  static constexpr size_t value2 = UIntOfImpl<sizeof(T)>::value2;
-  static constexpr size_t value3 = UIntOfImpl<sizeof(T)>::value3;
+  static constexpr std::size_t value = UIntOfImpl<sizeof(T)>::value;
+  static constexpr std::size_t value1 = UIntOfImpl<sizeof(T)>::value1;
+  static constexpr std::size_t value2 = UIntOfImpl<sizeof(T)>::value2;
+  static constexpr std::size_t value3 = UIntOfImpl<sizeof(T)>::value3;
 };
 
 template<class T>
 using UIntOf = typename UIntOf_t<T>::type;
 
 template<class T>
-constexpr size_t UIntOfSize = UIntOf_t<T>::value;
+constexpr std::size_t UIntOfSize = UIntOf_t<T>::value;
 
 template<class T>
-constexpr size_t FractionSize = UIntOf_t<T>::value1;
+constexpr std::size_t FractionSize = UIntOf_t<T>::value1;
 
 template<class T>
-constexpr size_t PrecisionLimit = UIntOf_t<T>::value3;
+constexpr std::size_t PrecisionLimit = UIntOf_t<T>::value3;
 
 template<class T>
 constexpr bool is_nan(T value) noexcept {
@@ -433,7 +435,7 @@ constexpr bool uint_fits(T val) noexcept {
   return val < bound;
 }
 
-template<size_t N, class U>
+template<std::size_t N, class U>
 constexpr void append_decimal(FixedString<N>& res, U ipart, U frac,
                               int precision) {
   res.append(to_string(ipart));
@@ -466,7 +468,7 @@ constexpr void split_round(T val, int precision, UIntOf<T>& ipart,
   frac = static_cast<U>(rounded);
 }
 
-template<size_t M>
+template<std::size_t M>
 constexpr auto trim(FixedString<M> str) {
   while (str.size > 0 && str.back() == '0')
     str.pop_back();
@@ -489,7 +491,7 @@ constexpr bool use_scientific(T val, int precision) noexcept {
 template<class T>
   requires std::is_floating_point_v<T> && (sizeof(T) == 4 || sizeof(T) == 8)
 constexpr auto to_string(T Value, int precision = PrecisionLimit<T>) {
-  constexpr size_t str_size = UIntOfSize<T> * 2;
+  constexpr std::size_t str_size = UIntOfSize<T> * 2;
   using U = UIntOf<T>;
 
   if (is_nan(Value))
