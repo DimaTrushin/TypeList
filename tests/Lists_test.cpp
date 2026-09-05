@@ -143,6 +143,8 @@ TEST(ListsTL, Sort) {
 
 TEST(ListsTL, PowerPairCProdJoin) {
   EXPECT_TRUE((std::is_same_v<ext::TL::PowerSet<Vec<>>, Vec<Vec<>>>));
+  EXPECT_TRUE((std::is_same_v<ext::TL::PowerSet<Vec<int, char>>,
+                              Vec<Vec<>, Vec<int>, Vec<char>, Vec<int, char>>>));
   EXPECT_TRUE((std::is_same_v<ext::TL::PowerSet<ext::TL::List<int, char>>,
                               ext::TL::List<ext::TL::List<>, ext::TL::List<int>,
                                            ext::TL::List<char>,
@@ -153,16 +155,15 @@ TEST(ListsTL, PowerPairCProdJoin) {
                               Vec<Vec<int, int>, Vec<int, char>, Vec<char, int>,
                                   Vec<char, char>>>));
   EXPECT_TRUE((std::is_same_v<ext::TL::SymPairSet<Vec<int, char>>,
-                              ext::TL::List<Vec<int, int>, Vec<int, char>,
-                                           Vec<char, char>>>));
+                              Vec<Vec<int, int>, Vec<int, char>, Vec<char, char>>>));
 
   EXPECT_TRUE((std::is_same_v<ext::TL::CProd2<Vec<int, char>, Vec<bool>>,
-                              ext::TL::List<Vec<int, bool>, Vec<char, bool>>>));
+                              Vec<Vec<int, bool>, Vec<char, bool>>>));
   EXPECT_TRUE((std::is_same_v<ext::TL::CProd<Vec<int, char>>,
                               Vec<Vec<int>, Vec<char>>>));
   EXPECT_TRUE((std::is_same_v<ext::TL::CProd<Vec<>>, Vec<>>));
   EXPECT_TRUE((std::is_same_v<ext::TL::CProd<Vec<int, char>, Vec<bool>>,
-                              ext::TL::List<Vec<int, bool>, Vec<char, bool>>>));
+                              Vec<Vec<int, bool>, Vec<char, bool>>>));
 
   EXPECT_TRUE((std::is_same_v<ext::TL::Join<Vec<Vec<int, char>, Vec<bool>, Vec<>>>,
                               Vec<int, char, bool>>));

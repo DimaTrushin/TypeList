@@ -1849,11 +1849,11 @@ struct PowerSetImpl<L<Ts...>> {
   struct Bind {
     template<unsigned char bit>
     using GetElem = ExtractElement<TList, mask, bit>;
-    using SubSet = fast::Join<fast::MapFromEL<GetElem, BitList>>;
+    using SubSet = fast::Join<fast::MapFromEL<GetElem, BitList, L>>;
   };
   template<size_t mask>
   using SubSet = typename Bind<mask>::SubSet;
-  using type = fast::MapFromEL<SubSet, MaskList>;
+  using type = fast::MapFromEL<SubSet, MaskList, L>;
 };
 
 template<template<class...> class TList>
@@ -1981,12 +1981,12 @@ struct SymPairSetImpl<L<Ts...>> {
     using Ends = EL::fast::MakeList<int, x, fast::Size<TList>>;
     template<int y>
     using GetPair = EL::Pair<x, y>;
-    using type = fast::MapFromEL<GetPair, Ends>;
+    using type = fast::MapFromEL<GetPair, Ends, L>;
   };
   template<int x>
   using AllPairsOf = typename Bind<x>::type;
-  using AllPairs = fast::Join<
-      fast::MapFromEL<AllPairsOf, EL::fast::MakeList0<int, fast::Size<TList>>>>;
+  using AllPairs = fast::Join<fast::MapFromEL<
+      AllPairsOf, EL::fast::MakeList0<int, fast::Size<TList>>, L>>;
   template<class P>
   using GetPair = fast::MakeLike<TList, fast::At<TList, P::first>,
                                  fast::At<TList, P::second>>;
@@ -2033,7 +2033,8 @@ struct CProd2Impl<List1, List2, true> {
   template<int index>
   using MakePair = MakeLike<List1, fast::At<List1, index / size2>,
                             fast::At<List2, index % size2>>;
-  using type = fast::MapFromEL<MakePair, IndList>;
+  using type = fast::MapFromEL<MakePair, IndList,
+                               fast::ListTemplate_t<List1>::template type>;
 };
 } // namespace detail
 
