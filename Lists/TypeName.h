@@ -9,7 +9,8 @@ namespace TypeName {
 using Values::StringLiteral;
 
 namespace detail {
-constexpr std::string_view extract_pretty_type(std::string_view pretty) noexcept {
+constexpr std::string_view
+extract_pretty_type(std::string_view pretty) noexcept {
 #if defined(_MSC_VER) && !defined(__clang__)
   constexpr std::string_view noexcept_sfx = " noexcept";
   constexpr std::string_view void_sfx = "(void)";
@@ -72,128 +73,95 @@ constexpr auto full() noexcept {
   return detail::to_string_literal<name.size() + 1>(name);
 }
 //--------------------------------------------------------------------------------
-// breaf
+// brief
 //--------------------------------------------------------------------------------
 
 namespace detail {
 using Values::detail::FixedString;
 
-// neural network
-// did not even try to read this
-constexpr bool startsWithAt(std::string_view str, size_t index,
-                            std::string_view prefix) {
-  if (index + prefix.length() > str.length())
-    return false;
-  for (size_t i = 0; i < prefix.length(); ++i) {
-    if (str[index + i] != prefix[i])
-      return false;
-  }
-  return true;
+constexpr bool isIdentChar(char c) noexcept {
+  return (c >= 'A' && c <= 'Z') || (c >= 'a' && c <= 'z') ||
+         (c >= '0' && c <= '9') || c == '_';
 }
 
-// neural network
-// did not even try to read this
-template<size_t M>
-constexpr auto stripNS(StringLiteral<M> str) noexcept {
-  FixedString<M> result{};
-
-  // Tracks the start index of the current active token (after the last seen
-  // '::') for each template/parenthesis nesting layer. Max depth limit set
-  // to 32.
-  size_t token_start_at_depth[32] = {0};
-
-  int bracket_depth = 0;
-  int paren_depth = 0;
-
-  for (size_t i = 0; i < str.size(); ++i) {
-    char c = str[i];
-
-#if defined(_MSC_VER) && !defined(__clang__)
-    if (startsWithAt(str.view(), i, "class ")) {
-      i += 5;
-      continue;
-    }
-
-    if (startsWithAt(str.view(), i, "struct ")) {
-      i += 6;
-      continue;
-    }
-#endif
-    // If we hit a scope separator '::'
-    if (c == ':' && (i + 1 < str.size()) && str[i + 1] == ':') {
-      int current_depth = bracket_depth + paren_depth;
-
-      // Rewind our output buffer index back to the start of this specific token
-      // layer, effectively wiping out everything to its left within this scope
-      // level.
-      if (current_depth < 32) {
-        result.size = token_start_at_depth[current_depth];
-      }
-
-      ++i; // Skip the second colon
-      continue;
-    }
-
-    // Write the current character into our fixed string buffer
-    result.data[result.size] = c;
-    result.size++;
-
-    // Track changes to nesting depth *after* writing the symbol or processing
-    // scope bounds
-    if (c == '<') {
-      ++bracket_depth;
-      if ((bracket_depth + paren_depth) < 32) {
-        token_start_at_depth[bracket_depth + paren_depth] = result.size;
-      }
-    } else if (c == '>') {
-      if (bracket_depth > 0)
-        --bracket_depth;
-    } else if (c == '(') {
-      ++paren_depth;
-      if ((bracket_depth + paren_depth) < 32) {
-        token_start_at_depth[bracket_depth + paren_depth] = result.size;
-      }
-    } else if (c == ')') {
-      if (paren_depth > 0)
-        --paren_depth;
-    }
-    // Commas and spaces separate template arguments, restarting the token
-    // baseline tracker
-    else if (c == ',' || c == ' ') {
-      int current_depth = bracket_depth + paren_depth;
-      if (current_depth < 32) {
-        token_start_at_depth[current_depth] = result.size;
-      }
-    }
-  }
-
-  result.data[result.size] = '\0'; // Null-terminate safely
-  return result;
+constexpr bool isSpace(char c) noexcept {
+  return c == ' ' || c == '\t';
 }
 
-// neural network
-// Helper to check if a string_view starts with a prefix
-constexpr bool starts_with(std::string_view sv, std::string_view prefix) {
-  if (sv.size() < prefix.size())
-    return false;
-  for (size_t i = 0; i < prefix.size(); ++i) {
-    if (sv[i] != prefix[i])
-      return false;
+// Length of a "...", including both quotes. Honors \".
+// 0 if unterminated.
+constexpr std::size_t quotedLength(std::string_view s) noexcept {
+  if (s.empty() || s.front() != '"')
+    return 0;
+  bool escaped = false;
+  for (std::size_t i = 1; i < s.size(); ++i) {
+    if (escaped) {
+      escaped = false;
+      continue;
+    }
+    if (s[i] == '\\') {
+      escaped = true;
+      continue;
+    }
+    if (s[i] == '"')
+      return i + 1;
   }
-  return true;
+  return 0;
+}
+
+// Length of <...>, including both brackets. No strings expected in
+// StringLiteral's template args (just N).
+constexpr std::size_t angleLength(std::string_view s) noexcept {
+  if (s.empty() || s.front() != '<')
+    return 0;
+  int depth = 0;
+  for (std::size_t i = 0; i < s.size(); ++i) {
+    if (s[i] == '<')
+      ++depth;
+    else if (s[i] == '>') {
+      --depth;
+      if (depth == 0)
+        return i + 1;
+    }
+  }
+  return 0;
+}
+
+constexpr void skipSpaces(std::string_view& s) noexcept {
+  while (!s.empty() && isSpace(s.front()))
+    s.remove_prefix(1);
 }
 
 #if defined(_MSC_VER) && !defined(__clang__)
-// neural network
-// Helper to parse a single number and advance the view
-constexpr int parse_next_number(std::string_view& sv) {
-  // Skip non-digit characters
-  while (!sv.empty() && (sv.front() < '0' || sv.front() > '9')) {
+constexpr bool skipMsvcKeyword(std::string_view s, std::size_t i,
+                               std::size_t& skip) noexcept {
+  constexpr std::string_view keys[] = {"enum class ", "enum struct ", "class ",
+                                       "struct ",     "enum ",        "union "};
+  const auto tail = s.substr(i);
+  for (auto key : keys) {
+    if (tail.starts_with(key)) {
+      skip = key.size();
+      return true;
+    }
+  }
+  return false;
+}
+
+template<std::size_t N>
+constexpr void appendEscaped(FixedString<N>& out, char c) noexcept {
+  if (c == '"' || c == '\\') {
+    out.append('\\');
+    out.append(c);
+    return;
+  }
+  out.append(c);
+}
+
+constexpr int parseNextNumber(std::string_view& sv) noexcept {
+  while (!sv.empty() && (sv.front() < '0' || sv.front() > '9'))
     sv.remove_prefix(1);
-  }
   if (sv.empty())
     return -1;
-
   int val = 0;
   while (!sv.empty() && sv.front() >= '0' && sv.front() <= '9') {
     val = val * 10 + (sv.front() - '0');
@@ -201,130 +169,177 @@ constexpr int parse_next_number(std::string_view& sv) {
   }
   return val;
 }
-
-// neural network
-// The main processing function
-template<size_t M>
-constexpr auto replace_string_literals(StringLiteral<M> input) {
-  detail::FixedString<M - 1> result;
-
-  std::string_view current = input.view();
-  current.remove_suffix(1);
-  std::string_view pattern_start = "StringLiteral<";
-
-  while (!current.empty()) {
-    if (starts_with(current, pattern_start)) {
-      // Find where the whole expression ends by looking for the matching outer
-      // '}' Format: StringLiteral<n>{char{a1,a2,...,0}}
-      size_t outer_brace_open = current.find('{');
-      size_t inner_char_start = current.find("char{");
-
-      if (outer_brace_open != std::string_view::npos &&
-          inner_char_start != std::string_view::npos) {
-        // Advance past "StringLiteral<n>{char{"
-        current.remove_prefix(inner_char_start + 5);
-
-        // Isolate the inner block containing numbers until the first closing
-        // '}'
-        size_t inner_brace_close = current.find('}');
-        if (inner_brace_close != std::string_view::npos) {
-          std::string_view numbers_block = current.substr(0, inner_brace_close);
-
-          result.append('"');
-
-          // Parse each number inside this block
-          while (!numbers_block.empty()) {
-            int val = parse_next_number(numbers_block);
-            if (val == -1)
-              break;        // No more digits
-            if (val != 0) { // Skip trailing null-terminator
-              result.append(static_cast<char>(val));
-            }
-          }
-
-          result.append('"');
-
-          // Advance current past the closing tokens "}}"
-          current.remove_prefix(inner_brace_close);
-          if (starts_with(current, "}}")) {
-            current.remove_prefix(2);
-          } else if (starts_with(current, "} }")) {
-            current.remove_prefix(3);
-          } else {
-            // Safe fallback match to clear out the outer closing bracket
-            size_t next_close = current.find('}');
-            if (next_close != std::string_view::npos)
-              current.remove_prefix(next_close + 1);
-          }
-          continue;
-        }
-      }
-    }
-
-    // If no token sequence matched, push the current character and move forward
-    result.append(current.front());
-    current.remove_prefix(1);
-  }
-
-  return result;
-}
-#elif defined(__GNUC__) || defined(__clang__)
-template<size_t M>
-constexpr auto replace_string_literals(StringLiteral<M> input) {
-  detail::FixedString<M - 1> result;
-
-  std::string_view current = input.view();
-  current.remove_suffix(1);
-  std::string_view pattern_start = "StringLiteral<";
-
-  while (!current.empty()) {
-    if (starts_with(current, pattern_start)) {
-      // Find where the whole expression ends by looking for the matching outer
-      // '}' Format: StringLiteral<n>{"a1a2...0"}
-      size_t brace_open = current.find('{');
-
-      if (brace_open != std::string_view::npos) {
-        // Advance past "StringLiteral<n>{"
-        current.remove_prefix(brace_open + 1);
-
-        size_t brace_close = current.find('}');
-        if (brace_close != std::string_view::npos) {
-          std::string_view str_block = current.substr(0, brace_close);
-          result.append(str_block);
-
-          current.remove_prefix(brace_close + 1);
-          continue;
-        }
-      }
-    }
-    // If no token sequence matched, push the current character and move forward
-    result.append(current.front());
-    current.remove_prefix(1);
-  }
-
-  return result;
-}
-#else
-template<size_t M>
-constexpr auto replace_string_literals(StringLiteral<M> input) {
-  detail::FixedString<M - 1> str = input.data;
-  return str;
-}
 #endif
 
-template<size_t M, StringLiteral<M> str>
-constexpr auto correctStrLits() {
-  static constexpr auto fstr = replace_string_literals(str);
-  static constexpr StringLiteral<fstr.size + 1> str1 = fstr;
-  return str1;
+template<std::size_t M>
+constexpr auto stripNS(StringLiteral<M> str) noexcept {
+  FixedString<M> result{};
+  constexpr int kMaxDepth = 64;
+  std::size_t token_start_at_depth[kMaxDepth] = {};
+
+  int bracket_depth = 0;
+  int paren_depth = 0;
+  bool in_string = false;
+  bool escaped = false;
+
+  const auto view = str.view();
+  for (std::size_t i = 0; i < view.size(); ++i) {
+    const char c = view[i];
+
+    if (in_string) {
+      result.append(c);
+      if (escaped)
+        escaped = false;
+      else if (c == '\\')
+        escaped = true;
+      else if (c == '"')
+        in_string = false;
+      continue;
+    }
+
+    if (c == '"') {
+      in_string = true;
+      result.append(c);
+      continue;
+    }
+
+#if defined(_MSC_VER) && !defined(__clang__)
+    std::size_t skip = 0;
+    if (skipMsvcKeyword(view, i, skip)) {
+      i += skip - 1;
+      continue;
+    }
+#endif
+
+    if (c == ':' && i + 1 < view.size() && view[i + 1] == ':') {
+      const int depth = bracket_depth + paren_depth;
+      if (depth >= 0 && depth < kMaxDepth)
+        result.size = token_start_at_depth[depth];
+      ++i;
+      continue;
+    }
+
+    result.append(c);
+
+    const int depth = bracket_depth + paren_depth;
+    if (c == '<') {
+      ++bracket_depth;
+      const int d = bracket_depth + paren_depth;
+      if (d >= 0 && d < kMaxDepth)
+        token_start_at_depth[d] = result.size;
+    } else if (c == '>') {
+      if (bracket_depth > 0)
+        --bracket_depth;
+    } else if (c == '(') {
+      ++paren_depth;
+      const int d = bracket_depth + paren_depth;
+      if (d >= 0 && d < kMaxDepth)
+        token_start_at_depth[d] = result.size;
+    } else if (c == ')') {
+      if (paren_depth > 0)
+        --paren_depth;
+    } else if (c == ',' || c == ' ') {
+      if (depth >= 0 && depth < kMaxDepth)
+        token_start_at_depth[depth] = result.size;
+    }
+  }
+
+  return result;
+}
+
+// If in starts with StringLiteral<N>{"text"} (or MSVC char{…}), append
+// "text" and consume the dump. Type-only StringLiteral<N> is left alone.
+template<std::size_t N>
+constexpr bool consumeStringLiteralDump(std::string_view& in,
+                                        FixedString<N>& out) noexcept {
+  constexpr std::string_view kHead = "StringLiteral<";
+  if (!in.starts_with(kHead))
+    return false;
+  if (out.size > 0 && isIdentChar(out.back()))
+    return false;
+
+  std::string_view rest = in.substr(kHead.size() - 1); // starts at '<'
+  const std::size_t args = angleLength(rest);
+  if (args == 0)
+    return false;
+  rest.remove_prefix(args);
+  skipSpaces(rest);
+  if (rest.empty() || rest.front() != '{')
+    return false;
+  rest.remove_prefix(1);
+  skipSpaces(rest);
+
+  if (!rest.empty() && rest.front() == '"') {
+    const std::size_t q = quotedLength(rest);
+    if (q == 0)
+      return false;
+    out.append(rest.substr(0, q));
+    rest.remove_prefix(q);
+    skipSpaces(rest);
+    if (rest.empty() || rest.front() != '}')
+      return false;
+    rest.remove_prefix(1);
+    in = rest;
+    return true;
+  }
+
+#if defined(_MSC_VER) && !defined(__clang__)
+  if (rest.starts_with("char")) {
+    rest.remove_prefix(4);
+    skipSpaces(rest);
+    if (rest.empty() || rest.front() != '{')
+      return false;
+    rest.remove_prefix(1);
+    const auto close = rest.find('}');
+    if (close == std::string_view::npos)
+      return false;
+    std::string_view numbers = rest.substr(0, close);
+    out.append('"');
+    for (;;) {
+      const int val = parseNextNumber(numbers);
+      if (val < 0)
+        break;
+      if (val != 0)
+        appendEscaped(out, static_cast<char>(val));
+    }
+    out.append('"');
+    rest.remove_prefix(close + 1);
+    skipSpaces(rest);
+    if (!rest.empty() && rest.front() == '}')
+      rest.remove_prefix(1);
+    in = rest;
+    return true;
+  }
+#endif
+  return false;
+}
+
+template<std::size_t M>
+constexpr auto replace_string_literals(StringLiteral<M> input) noexcept {
+  FixedString<M> result{};
+  std::string_view current = input.view();
+  while (!current.empty()) {
+    if (consumeStringLiteralDump(current, result))
+      continue;
+    result.append(current.front());
+    current.remove_prefix(1);
+  }
+  return result;
 }
 } // namespace detail
 
 template<class T>
+constexpr auto brief() noexcept {
+  static constexpr auto stripped = detail::stripNS(full<T>());
+  static constexpr StringLiteral<stripped.size + 1> as_type = stripped;
+  static constexpr auto pretty = detail::replace_string_literals(as_type);
+  static constexpr StringLiteral<pretty.size + 1> name = pretty;
+  return name;
+}
+
+template<class T>
 constexpr auto breaf() noexcept {
-  static constexpr auto fstr = detail::stripNS(full<T>());
-  static constexpr StringLiteral<fstr.size + 1> str = fstr;
-  return detail::correctStrLits<str.capacity(), str>();
+  return brief<T>();
 }
 } // namespace TypeName
 } // namespace ext
