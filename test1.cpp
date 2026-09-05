@@ -125,14 +125,14 @@ void test() {
 
 namespace LoopTest {
 
-template<int i>
+template<auto i>
 struct Function {
   void operator()(const char* name) const {
     std::cout << name << "[" << i << "]= " << i << '\n';
   }
 };
 
-template<char x>
+template<auto x>
 struct Print {
   void operator()(const char* name) const {
     std::cout << name << " = " << x << '\n';
@@ -2501,7 +2501,7 @@ using CurrentEvent = E<2>;
 static InternalState s; // = IntState<CurrentState>{};
 static CurrentEvent e{1};
 
-template<int ind>
+template<auto ind>
 struct PrintValid {
   void operator()() const noexcept {
     std::cout << "hasValidEdgesAt = "

@@ -19,6 +19,7 @@ add_executable(typelist_tests
     EListBasic_test.cpp
     AListBasic_test.cpp
     Lists_test.cpp
+    Loop_test.cpp
 )
 
 target_include_directories(typelist_tests PRIVATE
