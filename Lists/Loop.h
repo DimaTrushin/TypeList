@@ -15,15 +15,18 @@ namespace Loop {
 //--------------------------------------------------------------------------------
 
 template<class T>
-  requires std::is_integral_v<T> && (!std::is_same_v<T, bool>)
+constexpr bool isLoopIndex = std::is_integral_v<T> && !std::is_same_v<T, bool>;
+
+template<class T>
+  requires isLoopIndex<T>
 using From = AliasE<T, struct FromForLoopTag>;
 
 template<class T>
-  requires std::is_integral_v<T> && (!std::is_same_v<T, bool>)
+  requires isLoopIndex<T>
 using To = AliasE<T, struct ToForLoopTag>;
 
 template<class T>
-  requires std::is_integral_v<T> && (!std::is_same_v<T, bool>)
+  requires isLoopIndex<T>
 using Step = AliasE<T, struct StepForLoopTag>;
 
 using FromI = From<int>;
@@ -71,11 +74,29 @@ constexpr void invoke_type(F&& f, Args&&... args) {
   }
 }
 
+template<template<auto> class F, auto E, class... Args>
+constexpr void invoke_f(Args&&... args) {
+  if constexpr (requires { F<E>::operator()(args...); }) {
+    F<E>::operator()(args...);
+  } else {
+    F<E>()(args...);
+  }
+}
+
+template<template<class> class F, class T, class... Args>
+constexpr void invoke_f(Args&&... args) {
+  if constexpr (requires { F<T>::operator()(args...); }) {
+    F<T>::operator()(args...);
+  } else {
+    F<T>()(args...);
+  }
+}
+
 template<auto... Es>
 struct ValueDo {
   template<template<auto> class F, class... Args>
   static constexpr void Do([[maybe_unused]] Args&&... args) {
-    (F<Es>()(args...), ...);
+    (invoke_f<F, Es>(args...), ...);
   }
 
   template<class F, class... Args>
@@ -89,7 +110,7 @@ template<class... Ts>
 struct TypeDo {
   template<template<class> class F, class... Args>
   static constexpr void Do([[maybe_unused]] Args&&... args) {
-    (F<Ts>()(args...), ...);
+    (invoke_f<F, Ts>(args...), ...);
   }
 
   template<class F, class... Args>
@@ -108,14 +129,7 @@ template<template<class U, U...> class TList, class T, T... Es>
 struct ForImpl<TList<T, Es...>> : ValueDo<Es...> {};
 
 template<auto from>
-constexpr auto step_one = [] {
-  using E = decltype(from);
-  if constexpr (std::is_enum_v<E>) {
-    return Step<std::underlying_type_t<E>>{1};
-  } else {
-    return from;
-  }
-}();
+constexpr auto step_one = Step<std::underlying_type_t<decltype(from)>>{1};
 
 template<bool Fast, bool Use0, class T, T from, T to, T step>
 struct PickSeq;
@@ -196,6 +210,11 @@ struct ForEachImpl<TList<Es...>> : ValueDo<Es...> {};
 template<template<class...> class TList, class... Ts>
 struct ForEachImpl<TList<Ts...>> : TypeDo<Ts...> {};
 } // namespace detail
+
+namespace fast {
+template<class TList>
+struct ForEach : detail::ForEachImpl<TList> {};
+} // namespace fast
 
 template<class TList>
 struct ForEach : detail::ForEachImpl<std::remove_cv_t<TList>> {};

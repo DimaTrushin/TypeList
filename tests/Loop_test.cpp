@@ -6,11 +6,16 @@
 
 using ext::Loop::For;
 using ext::Loop::ForEach;
+using ext::Loop::From;
 using ext::Loop::FromCh;
 using ext::Loop::FromI;
 using ext::Loop::FromSz;
 using ext::Loop::FromUI;
+using ext::Loop::StepCh;
 using ext::Loop::StepI;
+using ext::Loop::StepSz;
+using ext::Loop::StepUI;
+using ext::Loop::To;
 using ext::Loop::ToCh;
 using ext::Loop::ToI;
 using ext::Loop::ToSz;
@@ -41,6 +46,33 @@ struct AddSizeof {
   }
 };
 
+template<auto E>
+struct StaticAddE {
+  StaticAddE() = delete;
+  static constexpr void operator()(int& s) {
+    s += static_cast<int>(E);
+  }
+};
+
+template<class T>
+struct StaticAddSizeof {
+  StaticAddSizeof() = delete;
+  static constexpr void operator()(int& s) {
+    s += static_cast<int>(sizeof(T));
+  }
+};
+
+struct Acc {
+  int* p;
+  constexpr void operator()(int i) const {
+    *p += i;
+  }
+};
+
+constexpr void add_i(int i, int& s) {
+  s += i;
+}
+
 constexpr int sum_for() {
   int s = 0;
   For<FromI{0}, ToI{4}>::Do([&](int i) { s += i; });
@@ -53,9 +85,27 @@ constexpr int sum_for_tmpl() {
   return s;
 }
 
+constexpr int sum_for_static_tmpl() {
+  int s = 0;
+  For<FromI{1}, ToI{4}>::Do<StaticAddE>(s);
+  return s;
+}
+
 constexpr int sum_for_typepos() {
   int s = 0;
   For<FromI{1}, ToI{4}>::Do([&]<auto i>() { s += static_cast<int>(i); });
+  return s;
+}
+
+constexpr int sum_for_fn() {
+  int s = 0;
+  For<FromI{0}, ToI{4}>::Do(add_i, s);
+  return s;
+}
+
+constexpr int sum_for_step2() {
+  int s = 0;
+  For<FromI{0}, ToI{6}, StepI{2}>::Do([&](int i) { s += i; });
   return s;
 }
 
@@ -84,24 +134,78 @@ constexpr int sum_tl_obj() {
   return s;
 }
 
+static_assert(sum_for() == 6);
+static_assert(sum_for_tmpl() == 6);
+static_assert(sum_for_static_tmpl() == 6);
+static_assert(sum_for_typepos() == 6);
+static_assert(sum_for_fn() == 6);
+static_assert(sum_for_step2() == 6);
+static_assert(sum_el() == 6);
+static_assert(sum_al() == 6);
+
 } // namespace
 
 TEST(LoopFor, ClassTemplateAndObject) {
   EXPECT_EQ(sum_for(), 6);
   EXPECT_EQ(sum_for_tmpl(), 6);
+  EXPECT_EQ(sum_for_static_tmpl(), 6);
   EXPECT_EQ(sum_for_typepos(), 6);
+  EXPECT_EQ(sum_for_fn(), 6);
 
   int s = 0;
+  Acc acc{&s};
+  For<FromI{1}, ToI{4}>::Do(acc);
+  EXPECT_EQ(s, 6);
+
+  s = 0;
   ext::Loop::fast::For<FromI{0}, ToI{4}>::Do([&](int i) { s += i; });
+  EXPECT_EQ(s, 6);
+
+  s = 0;
+  ext::Loop::fast::For<FromI{1}, ToI{4}>::Do([&](int i) { s += i; });
   EXPECT_EQ(s, 6);
 
   s = 0;
   For<FromI{5}, ToI{1}, StepI{-1}>::Do([&](int i) { s += i; });
   EXPECT_EQ(s, 14);
 
+  int order[4] = {};
+  int k = 0;
+  For<FromI{5}, ToI{1}, StepI{-1}>::Do([&](int i) { order[k++] = i; });
+  EXPECT_EQ(k, 4);
+  EXPECT_EQ(order[0], 5);
+  EXPECT_EQ(order[1], 4);
+  EXPECT_EQ(order[2], 3);
+  EXPECT_EQ(order[3], 2);
+
   s = 0;
   For<FromI{3}, ToI{3}>::Do([&](int i) { s += i; });
   EXPECT_EQ(s, 0);
+
+  s = 0;
+  For<FromI{0}, ToI{0}>::Do([&](int i) { s += i; });
+  EXPECT_EQ(s, 0);
+}
+
+TEST(LoopFor, StepAndMakeList0) {
+  EXPECT_EQ(sum_for_step2(), 6);
+
+  int s = 0;
+  For<FromI{0}, ToI{4}, StepI{1}>::Do([&](int i) { s += i; });
+  EXPECT_EQ(s, 6);
+
+  s = 0;
+  ext::Loop::fast::For<FromI{0}, ToI{6}, StepI{2}>::Do([&](int i) { s += i; });
+  EXPECT_EQ(s, 6);
+
+  int order[4] = {};
+  int k = 0;
+  For<FromI{0}, ToI{4}>::Do([&](int i) { order[k++] = i; });
+  EXPECT_EQ(k, 4);
+  EXPECT_EQ(order[0], 0);
+  EXPECT_EQ(order[1], 1);
+  EXPECT_EQ(order[2], 2);
+  EXPECT_EQ(order[3], 3);
 }
 
 TEST(LoopFor, OtherIndexTypes) {
@@ -119,11 +223,35 @@ TEST(LoopFor, OtherIndexTypes) {
   EXPECT_EQ(s, 6);
 
   s = 0;
+  For<FromSz{0}, ToSz{6}, StepSz{2}>::Do(
+      [&](auto i) { s += static_cast<int>(i); });
+  EXPECT_EQ(s, 6);
+
+  s = 0;
   For<FromCh{0}, ToCh{3}>::Do([&](auto c) { s += static_cast<int>(c); });
   EXPECT_EQ(s, 3);
 
   s = 0;
+  For<FromCh{'a'}, ToCh{'d'}>::Do([&](auto c) { s += static_cast<int>(c); });
+  EXPECT_EQ(s, static_cast<int>('a' + 'b' + 'c'));
+
+  s = 0;
+  For<FromCh{'a'}, ToCh{'e'}, StepCh{2}>::Do(
+      [&](auto c) { s += static_cast<int>(c); });
+  EXPECT_EQ(s, static_cast<int>('a' + 'c'));
+
+  s = 0;
   For<FromUI{0}, ToUI{4}>::Do([&](auto i) { s += static_cast<int>(i); });
+  EXPECT_EQ(s, 6);
+
+  s = 0;
+  For<FromUI{0}, ToUI{6}, StepUI{2}>::Do(
+      [&](auto i) { s += static_cast<int>(i); });
+  EXPECT_EQ(s, 6);
+
+  s = 0;
+  For<From<long>{0}, To<long>{4}>::Do(
+      [&](auto i) { s += static_cast<int>(i); });
   EXPECT_EQ(s, 6);
 }
 
@@ -156,6 +284,10 @@ TEST(LoopForEach, ValueListsShareAutoFunctor) {
   EXPECT_EQ(s, static_cast<int>('a' + 'b' + 'c'));
 
   s = 0;
+  ForEach<EVec<int, 1, 2, 3>>::Do<StaticAddE>(s);
+  EXPECT_EQ(s, 6);
+
+  s = 0;
   ForEach<EVec<int, 2, 4>>::Do([&]<auto e>() { s += static_cast<int>(e); });
   EXPECT_EQ(s, 6);
 
@@ -171,6 +303,23 @@ TEST(LoopForEach, ValueListsShareAutoFunctor) {
   s = 0;
   ForEach<const EVec<int, 1, 2>>::Do([&](int e) { s += e; });
   EXPECT_EQ(s, 3);
+
+  s = 0;
+  ForEach<const AVec<1, 2>>::Do([&](auto e) { s += static_cast<int>(e); });
+  EXPECT_EQ(s, 3);
+
+  s = 0;
+  ext::Loop::fast::ForEach<EVec<int, 1, 2, 3>>::Do([&](int e) { s += e; });
+  EXPECT_EQ(s, 6);
+
+  s = 0;
+  ForEach<ext::EL::List<int, 1, 2, 3>>::Do([&](int e) { s += e; });
+  EXPECT_EQ(s, 6);
+
+  s = 0;
+  ForEach<ext::AL::List<1, 2, 3>>::Do(
+      [&](auto e) { s += static_cast<int>(e); });
+  EXPECT_EQ(s, 6);
 }
 
 TEST(LoopForEach, TypeList) {
@@ -183,4 +332,44 @@ TEST(LoopForEach, TypeList) {
   ForEach<Vec<>>::Do<AddSizeof>(s);
   ForEach<Vec<>>::Do([&]<class T>() { s += static_cast<int>(sizeof(T)); });
   EXPECT_EQ(s, 0);
+
+  s = 0;
+  ForEach<const Vec<char, int>>::Do<AddSizeof>(s);
+  EXPECT_EQ(s, static_cast<int>(sizeof(char) + sizeof(int)));
+
+  s = 0;
+  ForEach<ext::TL::List<char, int>>::Do<AddSizeof>(s);
+  EXPECT_EQ(s, static_cast<int>(sizeof(char) + sizeof(int)));
+
+  s = 0;
+  ForEach<Vec<char, int>>::Do<StaticAddSizeof>(s);
+  EXPECT_EQ(s, static_cast<int>(sizeof(char) + sizeof(int)));
+
+  s = 0;
+  ext::Loop::fast::ForEach<Vec<int, short>>::Do<AddSizeof>(s);
+  EXPECT_EQ(s, static_cast<int>(sizeof(int) + sizeof(short)));
+}
+
+TEST(LoopForEach, ExtraArgsAreNotMoved) {
+  int n = 0;
+  ForEach<EVec<int, 1, 2, 3>>::Do(
+      [&](int, std::string s) { n += static_cast<int>(s.size()); },
+      std::string("hi"));
+  EXPECT_EQ(n, 6);
+
+  n = 0;
+  ForEach<AVec<1, 2>>::Do(
+      [&](auto, std::string s) { n += static_cast<int>(s.size()); },
+      std::string("hi"));
+  EXPECT_EQ(n, 4);
+
+  std::string label = "ab";
+  n = 0;
+  ForEach<Vec<int, char>>::Do(
+      [&]<class T>(std::string& s) {
+        s.push_back('x');
+        n += static_cast<int>(s.size() + sizeof(T));
+      },
+      label);
+  EXPECT_EQ(label, "abxx");
 }
