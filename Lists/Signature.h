@@ -94,40 +94,51 @@ struct SigOfImpl<R(Args...) noexcept, void> {
   using type = TL::List<R, Args...>;
 };
 
-template<class R, class... Args>
-struct SigOfImpl<R (*)(Args...), void> {
-  using type = TL::List<R, Args...>;
-};
+template<class F>
+struct SigOfImpl<F*, void> : SigOfImpl<F, void> {};
 
-template<class R, class... Args>
-struct SigOfImpl<R (*)(Args...) noexcept, void> {
-  using type = TL::List<R, Args...>;
-};
+template<class M>
+struct MemPtrToFn {};
 
-template<class T, class R, class... Args>
-struct SigOfImpl<R (T::*)(Args...), void> {
-  using type = TL::List<R, Args...>;
-};
+#define SIGOF_MEM(qual)                                                        \
+  template<class R, class T, class... Args>                                    \
+  struct MemPtrToFn<R (T::*)(Args...) qual> {                                  \
+    using type = R(Args...);                                                   \
+  }
 
-template<class T, class R, class... Args>
-struct SigOfImpl<R (T::*)(Args...) noexcept, void> {
-  using type = TL::List<R, Args...>;
-};
+SIGOF_MEM();
+SIGOF_MEM(noexcept);
+SIGOF_MEM(const);
+SIGOF_MEM(const noexcept);
+SIGOF_MEM(volatile);
+SIGOF_MEM(volatile noexcept);
+SIGOF_MEM(const volatile);
+SIGOF_MEM(const volatile noexcept);
+SIGOF_MEM(&);
+SIGOF_MEM(& noexcept);
+SIGOF_MEM(const &);
+SIGOF_MEM(const & noexcept);
+SIGOF_MEM(volatile &);
+SIGOF_MEM(volatile & noexcept);
+SIGOF_MEM(const volatile &);
+SIGOF_MEM(const volatile & noexcept);
+SIGOF_MEM(&&);
+SIGOF_MEM(&& noexcept);
+SIGOF_MEM(const &&);
+SIGOF_MEM(const && noexcept);
+SIGOF_MEM(volatile &&);
+SIGOF_MEM(volatile && noexcept);
+SIGOF_MEM(const volatile &&);
+SIGOF_MEM(const volatile && noexcept);
+#undef SIGOF_MEM
 
-template<class T, class R, class... Args>
-struct SigOfImpl<R (T::*)(Args...) const, void> {
-  using type = TL::List<R, Args...>;
-};
-
-template<class T, class R, class... Args>
-struct SigOfImpl<R (T::*)(Args...) const noexcept, void> {
-  using type = TL::List<R, Args...>;
-};
+template<class M>
+struct SigOfImpl<M, ForgetT<typename MemPtrToFn<M>::type>>
+    : SigOfImpl<typename MemPtrToFn<M>::type, void> {};
 
 template<class F>
-struct SigOfImpl<F, ForgetT<decltype(&F::operator())>> {
-  using type = typename SigOfImpl<decltype(&F::operator())>::type;
-};
+struct SigOfImpl<F, ForgetT<decltype(&F::operator())>>
+    : SigOfImpl<decltype(&F::operator()), void> {};
 
 template<class F>
 using Clear = std::remove_cvref_t<F>;

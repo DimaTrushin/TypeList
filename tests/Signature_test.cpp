@@ -203,3 +203,70 @@ TEST(Signature, SigArgumentMustBeFunctionType) {
   EXPECT_FALSE(std::is_function_v<int>);
   EXPECT_FALSE(std::is_function_v<void (*)()>);
 }
+
+using ext::Fun::ArgsOf;
+using ext::Fun::ArgsOfF;
+using ext::Fun::ReturnOf;
+using ext::Fun::ReturnOfF;
+using ext::Fun::SigOf;
+using ext::Fun::SigOfF;
+using ext::Fun::SigOf_u;
+using ext::TL::List;
+using ext::Values::Type_t;
+
+void sigof_free(int, char) {}
+void sigof_free_ne(int) noexcept {}
+
+struct SigOfMem {
+  int g(char) const { return 0; }
+  void h() && {}
+  void k(int) const volatile && noexcept {}
+};
+
+struct SigOfCall {
+  double operator()(char) const { return 0; }
+};
+
+TEST(Signature, SigOfFunctionAndPointer) {
+  static_assert(std::is_same_v<SigOf<void(int, char)>, List<void, int, char>>);
+  static_assert(std::is_same_v<SigOf<void (*)(int, char)>, List<void, int, char>>);
+  static_assert(std::is_same_v<SigOf<void (&)(int, char)>, List<void, int, char>>);
+  static_assert(
+      std::is_same_v<SigOf<void (*const)(int, char)>, List<void, int, char>>);
+  static_assert(
+      std::is_same_v<SigOf<void(int) noexcept>, List<void, int>>);
+  static_assert(
+      std::is_same_v<SigOf<void (*)(int) noexcept>, List<void, int>>);
+  static_assert(std::is_same_v<SigOfF<sigof_free>, List<void, int, char>>);
+  static_assert(std::is_same_v<SigOfF<sigof_free_ne>, List<void, int>>);
+  static_assert(
+      std::is_same_v<SigOf_u<Type_t<void(int)>>, List<void, int>>);
+  EXPECT_TRUE((std::is_same_v<SigOf<void(int, char)>, List<void, int, char>>));
+}
+
+TEST(Signature, SigOfMemberDropsThisAndQualifiers) {
+  static_assert(std::is_same_v<SigOf<decltype(&SigOfMem::g)>, List<int, char>>);
+  static_assert(std::is_same_v<SigOf<decltype(&SigOfMem::h)>, List<void>>);
+  static_assert(std::is_same_v<SigOf<decltype(&SigOfMem::k)>, List<void, int>>);
+  EXPECT_TRUE(
+      (std::is_same_v<SigOf<decltype(&SigOfMem::g)>, List<int, char>>));
+}
+
+TEST(Signature, SigOfUniqueCallOperator) {
+  static_assert(std::is_same_v<SigOf<SigOfCall>, List<double, char>>);
+  auto lam = [](int) { return 'a'; };
+  static_assert(std::is_same_v<SigOf<decltype(lam)>, List<char, int>>);
+  EXPECT_TRUE((std::is_same_v<SigOf<SigOfCall>, List<double, char>>));
+}
+
+TEST(Signature, ReturnOfAndArgsOf) {
+  static_assert(std::is_same_v<ReturnOf<void(int, char)>, void>);
+  static_assert(std::is_same_v<ArgsOf<void(int, char)>, List<int, char>>);
+  static_assert(std::is_same_v<ReturnOf<decltype(&SigOfMem::g)>, int>);
+  static_assert(std::is_same_v<ArgsOf<decltype(&SigOfMem::g)>, List<char>>);
+  static_assert(std::is_same_v<ArgsOf<void()>, List<>>);
+  static_assert(std::is_same_v<ReturnOfF<sigof_free>, void>);
+  static_assert(std::is_same_v<ArgsOfF<sigof_free>, List<int, char>>);
+  EXPECT_TRUE((std::is_same_v<ReturnOf<SigOfCall>, double>));
+  EXPECT_TRUE((std::is_same_v<ArgsOf<SigOfCall>, List<char>>));
+}
