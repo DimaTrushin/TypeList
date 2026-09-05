@@ -20,6 +20,7 @@ add_executable(typelist_tests
     AListBasic_test.cpp
     Lists_test.cpp
     Loop_test.cpp
+    Tuple_test.cpp
 )
 
 target_include_directories(typelist_tests PRIVATE

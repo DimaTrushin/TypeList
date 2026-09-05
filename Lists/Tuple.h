@@ -2,6 +2,8 @@
 
 #include "Lists.h"
 
+#include <tuple>
+#include <type_traits>
 #include <utility>
 
 namespace ext {
@@ -31,9 +33,11 @@ template<template<class U, U...> class List, int... inds, class... Ts>
 struct TupleImpl<List<int, inds...>, Ts...> : Node<inds, Ts>... {
   constexpr TupleImpl() = default;
 
-  template<class... Args,
-           class = std::enable_if_t<(sizeof...(Args) == sizeof...(Ts))>>
-  constexpr TupleImpl(Args&&... args)
+  template<class... Args>
+    requires(sizeof...(Args) == sizeof...(Ts)) &&
+            (std::is_constructible_v<Ts, Args &&> && ...)
+  explicit constexpr TupleImpl(Args&&... args) noexcept(
+      (std::is_nothrow_constructible_v<Ts, Args&&> && ...))
       : Node<inds, Ts>{std::forward<Args>(args)}... {
   }
 };
@@ -56,7 +60,9 @@ struct Tuple
 
 template<class... Ts>
 constexpr Tuple<std::unwrap_ref_decay_t<Ts>...>
-MakeTuple(Ts&&... args) noexcept {
+MakeTuple(Ts&&... args) noexcept(
+    std::is_nothrow_constructible_v<Tuple<std::unwrap_ref_decay_t<Ts>...>,
+                                    Ts&&...>) {
   return Tuple<std::unwrap_ref_decay_t<Ts>...>(std::forward<Ts>(args)...);
 }
 //--------------------------------------------------------------------------------
@@ -87,11 +93,6 @@ constexpr bool isTuple_u = isTuple_w<WT>::value;
 //--------------------------------------------------------------------------------
 
 namespace detail {
-template<int ind, class T>
-consteval T Type_At_Impl(detail::Node<ind, T> t) noexcept {
-  return t.data;
-}
-
 template<class T, int ind>
 struct TypeAtCheck_t {
   using IsTuple = isTuple_t<T>;
@@ -120,12 +121,12 @@ struct TypeAtImpl {
 
 template<class T, int ind>
 struct TypeAtImpl<T, ind, true> {
-  using type = decltype(Type_At_Impl<ind>(std::declval<T>()));
+  using type = TL::fast::At<T, ind>;
 };
 } // namespace detail
 
 template<class T, int ind>
-struct TypeAt_t : detail::TypeAtImpl<T, ind> {};
+struct TypeAt_t : detail::TypeAtImpl<std::remove_cv_t<T>, ind> {};
 
 template<class T, int ind>
 using TypeAt = typename TypeAt_t<T, ind>::type;
@@ -141,12 +142,12 @@ using TypeAt_u = typename TypeAt_w<WT, Wind>::type;
 
 template<class T>
 constexpr T&& Forward(std::remove_reference_t<T>& t) noexcept {
-  return static_cast<T&&>(t);
+  return std::forward<T>(t);
 }
 
 template<class T>
 constexpr T&& Forward(std::remove_reference_t<T>&& t) noexcept {
-  return static_cast<T&&>(t);
+  return std::forward<T>(t);
 }
 
 template<class... Args>
@@ -260,6 +261,26 @@ constexpr const T&& Get(const Tuple<Ts...>&& t) noexcept {
                 "The type T MUST be in the tuple!");
   return detail::Get_Impl<T>(std::move(t));
 }
+
+template<std::size_t ind, class... Ts>
+constexpr decltype(auto) get(Tuple<Ts...>& t) noexcept {
+  return Get<static_cast<int>(ind)>(t);
+}
+
+template<std::size_t ind, class... Ts>
+constexpr decltype(auto) get(const Tuple<Ts...>& t) noexcept {
+  return Get<static_cast<int>(ind)>(t);
+}
+
+template<std::size_t ind, class... Ts>
+constexpr decltype(auto) get(Tuple<Ts...>&& t) noexcept {
+  return Get<static_cast<int>(ind)>(std::move(t));
+}
+
+template<std::size_t ind, class... Ts>
+constexpr decltype(auto) get(const Tuple<Ts...>&& t) noexcept {
+  return Get<static_cast<int>(ind)>(std::move(t));
+}
 //--------------------------------------------------------------------------------
 // Apply
 //--------------------------------------------------------------------------------
@@ -275,7 +296,8 @@ template<template<auto> class F, template<class...> class Tuple, auto t,
          int... es>
 struct ApplyByIndicesImpl<F, EL::List<int, es...>, Tuple, t> {
   static constexpr auto value =
-      Tuple<decltype(F<Get<es>(t)>::value)...>(F<Get<es>(t)>::value...);
+      Tuple<std::remove_cv_t<decltype(F<Get<es>(t)>::value)>...>(
+          F<Get<es>(t)>::value...);
   using value_type = std::remove_cv_t<decltype(value)>;
 };
 
@@ -362,3 +384,13 @@ constexpr auto Filter =
     detail::FilterImpl<F, std::remove_cv_t<decltype(t)>, t>::value;
 } // namespace Values
 } // namespace ext
+
+template<class... Ts>
+struct std::tuple_size<ext::Values::Tuple<Ts...>>
+    : std::integral_constant<std::size_t, sizeof...(Ts)> {};
+
+template<std::size_t I, class... Ts>
+struct std::tuple_element<I, ext::Values::Tuple<Ts...>> {
+  using type =
+      ext::Values::TypeAt<ext::Values::Tuple<Ts...>, static_cast<int>(I)>;
+};
