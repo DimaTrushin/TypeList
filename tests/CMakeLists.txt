@@ -23,6 +23,7 @@ add_executable(typelist_tests
     Tuple_test.cpp
     StringLiteral_test.cpp
     TypeName_test.cpp
+    Signature_test.cpp
 )
 
 target_include_directories(typelist_tests PRIVATE

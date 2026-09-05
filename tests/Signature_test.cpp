@@ -1,0 +1,205 @@
+#include "Lists/Signature.h"
+
+#include <gtest/gtest.h>
+#include <type_traits>
+
+using ext::Fun::sig;
+
+namespace {
+
+struct A {
+  void f() const {}
+  void f(int) {}
+};
+
+struct B {
+  void f() {}
+  void f(int) {}
+};
+
+struct C {
+  void f() const {}
+  void f() {}
+  void f(int) {}
+};
+
+void overload(int) {}
+void overload(double) {}
+
+void free_this(A*, int) {}
+void free_this(const A*, int) {}
+
+template<class T>
+constexpr auto mem_f() {
+  return sig<void()>(&T::f);
+}
+
+template<class T, class Signature, class = void>
+struct CanSigF : std::false_type {};
+
+template<class T, class Signature>
+struct CanSigF<T, Signature, std::void_t<decltype(sig<Signature>(&T::f))>>
+    : std::true_type {};
+
+struct NoexceptA {
+  void f() const noexcept {}
+  void f(int) noexcept {}
+};
+
+struct NoexceptB {
+  void f() noexcept {}
+  void f(int) noexcept {}
+};
+
+struct NoexceptC {
+  void f() const noexcept {}
+  void f() noexcept {}
+  void f(int) noexcept {}
+};
+
+struct PtrA {
+  void f(int*) const {}
+  void f(int) {}
+};
+
+struct PtrB {
+  void f(int*) {}
+  void f(int) {}
+};
+
+struct PtrC {
+  void f(int*) const {}
+  void f(int*) {}
+  void f(int) {}
+};
+
+struct RetA {
+  int f() const { return 1; }
+  int f(int) { return 0; }
+};
+
+struct RetB {
+  int f() { return 1; }
+  int f(int) { return 0; }
+};
+
+struct RetC {
+  int f() const { return 1; }
+  int f() { return 2; }
+  int f(int) { return 0; }
+};
+
+} // namespace
+
+TEST(Signature, SigPrefersNonConstThenConstMember) {
+  static_assert(std::is_same_v<decltype(sig<void()>(&A::f)), void (A::*)() const>);
+  static_assert(std::is_same_v<decltype(sig<void()>(&B::f)), void (B::*)()>);
+  static_assert(std::is_same_v<decltype(sig<void()>(&C::f)), void (C::*)()>);
+
+  EXPECT_TRUE((std::is_same_v<decltype(sig<void()>(&A::f)), void (A::*)() const>));
+  EXPECT_TRUE((std::is_same_v<decltype(sig<void()>(&B::f)), void (B::*)()>));
+  EXPECT_TRUE((std::is_same_v<decltype(sig<void()>(&C::f)), void (C::*)()>));
+}
+
+TEST(Signature, SigExactConstMember) {
+  static_assert(
+      std::is_same_v<decltype(sig<void() const>(&A::f)), void (A::*)() const>);
+  static_assert(
+      std::is_same_v<decltype(sig<void() const>(&C::f)), void (C::*)() const>);
+  EXPECT_TRUE(
+      (std::is_same_v<decltype(sig<void() const>(&A::f)), void (A::*)() const>));
+}
+
+TEST(Signature, SigWorksInClassTemplate) {
+  static_assert(std::is_same_v<decltype(mem_f<A>()), void (A::*)() const>);
+  static_assert(std::is_same_v<decltype(mem_f<B>()), void (B::*)()>);
+  EXPECT_TRUE((std::is_same_v<decltype(mem_f<A>()), void (A::*)() const>));
+  EXPECT_TRUE((std::is_same_v<decltype(mem_f<B>()), void (B::*)()>));
+}
+
+TEST(Signature, SigFreeFunctionOverload) {
+  static_assert(std::is_same_v<decltype(sig<void(int)>(&overload)), void (*)(int)>);
+  static_assert(
+      std::is_same_v<decltype(sig<void(double)>(&overload)), void (*)(double)>);
+  EXPECT_TRUE(
+      (std::is_same_v<decltype(sig<void(int)>(&overload)), void (*)(int)>));
+}
+
+TEST(Signature, SigSelectsFreeFunctionByFirstArg) {
+  static_assert(
+      std::is_same_v<decltype(sig<void(A*, int)>(&free_this)), void (*)(A*, int)>);
+  static_assert(std::is_same_v<decltype(sig<void(const A*, int)>(&free_this)),
+                               void (*)(const A*, int)>);
+  EXPECT_TRUE((std::is_same_v<decltype(sig<void(A*, int)>(&free_this)),
+                              void (*)(A*, int)>));
+}
+
+TEST(Signature, SigNoexceptPrefersNonConstThenConstMember) {
+  static_assert(std::is_same_v<decltype(sig<void() noexcept>(&NoexceptA::f)),
+                               void (NoexceptA::*)() const noexcept>);
+  static_assert(std::is_same_v<decltype(sig<void() noexcept>(&NoexceptB::f)),
+                               void (NoexceptB::*)() noexcept>);
+  static_assert(std::is_same_v<decltype(sig<void() noexcept>(&NoexceptC::f)),
+                               void (NoexceptC::*)() noexcept>);
+  EXPECT_TRUE((std::is_same_v<decltype(sig<void() noexcept>(&NoexceptA::f)),
+                              void (NoexceptA::*)() const noexcept>));
+  EXPECT_TRUE((std::is_same_v<decltype(sig<void() noexcept>(&NoexceptB::f)),
+                              void (NoexceptB::*)() noexcept>));
+}
+
+TEST(Signature, SigNoexceptExactConstMember) {
+  static_assert(
+      std::is_same_v<decltype(sig<void() const noexcept>(&NoexceptA::f)),
+                     void (NoexceptA::*)() const noexcept>);
+  static_assert(
+      std::is_same_v<decltype(sig<void() const noexcept>(&NoexceptC::f)),
+                     void (NoexceptC::*)() const noexcept>);
+  EXPECT_TRUE(
+      (std::is_same_v<decltype(sig<void() const noexcept>(&NoexceptA::f)),
+                      void (NoexceptA::*)() const noexcept>));
+}
+
+TEST(Signature, SigMemberWithArguments) {
+  static_assert(std::is_same_v<decltype(sig<void(int*)>(&PtrA::f)),
+                               void (PtrA::*)(int*) const>);
+  static_assert(
+      std::is_same_v<decltype(sig<void(int*)>(&PtrB::f)), void (PtrB::*)(int*)>);
+  static_assert(
+      std::is_same_v<decltype(sig<void(int*)>(&PtrC::f)), void (PtrC::*)(int*)>);
+  static_assert(std::is_same_v<decltype(sig<void(int*) const>(&PtrC::f)),
+                               void (PtrC::*)(int*) const>);
+  EXPECT_TRUE((std::is_same_v<decltype(sig<void(int*)>(&PtrA::f)),
+                              void (PtrA::*)(int*) const>));
+  EXPECT_TRUE(
+      (std::is_same_v<decltype(sig<void(int*)>(&PtrB::f)), void (PtrB::*)(int*)>));
+}
+
+TEST(Signature, SigNonVoidReturn) {
+  static_assert(
+      std::is_same_v<decltype(sig<int()>(&RetA::f)), int (RetA::*)() const>);
+  static_assert(std::is_same_v<decltype(sig<int()>(&RetB::f)), int (RetB::*)()>);
+  static_assert(std::is_same_v<decltype(sig<int()>(&RetC::f)), int (RetC::*)()>);
+  static_assert(
+      std::is_same_v<decltype(sig<int() const>(&RetC::f)), int (RetC::*)() const>);
+  EXPECT_TRUE(
+      (std::is_same_v<decltype(sig<int()>(&RetA::f)), int (RetA::*)() const>));
+  EXPECT_TRUE((std::is_same_v<decltype(sig<int()>(&RetB::f)), int (RetB::*)()>));
+}
+
+TEST(Signature, SigConstDoesNotMatchNonConstOnly) {
+  EXPECT_TRUE((CanSigF<A, void()>::value));
+  EXPECT_TRUE((CanSigF<A, void() const>::value));
+  EXPECT_TRUE((CanSigF<B, void()>::value));
+  EXPECT_FALSE((CanSigF<B, void() const>::value));
+  EXPECT_TRUE((CanSigF<C, void() const>::value));
+  EXPECT_FALSE((CanSigF<A, void(double)>::value));
+  EXPECT_FALSE((CanSigF<NoexceptB, void() const noexcept>::value));
+}
+
+TEST(Signature, SigArgumentMustBeFunctionType) {
+  EXPECT_TRUE(std::is_function_v<void()>);
+  EXPECT_TRUE(std::is_function_v<void() const>);
+  EXPECT_TRUE(std::is_function_v<void() noexcept>);
+  EXPECT_FALSE(std::is_function_v<int>);
+  EXPECT_FALSE(std::is_function_v<void (*)()>);
+}

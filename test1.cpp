@@ -911,7 +911,7 @@ struct D {
 };
 
 using TList1 = TL::List<int, EL::List<int, 1, 2>, double, AL::List<1, 'c'>,
-                        List<char, int>, std::vector<int>,
+                        TL::List<char, int>, std::vector<int>,
                         TL::List<int, EL::List<int, 1, 2>>>;
 
 template<class T = void>
@@ -970,27 +970,12 @@ struct D {
   }
 };
 
-void f(const A*, int*) {
-  std::cout << "f(const A*)\n";
-}
-void f(B*, int*) {
-  std::cout << "f(B*)\n";
-}
-void f(const C*, int*) {
-  std::cout << "f(const C*)\n";
-}
-void f(C*, int*) {
-  std::cout << "f(C*)\n";
-}
-
 using Fun::sig;
 
 using AList1 = AL::List<&A::f, &B::f, sig<void(int*)>(&C::f),
                         sig<void(int*) const>(&C::f)>;
 using AList2 = AL::List<sig<void(int*)>(&A::f), sig<void(int*)>(&B::f),
                         sig<void(int*)>(&C::f), sig<void(int*) const>(&C::f)>;
-using AList3 = AL::List<sig<void(A*, int*)>(&f), sig<void(B*, int*)>(&f),
-                        sig<void(C*, int*)>(&f), sig<void(const C*, int*)>(&f)>;
 
 struct FG {
   template<class B>
@@ -1011,12 +996,6 @@ struct FG {
 };
 
 void test() {
-  int x = 1;
-  A a;
-  B b;
-  C c;
-  AL::At<AList3, 2>(&c, &x);
-
   D d;
   const AnyPtr<FG> w3 = &d;
   std::cout << "w3->g()\n";

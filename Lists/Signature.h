@@ -1,6 +1,9 @@
 #pragma once
+
 #include "Logic.h"
 #include "TListBasic.h"
+
+#include <type_traits>
 
 namespace ext {
 namespace Fun {
@@ -20,162 +23,52 @@ using Values::ForgetT;
 //--------------------------------------------------------------------------------
 
 namespace detail {
-template<class signature>
+template<class S>
+struct add_fn_const {
+  using type = S;
+};
+
+template<class R, class... Args>
+struct add_fn_const<R(Args...)> {
+  using type = R(Args...) const;
+};
+
+template<class R, class... Args>
+struct add_fn_const<R(Args...) noexcept> {
+  using type = R(Args...) const noexcept;
+};
+
+template<class S>
+using add_fn_const_t = typename add_fn_const<S>::type;
+
+template<class Signature>
 struct Sig {
-  static_assert(False<signature>,
-                "The template argument of sig MUST be a correct signature of "
-                "the form R(Args...) or R(Args...) const!");
-};
+  static_assert(std::is_function_v<Signature>,
+                "The template argument of sig MUST be a function type "
+                "of the form R(Args...) or R(Args...) const!");
 
-template<class R, class... Args>
-struct Sig<R(Args...) const> {
-  using signature = R(Args...);
-  using consnt_signature = R(Args...) const;
-
-  template<class T>
-  constexpr consnt_signature T::*
-  operator()(consnt_signature T::* f) const noexcept {
-    return static_cast<consnt_signature T::*>(f);
-  }
-  constexpr signature* operator()(signature* f) const noexcept {
-    return static_cast<signature*>(f);
-  }
-};
-
-template<class R, class... Args>
-struct Sig<R(Args...)> {
-  using signature = R(Args...);
-  using const_signature = R(Args...) const;
-
-  template<class T>
-  constexpr const_signature T::* operator()(const_signature T::* f) const
-      volatile noexcept {
-    return static_cast<const_signature T::*>(f);
+  template<class S = Signature>
+    requires std::is_same_v<std::add_pointer_t<S>, S*>
+  constexpr S* operator()(S* p) const noexcept {
+    return p;
   }
 
   template<class T>
-  constexpr signature T::* operator()(signature T::* f) const noexcept {
-    return static_cast<signature T::*>(f);
-  }
-
-  constexpr signature* operator()(signature* f) const noexcept {
-    return static_cast<signature*>(f);
-  }
-};
-
-template<class R, class Arg1, class... Args>
-struct Sig<R(const Arg1*, Args...)> {
-  using const_signature = R(const Arg1*, Args...) const;
-  using free_const_signature = R(const Arg1*, Args...);
-
-  template<class T>
-  constexpr const_signature T::*
-  operator()(const_signature T::* f) const noexcept {
-    return static_cast<const_signature T::*>(f);
-  }
-
-  constexpr free_const_signature* operator()(free_const_signature* f) const
-      volatile noexcept {
-    return static_cast<free_const_signature*>(f);
-  }
-};
-
-template<class R, class Arg1, class... Args>
-struct Sig<R(Arg1*, Args...)> {
-  using signature = R(Arg1*, Args...);
-  using const_signature = R(Arg1*, Args...) const;
-
-  using free_signature = R(Arg1*, Args...);
-  using free_const_signature = R(const Arg1*, Args...);
-
-  template<class T>
-  constexpr const_signature T::* operator()(const_signature T::* f) const
-      volatile noexcept {
-    return static_cast<const_signature T::*>(f);
+  constexpr Signature T::* operator()(Signature T::* p) const noexcept {
+    return p;
   }
 
   template<class T>
-  constexpr signature T::* operator()(signature T::* f) const noexcept {
-    return static_cast<signature T::*>(f);
-  }
-
-  constexpr free_const_signature* operator()(free_const_signature* f) const
-      volatile noexcept {
-    return static_cast<free_const_signature*>(f);
-  }
-
-  constexpr free_signature* operator()(free_signature* f) const noexcept {
-    return static_cast<free_signature*>(f);
-  }
-};
-
-template<class R, class Arg1, class... Args>
-struct Sig<R(const Arg1&, Args...)> {
-  using const_signature = R(const Arg1&, Args...) const;
-  using free_const_signature = R(const Arg1&, Args...);
-
-  template<class T>
-  constexpr const_signature T::*
-  operator()(const_signature T::* f) const noexcept {
-    return static_cast<const_signature T::*>(f);
-  }
-
-  constexpr free_const_signature* operator()(free_const_signature* f) const
-      volatile noexcept {
-    return static_cast<free_const_signature*>(f);
-  }
-};
-
-template<class R, class Arg1, class... Args>
-struct Sig<R(Arg1&, Args...)> {
-  using signature = R(Arg1&, Args...);
-  using const_signature = R(Arg1&, Args...) const;
-
-  using free_signature = R(Arg1&, Args...);
-  using free_const_signature = R(const Arg1&, Args...);
-
-  template<class T>
-  constexpr const_signature T::* operator()(const_signature T::* f) const
-      volatile noexcept {
-    return static_cast<const_signature T::*>(f);
-  }
-
-  template<class T>
-  constexpr signature T::* operator()(signature T::* f) const noexcept {
-    return static_cast<signature T::*>(f);
-  }
-
-  constexpr free_const_signature* operator()(free_const_signature* f) const
-      volatile noexcept {
-    return static_cast<free_const_signature*>(f);
-  }
-
-  constexpr free_signature* operator()(free_signature* f) const noexcept {
-    return static_cast<free_signature*>(f);
-  }
-};
-
-template<class R, class Arg1, class... Args>
-struct Sig<R(Arg1&&, Args...)> {
-  using signature = R(Arg1&&, Args...);
-  using free_signature = R(Arg1&&, Args...);
-
-  template<class T>
-  constexpr signature T::* operator()(signature T::* f) const noexcept {
-    return static_cast<signature T::*>(f);
-  }
-
-  constexpr free_signature* operator()(free_signature* f) const noexcept {
-    return static_cast<free_signature*>(f);
+    requires(!std::is_const_v<Signature>)
+  constexpr add_fn_const_t<Signature> T::*
+  operator()(add_fn_const_t<Signature> T::* p) const volatile noexcept {
+    return p;
   }
 };
 } // namespace detail
 
-// TO DO
-// Add specification of the signature for callable objects
-
-template<class signature>
-constexpr detail::Sig<signature> sig = {};
+template<class Signature>
+constexpr detail::Sig<Signature> sig = {};
 //--------------------------------------------------------------------------------
 // SigOf, ReturnOf, ArgsOf
 //--------------------------------------------------------------------------------
