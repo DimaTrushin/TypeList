@@ -35,7 +35,7 @@ using Values::Type_t;
 using Values::type_t;
 
 template<class T>
-using Name = Values::MakeValue<TypeName::breaf<T>()>;
+using Name = Values::MakeValue<TypeName::brief<T>()>;
 
 template<auto x, auto y>
 struct JoinWithComma {
@@ -55,7 +55,7 @@ struct Cout {
 
   template<class T>
   Base operator<<(const Type_t<T>&) const noexcept {
-    std::cout << std::string(tab, ' ') << TypeName::breaf<T>();
+    std::cout << std::string(tab, ' ') << TypeName::brief<T>();
     return Base{};
   }
 

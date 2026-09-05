@@ -2,6 +2,7 @@
 
 #include "StringLiteral.h"
 
+#include <cstddef>
 #include <string_view>
 
 namespace ext {
@@ -335,11 +336,6 @@ constexpr auto brief() noexcept {
   static constexpr auto pretty = detail::replace_string_literals(as_type);
   static constexpr StringLiteral<pretty.size + 1> name = pretty;
   return name;
-}
-
-template<class T>
-constexpr auto breaf() noexcept {
-  return brief<T>();
 }
 } // namespace TypeName
 } // namespace ext
