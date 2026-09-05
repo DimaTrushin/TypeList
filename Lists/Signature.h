@@ -293,8 +293,7 @@ constexpr bool hasUniqueCallOperatorF_u = hasUniqueCallOperatorF_w<WF>::value;
 //--------------------------------------------------------------------------------
 
 template<class T>
-struct isNullaryCallable_t
-    : Bool_t<std::is_invocable_v<std::remove_cvref_t<T>>> {};
+struct isNullaryCallable_t : Bool_t<std::is_invocable_v<T>> {};
 
 template<class T>
 constexpr bool isNullaryCallable = isNullaryCallable_t<T>::value;

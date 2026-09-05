@@ -250,16 +250,20 @@ TEST(Signature, SigArgumentMustBeFunctionType) {
 }
 
 using ext::Fun::ArgsOf;
+using ext::Fun::ArgsOf_u;
 using ext::Fun::ArgsOfF;
 using ext::Fun::hasUniqueCallOperator;
 using ext::Fun::hasUniqueCallOperatorF;
 using ext::Fun::hasUniqueCallSignature;
+using ext::Fun::hasUniqueCallSignature_u;
 using ext::Fun::hasUniqueCallSignatureF;
 using ext::Fun::isFreeFunction;
+using ext::Fun::isFreeFunction_u;
 using ext::Fun::isFreeFunctionF;
 using ext::Fun::isNullaryCallable;
 using ext::Fun::isNullaryCallableF;
 using ext::Fun::ReturnOf;
+using ext::Fun::ReturnOf_u;
 using ext::Fun::ReturnOfF;
 using ext::Fun::SigOf;
 using ext::Fun::SigOf_u;
@@ -313,6 +317,8 @@ TEST(Signature, SigOfMemberDropsThisAndQualifiers) {
 
 TEST(Signature, SigOfUniqueCallOperator) {
   static_assert(std::is_same_v<SigOf<SigOfCall>, List<double, char>>);
+  static_assert(std::is_same_v<SigOf<const SigOfCall&>, List<double, char>>);
+  static_assert(std::is_same_v<SigOf<SigOfCall&&>, List<double, char>>);
   auto lam = [](int) { return 'a'; };
   static_assert(std::is_same_v<SigOf<decltype(lam)>, List<char, int>>);
   EXPECT_TRUE((std::is_same_v<SigOf<SigOfCall>, List<double, char>>));
@@ -326,6 +332,8 @@ TEST(Signature, ReturnOfAndArgsOf) {
   static_assert(std::is_same_v<ArgsOf<void()>, List<>>);
   static_assert(std::is_same_v<ReturnOfF<sigof_free>, void>);
   static_assert(std::is_same_v<ArgsOfF<sigof_free>, List<int, char>>);
+  static_assert(std::is_same_v<ReturnOf_u<Type_t<void(int)>>, void>);
+  static_assert(std::is_same_v<ArgsOf_u<Type_t<void(int)>>, List<int>>);
   EXPECT_TRUE((std::is_same_v<ReturnOf<SigOfCall>, double>));
   EXPECT_TRUE((std::is_same_v<ArgsOf<SigOfCall>, List<char>>));
 }
@@ -352,11 +360,19 @@ struct MemFn {
   }
 };
 
+struct LvalueNullary {
+  void operator()() & {
+  }
+};
+
+struct RvalueNullary {
+  void operator()() && {
+  }
+};
+
 void trait_free() {
 }
 void trait_free_ne() noexcept {
-}
-void trait_unary(int) {
 }
 
 TEST(Signature, IsFreeFunction) {
@@ -366,7 +382,9 @@ TEST(Signature, IsFreeFunction) {
   static_assert(isFreeFunction<void (*)()>);
   static_assert(isFreeFunction<void (*)() noexcept>);
   static_assert(isFreeFunction<void (&)()>);
+  static_assert(isFreeFunction<void (*&)()>);
   static_assert(isFreeFunction<void (*const)()>);
+  static_assert(isFreeFunction_u<Type_t<void()>>);
   static_assert(isFreeFunctionF<trait_free>);
   static_assert(isFreeFunctionF<trait_free_ne>);
   static_assert(!isFreeFunction<void() const>);
@@ -381,6 +399,7 @@ TEST(Signature, HasUniqueCallOperator) {
   static_assert(hasUniqueCallOperator<SigOfCall>);
   static_assert(hasUniqueCallOperator<NullaryCall>);
   static_assert(hasUniqueCallOperator<const UnaryCall&>);
+  static_assert(hasUniqueCallOperator<SigOfCall&&>);
   static_assert(hasUniqueCallOperatorF<[](int) {}>);
   static_assert(!hasUniqueCallOperator<OverloadedCall>);
   static_assert(!hasUniqueCallOperator<decltype([](auto) {})>);
@@ -393,6 +412,7 @@ TEST(Signature, HasUniqueCallOperator) {
 
 TEST(Signature, IsNullaryCallable) {
   static_assert(isNullaryCallable<NullaryCall>);
+  static_assert(isNullaryCallable<const NullaryCall&>);
   static_assert(isNullaryCallable<void()>);
   static_assert(isNullaryCallable<void (*)()>);
   static_assert(isNullaryCallable<OverloadedCall>);
@@ -400,9 +420,18 @@ TEST(Signature, IsNullaryCallable) {
   static_assert(!isNullaryCallable<UnaryCall>);
   static_assert(!isNullaryCallable<void(int)>);
   static_assert(!isNullaryCallable<int>);
-  static_assert(isNullaryCallable<NullaryCall> ==
-                std::is_invocable_v<NullaryCall>);
-  static_assert(isNullaryCallable<UnaryCall> == std::is_invocable_v<UnaryCall>);
+  static_assert(!isNullaryCallable<LvalueNullary>);
+  static_assert(isNullaryCallable<LvalueNullary&>);
+  static_assert(isNullaryCallable<RvalueNullary>);
+  static_assert(!isNullaryCallable<RvalueNullary&>);
+  static_assert(isNullaryCallable<LvalueNullary> ==
+                std::is_invocable_v<LvalueNullary>);
+  static_assert(isNullaryCallable<LvalueNullary&> ==
+                std::is_invocable_v<LvalueNullary&>);
+  static_assert(isNullaryCallable<RvalueNullary> ==
+                std::is_invocable_v<RvalueNullary>);
+  static_assert(isNullaryCallable<RvalueNullary&> ==
+                std::is_invocable_v<RvalueNullary&>);
   EXPECT_TRUE(isNullaryCallable<NullaryCall>);
   EXPECT_FALSE(isNullaryCallable<UnaryCall>);
 }
@@ -412,6 +441,8 @@ TEST(Signature, HasUniqueCallSignature) {
   static_assert(hasUniqueCallSignature<void (*)(int)>);
   static_assert(hasUniqueCallSignature<void (&)()>);
   static_assert(hasUniqueCallSignature<SigOfCall>);
+  static_assert(hasUniqueCallSignature<const SigOfCall&>);
+  static_assert(hasUniqueCallSignature_u<Type_t<void()>>);
   static_assert(hasUniqueCallSignatureF<trait_free>);
   static_assert(hasUniqueCallSignatureF<[](int) {}>);
   static_assert(!hasUniqueCallSignature<OverloadedCall>);
