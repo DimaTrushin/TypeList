@@ -11,9 +11,6 @@ namespace Fun {
 // Aliases
 //--------------------------------------------------------------------------------
 using Logic::False;
-using Logic::Or;
-using Logic::Or_t;
-using Logic::Or_u;
 using Logic::Or_w;
 
 using Values::Bool_t;
@@ -54,14 +51,14 @@ struct Sig {
   }
 
   template<class T>
-  constexpr Signature T::* operator()(Signature T::* p) const noexcept {
+  constexpr Signature T::*operator()(Signature T::*p) const noexcept {
     return p;
   }
 
   template<class T>
     requires(!std::is_const_v<Signature>)
   constexpr add_fn_const_t<Signature> T::*
-  operator()(add_fn_const_t<Signature> T::* p) const volatile noexcept {
+  operator()(add_fn_const_t<Signature> T::*p) const volatile noexcept {
     return p;
   }
 };
@@ -116,20 +113,20 @@ SIGOF_MEM(const volatile);
 SIGOF_MEM(const volatile noexcept);
 SIGOF_MEM(&);
 SIGOF_MEM(& noexcept);
-SIGOF_MEM(const &);
-SIGOF_MEM(const & noexcept);
-SIGOF_MEM(volatile &);
-SIGOF_MEM(volatile & noexcept);
-SIGOF_MEM(const volatile &);
-SIGOF_MEM(const volatile & noexcept);
+SIGOF_MEM(const&);
+SIGOF_MEM(const& noexcept);
+SIGOF_MEM(volatile&);
+SIGOF_MEM(volatile& noexcept);
+SIGOF_MEM(const volatile&);
+SIGOF_MEM(const volatile& noexcept);
 SIGOF_MEM(&&);
 SIGOF_MEM(&& noexcept);
-SIGOF_MEM(const &&);
-SIGOF_MEM(const && noexcept);
-SIGOF_MEM(volatile &&);
-SIGOF_MEM(volatile && noexcept);
-SIGOF_MEM(const volatile &&);
-SIGOF_MEM(const volatile && noexcept);
+SIGOF_MEM(const&&);
+SIGOF_MEM(const&& noexcept);
+SIGOF_MEM(volatile&&);
+SIGOF_MEM(volatile&& noexcept);
+SIGOF_MEM(const volatile&&);
+SIGOF_MEM(const volatile&& noexcept);
 #undef SIGOF_MEM
 
 template<class M>
@@ -216,140 +213,137 @@ struct ArgsOfF_w : ArgsOfF_t<WF::value> {};
 template<class WF>
 using ArgsOfF_u = typename ArgsOfF_w<WF>::type;
 //--------------------------------------------------------------------------------
-// isFunction
+// isFreeFunction
 //--------------------------------------------------------------------------------
 
 namespace detail {
 template<class T>
-struct isFunctionImpl : Bool_t<false> {};
+struct isFreeFunctionImpl : Bool_t<false> {};
 
 template<class R, class... Args>
-struct isFunctionImpl<R(Args...)> : Bool_t<true> {};
+struct isFreeFunctionImpl<R(Args...)> : Bool_t<true> {};
 
 template<class R, class... Args>
-struct isFunctionImpl<R(Args...) noexcept> : Bool_t<true> {};
-
-template<class R, class... Args>
-struct isFunctionImpl<R (*)(Args...)> : Bool_t<true> {};
-
-template<class R, class... Args>
-struct isFunctionImpl<R (*)(Args...) noexcept> : Bool_t<true> {};
+struct isFreeFunctionImpl<R(Args...) noexcept> : Bool_t<true> {};
 } // namespace detail
 
 template<class T>
-struct isFunction_t : detail::isFunctionImpl<std::remove_cv_t<T>> {};
+struct isFreeFunction_t : detail::isFreeFunctionImpl<
+                              std::remove_pointer_t<std::remove_cvref_t<T>>> {};
 
 template<class T>
-constexpr bool isFunction = isFunction_t<T>::value;
+constexpr bool isFreeFunction = isFreeFunction_t<T>::value;
 
 template<class WT>
-struct isFunction_w : isFunction_t<typename WT::type> {};
+struct isFreeFunction_w : isFreeFunction_t<typename WT::type> {};
 
 template<class WT>
-constexpr bool isFunction_u = isFunction_w<WT>::value;
+constexpr bool isFreeFunction_u = isFreeFunction_w<WT>::value;
 
 template<auto f>
-struct isFunctionF_t : detail::isFunctionImpl<std::remove_cv_t<decltype(f)>> {};
+struct isFreeFunctionF_t : isFreeFunction_t<decltype(f)> {};
 
 template<auto f>
-constexpr bool isFunctionF = isFunctionF_t<f>::value;
+constexpr bool isFreeFunctionF = isFreeFunctionF_t<f>::value;
 
 template<class WF>
-struct isFunctionF_w : isFunctionF_t<WF::value> {};
+struct isFreeFunctionF_w : isFreeFunctionF_t<WF::value> {};
 
 template<class WF>
-constexpr bool isFunctionF_u = isFunctionF_w<WF>::value;
+constexpr bool isFreeFunctionF_u = isFreeFunctionF_w<WF>::value;
 //--------------------------------------------------------------------------------
-// hasUniqueOperator
+// hasUniqueCallOperator
 //--------------------------------------------------------------------------------
 
 namespace detail {
 template<class T, class Flag = void>
-struct hasUniqueOperatorImpl : Bool_t<false> {};
+struct hasUniqueCallOperatorImpl : Bool_t<false> {};
 
 template<class T>
-struct hasUniqueOperatorImpl<T, ForgetT<decltype(&T::operator())>>
-    : Bool_t<true> {};
-
-} // namespace detail
-
-template<class T>
-struct hasUniqueOperator_t
-    : detail::hasUniqueOperatorImpl<std::remove_cvref_t<T>> {};
-
-template<class T>
-constexpr bool hasUniqueOperator = hasUniqueOperator_t<T>::value;
-
-template<class WT>
-struct hasUniqueOperator_w : hasUniqueOperator_t<typename WT::type> {};
-
-template<class WT>
-constexpr bool hasUniqueOperator_u = hasUniqueOperator_w<WT>::value;
-
-template<auto f>
-struct hasUniqueOperatorF_t
-    : hasUniqueOperator_t<std::remove_cv_t<decltype(f)>> {};
-
-template<auto f>
-constexpr bool hasUniqueOperatorF = hasUniqueOperatorF_t<f>::value;
-
-template<class WF>
-struct hasUniqueOperatorF_w : hasUniqueOperatorF_t<WF::value> {};
-
-template<class WF>
-constexpr bool hasUniqueOperatorF_u = hasUniqueOperatorF_w<WF>::value;
-//--------------------------------------------------------------------------------
-// hasUniqueOperator
-//--------------------------------------------------------------------------------
-
-namespace detail {
-template<class T, class Flag = void>
-struct hasDefaultOperatorImpl : Bool_t<false> {};
-
-template<class T>
-struct hasDefaultOperatorImpl<T, ForgetT<decltype(std::declval<T>()())>>
+struct hasUniqueCallOperatorImpl<T, ForgetT<decltype(&T::operator())>>
     : Bool_t<true> {};
 } // namespace detail
 
 template<class T>
-struct hasDefaultOperator_t
-    : detail::hasDefaultOperatorImpl<std::remove_cvref_t<T>> {};
+struct hasUniqueCallOperator_t
+    : detail::hasUniqueCallOperatorImpl<std::remove_cvref_t<T>> {};
 
 template<class T>
-constexpr bool hasDefaultOperator = hasDefaultOperator_t<T>::value;
+constexpr bool hasUniqueCallOperator = hasUniqueCallOperator_t<T>::value;
 
 template<class WT>
-struct hasDefaultOperator_w : hasDefaultOperator_t<typename WT::type> {};
+struct hasUniqueCallOperator_w : hasUniqueCallOperator_t<typename WT::type> {};
 
 template<class WT>
-constexpr bool hasDefaultOperator_u = hasDefaultOperator_w<WT>::value;
+constexpr bool hasUniqueCallOperator_u = hasUniqueCallOperator_w<WT>::value;
 
 template<auto f>
-struct hasDefaultOperatorF_t
-    : hasDefaultOperator_t<std::remove_cv_t<decltype(f)>> {};
+struct hasUniqueCallOperatorF_t : hasUniqueCallOperator_t<decltype(f)> {};
 
 template<auto f>
-constexpr bool hasDefaultOperatorF = hasDefaultOperatorF_t<f>::value;
+constexpr bool hasUniqueCallOperatorF = hasUniqueCallOperatorF_t<f>::value;
 
 template<class WF>
-struct hasDefaultOperatorF_w : hasDefaultOperatorF_t<WF::value> {};
+struct hasUniqueCallOperatorF_w : hasUniqueCallOperatorF_t<WF::value> {};
 
 template<class WF>
-constexpr bool hasDefaultOperatorF_u = hasDefaultOperatorF_w<WF>::value;
+constexpr bool hasUniqueCallOperatorF_u = hasUniqueCallOperatorF_w<WF>::value;
 //--------------------------------------------------------------------------------
-// isUniquelyCallable
+// isNullaryCallable
 //--------------------------------------------------------------------------------
 
 template<class T>
-struct isUniquelyCallable_t : Or_w<isFunction_t<T>, hasUniqueOperator_t<T>> {};
+struct isNullaryCallable_t
+    : Bool_t<std::is_invocable_v<std::remove_cvref_t<T>>> {};
 
 template<class T>
-constexpr bool isUniquelyCallable = isUniquelyCallable_t<T>::value;
+constexpr bool isNullaryCallable = isNullaryCallable_t<T>::value;
 
 template<class WT>
-struct isUniquelyCallable_w : isUniquelyCallable_t<typename WT::type> {};
+struct isNullaryCallable_w : isNullaryCallable_t<typename WT::type> {};
 
 template<class WT>
-constexpr bool isUniquelyCallable_u = isUniquelyCallable_w<WT>::value;
+constexpr bool isNullaryCallable_u = isNullaryCallable_w<WT>::value;
+
+template<auto f>
+struct isNullaryCallableF_t : isNullaryCallable_t<decltype(f)> {};
+
+template<auto f>
+constexpr bool isNullaryCallableF = isNullaryCallableF_t<f>::value;
+
+template<class WF>
+struct isNullaryCallableF_w : isNullaryCallableF_t<WF::value> {};
+
+template<class WF>
+constexpr bool isNullaryCallableF_u = isNullaryCallableF_w<WF>::value;
+//--------------------------------------------------------------------------------
+// hasUniqueCallSignature
+//--------------------------------------------------------------------------------
+
+template<class T>
+struct hasUniqueCallSignature_t
+    : Or_w<isFreeFunction_t<T>, hasUniqueCallOperator_t<T>> {};
+
+template<class T>
+constexpr bool hasUniqueCallSignature = hasUniqueCallSignature_t<T>::value;
+
+template<class WT>
+struct hasUniqueCallSignature_w : hasUniqueCallSignature_t<typename WT::type> {
+};
+
+template<class WT>
+constexpr bool hasUniqueCallSignature_u = hasUniqueCallSignature_w<WT>::value;
+
+template<auto f>
+struct hasUniqueCallSignatureF_t : hasUniqueCallSignature_t<decltype(f)> {};
+
+template<auto f>
+constexpr bool hasUniqueCallSignatureF = hasUniqueCallSignatureF_t<f>::value;
+
+template<class WF>
+struct hasUniqueCallSignatureF_w : hasUniqueCallSignatureF_t<WF::value> {};
+
+template<class WF>
+constexpr bool hasUniqueCallSignatureF_u = hasUniqueCallSignatureF_w<WF>::value;
 } // namespace Fun
 } // namespace ext

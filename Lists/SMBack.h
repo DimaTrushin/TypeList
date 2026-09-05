@@ -315,10 +315,10 @@ struct isEnExImpl {
   using IsCorrectSize = areEqualValues_w<TL::fast::Size_t<EnExList>, Int_t<3>>;
   using IsOnEntryCorrect =
       And_w<Values::isValue_t<StateOp::OnEntryW<EnExList>>,
-            Fun::isUniquelyCallable_w<StateOp::OnEntryType_t<EnExList>>>;
+            Fun::hasUniqueCallSignature_w<StateOp::OnEntryType_t<EnExList>>>;
   using IsOnExitCorrect =
       And_w<Values::isValue_t<StateOp::OnExitW<EnExList>>,
-            Fun::isUniquelyCallable_w<StateOp::OnExitType_t<EnExList>>>;
+            Fun::hasUniqueCallSignature_w<StateOp::OnExitType_t<EnExList>>>;
   using IsCorrect =
       And_w<IsList, IsCorrectSize, IsOnEntryCorrect, IsOnExitCorrect>;
   using value_type = bool;
@@ -360,10 +360,10 @@ struct isEdgeImpl {
   using IsCorrectSize = areEqualValues_w<TL::fast::Size_t<Edge>, Int_t<5>>;
   using IsGuardCorrect =
       And_w<Values::isValue_t<EdgeOp::GuardW<Edge>>,
-            Fun::isUniquelyCallable_w<EdgeOp::GuardType_t<Edge>>>;
+            Fun::hasUniqueCallSignature_w<EdgeOp::GuardType_t<Edge>>>;
   using IsActionCorrect =
       And_w<Values::isValue_t<EdgeOp::ActionW<Edge>>,
-            Fun::isUniquelyCallable_w<EdgeOp::ActionType_t<Edge>>>;
+            Fun::hasUniqueCallSignature_w<EdgeOp::ActionType_t<Edge>>>;
   using IsCorrect =
       And_w<IsList, IsCorrectSize, IsGuardCorrect, IsActionCorrect>;
   using value_type = bool;

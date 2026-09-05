@@ -790,7 +790,7 @@ private:
 
 template<class SmTable, class ExtDepList, class Log>
 struct SmFromTable_t {
-  static_assert(Fun::hasDefaultOperator<SmTable>,
+  static_assert(Fun::isNullaryCallable<SmTable>,
                 "The first argument of State Machine template MUST be a "
                 "transition table!");
   using Data = Convert::ExtractTransitionData<SmTable>;
