@@ -3,7 +3,6 @@
 #include "Lists/AnyPtr.h"
 #include "Lists/ArgDispatcher.h"
 #include "Lists/CascadeCall.h"
-#include "Lists/ListToStream.h"
 #include "Lists/Lists.h"
 #include "Lists/Loop.h"
 #include "Lists/Print.h"
@@ -778,9 +777,6 @@ struct FuncOT {
   }
 };
 
-template<auto...>
-struct MList {};
-
 void test() {
   using Str1 = Str_t<"abc">;
   using Str2 = Str_t<"123">;
@@ -791,13 +787,6 @@ void test() {
   std::cout << "v = " << v << '\n';
   auto str = str_v<"abc"> + str_v<"123">;
   std::cout << "str = " << str() << '\n';
-  using List = AL::List<1, 2, 3>;
-  using List1 = AL::MapT<Values::ToStringLiteral_t, List>;
-  StringLiteral txt = AL::FoldL0T<AL::detail::JoinWithComma, List1>;
-  std::cout << "[" << txt << "]\n";
-
-  std::cout << List{} << '\n';
-  std::cout << EL::List<int, 1, 2, 3>{} << '\n';
 
   std::cout << "hasValue = " << hasValue<Str1> << '\n';
   std::cout << "hasValueOfType = "
@@ -838,9 +827,6 @@ void test() {
 
   StringLiteral str1 = "123abc456";
   std::cout << "str = " << str1.map([](char c) { return c + 1; }) << '\n';
-
-  using MList1 = MList<1, 2, 3>;
-  std::cout << MList1{} << '\n';
 }
 } // namespace String
 
@@ -2772,7 +2758,7 @@ void test() {
   using ProdList = Prod<ListE, ListE>;
   // print<ProdList, TL::List<>>();
   using ResList = AL::FromTList<TL::Map<IsConvertible, ProdList>>;
-  std::cout << "ResList = \n" << ResList{} << '\n';
+  std::cout << "ResList.size = " << AL::Size<ResList> << '\n';
   // using pr = TL::Front<ProdSE>;
   // print<pr, TL::List<>>();
 

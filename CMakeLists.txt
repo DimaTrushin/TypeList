@@ -20,7 +20,6 @@ target_sources(CppPlayground4 PRIVATE
     Lists/EListBasic.h
     Lists/LContainers.h
     Lists/Lists.h
-    Lists/ListToStream.h
     Lists/Logic.h
     Lists/Loop.h
     Lists/Print.h
