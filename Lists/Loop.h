@@ -5,15 +5,42 @@
 #include "EListBasic.h"
 #include "TListBasic.h"
 
+#include <cstddef>
+#include <type_traits>
+
 namespace ext {
 namespace Loop {
 //--------------------------------------------------------------------------------
 // From, To, Step
 //--------------------------------------------------------------------------------
 
-using From = AliasE<int, struct FromForLoopTag>;
-using To = AliasE<int, struct ToForLoopTag>;
-using Step = AliasE<int, struct StepForLoopTag>;
+template<class T>
+  requires std::is_integral_v<T> && (!std::is_same_v<T, bool>)
+using From = AliasE<T, struct FromForLoopTag>;
+
+template<class T>
+  requires std::is_integral_v<T> && (!std::is_same_v<T, bool>)
+using To = AliasE<T, struct ToForLoopTag>;
+
+template<class T>
+  requires std::is_integral_v<T> && (!std::is_same_v<T, bool>)
+using Step = AliasE<T, struct StepForLoopTag>;
+
+using FromI = From<int>;
+using ToI = To<int>;
+using StepI = Step<int>;
+
+using FromUI = From<unsigned int>;
+using ToUI = To<unsigned int>;
+using StepUI = Step<unsigned int>;
+
+using FromCh = From<char>;
+using ToCh = To<char>;
+using StepCh = Step<char>;
+
+using FromSz = From<std::size_t>;
+using ToSz = To<std::size_t>;
+using StepSz = Step<std::size_t>;
 //--------------------------------------------------------------------------------
 // For
 //--------------------------------------------------------------------------------
@@ -77,21 +104,75 @@ struct ForImpl {
   static_assert(EL::fast::isList<TList>, "Internal error of For Loop!");
 };
 
-template<template<class U, U...> class TList, int... Es>
-struct ForImpl<TList<int, Es...>> : ValueDo<Es...> {};
+template<template<class U, U...> class TList, class T, T... Es>
+struct ForImpl<TList<T, Es...>> : ValueDo<Es...> {};
+
+template<auto from>
+constexpr auto step_one = [] {
+  using E = decltype(from);
+  if constexpr (std::is_enum_v<E>) {
+    return Step<std::underlying_type_t<E>>{1};
+  } else {
+    return from;
+  }
+}();
+
+template<bool Fast, bool Use0, class T, T from, T to, T step>
+struct PickSeq;
+
+template<class T, T from, T to, T step>
+struct PickSeq<false, false, T, from, to, step> {
+  using type = EL::MakeList<T, from, to, step>;
+};
+
+template<class T, T from, T to, T step>
+struct PickSeq<false, true, T, from, to, step> {
+  using type = EL::MakeList0<T, to>;
+};
+
+template<class T, T from, T to, T step>
+struct PickSeq<true, false, T, from, to, step> {
+  using type = EL::fast::MakeList<T, from, to, step>;
+};
+
+template<class T, T from, T to, T step>
+struct PickSeq<true, true, T, from, to, step> {
+  using type = EL::fast::MakeList0<T, to>;
+};
+
+template<bool Fast, auto from, auto to, auto step,
+         bool IsEnum = std::is_enum_v<decltype(from)>>
+struct ForSeq {
+  static_assert(false, "The first argument of For MUST be From<T>!");
+  using type = void;
+};
+
+template<bool Fast, auto from, auto to, auto step>
+struct ForSeq<Fast, from, to, step, true> {
+  using T = std::underlying_type_t<decltype(from)>;
+  static_assert(std::is_same_v<decltype(from), From<T>>,
+                "The first argument of For MUST be From<T>!");
+  static_assert(std::is_same_v<decltype(to), To<T>>,
+                "The second argument of For MUST be To<T>!");
+  static_assert(std::is_same_v<decltype(step), Step<T>>,
+                "The third argument of For MUST be Step<T>!");
+  static constexpr T f = static_cast<T>(from);
+  static constexpr T t = static_cast<T>(to);
+  static constexpr T s = static_cast<T>(step);
+  using type =
+      typename PickSeq<Fast, (f == T{0} && s == T{1}), T, f, t, s>::type;
+};
 } // namespace detail
 
 namespace fast {
-template<From from, To to, Step step = Step{1}>
-struct For : detail::ForImpl<EL::fast::MakeList<int, from, to, step>> {};
-
-template<To to>
-struct For<From{0}, to, Step{1}>
-    : detail::ForImpl<EL::fast::MakeList0<int, to>> {};
+template<auto from, auto to, auto step = detail::step_one<from>>
+struct For
+    : detail::ForImpl<typename detail::ForSeq<true, from, to, step>::type> {};
 } // namespace fast
 
-template<From from, To to, Step step = Step{1}>
-struct For : detail::ForImpl<EL::MakeList<int, from, to, step>> {};
+template<auto from, auto to, auto step = detail::step_one<from>>
+struct For
+    : detail::ForImpl<typename detail::ForSeq<false, from, to, step>::type> {};
 //--------------------------------------------------------------------------------
 // ForEach
 //--------------------------------------------------------------------------------

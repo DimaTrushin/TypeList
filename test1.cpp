@@ -147,10 +147,9 @@ struct PrintT {
 };
 
 void test() {
-  using ext2::From;
-  using ext2::Step;
-  using ext2::To;
-  ext2::For<From{0}, To{3}>::Do<Function>("value");
+  using ext2::FromI;
+  using ext2::ToI;
+  ext2::For<FromI{0}, ToI{3}>::Do<Function>("value");
 
   using List1 = ext0::List<char, 'a', 'b', 'c'>;
   using List2 = ext1::List<int, float, char>;
@@ -2545,9 +2544,9 @@ void test() {
   std::cout << "isComplete = " << sm.isComplete() << '\n';
   std::cout << "isStarted = " << sm.isStarted() << '\n';
 
-  using Loop::From;
-  using Loop::To;
-  Loop::For<From{0}, To{5}>::Do<PrintValid>();
+  using Loop::FromI;
+  using Loop::ToI;
+  Loop::For<FromI{0}, ToI{5}>::Do<PrintValid>();
   std::cout << "hasValidAutoEdges = " << hasValidAutoEdges<FullTable> << '\n';
 }
 
@@ -2756,9 +2755,9 @@ struct ProdImpl {
 template<class TList1, class TList2>
 using Prod = typename ProdImpl<TList1, TList2>::type;
 
-using Loop::From;
-using Loop::Step;
-using Loop::To;
+using Loop::FromI;
+using Loop::StepI;
+using Loop::ToI;
 
 template<class Pair>
 struct IsConvertible : std::is_convertible<TL::First<Pair>, TL::Second<Pair>> {
