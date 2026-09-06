@@ -24,6 +24,7 @@ add_executable(typelist_tests
     StringLiteral_test.cpp
     TypeName_test.cpp
     Signature_test.cpp
+    ArgDispatcher_test.cpp
 )
 
 target_include_directories(typelist_tests PRIVATE

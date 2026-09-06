@@ -1129,9 +1129,8 @@ struct MapTImpl<TF, TList<T>> {
 template<template<auto> class TF, class T, template<class U, U...> class TList,
          T E0, T... Es>
 struct MapTImpl<TF, TList<T, E0, Es...>> {
-  using type =
-      TList<std::remove_cvref_t<decltype(TF<E0>::value)>, TF<E0>::value,
-            TF<Es>::value...>;
+  using type = TList<std::remove_cvref_t<decltype(TF<E0>::value)>,
+                     TF<E0>::value, TF<Es>::value...>;
 };
 
 template<class T, class TF>
@@ -1452,8 +1451,8 @@ struct ContainsImpl {
 };
 
 template<class T, template<class U, U...> class TList, T E, T... Es>
-struct ContainsImpl<TList<T, Es...>, E>
-    : Bool_t<(false || ... || (Es == E))> {};
+struct ContainsImpl<TList<T, Es...>, E> : Bool_t<(false || ... || (Es == E))> {
+};
 } // namespace detail
 
 namespace fast {
@@ -1481,6 +1480,49 @@ struct Contains_w : Contains_t<typename WList::type, WE::value> {};
 
 template<class WList, class WE>
 constexpr bool Contains_u = Contains_w<WList, WE>::value;
+//--------------------------------------------------------------------------------
+// hasNoDuplicates
+//--------------------------------------------------------------------------------
+
+namespace detail {
+
+template<class TList>
+struct hasNoDuplicatesImpl {
+  static_assert(fast::isList<TList>,
+                "The argument of hasNoDuplicates MUST be an element list!");
+};
+
+template<class T, template<class U, U...> class TList, T... Es>
+struct hasNoDuplicatesImpl<TList<T, Es...>>
+    : Bool_t<(true && ... && (fast::Count<TList<T, Es...>, Es> <= 1))> {};
+} // namespace detail
+
+namespace fast {
+template<class TList>
+struct hasNoDuplicates_t : detail::hasNoDuplicatesImpl<TList> {};
+
+template<class TList>
+constexpr bool hasNoDuplicates = hasNoDuplicates_t<TList>::value;
+
+template<class WList>
+struct hasNoDuplicates_w : hasNoDuplicates_t<typename WList::type> {};
+
+template<class WList>
+constexpr bool hasNoDuplicates_u = hasNoDuplicates_w<WList>::value;
+} // namespace fast
+
+template<class TList>
+struct hasNoDuplicates_t
+    : detail::hasNoDuplicatesImpl<std::remove_cv_t<TList>> {};
+
+template<class TList>
+constexpr bool hasNoDuplicates = hasNoDuplicates_t<TList>::value;
+
+template<class WList>
+struct hasNoDuplicates_w : hasNoDuplicates_t<typename WList::type> {};
+
+template<class WList>
+constexpr bool hasNoDuplicates_u = hasNoDuplicates_w<WList>::value;
 //--------------------------------------------------------------------------------
 // ZipSame
 //--------------------------------------------------------------------------------
@@ -1949,8 +1991,8 @@ struct ifAllTImpl {
 
 template<template<auto> class P, class T, template<class U, U...> class TList,
          T... Es>
-struct ifAllTImpl<P, TList<T, Es...>>
-    : Bool_t<(true && ... && P<Es>::value)> {};
+struct ifAllTImpl<P, TList<T, Es...>> : Bool_t<(true && ... && P<Es>::value)> {
+};
 
 template<class P, class TList>
 struct ifAllCImpl {
@@ -2929,7 +2971,8 @@ struct PopBack1Impl {
 
 template<class T, template<class U, U...> class TList, T E1, T... Es>
 struct PopBack1Impl<TList<T, E1, Es...>> {
-  using type = fast::Reverse<fast::PopFront1<fast::Reverse<TList<T, E1, Es...>>>>;
+  using type =
+      fast::Reverse<fast::PopFront1<fast::Reverse<TList<T, E1, Es...>>>>;
 };
 } // namespace detail
 

@@ -1331,6 +1331,49 @@ struct Contains_w : Contains_t<typename WList::type, WE::value> {};
 template<class WList, class WE>
 constexpr bool Contains_u = Contains_w<WList, WE>::value;
 //--------------------------------------------------------------------------------
+// hasNoDuplicates
+//--------------------------------------------------------------------------------
+
+namespace detail {
+
+template<class TList>
+struct hasNoDuplicatesImpl {
+  static_assert(fast::isList<TList>,
+                "The argument of hasNoDuplicates MUST be an element list!");
+};
+
+template<template<auto...> class TList, auto... Es>
+struct hasNoDuplicatesImpl<TList<Es...>>
+    : Bool_t<(true && ... && (fast::Count<TList<Es...>, Es> <= 1))> {};
+} // namespace detail
+
+namespace fast {
+template<class TList>
+struct hasNoDuplicates_t : detail::hasNoDuplicatesImpl<TList> {};
+
+template<class TList>
+constexpr bool hasNoDuplicates = hasNoDuplicates_t<TList>::value;
+
+template<class WList>
+struct hasNoDuplicates_w : hasNoDuplicates_t<typename WList::type> {};
+
+template<class WList>
+constexpr bool hasNoDuplicates_u = hasNoDuplicates_w<WList>::value;
+} // namespace fast
+
+template<class TList>
+struct hasNoDuplicates_t
+    : detail::hasNoDuplicatesImpl<std::remove_cv_t<TList>> {};
+
+template<class TList>
+constexpr bool hasNoDuplicates = hasNoDuplicates_t<TList>::value;
+
+template<class WList>
+struct hasNoDuplicates_w : hasNoDuplicates_t<typename WList::type> {};
+
+template<class WList>
+constexpr bool hasNoDuplicates_u = hasNoDuplicates_w<WList>::value;
+//--------------------------------------------------------------------------------
 // ZipSame
 //--------------------------------------------------------------------------------
 

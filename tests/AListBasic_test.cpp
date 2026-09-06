@@ -18,11 +18,21 @@ struct AVec {};
 template<auto... Es>
 struct ASeq {};
 
-constexpr int twice(int x) { return x * 2; }
-constexpr bool isOdd(int x) { return x % 2 != 0; }
-constexpr bool isPos(int x) { return x > 0; }
-constexpr int add(int a, int b) { return a + b; }
-constexpr int sub(int a, int b) { return a - b; }
+constexpr int twice(int x) {
+  return x * 2;
+}
+constexpr bool isOdd(int x) {
+  return x % 2 != 0;
+}
+constexpr bool isPos(int x) {
+  return x > 0;
+}
+constexpr int add(int a, int b) {
+  return a + b;
+}
+constexpr int sub(int a, int b) {
+  return a - b;
+}
 
 template<auto E>
 struct TwiceT {
@@ -46,19 +56,27 @@ struct SubT {
 };
 
 struct TwiceC {
-  constexpr int operator()(int x) const { return x * 2; }
+  constexpr int operator()(int x) const {
+    return x * 2;
+  }
 };
 
 struct IsOddC {
-  constexpr bool operator()(int x) const { return x % 2 != 0; }
+  constexpr bool operator()(int x) const {
+    return x % 2 != 0;
+  }
 };
 
 struct AddC {
-  constexpr int operator()(int a, int b) const { return a + b; }
+  constexpr int operator()(int a, int b) const {
+    return a + b;
+  }
 };
 
 struct SubC {
-  constexpr int operator()(int a, int b) const { return a - b; }
+  constexpr int operator()(int a, int b) const {
+    return a - b;
+  }
 };
 
 struct TwiceTW {
@@ -88,7 +106,8 @@ TEST(AListBasic_Identity, EmptyConvertMakeLike) {
   EXPECT_TRUE((std::is_same_v<EmptyLike<AVec<1, 2>>, AVec<>>));
   EXPECT_TRUE((std::is_same_v<EmptyLike<List<1>>, List<>>));
 
-  EXPECT_TRUE((std::is_same_v<Convert<AVec<1, 2, true>, ASeq>, ASeq<1, 2, true>>));
+  EXPECT_TRUE(
+      (std::is_same_v<Convert<AVec<1, 2, true>, ASeq>, ASeq<1, 2, true>>));
   EXPECT_TRUE((std::is_same_v<Convert<AVec<1, 'a'>, List>, List<1, 'a'>>));
   EXPECT_TRUE((std::is_same_v<ConvertToList<AVec<7, 8>>, List<7, 8>>));
   EXPECT_TRUE(
@@ -130,7 +149,8 @@ TEST(AListBasic_Build, AppendPrependMerge) {
 
   EXPECT_TRUE((std::is_same_v<Merge2<AVec<1, 2>, AVec<3>>, AVec<1, 2, 3>>));
   EXPECT_TRUE((std::is_same_v<Merge<AVec<1>>, AVec<1>>));
-  EXPECT_TRUE((std::is_same_v<Merge<AVec<1>, AVec<2, 3>, AVec<4>>, AVec<1, 2, 3, 4>>));
+  EXPECT_TRUE(
+      (std::is_same_v<Merge<AVec<1>, AVec<2, 3>, AVec<4>>, AVec<1, 2, 3, 4>>));
   EXPECT_TRUE((std::is_same_v<Merge2<List<1>, List<>>, List<1>>));
 }
 
@@ -191,6 +211,10 @@ TEST(AListBasic_Query, CountContainsFoldReduce) {
   EXPECT_EQ((Count<AVec<2, 3>, 1>), 0);
   EXPECT_TRUE((Contains<AVec<1, 2L>, 2L>));
   EXPECT_FALSE((Contains<AVec<1, 2L>, 2>));
+  EXPECT_TRUE((hasNoDuplicates<AVec<>>));
+  EXPECT_TRUE((hasNoDuplicates<AVec<1, 2, 3>>));
+  EXPECT_FALSE((hasNoDuplicates<AVec<1, 2, 1>>));
+  EXPECT_TRUE((hasNoDuplicates_u<Type_t<AVec<true>>>));
 
   EXPECT_EQ((FoldLF<add, 10, AVec<1, 2>>), 13);
   EXPECT_EQ((FoldLT<AddT, 0, AVec<1, 2, 3>>), 6);
@@ -224,13 +248,16 @@ TEST(AListBasic_Slice, SliceCutZipEnumMakeList) {
       (std::is_same_v<Zip<AVec<1, 2, 3>, AVec<9>>, TL::List<EL::Pair<1, 9>>>));
 
   using E = Enum<AVec<'a', 'b'>>;
-  EXPECT_TRUE((std::is_same_v<E, TL::List<EL::Pair<0, 'a'>, EL::Pair<1, 'b'>>>));
+  EXPECT_TRUE(
+      (std::is_same_v<E, TL::List<EL::Pair<0, 'a'>, EL::Pair<1, 'b'>>>));
 
-  EXPECT_TRUE((std::is_same_v<Convert<MakeList0<int, 3>, AVec>, AVec<0, 1, 2>>));
-  EXPECT_TRUE((std::is_same_v<Convert<MakeList<int, 1, 4>, AVec>, AVec<1, 2, 3>>));
+  EXPECT_TRUE(
+      (std::is_same_v<Convert<MakeList0<int, 3>, AVec>, AVec<0, 1, 2>>));
+  EXPECT_TRUE(
+      (std::is_same_v<Convert<MakeList<int, 1, 4>, AVec>, AVec<1, 2, 3>>));
   EXPECT_TRUE(
       (std::is_same_v<Convert<MakeList<int, 0, 6, 2>, AVec>, AVec<0, 2, 4>>));
-  EXPECT_TRUE(
-      (std::is_same_v<Convert<MakeList<int, 5, 1, -1>, AVec>, AVec<5, 4, 3, 2>>));
+  EXPECT_TRUE((std::is_same_v<Convert<MakeList<int, 5, 1, -1>, AVec>,
+                              AVec<5, 4, 3, 2>>));
   EXPECT_TRUE((std::is_same_v<Convert<MakeList<int, 3, 3>, AVec>, AVec<>>));
 }

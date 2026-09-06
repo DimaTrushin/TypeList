@@ -1143,6 +1143,49 @@ struct Contains_w : Contains_t<typename WList::type, typename WE::type> {};
 template<class WList, class WE>
 constexpr bool Contains_u = Contains_w<WList, WE>::value;
 //--------------------------------------------------------------------------------
+// hasNoDuplicates
+//--------------------------------------------------------------------------------
+
+namespace detail {
+
+template<class TList>
+struct hasNoDuplicatesImpl {
+  static_assert(fast::isList<TList>,
+                "The argument of hasNoDuplicates MUST be a type list!");
+};
+
+template<template<class...> class TList, class... Ts>
+struct hasNoDuplicatesImpl<TList<Ts...>>
+    : Bool_t<(true && ... && (fast::Count<TList<Ts...>, Ts> <= 1))> {};
+} // namespace detail
+
+namespace fast {
+template<class TList>
+struct hasNoDuplicates_t : detail::hasNoDuplicatesImpl<TList> {};
+
+template<class TList>
+constexpr bool hasNoDuplicates = hasNoDuplicates_t<TList>::value;
+
+template<class WList>
+struct hasNoDuplicates_w : hasNoDuplicates_t<typename WList::type> {};
+
+template<class WList>
+constexpr bool hasNoDuplicates_u = hasNoDuplicates_w<WList>::value;
+} // namespace fast
+
+template<class TList>
+struct hasNoDuplicates_t
+    : detail::hasNoDuplicatesImpl<std::remove_cv_t<TList>> {};
+
+template<class TList>
+constexpr bool hasNoDuplicates = hasNoDuplicates_t<TList>::value;
+
+template<class WList>
+struct hasNoDuplicates_w : hasNoDuplicates_t<typename WList::type> {};
+
+template<class WList>
+constexpr bool hasNoDuplicates_u = hasNoDuplicates_w<WList>::value;
+//--------------------------------------------------------------------------------
 // ZipSame
 //--------------------------------------------------------------------------------
 
@@ -1427,7 +1470,8 @@ struct ifExistsImpl {
 };
 
 template<template<class> class P, template<class...> class TList, class... Ts>
-struct ifExistsImpl<P, TList<Ts...>> : Bool_t<(false || ... || P<Ts>::value)> {};
+struct ifExistsImpl<P, TList<Ts...>> : Bool_t<(false || ... || P<Ts>::value)> {
+};
 } // namespace detail
 
 namespace fast {
@@ -1654,12 +1698,13 @@ struct SliceImpl {
       Imply_u<AL::fast::isList_t<IList>, AL::fast::ifAllT_t<IsInt, IList>>,
       "The type of indices MUST be int!");
   static_assert(
-      Imply_u<And_w<fast::isList_t<TList>,
-                    Or_w<And_w<EL::fast::isList_t<IList>,
-                               areSame2_w<Type_t<int>, EL::fast::TypeOf_t<IList>>>,
-                         And_w<AL::fast::isList_t<IList>,
-                               AL::fast::ifAllT_t<IsInt, IList>>>>,
-              SliceCheck_t<TList, IList>>,
+      Imply_u<
+          And_w<fast::isList_t<TList>,
+                Or_w<And_w<EL::fast::isList_t<IList>,
+                           areSame2_w<Type_t<int>, EL::fast::TypeOf_t<IList>>>,
+                     And_w<AL::fast::isList_t<IList>,
+                           AL::fast::ifAllT_t<IsInt, IList>>>>,
+          SliceCheck_t<TList, IList>>,
       "The indices in the second argument of Slice MUST be in bounds [0, "
       "Size(List)) where List is the first argument!");
   using type = void;
@@ -1793,9 +1838,8 @@ template<template<class> class P, class TList,
 struct FilterImpl {
   static_assert(fast::isList<TList>,
                 "The second argument of Filter MUST be a type list!");
-  static_assert(
-      Imply_u<fast::isList_t<TList>, isPredicateOnList_t<P, TList>>,
-      "The first argument of Filter MUST be a Predicate on types!");
+  static_assert(Imply_u<fast::isList_t<TList>, isPredicateOnList_t<P, TList>>,
+                "The first argument of Filter MUST be a Predicate on types!");
   using type = void;
 };
 

@@ -16,11 +16,21 @@ struct EVec {};
 template<class T, T... Es>
 struct ESeq {};
 
-constexpr int twice(int x) { return x * 2; }
-constexpr bool isOdd(int x) { return x % 2 != 0; }
-constexpr bool isPos(int x) { return x > 0; }
-constexpr int add(int a, int b) { return a + b; }
-constexpr int sub(int a, int b) { return a - b; }
+constexpr int twice(int x) {
+  return x * 2;
+}
+constexpr bool isOdd(int x) {
+  return x % 2 != 0;
+}
+constexpr bool isPos(int x) {
+  return x > 0;
+}
+constexpr int add(int a, int b) {
+  return a + b;
+}
+constexpr int sub(int a, int b) {
+  return a - b;
+}
 
 template<auto E>
 struct TwiceT {
@@ -44,19 +54,27 @@ struct SubT {
 };
 
 struct TwiceC {
-  constexpr int operator()(int x) const { return x * 2; }
+  constexpr int operator()(int x) const {
+    return x * 2;
+  }
 };
 
 struct IsOddC {
-  constexpr bool operator()(int x) const { return x % 2 != 0; }
+  constexpr bool operator()(int x) const {
+    return x % 2 != 0;
+  }
 };
 
 struct AddC {
-  constexpr int operator()(int a, int b) const { return a + b; }
+  constexpr int operator()(int a, int b) const {
+    return a + b;
+  }
 };
 
 struct SubC {
-  constexpr int operator()(int a, int b) const { return a - b; }
+  constexpr int operator()(int a, int b) const {
+    return a - b;
+  }
 };
 
 struct TwiceTW {
@@ -89,16 +107,20 @@ TEST(EListBasic_Identity, EmptyConvertMakeLike) {
   EXPECT_TRUE((std::is_same_v<EmptyLike<EVec<int, 1, 2>, int>, EVec<int>>));
   EXPECT_TRUE((std::is_same_v<EmptyLike<EVec<int, 1>, long>, EVec<long>>));
 
-  EXPECT_TRUE((std::is_same_v<Convert<EVec<int, 1, 2>, ESeq>, ESeq<int, 1, 2>>));
-  EXPECT_TRUE((std::is_same_v<Convert<EVec<int, 1, 2>, List>, List<int, 1, 2>>));
+  EXPECT_TRUE(
+      (std::is_same_v<Convert<EVec<int, 1, 2>, ESeq>, ESeq<int, 1, 2>>));
+  EXPECT_TRUE(
+      (std::is_same_v<Convert<EVec<int, 1, 2>, List>, List<int, 1, 2>>));
   EXPECT_TRUE((std::is_same_v<ConvertToList<EVec<int, 7>>, List<int, 7>>));
   EXPECT_TRUE((std::is_same_v<ConvertLike<EVec<int, 1, 2>, List<long, 9>>,
                               List<int, 1, 2>>));
-  EXPECT_TRUE((std::is_same_v<MakeLike<ESeq<int, 1>, int, 7, 8>, ESeq<int, 7, 8>>));
+  EXPECT_TRUE(
+      (std::is_same_v<MakeLike<ESeq<int, 1>, int, 7, 8>, ESeq<int, 7, 8>>));
   EXPECT_TRUE((std::is_same_v<MakeLike<EVec<int>, long>, EVec<long>>));
 
   using LT = ListTemplate_t<EVec<int, 1>>;
-  EXPECT_TRUE((std::is_same_v<LT::template type<long, 7, 8>, EVec<long, 7, 8>>));
+  EXPECT_TRUE(
+      (std::is_same_v<LT::template type<long, 7, 8>, EVec<long, 7, 8>>));
 }
 
 TEST(EListBasic_Identity, SizeEmptyFrontBack) {
@@ -120,29 +142,27 @@ TEST(EListBasic_Identity, SizeEmptyFrontBack) {
 }
 
 TEST(EListBasic_Build, AppendPrependMerge) {
-  EXPECT_TRUE(
-      (std::is_same_v<Append<EVec<int, 1>, 2, 3>, EVec<int, 1, 2, 3>>));
+  EXPECT_TRUE((std::is_same_v<Append<EVec<int, 1>, 2, 3>, EVec<int, 1, 2, 3>>));
   EXPECT_TRUE((std::is_same_v<PushBack<EVec<int, 1>, 2>, EVec<int, 1, 2>>));
   EXPECT_TRUE(
       (std::is_same_v<Prepend1<0, EVec<int, 1, 2>>, EVec<int, 0, 1, 2>>));
-  EXPECT_TRUE(
-      (std::is_same_v<PushFront1<0, ESeq<int, 1>>, ESeq<int, 0, 1>>));
+  EXPECT_TRUE((std::is_same_v<PushFront1<0, ESeq<int, 1>>, ESeq<int, 0, 1>>));
   EXPECT_TRUE(
       (std::is_same_v<Prepend<EVec<int, 3, 4>, 1, 2>, EVec<int, 1, 2, 3, 4>>));
-  EXPECT_TRUE(
-      (std::is_same_v<PushFront<EVec<int, 3, 4>, 1, 2>, EVec<int, 1, 2, 3, 4>>));
+  EXPECT_TRUE((
+      std::is_same_v<PushFront<EVec<int, 3, 4>, 1, 2>, EVec<int, 1, 2, 3, 4>>));
 
-  EXPECT_TRUE(
-      (std::is_same_v<Merge2<EVec<int, 1, 2>, EVec<int, 3>>, EVec<int, 1, 2, 3>>));
+  EXPECT_TRUE((std::is_same_v<Merge2<EVec<int, 1, 2>, EVec<int, 3>>,
+                              EVec<int, 1, 2, 3>>));
   EXPECT_TRUE((std::is_same_v<Merge<EVec<int, 1>>, EVec<int, 1>>));
-  EXPECT_TRUE((std::is_same_v<Merge<EVec<int, 1>, EVec<int, 2, 3>, EVec<int, 4>>,
-                              EVec<int, 1, 2, 3, 4>>));
+  EXPECT_TRUE(
+      (std::is_same_v<Merge<EVec<int, 1>, EVec<int, 2, 3>, EVec<int, 4>>,
+                      EVec<int, 1, 2, 3, 4>>));
   EXPECT_TRUE((std::is_same_v<Merge2<List<int, 1>, List<int>>, List<int, 1>>));
 }
 
 TEST(EListBasic_Build, PopReverseHeadTail) {
-  EXPECT_TRUE(
-      (std::is_same_v<PopFront1<EVec<int, 1, 2, 3>>, EVec<int, 2, 3>>));
+  EXPECT_TRUE((std::is_same_v<PopFront1<EVec<int, 1, 2, 3>>, EVec<int, 2, 3>>));
   EXPECT_TRUE((std::is_same_v<PopBack1<EVec<int, 1, 2, 3>>, EVec<int, 1, 2>>));
   EXPECT_TRUE((std::is_same_v<PopFront<EVec<int, 1, 2, 3>, 2>, EVec<int, 3>>));
   EXPECT_TRUE((std::is_same_v<PopFront<EVec<int, 1, 2>, 0>, EVec<int, 1, 2>>));
@@ -174,10 +194,10 @@ TEST(EListBasic_MapFilter, MapFTC) {
 TEST(EListBasic_MapFilter, FilterLogicJoinSplit) {
   EXPECT_TRUE(
       (std::is_same_v<FilterF<isOdd, EVec<int, 1, 2, 3, 4>>, EVec<int, 1, 3>>));
-  EXPECT_TRUE(
-      (std::is_same_v<FilterT<IsOddT, EVec<int, 1, 2, 3, 4>>, EVec<int, 1, 3>>));
-  EXPECT_TRUE(
-      (std::is_same_v<FilterC<IsOddC, EVec<int, 1, 2, 3, 4>>, EVec<int, 1, 3>>));
+  EXPECT_TRUE((
+      std::is_same_v<FilterT<IsOddT, EVec<int, 1, 2, 3, 4>>, EVec<int, 1, 3>>));
+  EXPECT_TRUE((
+      std::is_same_v<FilterC<IsOddC, EVec<int, 1, 2, 3, 4>>, EVec<int, 1, 3>>));
   EXPECT_TRUE((std::is_same_v<FilterT<IsOddT, EVec<int>>, EVec<int>>));
   EXPECT_TRUE((std::is_same_v<FilterT<IsOddT, EVec<int, 2, 4>>, EVec<int>>));
 
@@ -196,8 +216,9 @@ TEST(EListBasic_MapFilter, FilterLogicJoinSplit) {
   EXPECT_TRUE((ifNoneC<IsOddC, EVec<int, 2, 4>>));
   EXPECT_FALSE((ifNoneC<IsOddC, EVec<int, 1, 2>>));
 
-  EXPECT_TRUE((std::is_same_v<Split<EVec<int, 1, 2, 3>>,
-                              TL::List<EVec<int, 1>, EVec<int, 2>, EVec<int, 3>>>));
+  EXPECT_TRUE(
+      (std::is_same_v<Split<EVec<int, 1, 2, 3>>,
+                      TL::List<EVec<int, 1>, EVec<int, 2>, EVec<int, 3>>>));
   EXPECT_TRUE((std::is_same_v<Split<ESeq<int>>, TL::List<>>));
 }
 
@@ -206,6 +227,10 @@ TEST(EListBasic_Query, CountContainsFoldReduce) {
   EXPECT_EQ((Count<EVec<int, 2, 3>, 1>), 0);
   EXPECT_TRUE((Contains<EVec<int, 1, 2>, 2>));
   EXPECT_FALSE((Contains<EVec<int, 1, 2>, 3>));
+  EXPECT_TRUE((hasNoDuplicates<EVec<int>>));
+  EXPECT_TRUE((hasNoDuplicates<EVec<int, 1, 2, 3>>));
+  EXPECT_FALSE((hasNoDuplicates<EVec<int, 1, 2, 1>>));
+  EXPECT_TRUE((hasNoDuplicates_u<Type_t<EVec<char, 'a'>>>));
 
   EXPECT_EQ((FoldLF<add, 10, EVec<int, 1, 2>>), 13);
   EXPECT_EQ((FoldLT<AddT, 0, EVec<int, 1, 2, 3>>), 6);
@@ -232,7 +257,8 @@ TEST(EListBasic_Slice, SliceCutZipEnumMakeList) {
   using L = EVec<int, 10, 20, 30, 40>;
   EXPECT_TRUE(
       (std::is_same_v<Slice<L, List<int, 2, 0, 2>>, EVec<int, 30, 10, 30>>));
-  EXPECT_TRUE((std::is_same_v<Cut<L, List<int, 1, 99>>, EVec<int, 10, 30, 40>>));
+  EXPECT_TRUE(
+      (std::is_same_v<Cut<L, List<int, 1, 99>>, EVec<int, 10, 30, 40>>));
   EXPECT_TRUE((std::is_same_v<Cut<L, List<int>>, L>));
   EXPECT_TRUE((std::is_same_v<EraseAt<L, ESeq<int, 0, 3>>, EVec<int, 20, 30>>));
 
@@ -244,11 +270,12 @@ TEST(EListBasic_Slice, SliceCutZipEnumMakeList) {
   using E = Enum<EVec<char, 'a', 'b'>>;
   EXPECT_TRUE((std::is_same_v<E, TL::List<Pair<0, 'a'>, Pair<1, 'b'>>>));
 
-  EXPECT_TRUE((std::is_same_v<Convert<MakeList0<int, 3>, EVec>, EVec<int, 0, 1, 2>>));
+  EXPECT_TRUE(
+      (std::is_same_v<Convert<MakeList0<int, 3>, EVec>, EVec<int, 0, 1, 2>>));
   EXPECT_TRUE(
       (std::is_same_v<Convert<MakeList<int, 1, 4>, EVec>, EVec<int, 1, 2, 3>>));
-  EXPECT_TRUE(
-      (std::is_same_v<Convert<MakeList<int, 0, 6, 2>, EVec>, EVec<int, 0, 2, 4>>));
+  EXPECT_TRUE((std::is_same_v<Convert<MakeList<int, 0, 6, 2>, EVec>,
+                              EVec<int, 0, 2, 4>>));
   EXPECT_TRUE((std::is_same_v<Convert<MakeList<int, 5, 1, -1>, EVec>,
                               EVec<int, 5, 4, 3, 2>>));
   EXPECT_TRUE((std::is_same_v<Convert<MakeList<int, 3, 3>, EVec>, EVec<int>>));

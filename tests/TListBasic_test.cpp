@@ -19,7 +19,7 @@ template<class... Ts>
 struct Seq {};
 
 template<class T>
-using AddPtr = T *;
+using AddPtr = T*;
 
 template<class T>
 struct isInt : std::bool_constant<std::is_same_v<T, int>> {};
@@ -54,14 +54,16 @@ TEST(TListBasic_Identity, EmptyLikeConvertMakeLike) {
   EXPECT_TRUE((std::is_same_v<EmptyLike<List<int>>, List<>>));
 
   using LT = ListTemplate_t<Vec<int, char>>;
-  EXPECT_TRUE((std::is_same_v<LT::template type<double, bool>, Vec<double, bool>>));
+  EXPECT_TRUE(
+      (std::is_same_v<LT::template type<double, bool>, Vec<double, bool>>));
 
   EXPECT_TRUE((std::is_same_v<Convert<Vec<int, char>, Seq>, Seq<int, char>>));
   EXPECT_TRUE((std::is_same_v<Convert<Vec<int>, List>, List<int>>));
   EXPECT_TRUE((std::is_same_v<ConvertToList<Vec<int, char>>, List<int, char>>));
+  EXPECT_TRUE((std::is_same_v<ConvertLike<Vec<int, char>, Seq<double>>,
+                              Seq<int, char>>));
   EXPECT_TRUE(
-      (std::is_same_v<ConvertLike<Vec<int, char>, Seq<double>>, Seq<int, char>>));
-  EXPECT_TRUE((std::is_same_v<MakeLike<Seq<int>, char, double>, Seq<char, double>>));
+      (std::is_same_v<MakeLike<Seq<int>, char, double>, Seq<char, double>>));
   EXPECT_TRUE((std::is_same_v<MakeLike<Vec<int>>, Vec<>>));
 }
 
@@ -85,16 +87,20 @@ TEST(TListBasic_Identity, SizeEmptyFrontBack) {
 }
 
 TEST(TListBasic_Build, AppendPrependMerge) {
-  EXPECT_TRUE((std::is_same_v<Append<Vec<int>, char, double>, Vec<int, char, double>>));
+  EXPECT_TRUE(
+      (std::is_same_v<Append<Vec<int>, char, double>, Vec<int, char, double>>));
   EXPECT_TRUE((std::is_same_v<PushBack<Vec<int>, char>, Vec<int, char>>));
-  EXPECT_TRUE((std::is_same_v<Prepend1<bool, Vec<int, char>>, Vec<bool, int, char>>));
+  EXPECT_TRUE(
+      (std::is_same_v<Prepend1<bool, Vec<int, char>>, Vec<bool, int, char>>));
   EXPECT_TRUE((std::is_same_v<PushFront1<bool, Seq<int>>, Seq<bool, int>>));
-  EXPECT_TRUE((std::is_same_v<Prepend<long, Vec<int, char>>, Vec<long, int, char>>));
-  EXPECT_TRUE((std::is_same_v<PushFront<bool, Vec<int, char>>, Vec<bool, int, char>>));
+  EXPECT_TRUE(
+      (std::is_same_v<Prepend<long, Vec<int, char>>, Vec<long, int, char>>));
+  EXPECT_TRUE(
+      (std::is_same_v<PushFront<bool, Vec<int, char>>, Vec<bool, int, char>>));
   EXPECT_TRUE((std::is_same_v<Prepend<Vec<int>>, Vec<int>>));
 
-  EXPECT_TRUE(
-      (std::is_same_v<Merge2<Vec<int, char>, Vec<bool>>, Vec<int, char, bool>>));
+  EXPECT_TRUE((
+      std::is_same_v<Merge2<Vec<int, char>, Vec<bool>>, Vec<int, char, bool>>));
   EXPECT_TRUE((std::is_same_v<Merge<Vec<int>>, Vec<int>>));
   EXPECT_TRUE((std::is_same_v<Merge<Vec<int>, Vec<char>, Vec<bool, double>>,
                               Vec<int, char, bool, double>>));
@@ -106,25 +112,27 @@ TEST(TListBasic_Build, PopReverseHeadTail) {
       (std::is_same_v<PopFront1<Vec<int, char, double>>, Vec<char, double>>));
   EXPECT_TRUE(
       (std::is_same_v<PopBack1<Vec<int, char, double>>, Vec<int, char>>));
-  EXPECT_TRUE((std::is_same_v<PopFront<Vec<int, char, double>, 2>, Vec<double>>));
+  EXPECT_TRUE(
+      (std::is_same_v<PopFront<Vec<int, char, double>, 2>, Vec<double>>));
   EXPECT_TRUE((std::is_same_v<PopFront<Vec<int, char>, 0>, Vec<int, char>>));
   EXPECT_TRUE((std::is_same_v<PopBack<Vec<int, char, double>, 2>, Vec<int>>));
-  EXPECT_TRUE((std::is_same_v<Reverse<Vec<int, char, double>>, Vec<double, char, int>>));
+  EXPECT_TRUE((
+      std::is_same_v<Reverse<Vec<int, char, double>>, Vec<double, char, int>>));
   EXPECT_TRUE((std::is_same_v<Reverse<Seq<>>, Seq<>>));
 
-  EXPECT_TRUE((std::is_same_v<Head<Vec<int, char, double>, 2>, Vec<int, char>>));
   EXPECT_TRUE(
-      (std::is_same_v<Head<Vec<int, char>, 10>, Vec<int, char>>));
+      (std::is_same_v<Head<Vec<int, char, double>, 2>, Vec<int, char>>));
+  EXPECT_TRUE((std::is_same_v<Head<Vec<int, char>, 10>, Vec<int, char>>));
   EXPECT_TRUE((std::is_same_v<Head<Vec<int, char>, 0>, Vec<>>));
-  EXPECT_TRUE((std::is_same_v<Tail<Vec<int, char, double>, 2>, Vec<char, double>>));
+  EXPECT_TRUE(
+      (std::is_same_v<Tail<Vec<int, char, double>, 2>, Vec<char, double>>));
   EXPECT_TRUE((std::is_same_v<Tail<Vec<int, char>, 10>, Vec<int, char>>));
 }
 
 TEST(TListBasic_MapFilter, MapFilterJoinSplit) {
-  EXPECT_TRUE((std::is_same_v<Map<AddPtr, Vec<int, char>>, Vec<int *, char *>>));
+  EXPECT_TRUE((std::is_same_v<Map<AddPtr, Vec<int, char>>, Vec<int*, char*>>));
   EXPECT_TRUE((std::is_same_v<Map<AddPtr, Seq<>>, Seq<>>));
-  EXPECT_TRUE(
-      (std::is_same_v<Map_u<AddPtrW, Type_t<Vec<int>>>, Vec<int *>>));
+  EXPECT_TRUE((std::is_same_v<Map_u<AddPtrW, Type_t<Vec<int>>>, Vec<int*>>));
 
   EXPECT_TRUE((std::is_same_v<Filter<isInt, Vec<int, char, int, double>>,
                               Vec<int, int>>));
@@ -149,6 +157,10 @@ TEST(TListBasic_Query, CountContainsLogic) {
   EXPECT_EQ((Count<Vec<char, double>, int>), 0);
   EXPECT_TRUE((Contains<Vec<int, char>, char>));
   EXPECT_FALSE((Contains<Vec<int, char>, double>));
+  EXPECT_TRUE((hasNoDuplicates<Vec<>>));
+  EXPECT_TRUE((hasNoDuplicates<Vec<int, char>>));
+  EXPECT_FALSE((hasNoDuplicates<Vec<int, char, int>>));
+  EXPECT_TRUE((hasNoDuplicates_u<Type_t<Vec<bool>>>));
 
   EXPECT_TRUE((ifAll<isInt, Vec<int, int>>));
   EXPECT_FALSE((ifAll<isInt, Vec<int, char>>));
@@ -168,37 +180,44 @@ TEST(TListBasic_Slice, SliceCutZipEnum) {
                               Vec<double, int, double>>));
   EXPECT_TRUE((std::is_same_v<Slice<L, AL::List<1, 3>>, Vec<char, bool>>));
 
-  EXPECT_TRUE((std::is_same_v<Cut<L, EL::List<int, 1, 99>>, Vec<int, double, bool>>));
+  EXPECT_TRUE(
+      (std::is_same_v<Cut<L, EL::List<int, 1, 99>>, Vec<int, double, bool>>));
   EXPECT_TRUE((std::is_same_v<Cut<L, EL::List<int>>, L>));
   EXPECT_TRUE((std::is_same_v<EraseAt<L, AL::List<0, 3>>, Vec<char, double>>));
 
   EXPECT_TRUE((std::is_same_v<ZipSame<Vec<int, char>, Vec<bool, double>>,
                               Vec<Vec<int, bool>, Vec<char, double>>>));
-  EXPECT_TRUE((std::is_same_v<ZipSame<Seq<int>, Seq<char>>, Seq<Seq<int, char>>>));
+  EXPECT_TRUE(
+      (std::is_same_v<ZipSame<Seq<int>, Seq<char>>, Seq<Seq<int, char>>>));
   EXPECT_TRUE((std::is_same_v<Zip<Vec<int, char, double>, Vec<bool>>,
                               Vec<Vec<int, bool>>>));
   EXPECT_TRUE((std::is_same_v<Zip<Vec<int>, Vec<char, double, bool>>,
                               Vec<Vec<int, char>>>));
 
   using E = Enum<Vec<char, double>>;
-  EXPECT_TRUE((std::is_same_v<E, Vec<Vec<Int_t<0>, char>, Vec<Int_t<1>, double>>>));
+  EXPECT_TRUE(
+      (std::is_same_v<E, Vec<Vec<Int_t<0>, char>, Vec<Int_t<1>, double>>>));
 }
 
 TEST(TListBasic_Fold, FoldLFoldRMakeSeq) {
-  EXPECT_TRUE((std::is_same_v<FoldL<Merge2, Vec<int>, Vec<Vec<char>, Vec<bool>>>,
-                              Vec<int, char, bool>>));
+  EXPECT_TRUE(
+      (std::is_same_v<FoldL<Merge2, Vec<int>, Vec<Vec<char>, Vec<bool>>>,
+                      Vec<int, char, bool>>));
   EXPECT_TRUE((std::is_same_v<FoldL0<Merge2, Vec<Vec<int>, Vec<char, double>>>,
                               Vec<int, char, double>>));
-  EXPECT_TRUE((std::is_same_v<FoldR<Merge2, Vec<Vec<int>, Vec<char>>, Vec<bool>>,
-                              Vec<int, char, bool>>));
+  EXPECT_TRUE(
+      (std::is_same_v<FoldR<Merge2, Vec<Vec<int>, Vec<char>>, Vec<bool>>,
+                      Vec<int, char, bool>>));
   EXPECT_TRUE((std::is_same_v<FoldR0<Merge2, Vec<Vec<int, char>, Vec<bool>>>,
                               Vec<int, char, bool>>));
 
-  EXPECT_TRUE((std::is_same_v<MakeSeq0<int, 3>, List<Int_t<0>, Int_t<1>, Int_t<2>>>));
-  EXPECT_TRUE((std::is_same_v<MakeSeq<int, 1, 4>, List<Int_t<1>, Int_t<2>, Int_t<3>>>));
   EXPECT_TRUE(
-      (std::is_same_v<MakeSeq<int, 0, 6, 2>, List<Int_t<0>, Int_t<2>, Int_t<4>>>));
+      (std::is_same_v<MakeSeq0<int, 3>, List<Int_t<0>, Int_t<1>, Int_t<2>>>));
   EXPECT_TRUE(
-      (std::is_same_v<MakeSeq<int, 5, 1, -1>, List<Int_t<5>, Int_t<4>, Int_t<3>, Int_t<2>>>));
+      (std::is_same_v<MakeSeq<int, 1, 4>, List<Int_t<1>, Int_t<2>, Int_t<3>>>));
+  EXPECT_TRUE((std::is_same_v<MakeSeq<int, 0, 6, 2>,
+                              List<Int_t<0>, Int_t<2>, Int_t<4>>>));
+  EXPECT_TRUE((std::is_same_v<MakeSeq<int, 5, 1, -1>,
+                              List<Int_t<5>, Int_t<4>, Int_t<3>, Int_t<2>>>));
   EXPECT_TRUE((std::is_same_v<MakeSeq<int, 3, 3>, List<>>));
 }
