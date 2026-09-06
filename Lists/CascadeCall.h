@@ -30,17 +30,31 @@ namespace Fun {
 //--------------------------------------------------------------------------------
 
 namespace detail {
-template<auto f, int ind>
+enum class CascadeKind { Call, AutoCall };
+
+template<CascadeKind kind, auto f, int ind>
 struct FWrap {
-  static_assert(std::is_same_v<ReturnOfF<f>, bool>,
+  static_assert(kind != CascadeKind::Call || std::is_same_v<ReturnOfF<f>, bool>,
                 "The functions of cascade_call MUST return bool!");
+  static_assert(kind != CascadeKind::AutoCall ||
+                    std::is_same_v<ReturnOfF<f>, bool>,
+                "The functions of cascade_auto_call MUST return bool!");
 
   template<class... Args>
   constexpr static bool exec(int& counter, Args&&... args) {
-    static_assert(std::is_invocable_v<decltype(f), Args&...>,
-                  "The functions of cascade_call MUST be callable with the "
-                  "supplied values!");
-    if (f(args...)) {
+    bool ok;
+    if constexpr (kind == CascadeKind::Call) {
+      static_assert(std::is_invocable_v<decltype(f), Args&...>,
+                    "The functions of cascade_call MUST be callable with the "
+                    "supplied values!");
+      ok = f(args...);
+    } else if constexpr (kind == CascadeKind::AutoCall) {
+      ok = auto_call<f>(args...);
+    } else {
+      static_assert(kind != kind, "Internal error: unhandled CascadeKind!");
+      ok = false;
+    }
+    if (ok) {
       counter = ind;
       return true;
     }
@@ -48,36 +62,43 @@ struct FWrap {
   }
 };
 
-template<class FList, template<auto, int> class WF>
+template<CascadeKind kind, class FList>
 struct CascadeUnpack {
-  static_assert(Logic::False<FList>, "Internal error of cascade_call!");
+  static_assert(kind != CascadeKind::Call || Logic::False<FList>,
+                "Internal error of cascade_call!");
+  static_assert(kind != CascadeKind::AutoCall || Logic::False<FList>,
+                "Internal error of cascade_auto_call!");
 };
 
-template<template<class...> class TList, auto... fs, int... inds,
-         template<auto, int> class WF>
-struct CascadeUnpack<TList<EL::Pair<inds, fs>...>, WF> {
+template<CascadeKind kind, template<class...> class TList, auto... fs,
+         int... inds>
+struct CascadeUnpack<kind, TList<EL::Pair<inds, fs>...>> {
   template<class... Args>
   constexpr static int exec(Args&&... args) {
     int counter = -1;
-    (void)(... || WF<fs, inds>::exec(counter, args...));
+    (void)(... || FWrap<kind, fs, inds>::exec(counter, args...));
     return counter;
   }
 };
 
-template<class FList, template<auto, int> class WF,
+template<CascadeKind kind, class FList,
          bool isCorrect = AL::fast::isList<FList>>
 struct CascadeImpl {
   static_assert(
-      AL::fast::isList<FList>,
+      kind != CascadeKind::Call || AL::fast::isList<FList>,
       "The template argument of cascade_call MUST be an element list of "
+      "functions returning bool!");
+  static_assert(
+      kind != CascadeKind::AutoCall || AL::fast::isList<FList>,
+      "The template argument of cascade_auto_call MUST be an element list of "
       "functions returning bool!");
 };
 
-template<class FList, template<auto, int> class WF>
-struct CascadeImpl<FList, WF, true> {
+template<CascadeKind kind, class FList>
+struct CascadeImpl<kind, FList, true> {
   template<class... Args>
   constexpr static int call(Args&&... args) {
-    return CascadeUnpack<AL::fast::Enum<FList>, WF>::exec(
+    return CascadeUnpack<kind, AL::fast::Enum<FList>>::exec(
         std::forward<Args>(args)...);
   }
 };
@@ -85,8 +106,9 @@ struct CascadeImpl<FList, WF, true> {
 
 template<class FList, class... Args>
 constexpr int cascade_call(Args&&... args) {
-  return detail::CascadeImpl<std::remove_cvref_t<FList>, detail::FWrap>::call(
-      std::forward<Args>(args)...);
+  return detail::
+      CascadeImpl<detail::CascadeKind::Call, std::remove_cvref_t<FList>>::call(
+          std::forward<Args>(args)...);
 }
 //--------------------------------------------------------------------------------
 // cascade_auto_call
@@ -113,27 +135,11 @@ constexpr int cascade_call(Args&&... args) {
 // int res = cascade_auto_call<FList>(a, b, c, d);
 //--------------------------------------------------------------------------------
 
-namespace detail {
-template<auto f, int ind>
-struct FWrapAuto {
-  static_assert(std::is_same_v<ReturnOfF<f>, bool>,
-                "The functions of cascade_auto_call MUST return bool!");
-
-  template<class... Args>
-  constexpr static bool exec(int& counter, Args&&... args) {
-    if (auto_call<f>(args...)) {
-      counter = ind;
-      return true;
-    }
-    return false;
-  }
-};
-} // namespace detail
-
 template<class FList, class... Args>
 constexpr int cascade_auto_call(Args&&... args) {
-  return detail::CascadeImpl<std::remove_cvref_t<FList>, detail::FWrapAuto>::
-      call(std::forward<Args>(args)...);
+  return detail::CascadeImpl<
+      detail::CascadeKind::AutoCall,
+      std::remove_cvref_t<FList>>::call(std::forward<Args>(args)...);
 }
 } // namespace Fun
 } // namespace ext
