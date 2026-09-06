@@ -303,14 +303,14 @@ struct State {
     return State<F, Core::Final>{};
   }
 
-  template<class Ex, class = std::enable_if_t<
-                         !areSame2<State<F, S>, std::remove_cv_t<Ex>>>>
+  template<class Ex>
+    requires(!areSame2<State<F, S>, std::remove_cv_t<Ex>>)
   constexpr StateExit<F, S, Ex> operator>>=(Ex on_exit) const noexcept {
     return {on_exit};
   }
 
-  template<class En, class = std::enable_if_t<
-                         !areSame2<State<F, S>, std::remove_cv_t<En>>>>
+  template<class En>
+    requires(!areSame2<State<F, S>, std::remove_cv_t<En>>)
   constexpr StateEntry<F, S, En> operator<<=(En on_entry) const noexcept {
     return on_entry >>= *this;
   }
@@ -390,14 +390,14 @@ struct State {
 template<class F>
 constexpr State<F, Core::Regular> state = {};
 
-template<class F, class S, class En,
-         class = std::enable_if_t<!areSame2<State<F, S>, std::remove_cv_t<En>>>>
+template<class F, class S, class En>
+  requires(!areSame2<State<F, S>, std::remove_cv_t<En>>)
 constexpr StateEntry<F, S, En> operator>>=(En on_entry, State<F, S>) noexcept {
   return {on_entry};
 }
 
-template<class F, class S, class Ex,
-         class = std::enable_if_t<!areSame2<State<F, S>, std::remove_cv_t<Ex>>>>
+template<class F, class S, class Ex>
+  requires(!areSame2<State<F, S>, std::remove_cv_t<Ex>>)
 constexpr StateExit<F, S, Ex> operator<<=(Ex on_exit, State<F, S> s) noexcept {
   return s >>= on_exit;
 }
@@ -536,7 +536,7 @@ template<class T>
 constexpr bool isAnyEdge = isAnyEdge_t<T>::value;
 
 template<class WT>
-struct isAnyEdge_w : isAnyEdge_w<typename WT::type> {};
+struct isAnyEdge_w : isAnyEdge_t<typename WT::type> {};
 
 template<class WT>
 constexpr bool isAnyEdge_u = isAnyEdge_w<WT>::value;
@@ -579,7 +579,7 @@ template<class T>
 constexpr bool isAnyState = isAnyState_t<T>::value;
 
 template<class WT>
-struct isAnyState_w : isAnyState_t<WT> {};
+struct isAnyState_w : isAnyState_t<typename WT::type> {};
 
 template<class WT>
 constexpr bool isAnyState_u = isAnyState_w<WT>::value;
