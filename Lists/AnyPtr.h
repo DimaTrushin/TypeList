@@ -424,6 +424,13 @@ auto call(T* This, Args&&... args) noexcept(
   return detail::ProxyPtr<T>(This).template call<ind>(
       std::forward<Args>(args)...);
 }
+} // namespace impl
+
+template<class Data>
+  requires impl::Protocol<Data>
+class AnyPtr;
+
+namespace impl {
 //--------------------------------------------------------------------------------
 // PtrBase
 //--------------------------------------------------------------------------------
@@ -456,6 +463,9 @@ protected:
   template<class D>
     requires Protocol<D>
   friend class PtrBase;
+  template<class D>
+    requires Protocol<D>
+  friend class ::ext::poly::AnyPtr;
   template<class T, bool>
   friend class detail::ProxyPtr;
   friend UserInterface<Data>;
@@ -579,6 +589,10 @@ private:
   using Base0 = impl::PtrBase<Data>;
   using UInterface = impl::UserInterface<Data>;
 
+  template<class D>
+    requires Protocol<D>
+  friend class AnyPtr;
+
 public:
   AnyPtr() noexcept = default;
   AnyPtr(std::nullptr_t) noexcept {
@@ -593,13 +607,14 @@ public:
   template<class Other>
     requires ProtocolConstFrom<Data, Other>
   AnyPtr(const AnyPtr<Other>& src) noexcept
-      : Base{Base0(static_cast<const impl::PtrBase<Other>&>(src))} {
+      : Base{Base0(src.vtable_, src.ptr_)} {
   }
 
   template<class Other>
     requires ProtocolConstFrom<Data, Other>
   AnyPtr(AnyPtr<Other>&& src) noexcept
-      : Base{Base0(static_cast<impl::PtrBase<Other>&&>(src))} {
+      : Base{Base0(std::exchange(src.vtable_, nullptr),
+                   std::exchange(src.ptr_, nullptr))} {
   }
 
   explicit operator bool() const noexcept {
@@ -619,14 +634,16 @@ public:
   template<class Other>
     requires ProtocolConstFrom<Data, Other>
   AnyPtr& operator=(const AnyPtr<Other>& src) noexcept {
-    static_cast<Base0&>(*this) = static_cast<const impl::PtrBase<Other>&>(src);
+    Base::vtable_ = src.vtable_;
+    Base::ptr_ = src.ptr_;
     return *this;
   }
 
   template<class Other>
     requires ProtocolConstFrom<Data, Other>
   AnyPtr& operator=(AnyPtr<Other>&& src) noexcept {
-    static_cast<Base0&>(*this) = static_cast<impl::PtrBase<Other>&&>(src);
+    Base::vtable_ = std::exchange(src.vtable_, nullptr);
+    Base::ptr_ = std::exchange(src.ptr_, nullptr);
     return *this;
   }
 

@@ -26,6 +26,7 @@ add_executable(typelist_tests
     Signature_test.cpp
     ArgDispatcher_test.cpp
     CascadeCall_test.cpp
+    AnyPtr_test.cpp
 )
 
 target_include_directories(typelist_tests PRIVATE
