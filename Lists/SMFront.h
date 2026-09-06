@@ -157,24 +157,6 @@ using Values::Value_t;
 // if the event was not accepted and Machine did not make any actions.
 //
 //--------------------------------------------------------------------------------
-// hasTrivialGuard, hasTrivialAction, hasTrivialGuardAction
-//--------------------------------------------------------------------------------
-
-template<class T>
-constexpr bool hasTrivialGuard(T t) noexcept {
-  return Core::areSameFunctions(t.guard, &Core::always_true);
-}
-
-template<class T>
-constexpr bool hasTrivialAction(T t) noexcept {
-  return Core::areSameFunctions(t.action, &Core::do_nothing);
-}
-
-template<class T>
-constexpr bool hasTrivialGuardAction(T t) noexcept {
-  return hasTrivialGuard(t) && hasTrivialAction(t);
-}
-//--------------------------------------------------------------------------------
 // DSL Nodes:
 // State, StateExit, StateEntry, StateEntryExit,
 // StateEvent, StateEventGuard,
@@ -653,7 +635,7 @@ struct isOnEntryTrivialImpl {};
 
 template<class Node>
 struct isOnEntryTrivialImpl<Node, true>
-    : Bool_t<Core::areSameFunctions(OnEntry<Node>, Core::do_nothing)> {};
+    : areSame2_t<OnEntryW<Node>, Core::NoAction> {};
 } // namespace detail
 
 template<class Node>
@@ -677,7 +659,7 @@ struct isOnExitTrivialImpl {};
 
 template<class Node>
 struct isOnExitTrivialImpl<Node, true>
-    : Bool_t<Core::areSameFunctions(OnExit<Node>, Core::do_nothing)> {};
+    : areSame2_t<OnExitW<Node>, Core::NoAction> {};
 } // namespace detail
 
 template<class Node>

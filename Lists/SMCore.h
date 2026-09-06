@@ -1,23 +1,11 @@
 #pragma once
 
 #include "LContainers.h"
-#include "Logic.h"
+#include "ValuesBasic.h"
 
 namespace ext {
 namespace SM {
 namespace Core {
-//--------------------------------------------------------------------------------
-// Aliases
-//--------------------------------------------------------------------------------
-
-using Logic::areSame2;
-using Logic::areSame2_t;
-
-using Logic::areSame;
-using Logic::areSame_t;
-
-using Values::Bool_t;
-using Values::Value_t;
 //--------------------------------------------------------------------------------
 // Trivial Guard and Action
 //--------------------------------------------------------------------------------
@@ -33,21 +21,8 @@ constexpr void do_nothing() noexcept {
 
 using TAction = decltype(&do_nothing);
 
-using NoAction = Value_t<TAction, do_nothing>;
-using NoGuard = Value_t<TGuard, always_true>;
-
-// TO DO
-// Move to the same spot where areSame2/areSame are located
-template<class A, class B>
-constexpr std::enable_if_t<!areSame2<A, B>, bool> areSameFunctions(A,
-                                                                   B) noexcept {
-  return false;
-}
-
-template<class A>
-constexpr bool areSameFunctions(A f, A g) noexcept {
-  return f == g;
-}
+using NoAction = Values::Value_t<TAction, do_nothing>;
+using NoGuard = Values::Value_t<TGuard, always_true>;
 //--------------------------------------------------------------------------------
 // Status
 //--------------------------------------------------------------------------------
