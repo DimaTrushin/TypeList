@@ -1,129 +1,137 @@
 #pragma once
 
-#include "Lists.h"
+#include "Tuple.h"
 
-#include <tuple>
+#include <cassert>
+#include <type_traits>
 #include <utility>
 
 namespace ext {
 namespace poly {
 namespace impl {
 //--------------------------------------------------------------------------------
-// cast_this
+// ThisInfo, cast_this
 //--------------------------------------------------------------------------------
 
 namespace detail {
+enum class ThisPass { Pointer, LvalueRef, RvalueRef };
+
+template<class R, bool Noexcept, class... Params>
+struct FnSig;
+
+template<class R, class... Params>
+struct FnSig<R, false, Params...> {
+  using type = R(Params...);
+};
+
+template<class R, class... Params>
+struct FnSig<R, true, Params...> {
+  using type = R(Params...) noexcept;
+};
+
+template<class R, class T, bool Const, bool Noexcept, class... Args>
+struct MemberInfo {
+  static constexpr bool is_member = true;
+  static constexpr bool is_const = Const;
+  static constexpr bool is_noexcept = Noexcept;
+  static constexpr ThisPass pass = ThisPass::Pointer;
+  using Return = R;
+  using Class = T;
+  using ThisPtr = std::conditional_t<Const, const T*, T*>;
+  using ErasedThis = std::conditional_t<Const, const void*, void*>;
+  using ArgList = TL::List<Args...>;
+};
+
+template<class First, class R, bool Noexcept, class... Rest>
+struct FreeInfo {
+  static_assert(
+      Logic::False<First>,
+      "The first argument of a free function of MethodWrapper MUST be a "
+      "pointer or a reference!");
+};
+
+template<class A, class R, bool Noexcept, class... Rest>
+struct FreeInfo<A*, R, Noexcept, Rest...> {
+  static constexpr bool is_member = false;
+  static constexpr bool is_const = std::is_const_v<A>;
+  static constexpr bool is_noexcept = Noexcept;
+  static constexpr ThisPass pass = ThisPass::Pointer;
+  using Return = R;
+  using Class = std::remove_const_t<A>;
+  using ThisPtr = A*;
+  using ErasedThis = std::conditional_t<is_const, const void*, void*>;
+  using ArgList = TL::List<Rest...>;
+};
+
+template<class A, class R, bool Noexcept, class... Rest>
+struct FreeInfo<A&, R, Noexcept, Rest...> {
+  static constexpr bool is_member = false;
+  static constexpr bool is_const = std::is_const_v<A>;
+  static constexpr bool is_noexcept = Noexcept;
+  static constexpr ThisPass pass = ThisPass::LvalueRef;
+  using Return = R;
+  using Class = std::remove_const_t<A>;
+  using ThisPtr = A*;
+  using ErasedThis = std::conditional_t<is_const, const void*, void*>;
+  using ArgList = TL::List<Rest...>;
+};
+
+template<class A, class R, bool Noexcept, class... Rest>
+struct FreeInfo<A&&, R, Noexcept, Rest...> {
+  static constexpr bool is_member = false;
+  static constexpr bool is_const = std::is_const_v<A>;
+  static constexpr bool is_noexcept = Noexcept;
+  static constexpr ThisPass pass = ThisPass::RvalueRef;
+  using Return = R;
+  using Class = std::remove_const_t<A>;
+  using ThisPtr = A*;
+  using ErasedThis = std::conditional_t<is_const, const void*, void*>;
+  using ArgList = TL::List<Rest...>;
+};
+
 template<class F>
-struct CasterImpl {
+struct ThisInfo {
   static_assert(
       Logic::False<F>,
-      "The argument of CasterImpl MUST be either a type of a pointer "
-      "to a member function or a type of a pointer to a function where the "
-      "first argument is either a pointer or a reference!");
+      "The argument MUST be either a pointer to a member function or a "
+      "pointer to a function whose first argument is a pointer or a "
+      "reference!");
 };
 
 template<class T, class R, class... Args>
-struct CasterImpl<R (T::*)(Args...) const> {
-  static constexpr const T* cast(const void* This) noexcept {
-    return static_cast<const T*>(This);
-  }
-};
+struct ThisInfo<R (T::*)(Args...)> : MemberInfo<R, T, false, false, Args...> {};
 
 template<class T, class R, class... Args>
-struct CasterImpl<R (T::*)(Args...) const noexcept> {
-  static constexpr const T* cast(const void* This) noexcept {
-    return static_cast<const T*>(This);
-  }
-};
+struct ThisInfo<R (T::*)(Args...) const>
+    : MemberInfo<R, T, true, false, Args...> {};
 
 template<class T, class R, class... Args>
-struct CasterImpl<R (T::*)(Args...)> {
-  static constexpr T* cast(void* This) noexcept {
-    return static_cast<T*>(This);
-  }
-};
+struct ThisInfo<R (T::*)(Args...) noexcept>
+    : MemberInfo<R, T, false, true, Args...> {};
 
 template<class T, class R, class... Args>
-struct CasterImpl<R (T::*)(Args...) noexcept> {
-  static constexpr T* cast(void* This) noexcept {
-    return static_cast<T*>(This);
-  }
-};
+struct ThisInfo<R (T::*)(Args...) const noexcept>
+    : MemberInfo<R, T, true, true, Args...> {};
 
 template<class R, class Arg1, class... Args>
-struct CasterImpl<R (*)(const Arg1*, Args...)> {
-  static constexpr const Arg1* cast(const void* This) noexcept {
-    return static_cast<const Arg1*>(This);
-  }
-};
+struct ThisInfo<R (*)(Arg1, Args...)> : FreeInfo<Arg1, R, false, Args...> {};
 
 template<class R, class Arg1, class... Args>
-struct CasterImpl<R (*)(const Arg1*, Args...) noexcept> {
-  static constexpr const Arg1* cast(const void* This) noexcept {
-    return static_cast<const Arg1*>(This);
-  }
-};
-
-template<class R, class Arg1, class... Args>
-struct CasterImpl<R (*)(Arg1*, Args...)> {
-  static constexpr Arg1* cast(void* This) noexcept {
-    return static_cast<Arg1*>(This);
-  }
-};
-
-template<class R, class Arg1, class... Args>
-struct CasterImpl<R (*)(Arg1*, Args...) noexcept> {
-  static constexpr Arg1* cast(void* This) noexcept {
-    return static_cast<Arg1*>(This);
-  }
-};
-
-template<class R, class Arg1, class... Args>
-struct CasterImpl<R (*)(const Arg1&, Args...)> {
-  static constexpr const Arg1& cast(const void* This) noexcept {
-    return static_cast<const Arg1&>(*static_cast<const Arg1*>(This));
-  }
-};
-
-template<class R, class Arg1, class... Args>
-struct CasterImpl<R (*)(const Arg1&, Args...) noexcept> {
-  static constexpr const Arg1& cast(const void* This) noexcept {
-    return static_cast<const Arg1&>(*static_cast<const Arg1*>(This));
-  }
-};
-
-template<class R, class Arg1, class... Args>
-struct CasterImpl<R (*)(Arg1&, Args...)> {
-  static constexpr Arg1& cast(void* This) noexcept {
-    return static_cast<Arg1&>(*static_cast<Arg1*>(This));
-  }
-};
-
-template<class R, class Arg1, class... Args>
-struct CasterImpl<R (*)(Arg1&, Args...) noexcept> {
-  static constexpr Arg1& cast(void* This) noexcept {
-    return static_cast<Arg1&>(*static_cast<Arg1*>(This));
-  }
-};
-
-template<class R, class Arg1, class... Args>
-struct CasterImpl<R (*)(Arg1&&, Args...)> {
-  static constexpr Arg1&& cast(const void* This) noexcept {
-    return static_cast<Arg1&&>(*static_cast<const Arg1*>(This));
-  }
-};
-
-template<class R, class Arg1, class... Args>
-struct CasterImpl<R (*)(Arg1&&, Args...) noexcept> {
-  static constexpr Arg1&& cast(const void* This) noexcept {
-    return static_cast<Arg1&&>(*static_cast<const Arg1*>(This));
-  }
-};
+struct ThisInfo<R (*)(Arg1, Args...) noexcept>
+    : FreeInfo<Arg1, R, true, Args...> {};
 } // namespace detail
 
 template<class F>
 constexpr auto cast_this(auto* This) noexcept {
-  return detail::CasterImpl<F>::cast(This);
+  using I = detail::ThisInfo<F>;
+  auto* obj = static_cast<typename I::ThisPtr>(This);
+  if constexpr (I::pass == detail::ThisPass::Pointer) {
+    return obj;
+  } else if constexpr (I::pass == detail::ThisPass::LvalueRef) {
+    return *obj;
+  } else {
+    return std::move(*obj);
+  }
 }
 
 template<auto f>
@@ -131,148 +139,42 @@ constexpr auto cast_this(auto* This) noexcept {
   return cast_this<Values::TypeOf<f>>(This);
 }
 //--------------------------------------------------------------------------------
-// MethodWrapper, MethodWrapperSignature MethodWrapperPtrType
+// MethodWrapper, MethodWrapperSignature, MethodWrapperPtrType
 //--------------------------------------------------------------------------------
 
 namespace detail {
-template<auto f, class T = Values::TypeOf<f>>
+template<class Info, class ArgList = typename Info::ArgList>
+struct ErasedSig;
+
+template<class Info, class... Args>
+struct ErasedSig<Info, TL::List<Args...>> {
+  using type = typename FnSig<typename Info::Return, Info::is_noexcept,
+                              typename Info::ErasedThis, Args...>::type;
+};
+
+template<auto f, class Info, class ArgList = typename Info::ArgList>
+struct Wrap;
+
+template<auto f, class Info, class... Args>
+struct Wrap<f, Info, TL::List<Args...>> {
+  using R = typename Info::Return;
+  using ErasedThis = typename Info::ErasedThis;
+  static constexpr auto value =
+      [](ErasedThis This, Args... args) noexcept(Info::is_noexcept) -> R {
+    if constexpr (Info::is_member) {
+      return (cast_this<f>(This)->*f)(std::forward<Args>(args)...);
+    } else {
+      return f(cast_this<f>(This), std::forward<Args>(args)...);
+    }
+  };
+};
+
+template<auto f>
 struct MethodWrapperImpl {
-  static_assert(Logic::False<T>, "The artument of MethodWrapper MUST be a "
-                                 "pointer to a member function of a class!");
-};
-
-template<auto f, class T, class R, class... Args>
-struct MethodWrapperImpl<f, R (T::*)(Args...) const> {
-  using signature = R(const void*, Args...);
+  using Info = ThisInfo<Values::TypeOf<f>>;
+  using signature = typename ErasedSig<Info>::type;
   using value_type = signature*;
-  static constexpr value_type value = [](const void* This, Args... args) -> R {
-    return ((cast_this<f>(This))->*(f))(std::forward<Args>(args)...);
-  };
-};
-
-template<auto f, class T, class R, class... Args>
-struct MethodWrapperImpl<f, R (T::*)(Args...) const noexcept> {
-  using signature = R(const void*, Args...) noexcept;
-  using value_type = signature*;
-  static constexpr value_type value = [](const void* This,
-                                         Args... args) noexcept -> R {
-    return ((cast_this<f>(This))->*(f))(std::forward<Args>(args)...);
-  };
-};
-
-template<auto f, class T, class R, class... Args>
-struct MethodWrapperImpl<f, R (T::*)(Args...)> {
-  using signature = R(void*, Args...);
-  using value_type = signature*;
-  static constexpr value_type value = [](void* This, Args... args) -> R {
-    return ((cast_this<f>(This))->*(f))(std::forward<Args>(args)...);
-  };
-};
-
-template<auto f, class T, class R, class... Args>
-struct MethodWrapperImpl<f, R (T::*)(Args...) noexcept> {
-  using signature = R(void*, Args...) noexcept;
-  using value_type = signature*;
-  static constexpr value_type value = [](void* This,
-                                         Args... args) noexcept -> R {
-    return ((cast_this<f>(This))->*(f))(std::forward<Args>(args)...);
-  };
-};
-
-// The rest is added for future support
-template<auto f, class R, class Arg1, class... Args>
-struct MethodWrapperImpl<f, R (*)(const Arg1*, Args...)> {
-  using signature = R(const void*, Args...);
-  using value_type = signature*;
-  static constexpr value_type value = [](const void* This, Args... args) -> R {
-    return f(cast_this<f>(This), std::forward<Args>(args)...);
-  };
-};
-
-template<auto f, class R, class Arg1, class... Args>
-struct MethodWrapperImpl<f, R (*)(const Arg1*, Args...) noexcept> {
-  using signature = R(const void*, Args...) noexcept;
-  using value_type = signature*;
-  static constexpr value_type value = [](const void* This,
-                                         Args... args) noexcept -> R {
-    return f(cast_this<f>(This), std::forward<Args>(args)...);
-  };
-};
-
-template<auto f, class R, class Arg1, class... Args>
-struct MethodWrapperImpl<f, R (*)(Arg1*, Args...)> {
-  using signature = R(void*, Args...);
-  using value_type = signature*;
-  static constexpr value_type value = [](void* This, Args... args) -> R {
-    return f(cast_this<f>(This), std::forward<Args>(args)...);
-  };
-};
-
-template<auto f, class R, class Arg1, class... Args>
-struct MethodWrapperImpl<f, R (*)(Arg1*, Args...) noexcept> {
-  using signature = R(void*, Args...) noexcept;
-  using value_type = signature*;
-  static constexpr value_type value = [](void* This,
-                                         Args... args) noexcept -> R {
-    return f(cast_this<f>(This), std::forward<Args>(args)...);
-  };
-};
-
-template<auto f, class R, class Arg1, class... Args>
-struct MethodWrapperImpl<f, R (*)(const Arg1&, Args...)> {
-  using signature = R(const void*, Args...);
-  using value_type = signature*;
-  static constexpr value_type value = [](const void* This, Args... args) -> R {
-    return f(cast_this<f>(This), std::forward<Args>(args)...);
-  };
-};
-
-template<auto f, class R, class Arg1, class... Args>
-struct MethodWrapperImpl<f, R (*)(const Arg1&, Args...) noexcept> {
-  using signature = R(const void*, Args...) noexcept;
-  using value_type = signature*;
-  static constexpr value_type value = [](const void* This,
-                                         Args... args) noexcept -> R {
-    return f(cast_this<f>(This), std::forward<Args>(args)...);
-  };
-};
-
-template<auto f, class R, class Arg1, class... Args>
-struct MethodWrapperImpl<f, R (*)(Arg1&, Args...)> {
-  using signature = R(void*, Args...);
-  using value_type = signature*;
-  static constexpr value_type value = [](void* This, Args... args) -> R {
-    return f(cast_this<f>(This), std::forward<Args>(args)...);
-  };
-};
-
-template<auto f, class R, class Arg1, class... Args>
-struct MethodWrapperImpl<f, R (*)(Arg1&, Args...) noexcept> {
-  using signature = R(void*, Args...) noexcept;
-  using value_type = signature*;
-  static constexpr value_type value = [](void* This,
-                                         Args... args) noexcept -> R {
-    return f(cast_this<f>(This), std::forward<Args>(args)...);
-  };
-};
-
-template<auto f, class R, class Arg1, class... Args>
-struct MethodWrapperImpl<f, R (*)(Arg1&&, Args...)> {
-  using signature = R(void*, Args...);
-  using value_type = signature*;
-  static constexpr value_type value = [](void* This, Args... args) -> R {
-    return f(cast_this<f>(This), std::forward<Args>(args)...);
-  };
-};
-
-template<auto f, class R, class Arg1, class... Args>
-struct MethodWrapperImpl<f, R (*)(Arg1&&, Args...) noexcept> {
-  using signature = R(void*, Args...) noexcept;
-  using value_type = signature*;
-  static constexpr value_type value = [](void* This,
-                                         Args... args) noexcept -> R {
-    return f(cast_this<f>(This), std::forward<Args>(args)...);
-  };
+  static constexpr value_type value = Wrap<f, Info>::value;
 };
 } // namespace detail
 
@@ -315,67 +217,8 @@ using MethodWrapperPtrType_u = typename MethodWrapperPtrType_w<WF>::type;
 // isThisConst
 //--------------------------------------------------------------------------------
 
-namespace detail {
-
-template<class signature>
-struct isThisConstImpl {
-  static_assert(
-      Logic::False<signature>,
-      "The argument of isThisConst MUST be a pointer to a function type "
-      "or pointer to a member function type!");
-};
-
-template<class T, class R, class... Args>
-struct isThisConstImpl<R (T::*)(Args...) const> : Values::Bool_t<true> {};
-
-template<class T, class R, class... Args>
-struct isThisConstImpl<R (T::*)(Args...) const noexcept>
-    : Values::Bool_t<true> {};
-
-template<class T, class R, class... Args>
-struct isThisConstImpl<R (T::*)(Args...)> : Values::Bool_t<false> {};
-
-template<class T, class R, class... Args>
-struct isThisConstImpl<R (T::*)(Args...) noexcept> : Values::Bool_t<false> {};
-
-template<class R, class Arg1, class... Args>
-struct isThisConstImpl<R (*)(const Arg1*, Args...)> : Values::Bool_t<true> {};
-
-template<class R, class Arg1, class... Args>
-struct isThisConstImpl<R (*)(const Arg1*, Args...) noexcept>
-    : Values::Bool_t<true> {};
-
-template<class R, class Arg1, class... Args>
-struct isThisConstImpl<R (*)(Arg1*, Args...)> : Values::Bool_t<false> {};
-
-template<class R, class Arg1, class... Args>
-struct isThisConstImpl<R (*)(Arg1*, Args...) noexcept> : Values::Bool_t<false> {
-};
-
-template<class R, class Arg1, class... Args>
-struct isThisConstImpl<R (*)(const Arg1&, Args...)> : Values::Bool_t<true> {};
-
-template<class R, class Arg1, class... Args>
-struct isThisConstImpl<R (*)(const Arg1&, Args...) noexcept>
-    : Values::Bool_t<true> {};
-
-template<class R, class Arg1, class... Args>
-struct isThisConstImpl<R (*)(Arg1&, Args...)> : Values::Bool_t<false> {};
-
-template<class R, class Arg1, class... Args>
-struct isThisConstImpl<R (*)(Arg1&, Args...) noexcept> : Values::Bool_t<false> {
-};
-
-template<class R, class Arg1, class... Args>
-struct isThisConstImpl<R (*)(Arg1&&, Args...)> : Values::Bool_t<false> {};
-
-template<class R, class Arg1, class... Args>
-struct isThisConstImpl<R (*)(Arg1&&, Args...) noexcept>
-    : Values::Bool_t<false> {};
-} // namespace detail
-
 template<class F>
-struct isThisConst_t : detail::isThisConstImpl<F> {};
+struct isThisConst_t : Values::Bool_t<detail::ThisInfo<F>::is_const> {};
 
 template<class F>
 constexpr bool isThisConst = isThisConst_t<F>::value;
@@ -402,7 +245,7 @@ constexpr bool isThisConstF_u = isThisConstF_w<WF>::value;
 //--------------------------------------------------------------------------------
 
 namespace detail {
-template<class TList, bool isList = AL::isList<TList>>
+template<class TList, bool isCorrect = AL::isList<TList>>
 struct isThisConstForAllImpl {
   static_assert(AL::isList<TList>,
                 "The argument of isThisConstForAll MUST be an element list!");
@@ -410,7 +253,7 @@ struct isThisConstForAllImpl {
 
 template<class TList>
 struct isThisConstForAllImpl<TList, true>
-    : AL::ifAllT_t<isThisConstF_t, TList> {};
+    : AL::fast::ifAllT_t<isThisConstF_t, std::remove_cv_t<TList>> {};
 } // namespace detail
 
 template<class TList>
@@ -432,8 +275,9 @@ namespace detail {
 
 template<class TList, bool isCorrect = AL::isList<TList>>
 struct VTableImpl {
-  static_assert(AL::isList<TList>, "The argument of VTable MUST be a list of "
-                                   "pointers to memeber functions of a class!");
+  static_assert(AL::isList<TList>,
+                "The argument of VTable MUST be a list of pointers to member "
+                "functions of a class!");
 };
 
 template<class TableType, class TList>
@@ -442,9 +286,10 @@ struct With;
 template<class TList>
 struct VTableImpl<TList, true> {
 private:
-  using FuncList = AL::MapT<MethodWrapper_t, TList>;
-  using SigList = TL::MapFromAL<MethodWrapperPtrType, TList>;
-  using TableType = TL::Convert<SigList, std::tuple>;
+  using List = std::remove_cv_t<TList>;
+  using FuncList = AL::fast::MapT<MethodWrapper_t, List>;
+  using SigList = TL::fast::MapFromAL<MethodWrapperPtrType, List>;
+  using TableType = TL::fast::Convert<SigList, Values::Tuple>;
 
 public:
   using value_type = TableType;
@@ -484,25 +329,50 @@ struct vTable_w : vTable_t<typename WList::type> {};
 template<class WList>
 constexpr auto vTable_u = vTable_w<WList>::value;
 //--------------------------------------------------------------------------------
-// call
+// hasMatchingVTable
+//--------------------------------------------------------------------------------
+
+namespace detail {
+// Signature-capture base only. Do not use as a real object type.
+struct SignatureCapture {};
+
+template<class Data>
+using InterfaceVTable = VTable<typename Data::template Members<
+    typename Data::template Interface<SignatureCapture>>>;
+} // namespace detail
+
+template<class Data, class T>
+struct hasMatchingVTable_t
+    : Values::Bool_t<std::is_same_v<VTable<typename Data::template Members<T>>,
+                                    detail::InterfaceVTable<Data>>> {};
+
+template<class Data, class T>
+constexpr bool hasMatchingVTable = hasMatchingVTable_t<Data, T>::value;
+
+template<class WData, class WT>
+struct hasMatchingVTable_w
+    : hasMatchingVTable_t<typename WData::type, typename WT::type> {};
+
+template<class WData, class WT>
+constexpr bool hasMatchingVTable_u = hasMatchingVTable_w<WData, WT>::value;
+//--------------------------------------------------------------------------------
+// ProxyPtr
 //--------------------------------------------------------------------------------
 
 namespace detail {
 
-struct Empty {};
-
-template<class T, bool hasEmptyBase = std::is_base_of_v<Empty, T>>
+template<class T, bool isCapture = std::is_base_of_v<SignatureCapture, T>>
 class ProxyPtr {
 public:
   ProxyPtr(T* ptr) noexcept : ptr_(ptr) {
   }
 
   template<int ind, class... Args>
-  auto call(Args... args) const noexcept(
-      std::is_nothrow_invocable_v<decltype(std::get<ind>(*ptr_->vtable_)),
+  auto call(Args&&... args) const noexcept(
+      std::is_nothrow_invocable_v<decltype(Values::Get<ind>(*ptr_->vtable_)),
                                   decltype(ptr_->ptr_), Args...>) {
-    return std::get<ind>(*ptr_->vtable_)(ptr_->ptr_,
-                                         std::forward<Args>(args)...);
+    return Values::Get<ind>(*ptr_->vtable_)(ptr_->ptr_,
+                                            std::forward<Args>(args)...);
   }
 
 private:
@@ -512,6 +382,7 @@ private:
 template<class T>
 class ProxyPtr<T, true> {
 public:
+  // Used only while capturing Interface signatures. Never invoked.
   struct Convertible {
     template<class U>
     operator U&() const noexcept;
@@ -523,7 +394,7 @@ public:
   }
 
   template<int ind, class... Args>
-  auto call(Args...) const noexcept {
+  auto call(Args&&...) const noexcept {
     return Convertible{};
   }
 
@@ -533,7 +404,7 @@ private:
 } // namespace detail
 
 template<int ind, class T, class... Args>
-auto call(T* This, Args... args) noexcept(
+auto call(T* This, Args&&... args) noexcept(
     noexcept(detail::ProxyPtr<T>(This).template call<ind>(
         std::forward<Args>(args)...))) {
   return detail::ProxyPtr<T>(This).template call<ind>(
@@ -542,18 +413,6 @@ auto call(T* This, Args... args) noexcept(
 //--------------------------------------------------------------------------------
 // PtrBase
 //--------------------------------------------------------------------------------
-
-namespace detail {
-
-template<class T>
-constexpr bool isVoid = std::is_same_v<std::remove_cv_t<T>, void>;
-
-template<class T>
-using DisableIfVoid = std::enable_if_t<!isVoid<T>>;
-
-template<class T>
-concept NonVoidClass = !detail::isVoid<T>;
-} // namespace detail
 
 template<class Data>
 class UserInterface;
@@ -566,11 +425,11 @@ protected:
   template<class B>
   using Interface = typename Data::template Interface<B>;
 
-  using EPtr = Interface<detail::Empty>;
+  using EPtr = Interface<detail::SignatureCapture>;
 
   using EMembers = Members<EPtr>;
-  using SigList = TL::MapFromAL<MethodWrapperPtrType, EMembers>;
-  using TableType = TL::Convert<SigList, std::tuple>;
+  using SigList = TL::fast::MapFromAL<MethodWrapperPtrType, EMembers>;
+  using TableType = TL::fast::Convert<SigList, Values::Tuple>;
 
   using VPtr = Logic::IfElse<isThisConstForAll<EMembers>, const void*, void*>;
 
@@ -583,8 +442,16 @@ protected:
 
 public:
   PtrBase() noexcept = default;
-  template<detail::NonVoidClass T>
-  PtrBase(T* ptr) noexcept : ptr_(ptr), vtable_(&vTable<Members<T>>) {
+  PtrBase(std::nullptr_t) noexcept {
+  }
+
+  template<class T>
+    requires(!std::is_same_v<std::remove_cv_t<T>, void>)
+  PtrBase(T* ptr) noexcept
+      : ptr_(ptr), vtable_(ptr ? &vTable<Members<T>> : nullptr) {
+    static_assert(hasMatchingVTable<Data, T>,
+                  "Members<T> MUST produce the same vtable as the Interface!");
+    assert(ptr != nullptr);
   }
 
   PtrBase(const PtrBase&) noexcept = default;
@@ -630,6 +497,10 @@ public:
 //--------------------------------------------------------------------------------
 
 using impl::call;
+using impl::hasMatchingVTable;
+using impl::hasMatchingVTable_t;
+using impl::hasMatchingVTable_u;
+using impl::hasMatchingVTable_w;
 
 template<class Data>
 class AnyPtr : Data::template Interface<impl::PtrBase<Data>> {
@@ -638,12 +509,17 @@ private:
   using UInterface = impl::UserInterface<Data>;
 
 public:
-  template<impl::detail::NonVoidClass T>
+  AnyPtr() noexcept = default;
+  AnyPtr(std::nullptr_t) noexcept {
+  }
+
+  template<class T>
+    requires(!std::is_same_v<std::remove_cv_t<T>, void>)
   AnyPtr(T* ptr) noexcept : Base{ptr} {
   }
 
-  operator bool() const noexcept {
-    return Base::vtable_;
+  explicit operator bool() const noexcept {
+    return Base::ptr_ && Base::vtable_;
   }
 
   void reset() noexcept {
@@ -662,6 +538,10 @@ public:
 
   bool operator!=(std::nullptr_t) const noexcept {
     return !(*this == nullptr);
+  }
+
+  UInterface operator->() noexcept {
+    return UInterface(Base::ptr_, Base::vtable_);
   }
 
   UInterface operator->() const noexcept {
