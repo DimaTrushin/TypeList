@@ -336,14 +336,29 @@ namespace detail {
 struct SignatureCapture {};
 
 template<class Data>
-using InterfaceVTable = VTable<typename Data::template Members<
-    typename Data::template Interface<SignatureCapture>>>;
+using RawProtocol = std::remove_const_t<Data>;
+
+template<class Data>
+using InterfaceVTable = VTable<typename RawProtocol<Data>::template Members<
+    typename RawProtocol<Data>::template Interface<SignatureCapture>>>;
 } // namespace detail
+
+// A (possibly const) class or struct. is_class excludes unions, arrays,
+// pointers, references, enums, and built-ins.
+template<class Data>
+concept Protocol = std::is_class_v<Data> && !std::is_volatile_v<Data>;
+
+template<class To, class From>
+concept ProtocolConstFrom =
+    Protocol<To> && Protocol<From> &&
+    std::is_same_v<std::remove_const_t<To>, std::remove_const_t<From>> &&
+    std::is_const_v<To> && !std::is_const_v<From>;
 
 template<class Data, class T>
 struct hasMatchingVTable_t
-    : Values::Bool_t<std::is_same_v<VTable<typename Data::template Members<T>>,
-                                    detail::InterfaceVTable<Data>>> {};
+    : Values::Bool_t<std::is_same_v<
+          VTable<typename detail::RawProtocol<Data>::template Members<T>>,
+          detail::InterfaceVTable<Data>>> {};
 
 template<class Data, class T>
 constexpr bool hasMatchingVTable = hasMatchingVTable_t<Data, T>::value;
@@ -414,15 +429,20 @@ auto call(T* This, Args&&... args) noexcept(
 //--------------------------------------------------------------------------------
 
 template<class Data>
+  requires Protocol<Data>
 class UserInterface;
 
 template<class Data>
+  requires Protocol<Data>
 class PtrBase {
 protected:
+  using Raw = std::remove_const_t<Data>;
+  static constexpr bool isConstProtocol = std::is_const_v<Data>;
+
   template<class T>
-  using Members = typename Data::template Members<T>;
+  using Members = typename Raw::template Members<T>;
   template<class B>
-  using Interface = typename Data::template Interface<B>;
+  using Interface = typename Raw::template Interface<B>;
 
   using EPtr = Interface<detail::SignatureCapture>;
 
@@ -430,8 +450,12 @@ protected:
   using SigList = TL::fast::MapFromAL<MethodWrapperPtrType, EMembers>;
   using TableType = TL::fast::Convert<SigList, Values::Tuple>;
 
-  using VPtr = Logic::IfElse<isThisConstForAll<EMembers>, const void*, void*>;
+  using VPtr = Logic::IfElse<isConstProtocol || isThisConstForAll<EMembers>,
+                             const void*, void*>;
 
+  template<class D>
+    requires Protocol<D>
+  friend class PtrBase;
   template<class T, bool>
   friend class detail::ProxyPtr;
   friend UserInterface<Data>;
@@ -445,12 +469,27 @@ public:
   }
 
   template<class T>
-    requires(!std::is_same_v<std::remove_cv_t<T>, void>)
+    requires(!std::is_same_v<std::remove_cv_t<T>, void>) &&
+                std::is_convertible_v<T*, VPtr>
   PtrBase(T* ptr) noexcept
-      : vtable_(ptr ? &vTable<Members<T>> : nullptr), ptr_(ptr) {
-    static_assert(hasMatchingVTable<Data, T>,
+      : vtable_(ptr ? &vTable<Members<std::remove_const_t<T>>> : nullptr),
+        ptr_(ptr) {
+    static_assert(hasMatchingVTable<Raw, std::remove_const_t<T>>,
                   "Members<T> MUST produce the same vtable as the Interface!");
     assert(ptr != nullptr);
+  }
+
+  template<class Other>
+    requires ProtocolConstFrom<Data, Other>
+  PtrBase(const PtrBase<Other>& other) noexcept
+      : vtable_(other.vtable_), ptr_(other.ptr_) {
+  }
+
+  template<class Other>
+    requires ProtocolConstFrom<Data, Other>
+  PtrBase(PtrBase<Other>&& other) noexcept
+      : vtable_(std::exchange(other.vtable_, nullptr)),
+        ptr_(std::exchange(other.ptr_, nullptr)) {
   }
 
   PtrBase(const PtrBase&) noexcept = default;
@@ -464,6 +503,23 @@ public:
     ptr_ = std::exchange(other.ptr_, nullptr);
     return *this;
   }
+
+  template<class Other>
+    requires ProtocolConstFrom<Data, Other>
+  PtrBase& operator=(const PtrBase<Other>& other) noexcept {
+    vtable_ = other.vtable_;
+    ptr_ = other.ptr_;
+    return *this;
+  }
+
+  template<class Other>
+    requires ProtocolConstFrom<Data, Other>
+  PtrBase& operator=(PtrBase<Other>&& other) noexcept {
+    vtable_ = std::exchange(other.vtable_, nullptr);
+    ptr_ = std::exchange(other.ptr_, nullptr);
+    return *this;
+  }
+
   ~PtrBase() noexcept = default;
 
 protected:
@@ -475,9 +531,12 @@ protected:
 //--------------------------------------------------------------------------------
 
 template<class Data>
-class UserInterface : Data::template Interface<PtrBase<Data>> {
+  requires Protocol<Data>
+class UserInterface
+    : std::remove_const_t<Data>::template Interface<PtrBase<Data>> {
 private:
-  using Base = Data::template Interface<PtrBase<Data>>;
+  using Raw = std::remove_const_t<Data>;
+  using Base = Raw::template Interface<PtrBase<Data>>;
   using Base0 = PtrBase<Data>;
   using VPtr = typename Base::VPtr;
   using TableType = typename Base::TableType;
@@ -486,7 +545,14 @@ public:
   UserInterface(const TableType* vtable, VPtr ptr) noexcept
       : Base{Base0(vtable, ptr)} {
   }
-  Base* operator->() noexcept {
+
+  Base* operator->() noexcept
+    requires(!std::is_const_v<Data>)
+  {
+    return this;
+  }
+
+  const Base* operator->() const noexcept {
     return this;
   }
 };
@@ -500,11 +566,17 @@ using impl::hasMatchingVTable;
 using impl::hasMatchingVTable_t;
 using impl::hasMatchingVTable_u;
 using impl::hasMatchingVTable_w;
+using impl::Protocol;
+using impl::ProtocolConstFrom;
 
 template<class Data>
-class AnyPtr : Data::template Interface<impl::PtrBase<Data>> {
+  requires Protocol<Data>
+class AnyPtr
+    : std::remove_const_t<Data>::template Interface<impl::PtrBase<Data>> {
 private:
-  using Base = Data::template Interface<impl::PtrBase<Data>>;
+  using Raw = std::remove_const_t<Data>;
+  using Base = Raw::template Interface<impl::PtrBase<Data>>;
+  using Base0 = impl::PtrBase<Data>;
   using UInterface = impl::UserInterface<Data>;
 
 public:
@@ -513,8 +585,21 @@ public:
   }
 
   template<class T>
-    requires(!std::is_same_v<std::remove_cv_t<T>, void>)
+    requires(!std::is_same_v<std::remove_cv_t<T>, void>) &&
+            std::is_convertible_v<T*, typename Base0::VPtr>
   AnyPtr(T* ptr) noexcept : Base{ptr} {
+  }
+
+  template<class Other>
+    requires ProtocolConstFrom<Data, Other>
+  AnyPtr(const AnyPtr<Other>& src) noexcept
+      : Base{Base0(static_cast<const impl::PtrBase<Other>&>(src))} {
+  }
+
+  template<class Other>
+    requires ProtocolConstFrom<Data, Other>
+  AnyPtr(AnyPtr<Other>&& src) noexcept
+      : Base{Base0(static_cast<impl::PtrBase<Other>&&>(src))} {
   }
 
   explicit operator bool() const noexcept {
@@ -528,6 +613,20 @@ public:
 
   AnyPtr& operator=(std::nullptr_t) noexcept {
     reset();
+    return *this;
+  }
+
+  template<class Other>
+    requires ProtocolConstFrom<Data, Other>
+  AnyPtr& operator=(const AnyPtr<Other>& src) noexcept {
+    static_cast<Base0&>(*this) = static_cast<const impl::PtrBase<Other>&>(src);
+    return *this;
+  }
+
+  template<class Other>
+    requires ProtocolConstFrom<Data, Other>
+  AnyPtr& operator=(AnyPtr<Other>&& src) noexcept {
+    static_cast<Base0&>(*this) = static_cast<impl::PtrBase<Other>&&>(src);
     return *this;
   }
 
