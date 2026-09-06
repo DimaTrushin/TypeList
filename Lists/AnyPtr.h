@@ -42,7 +42,7 @@ struct MemberInfo {
   using ArgList = TL::List<Args...>;
 };
 
-template<class First, class R, bool Noexcept, class... Rest>
+template<class R, class First, bool Noexcept, class... Rest>
 struct FreeInfo {
   static_assert(
       Logic::False<First>,
@@ -50,8 +50,8 @@ struct FreeInfo {
       "pointer or a reference!");
 };
 
-template<class A, class R, bool Noexcept, class... Rest>
-struct FreeInfo<A*, R, Noexcept, Rest...> {
+template<class R, class A, bool Noexcept, class... Rest>
+struct FreeInfo<R, A*, Noexcept, Rest...> {
   static constexpr bool is_member = false;
   static constexpr bool is_const = std::is_const_v<A>;
   static constexpr bool is_noexcept = Noexcept;
@@ -63,8 +63,8 @@ struct FreeInfo<A*, R, Noexcept, Rest...> {
   using ArgList = TL::List<Rest...>;
 };
 
-template<class A, class R, bool Noexcept, class... Rest>
-struct FreeInfo<A&, R, Noexcept, Rest...> {
+template<class R, class A, bool Noexcept, class... Rest>
+struct FreeInfo<R, A&, Noexcept, Rest...> {
   static constexpr bool is_member = false;
   static constexpr bool is_const = std::is_const_v<A>;
   static constexpr bool is_noexcept = Noexcept;
@@ -76,8 +76,8 @@ struct FreeInfo<A&, R, Noexcept, Rest...> {
   using ArgList = TL::List<Rest...>;
 };
 
-template<class A, class R, bool Noexcept, class... Rest>
-struct FreeInfo<A&&, R, Noexcept, Rest...> {
+template<class R, class A, bool Noexcept, class... Rest>
+struct FreeInfo<R, A&&, Noexcept, Rest...> {
   static constexpr bool is_member = false;
   static constexpr bool is_const = std::is_const_v<A>;
   static constexpr bool is_noexcept = Noexcept;
@@ -114,11 +114,11 @@ struct ThisInfo<R (T::*)(Args...) const noexcept>
     : MemberInfo<R, T, true, true, Args...> {};
 
 template<class R, class Arg1, class... Args>
-struct ThisInfo<R (*)(Arg1, Args...)> : FreeInfo<Arg1, R, false, Args...> {};
+struct ThisInfo<R (*)(Arg1, Args...)> : FreeInfo<R, Arg1, false, Args...> {};
 
 template<class R, class Arg1, class... Args>
 struct ThisInfo<R (*)(Arg1, Args...) noexcept>
-    : FreeInfo<Arg1, R, true, Args...> {};
+    : FreeInfo<R, Arg1, true, Args...> {};
 } // namespace detail
 
 template<class F>
@@ -320,8 +320,7 @@ template<class TList>
 constexpr auto vTable = detail::VTableImpl<TList>::value;
 
 template<class TList>
-struct vTable_t
-    : Values::Value_t<Values::TypeOf<vTable<TList>>, vTable<TList>> {};
+struct vTable_t : Values::MakeValue<vTable<TList>> {};
 
 template<class WList>
 struct vTable_w : vTable_t<typename WList::type> {};
@@ -356,7 +355,7 @@ struct hasMatchingVTable_w
 template<class WData, class WT>
 constexpr bool hasMatchingVTable_u = hasMatchingVTable_w<WData, WT>::value;
 //--------------------------------------------------------------------------------
-// ProxyPtr
+// call
 //--------------------------------------------------------------------------------
 
 namespace detail {
@@ -436,8 +435,8 @@ protected:
   template<class T, bool>
   friend class detail::ProxyPtr;
   friend UserInterface<Data>;
-  PtrBase(VPtr ptr, const TableType* vtable) noexcept
-      : ptr_(ptr), vtable_(vtable) {
+  PtrBase(const TableType* vtable, VPtr ptr) noexcept
+      : vtable_(vtable), ptr_(ptr) {
   }
 
 public:
@@ -448,7 +447,7 @@ public:
   template<class T>
     requires(!std::is_same_v<std::remove_cv_t<T>, void>)
   PtrBase(T* ptr) noexcept
-      : ptr_(ptr), vtable_(ptr ? &vTable<Members<T>> : nullptr) {
+      : vtable_(ptr ? &vTable<Members<T>> : nullptr), ptr_(ptr) {
     static_assert(hasMatchingVTable<Data, T>,
                   "Members<T> MUST produce the same vtable as the Interface!");
     assert(ptr != nullptr);
@@ -457,19 +456,19 @@ public:
   PtrBase(const PtrBase&) noexcept = default;
   PtrBase& operator=(const PtrBase&) noexcept = default;
   PtrBase(PtrBase&& other) noexcept
-      : ptr_(std::exchange(other.ptr_, nullptr)),
-        vtable_(std::exchange(other.vtable_, nullptr)) {
+      : vtable_(std::exchange(other.vtable_, nullptr)),
+        ptr_(std::exchange(other.ptr_, nullptr)) {
   }
   PtrBase& operator=(PtrBase&& other) noexcept {
-    ptr_ = std::exchange(other.ptr_, nullptr);
     vtable_ = std::exchange(other.vtable_, nullptr);
+    ptr_ = std::exchange(other.ptr_, nullptr);
     return *this;
   }
   ~PtrBase() noexcept = default;
 
 protected:
-  VPtr ptr_ = nullptr;
   const TableType* vtable_ = nullptr;
+  VPtr ptr_ = nullptr;
 };
 //--------------------------------------------------------------------------------
 // UserInterface
@@ -484,8 +483,8 @@ private:
   using TableType = typename Base::TableType;
 
 public:
-  UserInterface(VPtr ptr, const TableType* vtable) noexcept
-      : Base{Base0(ptr, vtable)} {
+  UserInterface(const TableType* vtable, VPtr ptr) noexcept
+      : Base{Base0(vtable, ptr)} {
   }
   Base* operator->() noexcept {
     return this;
@@ -523,8 +522,8 @@ public:
   }
 
   void reset() noexcept {
-    Base::ptr_ = nullptr;
     Base::vtable_ = nullptr;
+    Base::ptr_ = nullptr;
   }
 
   AnyPtr& operator=(std::nullptr_t) noexcept {
@@ -541,11 +540,11 @@ public:
   }
 
   UInterface operator->() noexcept {
-    return UInterface(Base::ptr_, Base::vtable_);
+    return UInterface(Base::vtable_, Base::ptr_);
   }
 
   UInterface operator->() const noexcept {
-    return UInterface(Base::ptr_, Base::vtable_);
+    return UInterface(Base::vtable_, Base::ptr_);
   }
 };
 } // namespace poly
