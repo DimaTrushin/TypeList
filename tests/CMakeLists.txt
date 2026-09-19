@@ -29,11 +29,8 @@ add_executable(typelist_tests
     AnyPtr_test.cpp
 )
 
-target_include_directories(typelist_tests PRIVATE
-    "${CMAKE_SOURCE_DIR}"
-)
-
 target_link_libraries(typelist_tests PRIVATE
+    TypeList::TypeList
     GTest::gtest_main
 )
 
