@@ -1101,6 +1101,49 @@ struct Count_w : Count_t<typename WList::type, typename WE::type> {};
 template<class WList, class WE>
 constexpr int Count_u = Count_w<WList, WE>::value;
 //--------------------------------------------------------------------------------
+// CountIf
+//--------------------------------------------------------------------------------
+
+namespace detail {
+template<template<class> class P, class TList>
+struct CountIfImpl {
+  static_assert(fast::isList<TList>,
+                "The second argument of CountIf MUST be a type list!");
+};
+
+template<template<class> class P, template<class...> class TList, class... Ts>
+struct CountIfImpl<P, TList<Ts...>> {
+  using value_type = int;
+  static constexpr value_type value = (0 + ... + int(P<Ts>::value));
+};
+} // namespace detail
+
+namespace fast {
+template<template<class> class P, class TList>
+struct CountIf_t : detail::CountIfImpl<P, TList> {};
+
+template<template<class> class P, class TList>
+constexpr int CountIf = CountIf_t<P, TList>::value;
+
+template<class WP, class WList>
+struct CountIf_w : CountIf_t<WP::template type, typename WList::type> {};
+
+template<class WP, class WList>
+constexpr int CountIf_u = CountIf_w<WP, WList>::value;
+} // namespace fast
+
+template<template<class> class P, class TList>
+struct CountIf_t : detail::CountIfImpl<P, std::remove_cv_t<TList>> {};
+
+template<template<class> class P, class TList>
+constexpr int CountIf = CountIf_t<P, TList>::value;
+
+template<class WP, class WList>
+struct CountIf_w : CountIf_t<WP::template type, typename WList::type> {};
+
+template<class WP, class WList>
+constexpr int CountIf_u = CountIf_w<WP, WList>::value;
+//--------------------------------------------------------------------------------
 // Contains
 //--------------------------------------------------------------------------------
 

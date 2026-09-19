@@ -225,6 +225,12 @@ TEST(EListBasic_MapFilter, FilterLogicJoinSplit) {
 TEST(EListBasic_Query, CountContainsFoldReduce) {
   EXPECT_EQ((Count<EVec<int, 1, 2, 1, 1>, 1>), 3);
   EXPECT_EQ((Count<EVec<int, 2, 3>, 1>), 0);
+  EXPECT_EQ((CountIfF<isOdd, EVec<int, 1, 2, 3, 4>>), 2);
+  EXPECT_EQ((CountIfT<IsOddT, EVec<int, 1, 2, 3, 4>>), 2);
+  EXPECT_EQ((CountIfC<IsOddC, EVec<int, 1, 2, 3, 4>>), 2);
+  EXPECT_EQ((CountIfT<IsOddT, EVec<int>>), 0);
+  EXPECT_EQ((CountIfF<isOdd, EVec<int, 2, 4>>), 0);
+  EXPECT_EQ((CountIfF<isOdd, const EVec<int, 1, 2, 3>>), 2);
   EXPECT_TRUE((Contains<EVec<int, 1, 2>, 2>));
   EXPECT_FALSE((Contains<EVec<int, 1, 2>, 3>));
   EXPECT_TRUE((hasNoDuplicates<EVec<int>>));

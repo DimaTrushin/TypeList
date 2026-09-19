@@ -155,6 +155,11 @@ TEST(TListBasic_MapFilter, MapFilterJoinSplit) {
 TEST(TListBasic_Query, CountContainsLogic) {
   EXPECT_EQ((Count<Vec<int, char, int, int>, int>), 3);
   EXPECT_EQ((Count<Vec<char, double>, int>), 0);
+  EXPECT_EQ((CountIf<isInt, Vec<int, char, int, int>>), 3);
+  EXPECT_EQ((CountIf<isInt, Vec<char, double>>), 0);
+  EXPECT_EQ((CountIf<isInt, Vec<>>), 0);
+  EXPECT_EQ((CountIf<isInt, const Vec<int, char, int>>), 2);
+  EXPECT_EQ((CountIf_u<IsIntW, Type_t<Vec<int, int>>>), 2);
   EXPECT_TRUE((Contains<Vec<int, char>, char>));
   EXPECT_FALSE((Contains<Vec<int, char>, double>));
   EXPECT_TRUE((hasNoDuplicates<Vec<>>));

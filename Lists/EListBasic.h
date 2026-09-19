@@ -1434,6 +1434,122 @@ struct Count_w : Count_t<typename WList::type, WE::value> {};
 template<class WList, class WE>
 constexpr int Count_u = Count_w<WList, WE>::value;
 //--------------------------------------------------------------------------------
+// CountIf
+//--------------------------------------------------------------------------------
+
+namespace detail {
+template<auto P, class TList>
+struct CountIfFImpl {
+  static_assert(fast::isList<TList>,
+                "The second argument of CountIf MUST be an element list!");
+};
+
+template<auto P, class T, template<class U, U...> class TList, T... Es>
+struct CountIfFImpl<P, TList<T, Es...>> {
+  using value_type = int;
+  static constexpr value_type value = (0 + ... + int(P(Es)));
+};
+
+template<template<auto> class P, class TList>
+struct CountIfTImpl {
+  static_assert(fast::isList<TList>,
+                "The second argument of CountIf MUST be an element list!");
+};
+
+template<template<auto> class P, class T, template<class U, U...> class TList,
+         T... Es>
+struct CountIfTImpl<P, TList<T, Es...>> {
+  using value_type = int;
+  static constexpr value_type value = (0 + ... + int(P<Es>::value));
+};
+
+template<class P, class TList>
+struct CountIfCImpl {
+  static_assert(fast::isList<TList>,
+                "The second argument of CountIf MUST be an element list!");
+};
+
+template<class P, class T, template<class U, U...> class TList, T... Es>
+struct CountIfCImpl<P, TList<T, Es...>> {
+  using value_type = int;
+  static constexpr value_type value = (0 + ... + int(P()(Es)));
+};
+} // namespace detail
+
+namespace fast {
+template<auto P, class TList>
+struct CountIfF_t : detail::CountIfFImpl<P, TList> {};
+
+template<auto P, class TList>
+constexpr int CountIfF = CountIfF_t<P, TList>::value;
+
+template<class WP, class WList>
+struct CountIfF_w : CountIfF_t<WP::value, typename WList::type> {};
+
+template<class WP, class WList>
+constexpr int CountIfF_u = CountIfF_w<WP, WList>::value;
+
+template<template<auto> class P, class TList>
+struct CountIfT_t : detail::CountIfTImpl<P, TList> {};
+
+template<template<auto> class P, class TList>
+constexpr int CountIfT = CountIfT_t<P, TList>::value;
+
+template<class WP, class WList>
+struct CountIfT_w : CountIfT_t<WP::template type, typename WList::type> {};
+
+template<class WP, class WList>
+constexpr int CountIfT_u = CountIfT_w<WP, WList>::value;
+
+template<class P, class TList>
+struct CountIfC_t : detail::CountIfCImpl<P, TList> {};
+
+template<class P, class TList>
+constexpr int CountIfC = CountIfC_t<P, TList>::value;
+
+template<class WP, class WList>
+struct CountIfC_w : CountIfC_t<typename WP::type, typename WList::type> {};
+
+template<class WP, class WList>
+constexpr int CountIfC_u = CountIfC_w<WP, WList>::value;
+} // namespace fast
+
+template<auto P, class TList>
+struct CountIfF_t : detail::CountIfFImpl<P, std::remove_cv_t<TList>> {};
+
+template<auto P, class TList>
+constexpr int CountIfF = CountIfF_t<P, TList>::value;
+
+template<class WP, class WList>
+struct CountIfF_w : CountIfF_t<WP::value, typename WList::type> {};
+
+template<class WP, class WList>
+constexpr int CountIfF_u = CountIfF_w<WP, WList>::value;
+
+template<template<auto> class P, class TList>
+struct CountIfT_t : detail::CountIfTImpl<P, std::remove_cv_t<TList>> {};
+
+template<template<auto> class P, class TList>
+constexpr int CountIfT = CountIfT_t<P, TList>::value;
+
+template<class WP, class WList>
+struct CountIfT_w : CountIfT_t<WP::template type, typename WList::type> {};
+
+template<class WP, class WList>
+constexpr int CountIfT_u = CountIfT_w<WP, WList>::value;
+
+template<class P, class TList>
+struct CountIfC_t : detail::CountIfCImpl<P, std::remove_cv_t<TList>> {};
+
+template<class P, class TList>
+constexpr int CountIfC = CountIfC_t<P, TList>::value;
+
+template<class WP, class WList>
+struct CountIfC_w : CountIfC_t<typename WP::type, typename WList::type> {};
+
+template<class WP, class WList>
+constexpr int CountIfC_u = CountIfC_w<WP, WList>::value;
+//--------------------------------------------------------------------------------
 // Contains
 //--------------------------------------------------------------------------------
 

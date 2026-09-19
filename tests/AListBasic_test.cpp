@@ -209,6 +209,12 @@ TEST(AListBasic_MapFilter, FilterLogicJoinSplit) {
 TEST(AListBasic_Query, CountContainsFoldReduce) {
   EXPECT_EQ((Count<AVec<1, 1L, 1, 1>, 1>), 3);
   EXPECT_EQ((Count<AVec<2, 3>, 1>), 0);
+  EXPECT_EQ((CountIfF<isOdd, AVec<1, 2, 3, 4>>), 2);
+  EXPECT_EQ((CountIfT<IsOddT, AVec<1, 2, 3, 4>>), 2);
+  EXPECT_EQ((CountIfC<IsOddC, AVec<1, 2, 3, 4>>), 2);
+  EXPECT_EQ((CountIfT<IsOddT, AVec<>>), 0);
+  EXPECT_EQ((CountIfF<isOdd, AVec<2, 4>>), 0);
+  EXPECT_EQ((CountIfF<isOdd, const AVec<1, 2, 3>>), 2);
   EXPECT_TRUE((Contains<AVec<1, 2L>, 2L>));
   EXPECT_FALSE((Contains<AVec<1, 2L>, 2>));
   EXPECT_TRUE((hasNoDuplicates<AVec<>>));
