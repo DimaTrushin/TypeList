@@ -46,6 +46,22 @@ struct ValLessW {
   using type = ValLess<A, B>;
 };
 
+template<int V>
+struct NoCopyRank {
+  NoCopyRank() = delete;
+  NoCopyRank(const NoCopyRank&) = delete;
+  NoCopyRank(NoCopyRank&&) = delete;
+  static constexpr int value = V;
+};
+
+template<class T>
+struct Holder {
+  T t;
+};
+
+template<class... Ts>
+struct Fat : Holder<Ts>... {};
+
 struct LessTW {
   template<auto A, auto B>
   using type = LessT<A, B>;
@@ -156,6 +172,9 @@ TEST(ListsTL, Sort) {
                               ext::TL::List<Int_t<0>, Int_t<2>>>));
   EXPECT_TRUE((std::is_same_v<ext::TL::Sort<ValLess, Vec<Int_t<2>, Int_t<1>, Int_t<2>>>,
                               Vec<Int_t<1>, Int_t<2>, Int_t<2>>>));
+  EXPECT_TRUE((std::is_same_v<
+               ext::TL::Sort<ValLess, Fat<NoCopyRank<3>, NoCopyRank<1>, NoCopyRank<2>>>,
+               Fat<NoCopyRank<1>, NoCopyRank<2>, NoCopyRank<3>>>));
 }
 
 TEST(ListsTL, PowerPairCProdJoin) {

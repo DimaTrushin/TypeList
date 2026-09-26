@@ -1620,10 +1620,8 @@ struct AtImpl<TList, index, true> {
   using EList = fast::Enum<TList>;
   using D = DerivedFrom<EList>;
   template<int ind, class T>
-  static constexpr T get(MyList<Value_t<int, ind>, T>) noexcept {
-    return T{};
-  }
-  using type = decltype(get<index>(std::declval<D>()));
+  static Type_t<T> get(const MyList<Value_t<int, ind>, T>&) noexcept;
+  using type = typename decltype(get<index>(std::declval<D>()))::type;
 };
 } // namespace detail
 

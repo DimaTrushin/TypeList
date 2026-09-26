@@ -1829,10 +1829,8 @@ struct SortImplHelper<P, TList, IList<Values::Value_t<int, inds>...>> {
     template<class... Ts>
     using MyList = fast::ListTemplate_t<TList>::template type<Ts...>;
     template<int ind, class T>
-    static constexpr T get(MyList<Values::Int_t<ind>, T>) noexcept {
-      return T{};
-    }
-    using type = decltype(get<index>(D{}));
+    static Type_t<T> get(const MyList<Values::Int_t<ind>, T>&) noexcept;
+    using type = typename decltype(get<index>(std::declval<D>()))::type;
   };
   template<int index>
   using GetType = typename GetType_t<index>::type;

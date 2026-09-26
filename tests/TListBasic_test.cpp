@@ -34,6 +34,20 @@ struct AddPtrW {
   using type = AddPtr<T>;
 };
 
+struct NoCopy {
+  NoCopy() = delete;
+  NoCopy(const NoCopy&) = delete;
+  NoCopy(NoCopy&&) = delete;
+};
+
+template<class T>
+struct Holder {
+  T t;
+};
+
+template<class... Ts>
+struct Fat : Holder<Ts>... {};
+
 } // namespace
 
 TEST(TListBasic_Identity, isListAndKind) {
@@ -84,6 +98,7 @@ TEST(TListBasic_Identity, SizeEmptyFrontBack) {
   EXPECT_TRUE((std::is_same_v<First<Vec<int, char>>, int>));
   EXPECT_TRUE((std::is_same_v<Second<Vec<int, char>>, char>));
   EXPECT_TRUE((std::is_same_v<Front<const Vec<int, char>>, int>));
+  EXPECT_TRUE((std::is_same_v<At<Fat<int, NoCopy, char>, 1>, NoCopy>));
 }
 
 TEST(TListBasic_Build, AppendPrependMerge) {

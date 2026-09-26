@@ -138,6 +138,14 @@ TEST(Tuple, TypeAtAndGet) {
   EXPECT_TRUE((std::is_same_v<TypeAt_u<Type_t<T>, Int_t<1>>, double>));
   EXPECT_TRUE((std::is_same_v<TypeAt<Tuple<int&>, 0>, int&>));
 
+  struct NoCopy {
+    NoCopy() = delete;
+    NoCopy(const NoCopy&) = delete;
+    NoCopy(NoCopy&&) = delete;
+  };
+  EXPECT_TRUE((std::is_same_v<TypeAt<Tuple<NoCopy, int>, 0>, NoCopy>));
+  EXPECT_TRUE((std::is_same_v<TypeAt<Tuple<int, NoCopy>, 1>, NoCopy>));
+
   T z(1, 2.5, 'a');
   EXPECT_TRUE((std::is_same_v<decltype(Get<0>(z)), int&>));
   EXPECT_EQ(Get<0>(z), 1);
