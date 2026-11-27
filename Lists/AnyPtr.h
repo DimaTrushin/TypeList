@@ -98,20 +98,35 @@ struct ThisInfo {
       "reference!");
 };
 
-template<class T, class R, class... Args>
-struct ThisInfo<R (T::*)(Args...)> : MemberInfo<R, T, false, false, Args...> {};
+#define THIS_INFO_MEM(qual, isConst, isNoexcept)                               \
+  template<class T, class R, class... Args>                                    \
+  struct ThisInfo<R (T::*)(Args...) qual>                                      \
+      : MemberInfo<R, T, isConst, isNoexcept, Args...> {}
 
-template<class T, class R, class... Args>
-struct ThisInfo<R (T::*)(Args...) const>
-    : MemberInfo<R, T, true, false, Args...> {};
+THIS_INFO_MEM(, false, false);
+THIS_INFO_MEM(noexcept, false, true);
+THIS_INFO_MEM(const, true, false);
+THIS_INFO_MEM(const noexcept, true, true);
+THIS_INFO_MEM(&, false, false);
+THIS_INFO_MEM(& noexcept, false, true);
+THIS_INFO_MEM(const&, true, false);
+THIS_INFO_MEM(const& noexcept, true, true);
+#undef THIS_INFO_MEM
 
-template<class T, class R, class... Args>
-struct ThisInfo<R (T::*)(Args...) noexcept>
-    : MemberInfo<R, T, false, true, Args...> {};
+#define THIS_INFO_MEM_RVALUE(qual)                                             \
+  template<class T, class R, class... Args>                                    \
+  struct ThisInfo<R (T::*)(Args...) qual> {                                    \
+    static_assert(Logic::False<T>,                                             \
+                  "Members of the protocol MUST NOT be &&-qualified member "   \
+                  "functions: AnyPtr accesses the object through a pointer, "  \
+                  "i.e. as an lvalue!");                                       \
+  }
 
-template<class T, class R, class... Args>
-struct ThisInfo<R (T::*)(Args...) const noexcept>
-    : MemberInfo<R, T, true, true, Args...> {};
+THIS_INFO_MEM_RVALUE(&&);
+THIS_INFO_MEM_RVALUE(&& noexcept);
+THIS_INFO_MEM_RVALUE(const&&);
+THIS_INFO_MEM_RVALUE(const&& noexcept);
+#undef THIS_INFO_MEM_RVALUE
 
 template<class R, class Arg1, class... Args>
 struct ThisInfo<R (*)(Arg1, Args...)> : FreeInfo<R, Arg1, false, Args...> {};

@@ -130,6 +130,31 @@ struct FreeRef {
   using Members = ext::AL::List<F>;
 };
 
+struct RefQualObj {
+  int g() const& {
+    return 5;
+  }
+  int h() & noexcept {
+    return ++h_;
+  }
+  int h_ = 0;
+};
+
+struct RefQual {
+  template<class B>
+  struct Interface : B {
+    int g() const {
+      return ext::poly::call<0>(this);
+    }
+    int h() noexcept {
+      return ext::poly::call<1>(this);
+    }
+  };
+
+  template<class T>
+  using Members = ext::AL::List<&T::g, &T::h>;
+};
+
 union Uni {
   int x;
 };
@@ -347,6 +372,18 @@ TEST(AnyPtr, FreeFunctionByReferenceDoesNotCopy) {
   AnyPtr<FreeRef<&byRref>> rref = &c;
   EXPECT_EQ(rref->g(), 2);
   EXPECT_EQ(c.v, 2);
+}
+
+TEST(AnyPtr, LvalueRefQualifiedMembers) {
+  RefQualObj o;
+  AnyPtr<RefQual> p = &o;
+  EXPECT_EQ(p->g(), 5);
+  EXPECT_EQ(p->h(), 1);
+  EXPECT_EQ(o.h_, 1);
+
+  const RefQualObj co{};
+  AnyPtr<const RefQual> pc = &co;
+  EXPECT_EQ(pc->g(), 5);
 }
 
 TEST(AnyPtr, FreeFunctionOnOffsetBase) {
