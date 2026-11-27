@@ -514,7 +514,6 @@ public:
         ptr_(ptr) {
     static_assert(hasMatchingVTable<Raw, std::remove_const_t<T>>,
                   "Members<T> MUST produce the same vtable as the Interface!");
-    assert(ptr != nullptr);
   }
 
   template<class Other>
@@ -647,10 +646,12 @@ public:
   }
 
   UInterface operator->() noexcept {
+    assert(Base::vtable_ != nullptr && "call through an empty AnyPtr");
     return UInterface(Base::vtable_, Base::ptr_);
   }
 
   UInterface operator->() const noexcept {
+    assert(Base::vtable_ != nullptr && "call through an empty AnyPtr");
     return UInterface(Base::vtable_, Base::ptr_);
   }
 };

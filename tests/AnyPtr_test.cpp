@@ -194,7 +194,22 @@ TEST(AnyPtr, NullAndBool) {
   p = &o;
   p = nullptr;
   EXPECT_FALSE(p);
+
+  Obj* null = nullptr;
+  AnyPtr<FG> fromNull = null;
+  EXPECT_FALSE(fromNull);
+  EXPECT_EQ(fromNull, nullptr);
 }
+
+#ifndef NDEBUG
+TEST(AnyPtrDeathTest, CallThroughEmptyAsserts) {
+  AnyPtr<FG> p;
+  EXPECT_DEATH((void)p->g(), "empty AnyPtr");
+
+  const AnyPtr<FG> cp;
+  EXPECT_DEATH((void)cp->g(), "empty AnyPtr");
+}
+#endif
 
 TEST(AnyPtr, DispatchesToObject) {
   Obj o;
