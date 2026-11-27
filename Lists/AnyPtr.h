@@ -523,38 +523,16 @@ public:
       : vtable_(other.vtable_), ptr_(other.ptr_) {
   }
 
-  template<class Other>
-    requires ProtocolConstFrom<Data, Other>
-  PtrBase(PtrBase<Other>&& other) noexcept
-      : vtable_(std::exchange(other.vtable_, nullptr)),
-        ptr_(std::exchange(other.ptr_, nullptr)) {
-  }
-
   PtrBase(const PtrBase&) noexcept = default;
   PtrBase& operator=(const PtrBase&) noexcept = default;
-  PtrBase(PtrBase&& other) noexcept
-      : vtable_(std::exchange(other.vtable_, nullptr)),
-        ptr_(std::exchange(other.ptr_, nullptr)) {
-  }
-  PtrBase& operator=(PtrBase&& other) noexcept {
-    vtable_ = std::exchange(other.vtable_, nullptr);
-    ptr_ = std::exchange(other.ptr_, nullptr);
-    return *this;
-  }
+  PtrBase(PtrBase&&) noexcept = default;
+  PtrBase& operator=(PtrBase&&) noexcept = default;
 
   template<class Other>
     requires ProtocolConstFrom<Data, Other>
   PtrBase& operator=(const PtrBase<Other>& other) noexcept {
     vtable_ = other.vtable_;
     ptr_ = other.ptr_;
-    return *this;
-  }
-
-  template<class Other>
-    requires ProtocolConstFrom<Data, Other>
-  PtrBase& operator=(PtrBase<Other>&& other) noexcept {
-    vtable_ = std::exchange(other.vtable_, nullptr);
-    ptr_ = std::exchange(other.ptr_, nullptr);
     return *this;
   }
 
@@ -638,13 +616,6 @@ public:
       : Base{Base0(src.vtable_, src.ptr_)} {
   }
 
-  template<class Other>
-    requires ProtocolConstFrom<Data, Other>
-  AnyPtr(AnyPtr<Other>&& src) noexcept
-      : Base{Base0(std::exchange(src.vtable_, nullptr),
-                   std::exchange(src.ptr_, nullptr))} {
-  }
-
   explicit operator bool() const noexcept {
     return Base::ptr_ && Base::vtable_;
   }
@@ -664,14 +635,6 @@ public:
   AnyPtr& operator=(const AnyPtr<Other>& src) noexcept {
     Base::vtable_ = src.vtable_;
     Base::ptr_ = src.ptr_;
-    return *this;
-  }
-
-  template<class Other>
-    requires ProtocolConstFrom<Data, Other>
-  AnyPtr& operator=(AnyPtr<Other>&& src) noexcept {
-    Base::vtable_ = std::exchange(src.vtable_, nullptr);
-    Base::ptr_ = std::exchange(src.ptr_, nullptr);
     return *this;
   }
 

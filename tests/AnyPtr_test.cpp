@@ -255,8 +255,30 @@ TEST(AnyPtr, ConvertsToConstProtocol) {
 
   AnyPtr<FG> m2 = &o;
   AnyPtr<const FG> c3 = std::move(m2);
-  EXPECT_FALSE(m2);
+  EXPECT_TRUE(m2);
   EXPECT_EQ(c3->g(), 3);
+
+  AnyPtr<const FG> c4;
+  c4 = std::move(m2);
+  EXPECT_TRUE(m2);
+  EXPECT_EQ(c4->g(), 3);
+}
+
+TEST(AnyPtr, TriviallyCopyable) {
+  static_assert(std::is_trivially_copyable_v<AnyPtr<FG>>);
+  static_assert(std::is_trivially_copyable_v<AnyPtr<const FG>>);
+  static_assert(std::is_trivially_copyable_v<AnyPtr<CG>>);
+
+  Obj o;
+  AnyPtr<FG> m = &o;
+  AnyPtr<FG> m2 = std::move(m);
+  EXPECT_TRUE(m);
+  EXPECT_EQ(m2->g(), 3);
+
+  AnyPtr<FG> m3;
+  m3 = std::move(m);
+  EXPECT_TRUE(m);
+  EXPECT_EQ(m3->g(), 3);
 }
 
 TEST(AnyPtr, AllConstProtocolBindsConstObject) {
