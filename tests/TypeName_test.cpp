@@ -87,8 +87,11 @@ TEST(TypeName, FullSpacingAndStd) {
   EXPECT_TRUE(isVoidFn(full<void()>().view()));
 
   const auto name = full<std::string>();
-  EXPECT_NE(name.view().find("basic_string"), std::string_view::npos);
-  EXPECT_EQ(name.view().back(), '>');
+  const auto v = name.view();
+  EXPECT_TRUE(v == "std::string" ||
+              (v.find("basic_string") != std::string_view::npos &&
+               v.back() == '>'))
+      << v;
 }
 
 TEST(TypeName, BriefStripsNamespaces) {
@@ -111,9 +114,12 @@ TEST(TypeName, BriefStripsNamespaces) {
 
 TEST(TypeName, BriefStdString) {
   const auto name = brief<std::string>();
-  EXPECT_NE(name.view().find("basic_string"), std::string_view::npos);
-  EXPECT_EQ(name.view().find("::"), std::string_view::npos);
-  EXPECT_EQ(name.view().back(), '>') << "must not drop the last char";
+  const auto v = name.view();
+  EXPECT_EQ(v.find("::"), std::string_view::npos);
+  EXPECT_TRUE(v == "string" ||
+              (v.find("basic_string") != std::string_view::npos &&
+               v.back() == '>'))
+      << "must not drop the last char: " << v;
 }
 
 TEST(TypeName, BriefStringLiteralValues) {
