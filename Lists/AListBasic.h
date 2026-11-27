@@ -83,7 +83,13 @@ private:
 
 public:
   using value_type = bool;
-  static constexpr value_type value = areSame2<T, U> && (x == y);
+  static constexpr value_type value = [] {
+    if constexpr (areSame2<T, U>) {
+      return x == y;
+    } else {
+      return false;
+    }
+  }();
 };
 } // namespace detail
 
@@ -103,7 +109,11 @@ template<auto x>
 constexpr bool equal(auto y) {
   using T = Values::TypeOf<x>;
   using U = std::remove_cv_t<decltype(y)>;
-  return areSame2<T, U> && (x == y);
+  if constexpr (areSame2<T, U>) {
+    return x == y;
+  } else {
+    return false;
+  }
 }
 //--------------------------------------------------------------------------------
 // isList

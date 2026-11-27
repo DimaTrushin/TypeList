@@ -41,6 +41,13 @@ struct LessC {
   constexpr bool operator()(auto a, auto b) const { return a < b; }
 };
 
+struct Methods {
+  int g() const { return 0; }
+  int k() const { return 0; }
+  void f() const {}
+  int h() { return 0; }
+};
+
 struct ValLessW {
   template<class A, class B>
   using type = ValLess<A, B>;
@@ -400,6 +407,13 @@ TEST(ListsAL, IndicesAndIndexOf) {
   EXPECT_EQ((ext::AL::IndexOfFirst<L, 2>), 1);
   EXPECT_EQ((ext::AL::IndexOfLast<L, 1>), 4);
   EXPECT_EQ((ext::AL::IndexOfFirst<AVec<'a', 1L>, 1L>), 1);
+  EXPECT_EQ((ext::AL::IndexOfFirst<AVec<1, 1L>, 1L>), 1);
+
+  using M = AVec<&Methods::g, &Methods::f, &Methods::h, &Methods::k, &Methods::f>;
+  EXPECT_TRUE((std::is_same_v<ext::AL::IndicesOf<M, &Methods::f>, AVec<1, 4>>));
+  EXPECT_EQ((ext::AL::IndexOfFirst<M, &Methods::k>), 3);
+  EXPECT_EQ((ext::AL::IndexOfLast<M, &Methods::f>), 4);
+  EXPECT_EQ((ext::AL::IndexOfFirst<AVec<&Methods::g>, &Methods::h>), -1);
 }
 
 TEST(ListsAL, EraseReplaceNoDuplicatesDiff) {

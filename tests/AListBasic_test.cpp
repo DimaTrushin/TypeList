@@ -84,6 +84,20 @@ struct TwiceTW {
   using type = TwiceT<E>;
 };
 
+struct Methods {
+  int g() const {
+    return 0;
+  }
+  int k() const {
+    return 0;
+  }
+  void f() const {
+  }
+  int h() {
+    return 0;
+  }
+};
+
 } // namespace
 
 TEST(AListBasic_Identity, isListEqualKind) {
@@ -221,6 +235,16 @@ TEST(AListBasic_Query, CountContainsFoldReduce) {
   EXPECT_TRUE((hasNoDuplicates<AVec<1, 2, 3>>));
   EXPECT_FALSE((hasNoDuplicates<AVec<1, 2, 1>>));
   EXPECT_TRUE((hasNoDuplicates_u<Type_t<AVec<true>>>));
+
+  using M = AVec<&Methods::g, &Methods::f, &Methods::h, &Methods::k>;
+  EXPECT_TRUE((Equal<&Methods::g, &Methods::g>));
+  EXPECT_FALSE((Equal<&Methods::g, &Methods::k>));
+  EXPECT_FALSE((Equal<&Methods::g, &Methods::f>));
+  EXPECT_FALSE((equal<&Methods::g>(&Methods::h)));
+  EXPECT_EQ((Count<M, &Methods::f>), 1);
+  EXPECT_TRUE((Contains<M, &Methods::k>));
+  EXPECT_TRUE((hasNoDuplicates<M>));
+  EXPECT_FALSE((hasNoDuplicates<AVec<&Methods::g, &Methods::f, &Methods::g>>));
 
   EXPECT_EQ((FoldLF<add, 10, AVec<1, 2>>), 13);
   EXPECT_EQ((FoldLT<AddT, 0, AVec<1, 2, 3>>), 6);

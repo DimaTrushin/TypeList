@@ -4923,7 +4923,7 @@ template<auto E, template<auto...> class L, auto... Es>
 struct IndicesOfImpl<L<Es...>, E> {
   using TList = L<Es...>;
   template<auto x>
-  struct P : Bool_t<x == E> {};
+  struct P : Equal_t<x, E> {};
   using type = fast::IndicesOfIfT<P, TList>;
 };
 } // namespace detail
