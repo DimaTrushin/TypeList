@@ -63,6 +63,73 @@ struct CG {
   using Members = ext::AL::List<&T::g>;
 };
 
+struct Pad {
+  long pad = 111;
+  virtual ~Pad() = default;
+};
+
+struct Base2 {
+  int g() const {
+    return v;
+  }
+  int v = 42;
+};
+
+struct Derived : Pad, Base2 {};
+
+int baseG(const Base2& b) {
+  return b.v + 1;
+}
+
+struct FreeG {
+  template<class B>
+  struct Interface : B {
+    int g() const {
+      return ext::poly::call<0>(this);
+    }
+  };
+
+  template<class T>
+  using Members = ext::AL::List<&baseG>;
+};
+
+struct Counted {
+  Counted() = default;
+  Counted(const Counted& o) : v(o.v), copies(o.copies + 1) {
+  }
+  Counted(Counted&& o) noexcept : v(o.v), moves(o.moves + 1) {
+    o.v = -1;
+  }
+  int v = 1;
+  int copies = 0;
+  int moves = 0;
+};
+
+int byCref(const Counted& c) {
+  return c.copies + c.moves;
+}
+
+int byRef(Counted& c) {
+  return ++c.v;
+}
+
+int byRref(Counted&& c) {
+  return c.v;
+}
+
+template<auto F>
+struct FreeRef {
+  template<class B>
+  struct Interface : B {
+    int g() const {
+      return ext::poly::call<0>(this);
+    }
+  };
+
+  template<class T>
+  using Members = ext::AL::List<F>;
+};
+
 union Uni {
   int x;
 };
@@ -200,4 +267,53 @@ TEST(AnyPtr, AllConstProtocolBindsConstObject) {
   ConstObj mut;
   const AnyPtr<CG> cp = &mut;
   EXPECT_EQ(cp->g(), 7);
+}
+
+TEST(AnyPtr, VTableConcreteWrappers) {
+  using ext::Values::Type_t;
+  namespace impl = ext::poly::impl;
+  using L = CG::Members<Derived>;
+  using LW = Type_t<L>;
+  using DW = Type_t<Derived>;
+
+  static_assert(std::is_same_v<impl::VTable_u<LW>, impl::VTable<L>>);
+  static_assert(std::is_same_v<std::remove_cv_t<decltype(impl::vTable<L, Derived>)>,
+                               impl::VTable<L>>);
+  static_assert(hasMatchingVTable<FreeG, Derived>);
+
+  Derived d;
+  EXPECT_EQ(ext::Values::Get<0>(impl::vTable<L, Derived>)(&d), 42);
+  EXPECT_EQ(ext::Values::Get<0>(impl::vTable_t<L, Derived>::value)(&d), 42);
+  EXPECT_EQ(ext::Values::Get<0>(impl::vTable_u<LW, DW>)(&d), 42);
+}
+
+TEST(AnyPtr, InheritedMemberFromOffsetBase) {
+  Derived d;
+  AnyPtr<CG> p = &d;
+  EXPECT_EQ(p->g(), 42);
+
+  const Derived& cd = d;
+  AnyPtr<const CG> pc = &cd;
+  EXPECT_EQ(pc->g(), 42);
+}
+
+TEST(AnyPtr, FreeFunctionByReferenceDoesNotCopy) {
+  Counted c;
+
+  AnyPtr<FreeRef<&byCref>> cref = &c;
+  EXPECT_EQ(cref->g(), 0);
+
+  AnyPtr<FreeRef<&byRef>> ref = &c;
+  EXPECT_EQ(ref->g(), 2);
+  EXPECT_EQ(c.v, 2);
+
+  AnyPtr<FreeRef<&byRref>> rref = &c;
+  EXPECT_EQ(rref->g(), 2);
+  EXPECT_EQ(c.v, 2);
+}
+
+TEST(AnyPtr, FreeFunctionOnOffsetBase) {
+  Derived d;
+  AnyPtr<FreeG> p = &d;
+  EXPECT_EQ(p->g(), 43);
 }

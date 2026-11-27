@@ -121,10 +121,16 @@ struct ThisInfo<R (*)(Arg1, Args...) noexcept>
     : FreeInfo<R, Arg1, true, Args...> {};
 } // namespace detail
 
-template<class F>
-constexpr auto cast_this(auto* This) noexcept {
+template<class F, class Concrete = typename detail::ThisInfo<F>::Class>
+constexpr decltype(auto) cast_this(auto* This) noexcept {
   using I = detail::ThisInfo<F>;
-  auto* obj = static_cast<typename I::ThisPtr>(This);
+  static_assert(std::is_convertible_v<Concrete*, typename I::Class*>,
+                "The class of a member of Members<T> MUST be T or an "
+                "accessible unambiguous base of T!");
+  using ConcretePtr =
+      std::conditional_t<I::is_const, const Concrete*, Concrete*>;
+  auto* obj =
+      static_cast<typename I::ThisPtr>(static_cast<ConcretePtr>(This));
   if constexpr (I::pass == detail::ThisPass::Pointer) {
     return obj;
   } else if constexpr (I::pass == detail::ThisPass::LvalueRef) {
@@ -134,9 +140,10 @@ constexpr auto cast_this(auto* This) noexcept {
   }
 }
 
-template<auto f>
-constexpr auto cast_this(auto* This) noexcept {
-  return cast_this<Values::TypeOf<f>>(This);
+template<auto f,
+         class Concrete = typename detail::ThisInfo<Values::TypeOf<f>>::Class>
+constexpr decltype(auto) cast_this(auto* This) noexcept {
+  return cast_this<Values::TypeOf<f>, Concrete>(This);
 }
 //--------------------------------------------------------------------------------
 // MethodWrapper, MethodWrapperSignature, MethodWrapperPtrType
@@ -152,29 +159,31 @@ struct ErasedSig<Info, TL::List<Args...>> {
                               typename Info::ErasedThis, Args...>::type;
 };
 
-template<auto f, class Info, class ArgList = typename Info::ArgList>
+template<auto f, class Concrete, class Info,
+         class ArgList = typename Info::ArgList>
 struct Wrap;
 
-template<auto f, class Info, class... Args>
-struct Wrap<f, Info, TL::List<Args...>> {
+template<auto f, class Concrete, class Info, class... Args>
+struct Wrap<f, Concrete, Info, TL::List<Args...>> {
   using R = typename Info::Return;
   using ErasedThis = typename Info::ErasedThis;
   static constexpr auto value =
       [](ErasedThis This, Args... args) noexcept(Info::is_noexcept) -> R {
     if constexpr (Info::is_member) {
-      return (cast_this<f>(This)->*f)(std::forward<Args>(args)...);
+      return (cast_this<f, Concrete>(This)->*f)(std::forward<Args>(args)...);
     } else {
-      return f(cast_this<f>(This), std::forward<Args>(args)...);
+      return f(cast_this<f, Concrete>(This), std::forward<Args>(args)...);
     }
   };
 };
 
-template<auto f>
+template<auto f,
+         class Concrete = typename ThisInfo<Values::TypeOf<f>>::Class>
 struct MethodWrapperImpl {
   using Info = ThisInfo<Values::TypeOf<f>>;
   using signature = typename ErasedSig<Info>::type;
   using value_type = signature*;
-  static constexpr value_type value = Wrap<f, Info>::value;
+  static constexpr value_type value = Wrap<f, Concrete, Info>::value;
 };
 } // namespace detail
 
@@ -274,26 +283,56 @@ constexpr bool isThisConstForAll_u = isThisConstForAll_w<WList>::value;
 namespace detail {
 
 template<class TList, bool isCorrect = AL::isList<TList>>
-struct VTableImpl {
+struct VTableTypeImpl {
   static_assert(AL::isList<TList>,
                 "The argument of VTable MUST be a list of pointers to member "
                 "functions of a class!");
+  using type = void;
+};
+
+template<class TList>
+struct VTableTypeImpl<TList, true> {
+  using type = TL::fast::Convert<
+      TL::fast::MapFromAL<MethodWrapperPtrType, std::remove_cv_t<TList>>,
+      Values::Tuple>;
+};
+} // namespace detail
+
+template<class TList>
+struct VTable_t : detail::VTableTypeImpl<TList> {};
+
+template<class TList>
+using VTable = typename VTable_t<TList>::type;
+
+template<class WList>
+struct VTable_w : VTable_t<typename WList::type> {};
+
+template<class WList>
+using VTable_u = typename VTable_w<WList>::type;
+
+namespace detail {
+
+template<class TList, class Concrete, bool isCorrect = AL::isList<TList>>
+struct VTableImpl {
+  static_assert(AL::isList<TList>,
+                "The first argument of vTable MUST be a list of pointers to "
+                "member functions of a class!");
 };
 
 template<class TableType, class TList>
 struct With;
 
-template<class TList>
-struct VTableImpl<TList, true> {
+template<class TList, class Concrete>
+struct VTableImpl<TList, Concrete, true> {
 private:
-  using List = std::remove_cv_t<TList>;
-  using FuncList = AL::fast::MapT<MethodWrapper_t, List>;
-  using SigList = TL::fast::MapFromAL<MethodWrapperPtrType, List>;
-  using TableType = TL::fast::Convert<SigList, Values::Tuple>;
+  template<auto f>
+  struct Wrapper : MethodWrapperImpl<f, Concrete> {};
+
+  using FuncList = AL::fast::MapT<Wrapper, std::remove_cv_t<TList>>;
 
 public:
-  using value_type = TableType;
-  static constexpr value_type value = With<TableType, FuncList>::init();
+  using value_type = VTable<TList>;
+  static constexpr value_type value = With<value_type, FuncList>::init();
 };
 
 template<class TableType, template<auto...> class TList, auto... fs>
@@ -304,29 +343,17 @@ struct With<TableType, TList<fs...>> {
 };
 } // namespace detail
 
-template<class TList>
-using VTable = typename detail::VTableImpl<TList>::value_type;
+template<class TList, class Concrete>
+struct vTable_t : detail::VTableImpl<TList, Concrete> {};
 
-template<class TList>
-struct VTable_t : Values::Type_t<VTable<TList>> {};
+template<class TList, class Concrete>
+constexpr auto vTable = vTable_t<TList, Concrete>::value;
 
-template<class WList>
-struct VTable_w : VTable_t<typename WList::type> {};
+template<class WList, class WConcrete>
+struct vTable_w : vTable_t<typename WList::type, typename WConcrete::type> {};
 
-template<class WList>
-using VTable_u = typename VTable_w<WList>::type;
-
-template<class TList>
-constexpr auto vTable = detail::VTableImpl<TList>::value;
-
-template<class TList>
-struct vTable_t : Values::MakeValue<vTable<TList>> {};
-
-template<class WList>
-struct vTable_w : vTable_t<typename WList::type> {};
-
-template<class WList>
-constexpr auto vTable_u = vTable_w<WList>::value;
+template<class WList, class WConcrete>
+constexpr auto vTable_u = vTable_w<WList, WConcrete>::value;
 //--------------------------------------------------------------------------------
 // hasMatchingVTable
 //--------------------------------------------------------------------------------
@@ -454,8 +481,7 @@ protected:
   using EPtr = Interface<detail::SignatureCapture>;
 
   using EMembers = Members<EPtr>;
-  using SigList = TL::fast::MapFromAL<MethodWrapperPtrType, EMembers>;
-  using TableType = TL::fast::Convert<SigList, Values::Tuple>;
+  using TableType = VTable<EMembers>;
 
   using VPtr = Logic::IfElse<isConstProtocol || isThisConstForAll<EMembers>,
                              const void*, void*>;
@@ -482,7 +508,9 @@ public:
     requires(!std::is_same_v<std::remove_cv_t<T>, void>) &&
                 std::is_convertible_v<T*, VPtr>
   PtrBase(T* ptr) noexcept
-      : vtable_(ptr ? &vTable<Members<std::remove_const_t<T>>> : nullptr),
+      : vtable_(ptr ? &vTable<Members<std::remove_const_t<T>>,
+                              std::remove_const_t<T>>
+                    : nullptr),
         ptr_(ptr) {
     static_assert(hasMatchingVTable<Raw, std::remove_const_t<T>>,
                   "Members<T> MUST produce the same vtable as the Interface!");
