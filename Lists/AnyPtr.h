@@ -380,9 +380,21 @@ struct SignatureCapture {};
 template<class Data>
 using RawProtocol = std::remove_const_t<Data>;
 
+template<class Data, class T>
+using MembersOf = typename RawProtocol<Data>::template Members<T>;
+
 template<class Data>
-using InterfaceVTable = VTable<typename RawProtocol<Data>::template Members<
-    typename RawProtocol<Data>::template Interface<SignatureCapture>>>;
+using CaptureInterface =
+    typename RawProtocol<Data>::template Interface<SignatureCapture>;
+
+template<class Data>
+using InterfaceMembers = MembersOf<Data, CaptureInterface<Data>>;
+
+template<class TList>
+using SignatureList = TL::MapFromAL<MethodWrapperPtrType, TList>;
+
+template<class Data>
+using InterfaceVTable = VTable<InterfaceMembers<Data>>;
 } // namespace detail
 
 // A (possibly const) class or struct. is_class excludes unions, arrays,
@@ -398,9 +410,8 @@ concept ProtocolConstFrom =
 
 template<class Data, class T>
 struct hasMatchingVTable_t
-    : Values::Bool_t<std::is_same_v<
-          VTable<typename detail::RawProtocol<Data>::template Members<T>>,
-          detail::InterfaceVTable<Data>>> {};
+    : Values::Bool_t<std::is_same_v<VTable<detail::MembersOf<Data, T>>,
+                                    detail::InterfaceVTable<Data>>> {};
 
 template<class Data, class T>
 constexpr bool hasMatchingVTable = hasMatchingVTable_t<Data, T>::value;
@@ -411,6 +422,64 @@ struct hasMatchingVTable_w
 
 template<class WData, class WT>
 constexpr bool hasMatchingVTable_u = hasMatchingVTable_w<WData, WT>::value;
+//--------------------------------------------------------------------------------
+// MembersMatch
+//--------------------------------------------------------------------------------
+
+namespace detail {
+// index, Expected and Actual are reported in the instantiation of this check.
+template<int index, class Expected, class Actual>
+struct MemberSignatureCheck : Logic::areSame2_t<Expected, Actual> {
+  static_assert(Logic::areSame2<Expected, Actual>,
+                "The member of Members<T> at this index MUST have the same "
+                "signature as the corresponding member of the Interface!");
+};
+
+template<class Enumerated>
+struct EnumeratedSignatureCheck
+    : MemberSignatureCheck<
+          TL::fast::First<Enumerated>::value,
+          TL::fast::First<TL::fast::Second<Enumerated>>,
+          TL::fast::Second<TL::fast::Second<Enumerated>>> {};
+
+template<class Pair>
+struct SameSignature
+    : Logic::areSame2_t<TL::fast::First<Pair>, TL::fast::Second<Pair>> {};
+
+template<class Data, class T>
+struct MembersMatchImpl {
+private:
+  using Expected = SignatureList<InterfaceMembers<Data>>;
+  using Actual = SignatureList<MembersOf<Data, T>>;
+
+  static constexpr bool sameSize =
+      TL::fast::Size<Expected> == TL::fast::Size<Actual>;
+
+  static constexpr bool check() {
+    if constexpr (sameSize) {
+      return TL::fast::ifAll<SameSignature,
+                             TL::fast::ZipSame<Expected, Actual>>;
+    } else {
+      return false;
+    }
+  }
+
+public:
+  using value_type = bool;
+  static constexpr value_type value = check();
+
+  // Instantiates the per-member checks; their static_asserts name the index.
+  static constexpr void report() noexcept {
+    static_assert(sameSize, "Members<T> MUST have the same number of members "
+                            "as the Interface!");
+    if constexpr (sameSize) {
+      (void)TL::fast::ifAll<
+          EnumeratedSignatureCheck,
+          TL::fast::Enum<TL::fast::ZipSame<Expected, Actual>>>;
+    }
+  }
+};
+} // namespace detail
 //--------------------------------------------------------------------------------
 // call
 //--------------------------------------------------------------------------------
@@ -514,6 +583,17 @@ protected:
       : vtable_(vtable), ptr_(ptr) {
   }
 
+  template<class T>
+  static constexpr const TableType* tableFor() noexcept {
+    using Match = detail::MembersMatchImpl<Raw, T>;
+    if constexpr (Match::value) {
+      return &vTable<Members<T>, T>;
+    } else {
+      Match::report();
+      return nullptr;
+    }
+  }
+
 public:
   PtrBase() noexcept = default;
   PtrBase(std::nullptr_t) noexcept {
@@ -523,12 +603,8 @@ public:
     requires(!std::is_same_v<std::remove_cv_t<T>, void>) &&
                 std::is_convertible_v<T*, VPtr>
   PtrBase(T* ptr) noexcept
-      : vtable_(ptr ? &vTable<Members<std::remove_const_t<T>>,
-                              std::remove_const_t<T>>
-                    : nullptr),
+      : vtable_(ptr ? tableFor<std::remove_const_t<T>>() : nullptr),
         ptr_(ptr) {
-    static_assert(hasMatchingVTable<Raw, std::remove_const_t<T>>,
-                  "Members<T> MUST produce the same vtable as the Interface!");
   }
 
   template<class Other>

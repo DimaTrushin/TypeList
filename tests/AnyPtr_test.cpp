@@ -195,6 +195,11 @@ TEST(AnyPtr, HasMatchingVTable) {
   static_assert(hasMatchingVTable<FG, Obj>);
   static_assert(hasMatchingVTable<const FG, Obj>);
   static_assert(hasMatchingVTable<CG, ConstObj>);
+
+  namespace detail = ext::poly::impl::detail;
+  static_assert(detail::MembersMatchImpl<FG, Obj>::value);
+  static_assert(detail::MembersMatchImpl<RefQual, RefQualObj>::value);
+  static_assert(!detail::MembersMatchImpl<RefQual, Obj>::value);
 }
 
 TEST(AnyPtr, NullAndBool) {
