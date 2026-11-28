@@ -383,9 +383,11 @@ using RawProtocol = std::remove_const_t<Data>;
 template<class Data, class T>
 using MembersOf = typename RawProtocol<Data>::template Members<T>;
 
+template<class Data, class B>
+using InterfaceOf = typename RawProtocol<Data>::template Interface<B>;
+
 template<class Data>
-using CaptureInterface =
-    typename RawProtocol<Data>::template Interface<SignatureCapture>;
+using CaptureInterface = InterfaceOf<Data, SignatureCapture>;
 
 template<class Data>
 using InterfaceMembers = MembersOf<Data, CaptureInterface<Data>>;
@@ -554,17 +556,9 @@ template<class Data>
   requires Protocol<Data>
 class PtrBase {
 protected:
-  using Raw = std::remove_const_t<Data>;
   static constexpr bool isConstProtocol = std::is_const_v<Data>;
 
-  template<class T>
-  using Members = typename Raw::template Members<T>;
-  template<class B>
-  using Interface = typename Raw::template Interface<B>;
-
-  using EPtr = Interface<detail::SignatureCapture>;
-
-  using EMembers = Members<EPtr>;
+  using EMembers = detail::InterfaceMembers<Data>;
   using TableType = VTable<EMembers>;
 
   using VPtr = Logic::IfElse<isConstProtocol || isThisConstForAll<EMembers>,
@@ -585,9 +579,9 @@ protected:
 
   template<class T>
   static constexpr const TableType* tableFor() noexcept {
-    using Match = detail::MembersMatchImpl<Raw, T>;
+    using Match = detail::MembersMatchImpl<Data, T>;
     if constexpr (Match::value) {
-      return &vTable<Members<T>, T>;
+      return &vTable<detail::MembersOf<Data, T>, T>;
     } else {
       Match::report();
       return nullptr;
@@ -638,11 +632,9 @@ protected:
 
 template<class Data>
   requires Protocol<Data>
-class UserInterface
-    : std::remove_const_t<Data>::template Interface<PtrBase<Data>> {
+class UserInterface : detail::InterfaceOf<Data, PtrBase<Data>> {
 private:
-  using Raw = std::remove_const_t<Data>;
-  using Base = Raw::template Interface<PtrBase<Data>>;
+  using Base = detail::InterfaceOf<Data, PtrBase<Data>>;
   using Base0 = PtrBase<Data>;
   using VPtr = typename Base::VPtr;
   using TableType = typename Base::TableType;
@@ -677,11 +669,9 @@ using impl::ProtocolConstFrom;
 
 template<class Data>
   requires Protocol<Data>
-class AnyPtr
-    : std::remove_const_t<Data>::template Interface<impl::PtrBase<Data>> {
+class AnyPtr : impl::detail::InterfaceOf<Data, impl::PtrBase<Data>> {
 private:
-  using Raw = std::remove_const_t<Data>;
-  using Base = Raw::template Interface<impl::PtrBase<Data>>;
+  using Base = impl::detail::InterfaceOf<Data, impl::PtrBase<Data>>;
   using Base0 = impl::PtrBase<Data>;
   using UInterface = impl::UserInterface<Data>;
 
