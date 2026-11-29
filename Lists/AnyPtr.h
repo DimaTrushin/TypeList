@@ -483,26 +483,63 @@ public:
 };
 } // namespace detail
 //--------------------------------------------------------------------------------
-// call
+// Layout
 //--------------------------------------------------------------------------------
 
 namespace detail {
+template<class P>
+struct Layout {
+  using Table = InterfaceVTable<P>;
+
+  template<class T>
+  static constexpr const Table* table = &vTable<MembersOf<P, T>, T>;
+
+  template<class Q, int N>
+  static constexpr decltype(auto) slot(const Table& t) noexcept {
+    static_assert(std::is_same_v<Q, P>,
+                  "The protocol MUST be the protocol of the table!");
+    return Values::Get<N>(t);
+  }
+};
+} // namespace detail
+//--------------------------------------------------------------------------------
+// call
+//--------------------------------------------------------------------------------
+
+template<class Data>
+  requires Protocol<Data>
+class PtrBase;
+
+namespace detail {
+
+template<class Data>
+Data protocolOf(const PtrBase<Data>*);
+
+template<class T>
+using ProtocolOf =
+    RawProtocol<decltype(protocolOf(static_cast<const T*>(nullptr)))>;
 
 template<class T, bool isCapture = std::is_base_of_v<SignatureCapture, T>>
 class ProxyPtr {
+  using P = ProtocolOf<T>;
+
 public:
   ProxyPtr(T* ptr) noexcept : ptr_(ptr) {
   }
 
   template<int ind, class... Args>
   auto call(Args&&... args) const noexcept(
-      std::is_nothrow_invocable_v<decltype(Values::Get<ind>(*ptr_->vtable_)),
-                                  decltype(ptr_->ptr_), Args...>) {
-    return Values::Get<ind>(*ptr_->vtable_)(ptr_->ptr_,
-                                            std::forward<Args>(args)...);
+      std::is_nothrow_invocable_v<decltype(slot<ind>()), decltype(ptr_->ptr_),
+                                  Args...>) {
+    return slot<ind>()(ptr_->ptr_, std::forward<Args>(args)...);
   }
 
 private:
+  template<int ind>
+  decltype(auto) slot() const noexcept {
+    return Layout<P>::template slot<P, ind>(*ptr_->vtable_);
+  }
+
   T* ptr_;
 };
 
@@ -559,7 +596,8 @@ protected:
   static constexpr bool isConstProtocol = std::is_const_v<Data>;
 
   using EMembers = detail::InterfaceMembers<Data>;
-  using TableType = VTable<EMembers>;
+  using TableLayout = detail::Layout<detail::RawProtocol<Data>>;
+  using TableType = typename TableLayout::Table;
 
   using VPtr = Logic::IfElse<isConstProtocol || isThisConstForAll<EMembers>,
                              const void*, void*>;
@@ -581,7 +619,7 @@ protected:
   static constexpr const TableType* tableFor() noexcept {
     using Match = detail::MembersMatchImpl<Data, T>;
     if constexpr (Match::value) {
-      return &vTable<detail::MembersOf<Data, T>, T>;
+      return TableLayout::template table<T>;
     } else {
       Match::report();
       return nullptr;
