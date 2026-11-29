@@ -155,6 +155,35 @@ struct RefQual {
   using Members = ext::AL::List<&T::g, &T::h>;
 };
 
+struct NamesObj {
+  int Layer() const {
+    return v;
+  }
+  void Holder(int x) {
+    v = x;
+  }
+  int v = 1;
+};
+
+// Names that the library could use internally MUST stay usable in Interface.
+struct Names {
+  template<class B>
+  struct Interface : B {
+    using Root = int;
+    using Protocol = int;
+    using Traits = int;
+    int Layer() const {
+      return ext::poly::call<0>(this);
+    }
+    void Holder(int x) {
+      ext::poly::call<1>(this, x);
+    }
+  };
+
+  template<class T>
+  using Members = ext::AL::List<&T::Layer, &T::Holder>;
+};
+
 union Uni {
   int x;
 };
@@ -313,6 +342,8 @@ TEST(AnyPtr, TriviallyCopyable) {
   static_assert(std::is_trivially_copyable_v<AnyPtr<FG>>);
   static_assert(std::is_trivially_copyable_v<AnyPtr<const FG>>);
   static_assert(std::is_trivially_copyable_v<AnyPtr<CG>>);
+  static_assert(sizeof(AnyPtr<FG>) == 2 * sizeof(void*));
+  static_assert(sizeof(AnyPtr<const FG>) == 2 * sizeof(void*));
 
   Obj o;
   AnyPtr<FG> m = &o;
@@ -324,6 +355,14 @@ TEST(AnyPtr, TriviallyCopyable) {
   m3 = std::move(m);
   EXPECT_TRUE(m);
   EXPECT_EQ(m3->g(), 3);
+}
+
+TEST(AnyPtr, InterfaceNamesDoNotClashWithLibrary) {
+  NamesObj o;
+  const AnyPtr<Names> p = &o;
+  p->Holder(7);
+  EXPECT_EQ(p->Layer(), 7);
+  EXPECT_EQ(o.v, 7);
 }
 
 TEST(AnyPtr, AllConstProtocolBindsConstObject) {

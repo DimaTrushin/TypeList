@@ -506,41 +506,50 @@ struct Layout {
 // call
 //--------------------------------------------------------------------------------
 
-template<class Data>
-  requires Protocol<Data>
-class PtrBase;
-
 namespace detail {
+template<class Holder, class P>
+struct Layer {};
 
-template<class Data>
-Data protocolOf(const PtrBase<Data>*);
+template<class Holder, class P>
+Layer<Holder, P> layerOf(const Layer<Holder, P>*);
 
 template<class T>
-using ProtocolOf =
-    RawProtocol<decltype(protocolOf(static_cast<const T*>(nullptr)))>;
+using LayerOf = decltype(layerOf(static_cast<const T*>(nullptr)));
+
+template<class L>
+struct LayerTraits;
+
+template<class H, class P>
+struct LayerTraits<Layer<H, P>> {
+  using Holder = H;
+  using Protocol = P;
+};
 
 template<class T, bool isCapture = std::is_base_of_v<SignatureCapture, T>>
 class ProxyPtr {
-  using P = ProtocolOf<T>;
+  using Traits = LayerTraits<LayerOf<T>>;
+  using Holder = typename Traits::Holder;
+  using P = typename Traits::Protocol;
 
 public:
-  ProxyPtr(T* ptr) noexcept : ptr_(ptr) {
+  ProxyPtr(T* ptr) noexcept : holder_(static_cast<const Holder*>(ptr)) {
   }
 
   template<int ind, class... Args>
   auto call(Args&&... args) const noexcept(
-      std::is_nothrow_invocable_v<decltype(slot<ind>()), decltype(ptr_->ptr_),
-                                  Args...>) {
-    return slot<ind>()(ptr_->ptr_, std::forward<Args>(args)...);
+      std::is_nothrow_invocable_v<decltype(slot<ind>()),
+                                  decltype(holder_->ptr_), Args...>) {
+    return slot<ind>()(holder_->ptr_, std::forward<Args>(args)...);
   }
 
 private:
   template<int ind>
   decltype(auto) slot() const noexcept {
-    return Layout<P>::template slot<P, ind>(*ptr_->vtable_);
+    using Root = typename Holder::Root;
+    return Layout<Root>::template slot<P, ind>(*holder_->vtable_);
   }
 
-  T* ptr_;
+  const Holder* holder_;
 };
 
 template<class T>
@@ -587,7 +596,7 @@ namespace impl {
 
 template<class Data>
   requires Protocol<Data>
-class UserInterface;
+class View;
 
 template<class Data>
   requires Protocol<Data>
@@ -610,7 +619,7 @@ protected:
   friend class ::ext::poly::AnyPtr;
   template<class T, bool>
   friend class detail::ProxyPtr;
-  friend UserInterface<Data>;
+  friend View<Data>;
   PtrBase(const TableType* vtable, VPtr ptr) noexcept
       : vtable_(vtable), ptr_(ptr) {
   }
@@ -665,30 +674,35 @@ protected:
   VPtr ptr_ = nullptr;
 };
 //--------------------------------------------------------------------------------
-// UserInterface
+// View
 //--------------------------------------------------------------------------------
 
 template<class Data>
   requires Protocol<Data>
-class UserInterface : detail::InterfaceOf<Data, PtrBase<Data>> {
+class View
+    : PtrBase<Data>,
+      public detail::InterfaceOf<
+          Data, detail::Layer<View<Data>, detail::RawProtocol<Data>>> {
 private:
-  using Base = detail::InterfaceOf<Data, PtrBase<Data>>;
-  using Base0 = PtrBase<Data>;
+  using Base = PtrBase<Data>;
   using VPtr = typename Base::VPtr;
   using TableType = typename Base::TableType;
+  using Root = detail::RawProtocol<Data>;
+
+  template<class T, bool>
+  friend class detail::ProxyPtr;
 
 public:
-  UserInterface(const TableType* vtable, VPtr ptr) noexcept
-      : Base{Base0(vtable, ptr)} {
+  View(const TableType* vtable, VPtr ptr) noexcept : Base(vtable, ptr) {
   }
 
-  Base* operator->() noexcept
+  View* operator->() noexcept
     requires(!std::is_const_v<Data>)
   {
     return this;
   }
 
-  const Base* operator->() const noexcept {
+  const View* operator->() const noexcept {
     return this;
   }
 };
@@ -707,11 +721,10 @@ using impl::ProtocolConstFrom;
 
 template<class Data>
   requires Protocol<Data>
-class AnyPtr : impl::detail::InterfaceOf<Data, impl::PtrBase<Data>> {
+class AnyPtr : impl::PtrBase<Data> {
 private:
-  using Base = impl::detail::InterfaceOf<Data, impl::PtrBase<Data>>;
-  using Base0 = impl::PtrBase<Data>;
-  using UInterface = impl::UserInterface<Data>;
+  using Base = impl::PtrBase<Data>;
+  using ViewType = impl::View<Data>;
 
   template<class D>
     requires Protocol<D>
@@ -724,14 +737,14 @@ public:
 
   template<class T>
     requires(!std::is_same_v<std::remove_cv_t<T>, void>) &&
-            std::is_convertible_v<T*, typename Base0::VPtr>
+            std::is_convertible_v<T*, typename Base::VPtr>
   AnyPtr(T* ptr) noexcept : Base{ptr} {
   }
 
   template<class Other>
     requires ProtocolConstFrom<Data, Other>
   AnyPtr(const AnyPtr<Other>& src) noexcept
-      : Base{Base0(src.vtable_, src.ptr_)} {
+      : Base(src.vtable_, src.ptr_) {
   }
 
   explicit operator bool() const noexcept {
@@ -764,14 +777,14 @@ public:
     return !(*this == nullptr);
   }
 
-  UInterface operator->() noexcept {
+  ViewType operator->() noexcept {
     assert(Base::vtable_ != nullptr && "call through an empty AnyPtr");
-    return UInterface(Base::vtable_, Base::ptr_);
+    return ViewType(Base::vtable_, Base::ptr_);
   }
 
-  UInterface operator->() const noexcept {
+  ViewType operator->() const noexcept {
     assert(Base::vtable_ != nullptr && "call through an empty AnyPtr");
-    return UInterface(Base::vtable_, Base::ptr_);
+    return ViewType(Base::vtable_, Base::ptr_);
   }
 };
 } // namespace poly
