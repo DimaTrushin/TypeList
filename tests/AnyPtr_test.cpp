@@ -184,6 +184,12 @@ struct Names {
   using Members = ext::AL::List<&T::Layer, &T::Holder>;
 };
 
+struct LFoo {};
+struct LBar : ext::poly::Extends<LFoo> {};
+struct LBaz : ext::poly::Extends<LFoo> {};
+struct LQux : ext::poly::Extends<LBar, LBaz> {};
+struct LTop : ext::poly::Extends<LQux, LFoo> {};
+
 union Uni {
   int x;
 };
@@ -355,6 +361,22 @@ TEST(AnyPtr, TriviallyCopyable) {
   m3 = std::move(m);
   EXPECT_TRUE(m);
   EXPECT_EQ(m3->g(), 3);
+}
+
+TEST(AnyPtr, Linearization) {
+  namespace detail = ext::poly::impl::detail;
+  using ext::TL::List;
+  static_assert(std::is_same_v<detail::DirectBases<LFoo>, List<>>);
+  static_assert(std::is_same_v<detail::DirectBases<LQux>, List<LBar, LBaz>>);
+  static_assert(std::is_same_v<detail::DirectBases<const LBar>, List<LFoo>>);
+
+  static_assert(std::is_same_v<detail::Linear<LFoo>, List<LFoo>>);
+  static_assert(std::is_same_v<detail::Linear<LBar>, List<LBar, LFoo>>);
+  static_assert(std::is_same_v<detail::Linear<const LBar>, List<LBar, LFoo>>);
+  static_assert(
+      std::is_same_v<detail::Linear<LQux>, List<LQux, LBar, LFoo, LBaz>>);
+  static_assert(
+      std::is_same_v<detail::Linear<LTop>, List<LTop, LQux, LBar, LFoo, LBaz>>);
 }
 
 TEST(AnyPtr, InterfaceNamesDoNotClashWithLibrary) {

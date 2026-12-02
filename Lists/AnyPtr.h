@@ -409,6 +409,59 @@ concept ProtocolConstFrom =
     Protocol<To> && Protocol<From> &&
     std::is_same_v<std::remove_const_t<To>, std::remove_const_t<From>> &&
     std::is_const_v<To> && !std::is_const_v<From>;
+//--------------------------------------------------------------------------------
+// Extends
+//--------------------------------------------------------------------------------
+
+namespace detail {
+struct ExtendsTag {};
+} // namespace detail
+
+// struct IBar : Extends<IFoo> { ... };
+// It MUST NOT derive from Ps: the bases are deduced from the only Extends base
+// of a protocol.
+template<class... Ps>
+  requires(sizeof...(Ps) > 0) && (Protocol<Ps> && ...) &&
+          (!std::is_const_v<Ps> && ...)
+struct Extends : detail::ExtendsTag {};
+
+namespace detail {
+template<class... Ps>
+TL::List<Ps...> directBasesOf(const Extends<Ps...>*);
+
+TL::List<> directBasesOf(const void*);
+
+template<class P>
+struct DirectBasesImpl {
+  using type = decltype(directBasesOf(static_cast<const P*>(nullptr)));
+  static_assert(!(std::is_base_of_v<ExtendsTag, P> && TL::fast::isEmpty<type>),
+                "A protocol MUST list all its bases in a single Extends!");
+};
+
+template<class P>
+using DirectBases = typename DirectBasesImpl<RawProtocol<P>>::type;
+
+template<class Acc, class T>
+using AddUnique = Logic::IfElse<TL::fast::Contains<Acc, T>, Acc,
+                                TL::fast::PushBack<Acc, T>>;
+
+template<class TList>
+using NoDuplicates = TL::fast::FoldL<AddUnique, TL::List<>, TList>;
+
+// Depth-first, left to right, the protocol itself first, the first occurrence
+// of every protocol kept.
+template<class P, class Bases = DirectBases<P>>
+struct LinearImpl;
+
+template<class P, class... Bs>
+struct LinearImpl<P, TL::List<Bs...>> {
+  using type = NoDuplicates<
+      TL::fast::Join<TL::List<TL::List<P>, typename LinearImpl<Bs>::type...>>>;
+};
+
+template<class P>
+using Linear = typename LinearImpl<RawProtocol<P>>::type;
+} // namespace detail
 
 template<class Data, class T>
 struct hasMatchingVTable_t
@@ -712,6 +765,7 @@ public:
 //--------------------------------------------------------------------------------
 
 using impl::call;
+using impl::Extends;
 using impl::hasMatchingVTable;
 using impl::hasMatchingVTable_t;
 using impl::hasMatchingVTable_u;
