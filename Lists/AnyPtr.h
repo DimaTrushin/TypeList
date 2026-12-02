@@ -534,6 +534,26 @@ public:
     }
   }
 };
+
+template<class Protocols, class T>
+struct AllMembersMatchImpl;
+
+template<class... Qs, class T>
+struct AllMembersMatchImpl<TL::List<Qs...>, T> {
+  using value_type = bool;
+  static constexpr value_type value = (MembersMatchImpl<Qs, T>::value && ...);
+
+  static constexpr void report() noexcept {
+    (MembersMatchImpl<Qs, T>::report(), ...);
+  }
+};
+
+template<class Protocols>
+struct AllThisConstImpl;
+
+template<class... Qs>
+struct AllThisConstImpl<TL::List<Qs...>>
+    : Values::Bool_t<(isThisConstForAll<InterfaceMembers<Qs>> && ...)> {};
 } // namespace detail
 //--------------------------------------------------------------------------------
 // Layout
@@ -715,7 +735,7 @@ namespace impl {
 // PtrBase
 //--------------------------------------------------------------------------------
 
-template<class Data>
+template<class Data, class Protocols = detail::Linear<Data>>
   requires Protocol<Data>
 class View;
 
@@ -725,12 +745,13 @@ class PtrBase {
 protected:
   static constexpr bool isConstProtocol = std::is_const_v<Data>;
 
-  using EMembers = detail::InterfaceMembers<Data>;
+  using Protocols = detail::Linear<Data>;
   using TableLayout = detail::Layout<detail::RawProtocol<Data>>;
   using TableType = typename TableLayout::Table;
 
-  using VPtr = Logic::IfElse<isConstProtocol || isThisConstForAll<EMembers>,
-                             const void*, void*>;
+  using VPtr =
+      Logic::IfElse<isConstProtocol || detail::AllThisConstImpl<Protocols>::value,
+                    const void*, void*>;
 
   template<class D>
     requires Protocol<D>
@@ -747,7 +768,7 @@ protected:
 
   template<class T>
   static constexpr const TableType* tableFor() noexcept {
-    using Match = detail::MembersMatchImpl<Data, T>;
+    using Match = detail::AllMembersMatchImpl<Protocols, T>;
     if constexpr (Match::value) {
       return TableLayout::template table<T>;
     } else {
@@ -798,12 +819,13 @@ protected:
 // View
 //--------------------------------------------------------------------------------
 
-template<class Data>
+// Every protocol of Data is a separate base, so a name declared in two
+// protocols is ambiguous instead of being silently hidden.
+template<class Data, class... Qs>
   requires Protocol<Data>
-class View
+class View<Data, TL::List<Qs...>>
     : PtrBase<Data>,
-      public detail::InterfaceOf<
-          Data, detail::Layer<View<Data>, detail::RawProtocol<Data>>> {
+      public detail::InterfaceOf<Qs, detail::Layer<View<Data>, Qs>>... {
 private:
   using Base = PtrBase<Data>;
   using VPtr = typename Base::VPtr;

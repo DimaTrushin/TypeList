@@ -254,6 +254,83 @@ struct PQux : ext::poly::Extends<PBar, PBaz> {
   using Members = ext::AL::List<&T::qux>;
 };
 
+struct PConstQux : ext::poly::Extends<PFoo> {
+  template<class B>
+  struct Interface : B {
+    int qux() const {
+      return ext::poly::call<0>(this);
+    }
+  };
+
+  template<class T>
+  using Members = ext::AL::List<&T::qux>;
+};
+
+struct BadFooObj {
+  long foo() const {
+    return 0;
+  }
+  void bar(int) {
+  }
+};
+
+struct DrawObj {
+  int draw() {
+    return 1;
+  }
+  int draw(int x) {
+    return x;
+  }
+  int other() {
+    return 3;
+  }
+};
+
+struct PDraw {
+  template<class B>
+  struct Interface : B {
+    int draw() {
+      return ext::poly::call<0>(this);
+    }
+  };
+
+  template<class T>
+  using Members = ext::AL::List<static_cast<int (T::*)()>(&T::draw)>;
+};
+
+struct PDrawInt {
+  template<class B>
+  struct Interface : B {
+    int draw(int x) {
+      return ext::poly::call<0>(this, x);
+    }
+  };
+
+  template<class T>
+  using Members = ext::AL::List<static_cast<int (T::*)(int)>(&T::draw)>;
+};
+
+struct PDrawBoth : ext::poly::Extends<PDraw, PDrawInt> {
+  template<class B>
+  struct Interface : B {
+    int other() {
+      return ext::poly::call<0>(this);
+    }
+  };
+
+  template<class T>
+  using Members = ext::AL::List<&T::other>;
+};
+
+template<class P>
+constexpr bool canCallDraw = requires(P& p) { p->draw(); };
+
+template<class P>
+constexpr bool canCallBar = requires(P& p) { p->bar(1); };
+
+template<class P>
+constexpr bool canCallQux = requires(P& p) { p->qux(); };
+
 union Uni {
   int x;
 };
@@ -505,6 +582,55 @@ TEST(AnyPtr, NestedTablePaths) {
   L::slot<PBar, 0>(t)(&o, 7);
   const int foo = L::slot<PFoo, 0>(t)(&o);
   EXPECT_EQ(foo, 7);
+}
+
+TEST(AnyPtr, CompositeProtocolCalls) {
+  static_assert(sizeof(AnyPtr<PQux>) == 2 * sizeof(void*));
+  static_assert(std::is_trivially_copyable_v<AnyPtr<PQux>>);
+
+  QObj o;
+  AnyPtr<PQux> p = &o;
+  p->bar(5);
+  EXPECT_EQ(p->foo(), 5);
+  p->baz();
+  EXPECT_EQ(p->foo(), 105);
+  EXPECT_EQ(p->qux(), -105);
+
+  AnyPtr<PBar> b = &o;
+  b->bar(2);
+  EXPECT_EQ(b->foo(), 2);
+}
+
+TEST(AnyPtr, CompositeProtocolConstness) {
+  // PBar::bar is not const, so the object of AnyPtr<PQux> MUST be mutable.
+  static_assert(canConstructFrom<AnyPtr<PQux>, QObj>);
+  static_assert(!canConstructFrom<AnyPtr<PQux>, const QObj>);
+  static_assert(canConstructFrom<AnyPtr<const PQux>, const QObj>);
+  static_assert(canConstructFrom<AnyPtr<PConstQux>, const QObj>);
+
+  const QObj k;
+  AnyPtr<const PQux> p = &k;
+  EXPECT_EQ(p->foo(), 1);
+  EXPECT_EQ(p->qux(), -1);
+  static_assert(canCallQux<AnyPtr<const PQux>>);
+  static_assert(!canCallBar<AnyPtr<const PQux>>);
+  static_assert(canCallBar<AnyPtr<PQux>>);
+}
+
+TEST(AnyPtr, CompositeProtocolChecksMembersOfBases) {
+  namespace detail = ext::poly::impl::detail;
+  using Linear = detail::Linear<PBar>;
+  static_assert(detail::AllMembersMatchImpl<Linear, QObj>::value);
+  static_assert(!detail::AllMembersMatchImpl<Linear, BadFooObj>::value);
+}
+
+TEST(AnyPtr, SameNameInTwoProtocolsIsAmbiguous) {
+  static_assert(!canCallDraw<AnyPtr<PDrawBoth>>);
+  static_assert(canCallDraw<AnyPtr<PDraw>>);
+
+  DrawObj o;
+  AnyPtr<PDrawBoth> p = &o;
+  EXPECT_EQ(p->other(), 3);
 }
 
 TEST(AnyPtr, InterfaceNamesDoNotClashWithLibrary) {
