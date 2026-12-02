@@ -517,6 +517,15 @@ struct LinearImpl<P, TL::List<Bs...>> {
 
 template<class P>
 using Linear = typename LinearImpl<RawProtocol<P>>::type;
+
+template<class Protocols, class T>
+struct AllVTablesMatchImpl;
+
+template<class... Qs, class T>
+struct AllVTablesMatchImpl<TL::List<Qs...>, T>
+    : Values::Bool_t<(std::is_same_v<VTable<MembersOf<Qs, T>>,
+                                     InterfaceVTable<Qs>> &&
+                      ...)> {};
 } // namespace detail
 
 template<class To, class From>
@@ -527,8 +536,7 @@ concept ProtocolConvertibleFrom =
 
 template<class Data, class T>
 struct hasMatchingVTable_t
-    : Values::Bool_t<std::is_same_v<VTable<detail::MembersOf<Data, T>>,
-                                    detail::InterfaceVTable<Data>>> {};
+    : detail::AllVTablesMatchImpl<detail::Linear<Data>, T> {};
 
 template<class Data, class T>
 constexpr bool hasMatchingVTable = hasMatchingVTable_t<Data, T>::value;

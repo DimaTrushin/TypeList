@@ -626,6 +626,16 @@ TEST(AnyPtr, CompositeProtocolChecksMembersOfBases) {
   static_assert(!detail::AllMembersMatchImpl<Linear, BadFooObj>::value);
 }
 
+TEST(AnyPtr, HasMatchingVTableChecksBases) {
+  static_assert(hasMatchingVTable<PQux, QObj>);
+  static_assert(hasMatchingVTable<const PQux, QObj>);
+  static_assert(hasMatchingVTable<PQuxAgg, QObj>);
+  static_assert(hasMatchingVTable<PDrawInt, DrawObj>);
+  // BadFooObj::bar matches PBar, BadFooObj::foo does not match PFoo.
+  static_assert(!hasMatchingVTable<PBar, BadFooObj>);
+  static_assert(!hasMatchingVTable<PFoo, BadFooObj>);
+}
+
 TEST(AnyPtr, SameNameInTwoProtocolsIsAmbiguous) {
   static_assert(!canCallDraw<AnyPtr<PDrawBoth>>);
   static_assert(canCallDraw<AnyPtr<PDraw>>);
