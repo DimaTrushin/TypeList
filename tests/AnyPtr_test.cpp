@@ -373,11 +373,8 @@ TEST(AnyPtr, HasMatchingVTable) {
   static_assert(hasMatchingVTable<FG, Obj>);
   static_assert(hasMatchingVTable<const FG, Obj>);
   static_assert(hasMatchingVTable<CG, ConstObj>);
-
-  namespace detail = ext::poly::impl::detail;
-  static_assert(detail::MembersMatchImpl<FG, Obj>::value);
-  static_assert(detail::MembersMatchImpl<RefQual, RefQualObj>::value);
-  static_assert(!detail::MembersMatchImpl<RefQual, Obj>::value);
+  static_assert(hasMatchingVTable<RefQual, RefQualObj>);
+  static_assert(!hasMatchingVTable<RefQual, Obj>);
 }
 
 TEST(AnyPtr, NullAndBool) {
@@ -617,13 +614,6 @@ TEST(AnyPtr, CompositeProtocolConstness) {
   static_assert(canCallQux<AnyPtr<const PQux>>);
   static_assert(!canCallBar<AnyPtr<const PQux>>);
   static_assert(canCallBar<AnyPtr<PQux>>);
-}
-
-TEST(AnyPtr, CompositeProtocolChecksMembersOfBases) {
-  namespace detail = ext::poly::impl::detail;
-  using Linear = detail::Linear<PBar>;
-  static_assert(detail::AllMembersMatchImpl<Linear, QObj>::value);
-  static_assert(!detail::AllMembersMatchImpl<Linear, BadFooObj>::value);
 }
 
 TEST(AnyPtr, HasMatchingVTableChecksBases) {

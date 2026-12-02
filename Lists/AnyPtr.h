@@ -548,7 +548,7 @@ struct hasMatchingVTable_w
 template<class WData, class WT>
 constexpr bool hasMatchingVTable_u = hasMatchingVTable_w<WData, WT>::value;
 //--------------------------------------------------------------------------------
-// MembersMatch
+// MembersReport
 //--------------------------------------------------------------------------------
 
 namespace detail {
@@ -567,12 +567,9 @@ struct EnumeratedSignatureCheck
           TL::fast::First<TL::fast::Second<Enumerated>>,
           TL::fast::Second<TL::fast::Second<Enumerated>>> {};
 
-template<class Pair>
-struct SameSignature
-    : Logic::areSame2_t<TL::fast::First<Pair>, TL::fast::Second<Pair>> {};
-
+// Whether Members<T> match is hasMatchingVTable; this only explains why not.
 template<class Data, class T>
-struct MembersMatchImpl {
+struct MembersReport {
 private:
   using Expected = SignatureList<InterfaceMembers<Data>>;
   using Actual = SignatureList<MembersOf<Data, T>>;
@@ -580,19 +577,7 @@ private:
   static constexpr bool sameSize =
       TL::fast::Size<Expected> == TL::fast::Size<Actual>;
 
-  static constexpr bool check() {
-    if constexpr (sameSize) {
-      return TL::fast::ifAll<SameSignature,
-                             TL::fast::ZipSame<Expected, Actual>>;
-    } else {
-      return false;
-    }
-  }
-
 public:
-  using value_type = bool;
-  static constexpr value_type value = check();
-
   // Instantiates the per-member checks; their static_asserts name the index.
   static constexpr void report() noexcept {
     static_assert(sameSize, "Members<T> MUST have the same number of members "
@@ -606,15 +591,12 @@ public:
 };
 
 template<class Protocols, class T>
-struct AllMembersMatchImpl;
+struct AllMembersReport;
 
 template<class... Qs, class T>
-struct AllMembersMatchImpl<TL::List<Qs...>, T> {
-  using value_type = bool;
-  static constexpr value_type value = (MembersMatchImpl<Qs, T>::value && ...);
-
+struct AllMembersReport<TL::List<Qs...>, T> {
   static constexpr void report() noexcept {
-    (MembersMatchImpl<Qs, T>::report(), ...);
+    (MembersReport<Qs, T>::report(), ...);
   }
 };
 
@@ -838,11 +820,10 @@ protected:
 
   template<class T>
   static constexpr const TableType* tableFor() noexcept {
-    using Match = detail::AllMembersMatchImpl<Protocols, T>;
-    if constexpr (Match::value) {
+    if constexpr (hasMatchingVTable<Data, T>) {
       return TableLayout::template table<T>;
     } else {
-      Match::report();
+      detail::AllMembersReport<Protocols, T>::report();
       return nullptr;
     }
   }
