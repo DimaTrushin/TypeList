@@ -421,21 +421,37 @@ struct ExtendsTag {};
 // It MUST NOT derive from Ps: the bases are deduced from the only Extends base
 // of a protocol.
 template<class... Ps>
-  requires(sizeof...(Ps) > 0) && (Protocol<Ps> && ...) &&
-          (!std::is_const_v<Ps> && ...)
-struct Extends : detail::ExtendsTag {};
+struct Extends : detail::ExtendsTag {
+  static_assert(sizeof...(Ps) > 0,
+                "Extends MUST have at least one base protocol!");
+  static_assert((Protocol<Ps> && ...),
+                "The arguments of Extends MUST be protocols!");
+  static_assert((!std::is_const_v<Ps> && ...),
+                "The arguments of Extends MUST NOT be const!");
+  static_assert(TL::hasNoDuplicates<TL::List<Ps...>>,
+                "The arguments of Extends MUST NOT repeat!");
+};
 
 namespace detail {
 template<class... Ps>
 TL::List<Ps...> directBasesOf(const Extends<Ps...>*);
 
-TL::List<> directBasesOf(const void*);
+template<class P, bool isExtended = std::is_base_of_v<ExtendsTag, P>,
+         bool isReachable = std::is_convertible_v<const P*, const ExtendsTag*>>
+struct DirectBasesImpl {
+  using type = TL::List<>;
+};
 
 template<class P>
-struct DirectBasesImpl {
+struct DirectBasesImpl<P, true, true> {
   using type = decltype(directBasesOf(static_cast<const P*>(nullptr)));
-  static_assert(!(std::is_base_of_v<ExtendsTag, P> && TL::fast::isEmpty<type>),
-                "A protocol MUST list all its bases in a single Extends!");
+};
+
+template<class P>
+struct DirectBasesImpl<P, true, false> {
+  static_assert(Logic::False<P>, "A protocol MUST derive publicly from a "
+                                 "single Extends listing all its bases!");
+  using type = TL::List<>;
 };
 
 template<class P>
