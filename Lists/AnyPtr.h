@@ -463,6 +463,12 @@ template<class P>
 using Linear = typename LinearImpl<RawProtocol<P>>::type;
 } // namespace detail
 
+template<class To, class From>
+concept ProtocolConvertibleFrom =
+    Protocol<To> && Protocol<From> && !std::is_same_v<To, From> &&
+    TL::fast::Contains<detail::Linear<From>, detail::RawProtocol<To>> &&
+    (std::is_const_v<To> || !std::is_const_v<From>);
+
 template<class Data, class T>
 struct hasMatchingVTable_t
     : Values::Bool_t<std::is_same_v<VTable<detail::MembersOf<Data, T>>,
@@ -777,6 +783,13 @@ protected:
     }
   }
 
+  template<class Other>
+  static constexpr const TableType*
+  baseTable(const PtrBase<Other>& other) noexcept {
+    using OtherLayout = typename PtrBase<Other>::TableLayout;
+    return OtherLayout::template base<detail::RawProtocol<Data>>(other.vtable_);
+  }
+
 public:
   PtrBase() noexcept = default;
   PtrBase(std::nullptr_t) noexcept {
@@ -791,9 +804,9 @@ public:
   }
 
   template<class Other>
-    requires ProtocolConstFrom<Data, Other>
+    requires ProtocolConvertibleFrom<Data, Other>
   PtrBase(const PtrBase<Other>& other) noexcept
-      : vtable_(other.vtable_), ptr_(other.ptr_) {
+      : vtable_(baseTable(other)), ptr_(other.ptr_) {
   }
 
   PtrBase(const PtrBase&) noexcept = default;
@@ -802,9 +815,9 @@ public:
   PtrBase& operator=(PtrBase&&) noexcept = default;
 
   template<class Other>
-    requires ProtocolConstFrom<Data, Other>
+    requires ProtocolConvertibleFrom<Data, Other>
   PtrBase& operator=(const PtrBase<Other>& other) noexcept {
-    vtable_ = other.vtable_;
+    vtable_ = baseTable(other);
     ptr_ = other.ptr_;
     return *this;
   }
@@ -862,6 +875,7 @@ using impl::hasMatchingVTable_u;
 using impl::hasMatchingVTable_w;
 using impl::Protocol;
 using impl::ProtocolConstFrom;
+using impl::ProtocolConvertibleFrom;
 
 template<class Data>
   requires Protocol<Data>
@@ -886,9 +900,9 @@ public:
   }
 
   template<class Other>
-    requires ProtocolConstFrom<Data, Other>
+    requires ProtocolConvertibleFrom<Data, Other>
   AnyPtr(const AnyPtr<Other>& src) noexcept
-      : Base(src.vtable_, src.ptr_) {
+      : Base(static_cast<const impl::PtrBase<Other>&>(src)) {
   }
 
   explicit operator bool() const noexcept {
@@ -906,10 +920,9 @@ public:
   }
 
   template<class Other>
-    requires ProtocolConstFrom<Data, Other>
+    requires ProtocolConvertibleFrom<Data, Other>
   AnyPtr& operator=(const AnyPtr<Other>& src) noexcept {
-    Base::vtable_ = src.vtable_;
-    Base::ptr_ = src.ptr_;
+    Base::operator=(static_cast<const impl::PtrBase<Other>&>(src));
     return *this;
   }
 

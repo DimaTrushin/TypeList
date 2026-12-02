@@ -633,6 +633,59 @@ TEST(AnyPtr, SameNameInTwoProtocolsIsAmbiguous) {
   EXPECT_EQ(p->other(), 3);
 }
 
+TEST(AnyPtr, ProtocolConvertibleFromConcept) {
+  using ext::poly::ProtocolConvertibleFrom;
+  static_assert(ProtocolConvertibleFrom<PFoo, PQux>);
+  static_assert(ProtocolConvertibleFrom<PBaz, PQux>);
+  static_assert(ProtocolConvertibleFrom<const PFoo, PQux>);
+  static_assert(ProtocolConvertibleFrom<const PFoo, const PQux>);
+  static_assert(ProtocolConvertibleFrom<const PQux, PQux>);
+  static_assert(!ProtocolConvertibleFrom<PFoo, const PQux>);
+  static_assert(!ProtocolConvertibleFrom<PQux, PQux>);
+  static_assert(!ProtocolConvertibleFrom<PQux, PFoo>);
+  static_assert(!ProtocolConvertibleFrom<PBaz, PBar>);
+  static_assert(!ProtocolConvertibleFrom<FG, PQux>);
+}
+
+TEST(AnyPtr, ConvertsToBaseProtocols) {
+  static_assert(std::is_convertible_v<AnyPtr<PQux>, AnyPtr<PFoo>>);
+  static_assert(std::is_convertible_v<AnyPtr<const PQux>, AnyPtr<const PBaz>>);
+  static_assert(!std::is_convertible_v<AnyPtr<const PQux>, AnyPtr<PFoo>>);
+  static_assert(!std::is_convertible_v<AnyPtr<PFoo>, AnyPtr<PBar>>);
+  static_assert(!std::is_convertible_v<AnyPtr<PBar>, AnyPtr<PBaz>>);
+
+  QObj o;
+  AnyPtr<PQux> q = &o;
+  AnyPtr<PBar> bar = q;
+  AnyPtr<PBaz> baz = q;
+  AnyPtr<PFoo> foo = q;
+  AnyPtr<PFoo> fooViaBaz = baz;
+
+  bar->bar(4);
+  EXPECT_EQ(foo->foo(), 4);
+  baz->baz();
+  EXPECT_EQ(fooViaBaz->foo(), 104);
+  EXPECT_EQ(bar->foo(), 104);
+
+  AnyPtr<const PFoo> cfoo = q;
+  EXPECT_EQ(cfoo->foo(), 104);
+
+  AnyPtr<PFoo> assigned;
+  assigned = baz;
+  EXPECT_EQ(assigned->foo(), 104);
+}
+
+TEST(AnyPtr, ConvertsEmptyToBaseProtocol) {
+  AnyPtr<PQux> q;
+  AnyPtr<PFoo> foo = q;
+  EXPECT_FALSE(foo);
+
+  QObj o;
+  AnyPtr<PBaz> baz = &o;
+  baz = q;
+  EXPECT_FALSE(baz);
+}
+
 TEST(AnyPtr, InterfaceNamesDoNotClashWithLibrary) {
   NamesObj o;
   const AnyPtr<Names> p = &o;
