@@ -548,6 +548,12 @@ struct NestedTableImpl<Values::Tuple<Slots...>, Subtables...> {
   using type = Values::Tuple<Subtables..., Slots...>;
 };
 
+template<class Q>
+struct Reaches {
+  template<class P>
+  struct From : Values::Bool_t<TL::fast::Contains<Linear<P>, Q>> {};
+};
+
 template<class P, class Bases = DirectBases<P>>
 struct Layout;
 
@@ -557,8 +563,19 @@ struct Layout<P, TL::List<Bs...>> {
   using Table = typename NestedTableImpl<InterfaceVTable<P>,
                                          typename Layout<Bs>::Table...>::type;
 
+  template<class Q>
+  static constexpr bool hasProtocol = Reaches<Q>::template From<P>::value;
+
 private:
   static constexpr int ownOffset = sizeof...(Bs);
+
+  // A protocol reachable through several bases is taken from the first one.
+  template<class Q>
+  static constexpr int baseIndex =
+      TL::fast::IndexOfFirstIf<Reaches<Q>::template From, TL::List<Bs...>>;
+
+  template<class Q>
+  using BaseTo = TL::fast::At<TL::List<Bs...>, baseIndex<Q>>;
 
   template<class T, std::size_t... is>
   static constexpr Table make(std::index_sequence<is...>) noexcept {
@@ -579,9 +596,30 @@ public:
 
   template<class Q, int N>
   static constexpr decltype(auto) slot(const Table& t) noexcept {
-    static_assert(std::is_same_v<Q, P>,
-                  "The protocol MUST be the protocol of the table!");
-    return Values::Get<ownOffset + N>(t);
+    static_assert(hasProtocol<Q>,
+                  "The protocol MUST be P or one of the bases of P!");
+    if constexpr (std::is_same_v<Q, P>) {
+      return Values::Get<ownOffset + N>(t);
+    } else if constexpr (hasProtocol<Q>) {
+      return Layout<BaseTo<Q>>::template slot<Q, N>(
+          Values::Get<baseIndex<Q>>(t));
+    }
+  }
+
+  template<class Q>
+  static constexpr const typename Layout<Q>::Table*
+  base(const Table* t) noexcept {
+    static_assert(hasProtocol<Q>,
+                  "The protocol MUST be P or one of the bases of P!");
+    if constexpr (std::is_same_v<Q, P>) {
+      return t;
+    } else if constexpr (hasProtocol<Q>) {
+      return t ? Layout<BaseTo<Q>>::template base<Q>(
+                     &Values::Get<baseIndex<Q>>(*t))
+               : nullptr;
+    } else {
+      return nullptr;
+    }
   }
 };
 } // namespace detail

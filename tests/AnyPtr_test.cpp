@@ -475,6 +475,38 @@ TEST(AnyPtr, NestedTableLayout) {
                 Get<0>(detail::Layout<PFoo>::value<QObj>));
 }
 
+TEST(AnyPtr, NestedTablePaths) {
+  namespace detail = ext::poly::impl::detail;
+  using ext::Values::Get;
+  using L = detail::Layout<PQux>;
+  constexpr const L::Table& t = L::value<QObj>;
+
+  static_assert(L::hasProtocol<PQux> && L::hasProtocol<PBar> &&
+                L::hasProtocol<PBaz> && L::hasProtocol<PFoo>);
+  static_assert(!L::hasProtocol<FG>);
+  static_assert(!detail::Layout<PBar>::hasProtocol<PBaz>);
+
+  // Slots: PFoo is taken through PBar, the first base that reaches it.
+  static_assert(&L::slot<PQux, 0>(t) == &Get<2>(t));
+  static_assert(&L::slot<PBar, 0>(t) == &Get<1>(Get<0>(t)));
+  static_assert(&L::slot<PBaz, 0>(t) == &Get<1>(Get<1>(t)));
+  static_assert(&L::slot<PFoo, 0>(t) == &Get<0>(Get<0>(Get<0>(t))));
+
+  // Bases: subobjects of the same table, no separate objects.
+  static_assert(L::base<PQux>(&t) == &t);
+  static_assert(L::base<PBar>(&t) == &Get<0>(t));
+  static_assert(L::base<PBaz>(&t) == &Get<1>(t));
+  static_assert(L::base<PFoo>(&t) == &Get<0>(Get<0>(t)));
+  static_assert(detail::Layout<PBaz>::base<PFoo>(L::base<PBaz>(&t)) ==
+                &Get<0>(Get<1>(t)));
+  static_assert(L::base<PFoo>(nullptr) == nullptr);
+
+  QObj o;
+  L::slot<PBar, 0>(t)(&o, 7);
+  const int foo = L::slot<PFoo, 0>(t)(&o);
+  EXPECT_EQ(foo, 7);
+}
+
 TEST(AnyPtr, InterfaceNamesDoNotClashWithLibrary) {
   NamesObj o;
   const AnyPtr<Names> p = &o;
