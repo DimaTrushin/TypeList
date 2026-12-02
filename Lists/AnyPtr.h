@@ -380,11 +380,55 @@ struct SignatureCapture {};
 template<class Data>
 using RawProtocol = std::remove_const_t<Data>;
 
+struct ExtendsTag {};
+
+template<template<class> class>
+struct TemplateTag {};
+
+template<class P>
+concept HasInterface =
+    requires { typename TemplateTag<P::template Interface>; };
+
+template<class P>
+concept HasMembers = requires { typename TemplateTag<P::template Members>; };
+
+template<class P>
+struct OwnPartCheck {
+  static_assert(HasInterface<P> == HasMembers<P>,
+                "A protocol MUST declare both Interface and Members or neither "
+                "of them!");
+  static_assert(HasInterface<P> || HasMembers<P> ||
+                    std::is_base_of_v<ExtendsTag, P>,
+                "A protocol without Interface and Members MUST extend other "
+                "protocols!");
+  static constexpr bool hasOwnPart = HasInterface<P> && HasMembers<P>;
+};
+
+template<class P, class T, bool = OwnPartCheck<P>::hasOwnPart>
+struct MembersOfImpl {
+  using type = AL::List<>;
+};
+
+template<class P, class T>
+struct MembersOfImpl<P, T, true> {
+  using type = typename P::template Members<T>;
+};
+
 template<class Data, class T>
-using MembersOf = typename RawProtocol<Data>::template Members<T>;
+using MembersOf = typename MembersOfImpl<RawProtocol<Data>, T>::type;
+
+template<class P, class B, bool = OwnPartCheck<P>::hasOwnPart>
+struct InterfaceOfImpl {
+  using type = B;
+};
+
+template<class P, class B>
+struct InterfaceOfImpl<P, B, true> {
+  using type = typename P::template Interface<B>;
+};
 
 template<class Data, class B>
-using InterfaceOf = typename RawProtocol<Data>::template Interface<B>;
+using InterfaceOf = typename InterfaceOfImpl<RawProtocol<Data>, B>::type;
 
 template<class Data>
 using CaptureInterface = InterfaceOf<Data, SignatureCapture>;
@@ -412,10 +456,6 @@ concept ProtocolConstFrom =
 //--------------------------------------------------------------------------------
 // Extends
 //--------------------------------------------------------------------------------
-
-namespace detail {
-struct ExtendsTag {};
-} // namespace detail
 
 // struct IBar : Extends<IFoo> { ... };
 // It MUST NOT derive from Ps: the bases are deduced from the only Extends base

@@ -254,6 +254,8 @@ struct PQux : ext::poly::Extends<PBar, PBaz> {
   using Members = ext::AL::List<&T::qux>;
 };
 
+struct PQuxAgg : ext::poly::Extends<PBar, PBaz> {};
+
 struct PConstQux : ext::poly::Extends<PFoo> {
   template<class B>
   struct Interface : B {
@@ -684,6 +686,29 @@ TEST(AnyPtr, ConvertsEmptyToBaseProtocol) {
   AnyPtr<PBaz> baz = &o;
   baz = q;
   EXPECT_FALSE(baz);
+}
+
+TEST(AnyPtr, ProtocolWithoutOwnMembers) {
+  namespace detail = ext::poly::impl::detail;
+  using ext::Values::Tuple;
+  static_assert(!detail::HasInterface<PQuxAgg> && !detail::HasMembers<PQuxAgg>);
+  static_assert(detail::HasInterface<PQux> && detail::HasMembers<PQux>);
+  static_assert(std::is_same_v<detail::Layout<PQuxAgg>::Table,
+                               Tuple<detail::Layout<PBar>::Table,
+                                     detail::Layout<PBaz>::Table>>);
+  static_assert(sizeof(AnyPtr<PQuxAgg>) == 2 * sizeof(void*));
+  static_assert(!canConstructFrom<AnyPtr<PQuxAgg>, const QObj>);
+
+  QObj o;
+  AnyPtr<PQuxAgg> p = &o;
+  p->bar(3);
+  p->baz();
+  EXPECT_EQ(p->foo(), 103);
+
+  AnyPtr<PBaz> baz = p;
+  AnyPtr<PFoo> foo = p;
+  baz->baz();
+  EXPECT_EQ(foo->foo(), 203);
 }
 
 TEST(AnyPtr, InterfaceNamesDoNotClashWithLibrary) {
