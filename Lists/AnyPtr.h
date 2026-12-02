@@ -540,18 +540,48 @@ public:
 //--------------------------------------------------------------------------------
 
 namespace detail {
-template<class P>
-struct Layout {
-  using Table = InterfaceVTable<P>;
+template<class Own, class... Subtables>
+struct NestedTableImpl;
+
+template<class... Slots, class... Subtables>
+struct NestedTableImpl<Values::Tuple<Slots...>, Subtables...> {
+  using type = Values::Tuple<Subtables..., Slots...>;
+};
+
+template<class P, class Bases = DirectBases<P>>
+struct Layout;
+
+// The table of P is [tables of the direct bases of P..., own slots of P...].
+template<class P, class... Bs>
+struct Layout<P, TL::List<Bs...>> {
+  using Table = typename NestedTableImpl<InterfaceVTable<P>,
+                                         typename Layout<Bs>::Table...>::type;
+
+private:
+  static constexpr int ownOffset = sizeof...(Bs);
+
+  template<class T, std::size_t... is>
+  static constexpr Table make(std::index_sequence<is...>) noexcept {
+    constexpr const auto& own = vTable<MembersOf<P, T>, T>;
+    return Table(*Layout<Bs>::template table<T>..., Values::Get<is>(own)...);
+  }
 
   template<class T>
-  static constexpr const Table* table = &vTable<MembersOf<P, T>, T>;
+  using OwnTable = std::remove_cvref_t<decltype(vTable<MembersOf<P, T>, T>)>;
+
+public:
+  template<class T>
+  static constexpr Table value =
+      make<T>(std::make_index_sequence<OwnTable<T>::size>{});
+
+  template<class T>
+  static constexpr const Table* table = &value<T>;
 
   template<class Q, int N>
   static constexpr decltype(auto) slot(const Table& t) noexcept {
     static_assert(std::is_same_v<Q, P>,
                   "The protocol MUST be the protocol of the table!");
-    return Values::Get<N>(t);
+    return Values::Get<ownOffset + N>(t);
   }
 };
 } // namespace detail

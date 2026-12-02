@@ -190,6 +190,70 @@ struct LBaz : ext::poly::Extends<LFoo> {};
 struct LQux : ext::poly::Extends<LBar, LBaz> {};
 struct LTop : ext::poly::Extends<LQux, LFoo> {};
 
+struct QObj {
+  int foo() const {
+    return v;
+  }
+  void bar(int x) {
+    v = x;
+  }
+  void baz() {
+    v += 100;
+  }
+  int qux() const {
+    return -v;
+  }
+  int v = 1;
+};
+
+struct PFoo {
+  template<class B>
+  struct Interface : B {
+    int foo() const {
+      return ext::poly::call<0>(this);
+    }
+  };
+
+  template<class T>
+  using Members = ext::AL::List<&T::foo>;
+};
+
+struct PBar : ext::poly::Extends<PFoo> {
+  template<class B>
+  struct Interface : B {
+    void bar(int x) {
+      ext::poly::call<0>(this, x);
+    }
+  };
+
+  template<class T>
+  using Members = ext::AL::List<&T::bar>;
+};
+
+struct PBaz : ext::poly::Extends<PFoo> {
+  template<class B>
+  struct Interface : B {
+    void baz() {
+      ext::poly::call<0>(this);
+    }
+  };
+
+  template<class T>
+  using Members = ext::AL::List<&T::baz>;
+};
+
+struct PQux : ext::poly::Extends<PBar, PBaz> {
+  template<class B>
+  struct Interface : B {
+    int qux() const {
+      return ext::poly::call<0>(this);
+    }
+  };
+
+  template<class T>
+  using Members = ext::AL::List<&T::qux>;
+};
+
 union Uni {
   int x;
 };
@@ -377,6 +441,38 @@ TEST(AnyPtr, Linearization) {
       std::is_same_v<detail::Linear<LQux>, List<LQux, LBar, LFoo, LBaz>>);
   static_assert(
       std::is_same_v<detail::Linear<LTop>, List<LTop, LQux, LBar, LFoo, LBaz>>);
+}
+
+TEST(AnyPtr, NestedTableLayout) {
+  namespace detail = ext::poly::impl::detail;
+  using ext::Values::Get;
+  using ext::Values::Tuple;
+  using TFoo = detail::Layout<PFoo>::Table;
+  using TBar = detail::Layout<PBar>::Table;
+  using TBaz = detail::Layout<PBaz>::Table;
+  using TQux = detail::Layout<PQux>::Table;
+
+  static_assert(std::is_same_v<TFoo, Tuple<int (*)(const void*)>>);
+  static_assert(std::is_same_v<TFoo, detail::InterfaceVTable<PFoo>>);
+  static_assert(std::is_same_v<TBar, Tuple<TFoo, void (*)(void*, int)>>);
+  static_assert(std::is_same_v<TBaz, Tuple<TFoo, void (*)(void*)>>);
+  static_assert(std::is_same_v<TQux, Tuple<TBar, TBaz, int (*)(const void*)>>);
+  static_assert(sizeof(TQux) == 5 * sizeof(void*));
+
+  constexpr const TQux& t = detail::Layout<PQux>::value<QObj>;
+  QObj o;
+  Get<1>(Get<0>(t))(&o, 5);
+  EXPECT_EQ(o.v, 5);
+  Get<1>(Get<1>(t))(&o);
+  EXPECT_EQ(o.v, 105);
+  EXPECT_EQ(Get<0>(Get<0>(Get<0>(t)))(&o), 105);
+  EXPECT_EQ(Get<0>(Get<0>(Get<1>(t)))(&o), 105);
+  EXPECT_EQ(Get<2>(t)(&o), -105);
+
+  // Both copies of the PFoo subtable hold the same wrapper.
+  static_assert(Get<0>(Get<0>(Get<0>(t))) == Get<0>(Get<0>(Get<1>(t))));
+  static_assert(Get<0>(Get<0>(Get<0>(t))) ==
+                Get<0>(detail::Layout<PFoo>::value<QObj>));
 }
 
 TEST(AnyPtr, InterfaceNamesDoNotClashWithLibrary) {
