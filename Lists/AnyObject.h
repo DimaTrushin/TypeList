@@ -245,6 +245,16 @@ public:
     return ops_ != 0;
   }
 
+  impl::View<P> operator->() noexcept {
+    assert(ops_ != 0 && "call through an empty AnyObject");
+    return impl::View<P>(vtable_, objectPtr());
+  }
+
+  impl::View<const P> operator->() const noexcept {
+    assert(ops_ != 0 && "call through an empty AnyObject");
+    return impl::View<const P>(vtable_, objectPtr());
+  }
+
   // The object is destroyed after *this becomes empty, so its destructor sees
   // an empty AnyObject.
   void reset() noexcept {
@@ -289,6 +299,19 @@ private:
 
   const Ops* ops() const noexcept {
     return reinterpret_cast<const Ops*>(ops_ & ~inSituBit);
+  }
+
+  bool inSitu() const noexcept {
+    return ops_ & inSituBit;
+  }
+
+  void* objectPtr() noexcept {
+    return inSitu() ? static_cast<void*>(storage_.buffer) : storage_.heap;
+  }
+
+  const void* objectPtr() const noexcept {
+    return inSitu() ? static_cast<const void*>(storage_.buffer)
+                    : storage_.heap;
   }
 
   const TableType* vtable_ = nullptr;

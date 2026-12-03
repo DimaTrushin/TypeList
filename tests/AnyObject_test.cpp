@@ -41,6 +41,10 @@ struct Tracked {
     return v;
   }
 
+  void add(int d) {
+    v += d;
+  }
+
   int v;
 };
 
@@ -57,6 +61,26 @@ struct IValue {
 };
 
 using Object = ext::poly::AnyObject<IValue>;
+
+struct ICounter {
+  template<class B>
+  struct Interface : B {
+    int value() const {
+      return ext::poly::call<0>(this);
+    }
+    void add(int d) {
+      ext::poly::call<1>(this, d);
+    }
+  };
+
+  template<class T>
+  using Members = ext::AL::List<&T::value, &T::add>;
+};
+
+using Counter = ext::poly::AnyObject<ICounter>;
+
+template<class O>
+concept CanAdd = requires(O& o) { o->add(1); };
 
 struct BigTracked : Tracked {
   using Tracked::Tracked;
@@ -320,6 +344,48 @@ TEST(AnyObject, MoveAssignmentFromOwnedObject) {
     EXPECT_TRUE(a);
     EXPECT_EQ(Tracked::alive, 1);
     EXPECT_TRUE(isInside(Tracked::last, a));
+  }
+  EXPECT_EQ(Tracked::alive, 0);
+}
+
+TEST(AnyObject, Calls) {
+  {
+    Counter small = Tracked(1);
+    small->add(2);
+    EXPECT_EQ(small->value(), 3);
+
+    Counter big(std::in_place_type<BigTracked>, 10);
+    big->add(5);
+    EXPECT_EQ(big->value(), 15);
+  }
+  EXPECT_EQ(Tracked::alive, 0);
+}
+
+TEST(AnyObject, ConstCalls) {
+  static_assert(CanAdd<Counter>);
+  static_assert(!CanAdd<const Counter>);
+
+  const Counter c = Tracked(4);
+  EXPECT_EQ(c->value(), 4);
+
+  const Object o = Tracked(5);
+  EXPECT_EQ(o->value(), 5);
+}
+
+TEST(AnyObject, CallsFollowTheMovedObject) {
+  {
+    Counter a = Tracked(1);
+    Counter b(std::move(a));
+    b->add(1);
+    EXPECT_EQ(b->value(), 2);
+
+    Counter heapA(std::in_place_type<BigTracked>, 7);
+    Counter heapB(std::move(heapA));
+    heapB->add(1);
+    EXPECT_EQ(heapB->value(), 8);
+
+    a = std::move(heapB);
+    EXPECT_EQ(a->value(), 8);
   }
   EXPECT_EQ(Tracked::alive, 0);
 }
