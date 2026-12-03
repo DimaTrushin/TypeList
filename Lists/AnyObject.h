@@ -350,32 +350,60 @@ public:
     KindLayout::template slot<Destructible, 0> (*table)(&storage_);
   }
 
+  // The old object is destroyed first, so args MUST NOT refer to it. *this is
+  // left empty if the construction throws.
+  template<class U, class... Args>
+    requires std::is_constructible_v<U, Args...>
+  U& emplace(Args&&... args) {
+    reset();
+    return *construct<U>(std::forward<Args>(args)...);
+  }
+
+  void swap(AnyObject& other) noexcept
+    requires isMovable
+  {
+    AnyObject tmp(std::move(other));
+    other.relocateFrom(*this);
+    relocateFrom(tmp);
+  }
+
+  friend void swap(AnyObject& a, AnyObject& b) noexcept
+    requires isMovable
+  {
+    a.swap(b);
+  }
+
 private:
   template<class U, class... Args>
-  void construct(Args&&... args) {
+  U* construct(Args&&... args) {
     static_assert(isObjectType<U>,
                   "The stored type MUST be a non-cv non-array object type!");
     static_assert(meetsKind<U>, "The stored type of a Copyable "
-                                       "AnyObject MUST be copy constructible!");
+                                "AnyObject MUST be copy constructible!");
     if constexpr (isObjectType<U> && meetsKind<U>) {
-      constructChecked<U>(std::forward<Args>(args)...);
+      return constructChecked<U>(std::forward<Args>(args)...);
+    } else {
+      return nullptr;
     }
   }
 
   template<class U, class... Args>
-  void constructChecked(Args&&... args) {
+  U* constructChecked(Args&&... args) {
     constexpr bool inSitu = impl::detail::fitsInline<U, Kind, Size, Align>;
     const TableType* table = impl::detail::checkedTable<P, U>();
+    U* object;
     if constexpr (inSitu) {
-      ::new (static_cast<void*>(storage_.buffer))
+      object = ::new (static_cast<void*>(storage_.buffer))
           U(std::forward<Args>(args)...);
     } else {
-      storage_.heap = new U(std::forward<Args>(args)...);
+      object = new U(std::forward<Args>(args)...);
+      storage_.heap = object;
     }
     vtable_ = table;
     ops_ = reinterpret_cast<std::uintptr_t>(
                impl::detail::opsTable<U, Kind, inSitu>) |
            (inSitu ? inSituBit : 0);
+    return object;
   }
 
   // The storage of *this MUST hold no object. *this stays empty if the copy

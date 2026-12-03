@@ -118,6 +118,12 @@ struct BothTracked : Tracked {
   }
 };
 
+struct ThrowingCtor : Tracked {
+  explicit ThrowingCtor(int v) : Tracked(v) {
+    throw 1;
+  }
+};
+
 template<class O>
 concept CanTakePtrOfTemporary = requires { std::declval<O>().ptr(); };
 
@@ -759,6 +765,92 @@ TEST(AnyObject, AssignmentFromDerivedProtocol) {
     EXPECT_FALSE(source);
     EXPECT_EQ(target->value(), 2);
     EXPECT_EQ(Tracked::alive, 1);
+  }
+  EXPECT_EQ(Tracked::alive, 0);
+}
+
+TEST(AnyObject, Emplace) {
+  {
+    Counter o = Tracked(1);
+    Tracked& small = o.emplace<Tracked>(2);
+    EXPECT_EQ(Tracked::alive, 1);
+    EXPECT_EQ(o->value(), 2);
+    small.add(1);
+    EXPECT_EQ(o->value(), 3);
+    EXPECT_TRUE(isInside(&small, o));
+
+    BigTracked& big = o.emplace<BigTracked>(7);
+    EXPECT_EQ(Tracked::alive, 1);
+    EXPECT_FALSE(isInside(&big, o));
+    EXPECT_EQ(o->value(), 7);
+
+    Counter empty;
+    empty.emplace<Tracked>(4);
+    EXPECT_EQ(empty->value(), 4);
+  }
+  EXPECT_EQ(Tracked::alive, 0);
+}
+
+TEST(AnyObject, EmplaceThrowingLeavesEmpty) {
+  Counter o = Tracked(1);
+  EXPECT_THROW(o.emplace<ThrowingCtor>(2), int);
+  EXPECT_FALSE(o);
+  EXPECT_EQ(Tracked::alive, 0);
+}
+
+TEST(AnyObject, EmplaceIntoDestructible) {
+  {
+    ext::poly::AnyObject<ICounter, Destructible> pinned;
+    PinnedTracked& object = pinned.emplace<PinnedTracked>(5);
+    EXPECT_TRUE(isInside(&object, pinned));
+    pinned->add(1);
+    EXPECT_EQ(object.value(), 6);
+
+    pinned.emplace<Tracked>(8);
+    EXPECT_EQ(pinned->value(), 8);
+    EXPECT_EQ(Tracked::alive, 1);
+  }
+  EXPECT_EQ(Tracked::alive, 0);
+}
+
+TEST(AnyObject, AssignmentFromValue) {
+  {
+    Counter o;
+    o = Tracked(1);
+    EXPECT_EQ(o->value(), 1);
+    o = BigTracked(2);
+    EXPECT_EQ(o->value(), 2);
+    const Tracked t(3);
+    o = t;
+    EXPECT_EQ(o->value(), 3);
+    EXPECT_EQ(Tracked::alive, 2);
+  }
+  EXPECT_EQ(Tracked::alive, 0);
+}
+
+TEST(AnyObject, Swap) {
+  static_assert(std::is_nothrow_swappable_v<Counter>);
+  static_assert(std::is_nothrow_swappable_v<CopyCounter>);
+  static_assert(
+      !std::is_swappable_v<ext::poly::AnyObject<ICounter, Destructible>>);
+  {
+    Counter small = Tracked(1);
+    Counter big(std::in_place_type<BigTracked>, 2);
+    Counter empty;
+
+    small.swap(big);
+    EXPECT_EQ(small->value(), 2);
+    EXPECT_EQ(big->value(), 1);
+    EXPECT_TRUE(isInside(Tracked::last, big));
+
+    using std::swap;
+    swap(big, empty);
+    EXPECT_FALSE(big);
+    EXPECT_EQ(empty->value(), 1);
+
+    swap(small, small);
+    EXPECT_EQ(small->value(), 2);
+    EXPECT_EQ(Tracked::alive, 2);
   }
   EXPECT_EQ(Tracked::alive, 0);
 }
