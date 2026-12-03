@@ -213,6 +213,17 @@ class AnyObject {
   static constexpr bool meetsKind =
       !isCopyable || std::is_copy_constructible_v<U>;
 
+  template<class OtherKind>
+  using WithKind = AnyObject<P, OtherKind, Size, Align>;
+
+  template<class OtherKind>
+  static constexpr bool isCopyableKind =
+      impl::detail::Layout<OtherKind>::template hasProtocol<Copyable>;
+
+  template<class P2, class K2, std::size_t S2, std::size_t A2>
+    requires Protocol<P2> && OwnershipKind<K2>
+  friend class AnyObject;
+
 public:
   AnyObject() noexcept = default;
 
@@ -260,6 +271,19 @@ public:
     reset();
     relocateFrom(tmp);
     return *this;
+  }
+
+  template<class OtherKind>
+    requires ProtocolConvertibleFrom<Kind, OtherKind>
+  AnyObject(WithKind<OtherKind>&& other) noexcept {
+    relocateFrom(other);
+  }
+
+  template<class OtherKind>
+    requires ProtocolConvertibleFrom<Kind, OtherKind> &&
+             isCopyableKind<OtherKind>
+  AnyObject(const WithKind<OtherKind>& other) {
+    copyFrom(other);
   }
 
   ~AnyObject() noexcept {
@@ -322,23 +346,42 @@ private:
 
   // The storage of *this MUST hold no object. *this stays empty if the copy
   // throws.
-  void copyFrom(const AnyObject& other) {
+  template<class OtherKind>
+  void copyFrom(const WithKind<OtherKind>& other) {
+    using OtherLayout = impl::detail::Layout<OtherKind>;
     if (other.ops_) {
-      KindLayout::template slot<Copyable, 0> (*other.ops())(&other.storage_,
-                                                            &storage_);
+      OtherLayout::template slot<Copyable, 0> (*other.ops())(&other.storage_,
+                                                             &storage_);
     }
     vtable_ = other.vtable_;
-    ops_ = other.ops_;
+    ops_ = narrowOps<OtherKind>(other.ops_);
   }
 
   // The storage of *this MUST hold no object.
-  void relocateFrom(AnyObject& other) noexcept {
+  template<class OtherKind>
+  void relocateFrom(WithKind<OtherKind>& other) noexcept {
+    using OtherLayout = impl::detail::Layout<OtherKind>;
     if (other.ops_) {
-      KindLayout::template slot<Movable, 0> (*other.ops())(&other.storage_,
-                                                           &storage_);
+      OtherLayout::template slot<Movable, 0> (*other.ops())(&other.storage_,
+                                                            &storage_);
     }
     vtable_ = std::exchange(other.vtable_, nullptr);
-    ops_ = std::exchange(other.ops_, 0);
+    ops_ = narrowOps<OtherKind>(std::exchange(other.ops_, 0));
+  }
+
+  // An object that fits the buffer for a wider kind fits it for a narrower
+  // one, so the in-situ bit is kept.
+  template<class OtherKind>
+  static std::uintptr_t narrowOps(std::uintptr_t ops) noexcept {
+    if constexpr (std::is_same_v<OtherKind, Kind>) {
+      return ops;
+    } else {
+      using OtherOps = impl::detail::OpsTable<OtherKind>;
+      const auto* wide = reinterpret_cast<const OtherOps*>(ops & ~inSituBit);
+      const Ops* narrow =
+          impl::detail::Layout<OtherKind>::template base<Kind>(wide);
+      return reinterpret_cast<std::uintptr_t>(narrow) | (ops & inSituBit);
+    }
   }
 
   const Ops* ops() const noexcept {

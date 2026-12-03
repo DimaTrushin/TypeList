@@ -500,6 +500,87 @@ TEST(AnyObject, CopyAssignmentStrongGuarantee) {
   EXPECT_EQ(Tracked::alive, 0);
 }
 
+TEST(AnyObject, KindNarrowingTraits) {
+  using PinnedCounter = ext::poly::AnyObject<ICounter, Destructible>;
+  static_assert(std::is_convertible_v<CopyCounter&&, Counter>);
+  static_assert(std::is_convertible_v<const CopyCounter&, Counter>);
+  static_assert(std::is_convertible_v<CopyCounter&&, PinnedCounter>);
+  static_assert(std::is_convertible_v<Counter&&, PinnedCounter>);
+  static_assert(!std::is_convertible_v<const Counter&, PinnedCounter>);
+  static_assert(!std::is_convertible_v<Counter&&, CopyCounter>);
+  static_assert(!std::is_convertible_v<PinnedCounter&&, Counter>);
+  static_assert(!std::is_convertible_v<
+                CopyCounter&&, ext::poly::AnyObject<ICounter, Movable, 64>>);
+  static_assert(std::is_nothrow_constructible_v<Counter, CopyCounter&&>);
+}
+
+TEST(AnyObject, MoveNarrowing) {
+  {
+    CopyCounter small = Tracked(1);
+    Counter a(std::move(small));
+    EXPECT_FALSE(small);
+    EXPECT_EQ(Tracked::alive, 1);
+    EXPECT_TRUE(isInside(Tracked::last, a));
+    a->add(1);
+    EXPECT_EQ(a->value(), 2);
+
+    CopyCounter big(std::in_place_type<BigTracked>, 5);
+    const void* heapObject = Tracked::last;
+    Counter b(std::move(big));
+    EXPECT_EQ(Tracked::last, heapObject);
+    EXPECT_EQ(b->value(), 5);
+
+    Counter moved(std::move(a));
+    EXPECT_EQ(moved->value(), 2);
+    EXPECT_TRUE(isInside(Tracked::last, moved));
+
+    CopyCounter empty;
+    Counter fromEmpty(std::move(empty));
+    EXPECT_FALSE(fromEmpty);
+  }
+  EXPECT_EQ(Tracked::alive, 0);
+}
+
+TEST(AnyObject, CopyNarrowing) {
+  {
+    const CopyCounter source = Tracked(3);
+    Counter copy(source);
+    EXPECT_EQ(Tracked::alive, 2);
+    copy->add(1);
+    EXPECT_EQ(source->value(), 3);
+    EXPECT_EQ(copy->value(), 4);
+  }
+  EXPECT_EQ(Tracked::alive, 0);
+}
+
+TEST(AnyObject, AssignmentFromWiderKind) {
+  {
+    CopyCounter source = Tracked(1);
+    Counter target(std::in_place_type<BigTracked>, 2);
+    target = source;
+    EXPECT_EQ(Tracked::alive, 2);
+    EXPECT_EQ(target->value(), 1);
+
+    target = std::move(source);
+    EXPECT_FALSE(source);
+    EXPECT_EQ(Tracked::alive, 1);
+  }
+  EXPECT_EQ(Tracked::alive, 0);
+}
+
+TEST(AnyObject, NarrowingToDestructible) {
+  {
+    Counter small = Tracked(1);
+    ext::poly::AnyObject<ICounter, Destructible> pinned(std::move(small));
+    EXPECT_FALSE(small);
+    EXPECT_TRUE(isInside(Tracked::last, pinned));
+    pinned->add(1);
+    EXPECT_EQ(pinned->value(), 2);
+    EXPECT_EQ(Tracked::alive, 1);
+  }
+  EXPECT_EQ(Tracked::alive, 0);
+}
+
 TEST(AnyObject, Reset) {
   Object a = Tracked(1);
   a.reset();
