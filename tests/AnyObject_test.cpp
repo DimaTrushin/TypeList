@@ -82,6 +82,8 @@ using Counter = ext::poly::AnyObject<ICounter>;
 template<class O>
 concept CanAdd = requires(O& o) { o->add(1); };
 
+using CopyCounter = ext::poly::AnyObject<ICounter, Copyable>;
+
 struct BigTracked : Tracked {
   using Tracked::Tracked;
   char pad[64] = {};
@@ -109,7 +111,26 @@ struct Parent : Tracked {
   Object child;
 };
 
-bool isInside(const void* p, const Object& o) {
+struct CopyParent : Tracked {
+  static inline CopyParent* lastParent = nullptr;
+
+  CopyParent(int v, int childValue) : Tracked(v), child(Tracked(childValue)) {
+    lastParent = this;
+  }
+
+  CopyCounter child;
+};
+
+struct ThrowingCopy : Tracked {
+  using Tracked::Tracked;
+  ThrowingCopy(const ThrowingCopy& other) : Tracked(other) {
+    throw 1;
+  }
+  ThrowingCopy(ThrowingCopy&&) noexcept = default;
+};
+
+template<class O>
+bool isInside(const void* p, const O& o) {
   auto addr = reinterpret_cast<std::uintptr_t>(p);
   auto begin = reinterpret_cast<std::uintptr_t>(&o);
   return begin <= addr && addr < begin + sizeof(o);
@@ -386,6 +407,95 @@ TEST(AnyObject, CallsFollowTheMovedObject) {
 
     a = std::move(heapB);
     EXPECT_EQ(a->value(), 8);
+  }
+  EXPECT_EQ(Tracked::alive, 0);
+}
+
+TEST(AnyObject, CopyableTraits) {
+  static_assert(std::is_copy_constructible_v<CopyCounter>);
+  static_assert(std::is_copy_assignable_v<CopyCounter>);
+  static_assert(std::is_nothrow_move_constructible_v<CopyCounter>);
+  static_assert(std::is_nothrow_move_assignable_v<CopyCounter>);
+  static_assert(sizeof(CopyCounter) == sizeof(Counter));
+}
+
+TEST(AnyObject, CopyConstruction) {
+  {
+    CopyCounter a = Tracked(1);
+    CopyCounter b(a);
+    EXPECT_EQ(Tracked::alive, 2);
+    EXPECT_TRUE(isInside(Tracked::last, b));
+    b->add(1);
+    EXPECT_EQ(a->value(), 1);
+    EXPECT_EQ(b->value(), 2);
+
+    CopyCounter heapA(std::in_place_type<BigTracked>, 5);
+    CopyCounter heapB(heapA);
+    EXPECT_EQ(Tracked::alive, 4);
+    EXPECT_FALSE(isInside(Tracked::last, heapB));
+    heapB->add(1);
+    EXPECT_EQ(heapA->value(), 5);
+    EXPECT_EQ(heapB->value(), 6);
+
+    CopyCounter empty;
+    CopyCounter emptyCopy(empty);
+    EXPECT_FALSE(emptyCopy);
+  }
+  EXPECT_EQ(Tracked::alive, 0);
+}
+
+TEST(AnyObject, CopyAssignment) {
+  {
+    CopyCounter a = Tracked(1);
+    CopyCounter b(std::in_place_type<BigTracked>, 2);
+    b = a;
+    EXPECT_EQ(Tracked::alive, 2);
+    EXPECT_EQ(b->value(), 1);
+
+    a = CopyCounter();
+    EXPECT_FALSE(a);
+    EXPECT_EQ(Tracked::alive, 1);
+
+    b = a;
+    EXPECT_FALSE(b);
+    EXPECT_EQ(Tracked::alive, 0);
+  }
+  EXPECT_EQ(Tracked::alive, 0);
+}
+
+TEST(AnyObject, SelfCopyAssignment) {
+  {
+    CopyCounter a = Tracked(3);
+    const CopyCounter& alias = a;
+    a = alias;
+    EXPECT_EQ(a->value(), 3);
+    EXPECT_EQ(Tracked::alive, 1);
+  }
+  EXPECT_EQ(Tracked::alive, 0);
+}
+
+TEST(AnyObject, CopyAssignmentFromOwnedObject) {
+  {
+    CopyCounter a(std::in_place_type<CopyParent>, 1, 2);
+    EXPECT_EQ(Tracked::alive, 2);
+    a = CopyParent::lastParent->child;
+    EXPECT_EQ(a->value(), 2);
+    EXPECT_EQ(Tracked::alive, 1);
+  }
+  EXPECT_EQ(Tracked::alive, 0);
+}
+
+TEST(AnyObject, CopyAssignmentStrongGuarantee) {
+  {
+    CopyCounter a = Tracked(1);
+    CopyCounter b(std::in_place_type<ThrowingCopy>, 2);
+    EXPECT_THROW(a = b, int);
+    EXPECT_EQ(a->value(), 1);
+    EXPECT_EQ(b->value(), 2);
+    EXPECT_EQ(Tracked::alive, 2);
+
+    EXPECT_THROW(CopyCounter c(b), int);
+    EXPECT_EQ(Tracked::alive, 2);
   }
   EXPECT_EQ(Tracked::alive, 0);
 }

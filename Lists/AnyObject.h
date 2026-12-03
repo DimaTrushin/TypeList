@@ -201,6 +201,17 @@ class AnyObject {
                 "The low bit of the address of an ops table MUST be free!");
 
   static constexpr bool isMovable = KindLayout::template hasProtocol<Movable>;
+  static constexpr bool isCopyable = KindLayout::template hasProtocol<Copyable>;
+
+  template<class U>
+  static constexpr bool isObjectType = std::is_object_v<U> &&
+                                       !std::is_const_v<U> &&
+                                       !std::is_volatile_v<U> &&
+                                       !std::is_array_v<U>;
+
+  template<class U>
+  static constexpr bool meetsKind =
+      !isCopyable || std::is_copy_constructible_v<U>;
 
 public:
   AnyObject() noexcept = default;
@@ -218,8 +229,22 @@ public:
     construct<U>(std::forward<Args>(args)...);
   }
 
-  AnyObject(const AnyObject&) = delete;
-  AnyObject& operator=(const AnyObject&) = delete;
+  AnyObject(const AnyObject& other)
+    requires isCopyable
+  {
+    copyFrom(other);
+  }
+
+  // The copy is made before the own object is destroyed: other may be owned
+  // by it, and a throwing copy leaves *this intact.
+  AnyObject& operator=(const AnyObject& other)
+    requires isCopyable
+  {
+    AnyObject tmp(other);
+    reset();
+    relocateFrom(tmp);
+    return *this;
+  }
 
   AnyObject(AnyObject&& other) noexcept
     requires isMovable
@@ -270,9 +295,17 @@ public:
 private:
   template<class U, class... Args>
   void construct(Args&&... args) {
-    static_assert(std::is_object_v<U> && !std::is_const_v<U> &&
-                      !std::is_volatile_v<U> && !std::is_array_v<U>,
+    static_assert(isObjectType<U>,
                   "The stored type MUST be a non-cv non-array object type!");
+    static_assert(meetsKind<U>, "The stored type of a Copyable "
+                                       "AnyObject MUST be copy constructible!");
+    if constexpr (isObjectType<U> && meetsKind<U>) {
+      constructChecked<U>(std::forward<Args>(args)...);
+    }
+  }
+
+  template<class U, class... Args>
+  void constructChecked(Args&&... args) {
     constexpr bool inSitu = impl::detail::fitsInline<U, Kind, Size, Align>;
     const TableType* table = impl::detail::checkedTable<P, U>();
     if constexpr (inSitu) {
@@ -285,6 +318,17 @@ private:
     ops_ = reinterpret_cast<std::uintptr_t>(
                impl::detail::opsTable<U, Kind, inSitu>) |
            (inSitu ? inSituBit : 0);
+  }
+
+  // The storage of *this MUST hold no object. *this stays empty if the copy
+  // throws.
+  void copyFrom(const AnyObject& other) {
+    if (other.ops_) {
+      KindLayout::template slot<Copyable, 0> (*other.ops())(&other.storage_,
+                                                            &storage_);
+    }
+    vtable_ = other.vtable_;
+    ops_ = other.ops_;
   }
 
   // The storage of *this MUST hold no object.
