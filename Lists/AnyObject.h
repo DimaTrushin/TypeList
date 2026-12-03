@@ -225,6 +225,10 @@ class AnyStorage {
   friend class AnyStorage;
 
 public:
+  // Construction of a type that is not storable fails with a static_assert.
+  template<class U>
+  static constexpr bool storable = isObjectType<U> && meetsKind<U>;
+
   AnyStorage() noexcept = default;
 
   template<class U, class... Args>
@@ -336,7 +340,7 @@ private:
                   "The stored type MUST be a non-cv non-array object type!");
     static_assert(meetsKind<U>, "The stored type of a Copyable kind MUST be "
                                 "copy constructible!");
-    if constexpr (isObjectType<U> && meetsKind<U>) {
+    if constexpr (storable<U>) {
       return constructChecked<U>(std::forward<Args>(args)...);
     } else {
       return nullptr;
@@ -455,25 +459,10 @@ class AnyObject {
                 "the object is the constness of AnyObject!");
 
   using TableType = typename impl::detail::Layout<P>::Table;
-  using KindLayout = impl::detail::Layout<Kind>;
-  using Ops = impl::detail::OpsTable<Kind>;
-  using Storage = impl::detail::Storage<Size, Align>;
+  using ObjectStorage = impl::detail::AnyStorage<Kind, Size, Align>;
 
-  static constexpr std::uintptr_t inSituBit = 1;
-  static_assert(alignof(Ops) > inSituBit,
-                "The low bit of the address of an ops table MUST be free!");
-
-  static constexpr bool isMovable = KindLayout::template hasProtocol<Movable>;
-  static constexpr bool isCopyable = KindLayout::template hasProtocol<Copyable>;
-
-  template<class U>
-  static constexpr bool isObjectType =
-      std::is_object_v<U> && !std::is_const_v<U> && !std::is_volatile_v<U> &&
-      !std::is_array_v<U>;
-
-  template<class U>
-  static constexpr bool meetsKind =
-      !isCopyable || std::is_copy_constructible_v<U>;
+  static constexpr bool isMovable = impl::detail::MovableKind<Kind>;
+  static constexpr bool isCopyable = impl::detail::CopyableKind<Kind>;
 
   template<class OtherP, class OtherKind>
   using Source = AnyObject<OtherP, OtherKind, Size, Align>;
@@ -488,60 +477,62 @@ public:
   template<class T>
     requires impl::detail::StorableValue<T> &&
              std::is_constructible_v<std::remove_cvref_t<T>, T>
-  AnyObject(T&& value) {
-    construct<std::remove_cvref_t<T>>(std::forward<T>(value));
+  AnyObject(T&& value)
+      : vtable_(tableOf<std::remove_cvref_t<T>>()),
+        object_(std::in_place_type<std::remove_cvref_t<T>>,
+                std::forward<T>(value)) {
   }
 
   template<class U, class... Args>
     requires std::is_constructible_v<U, Args...>
-  explicit AnyObject(std::in_place_type_t<U>, Args&&... args) {
-    construct<U>(std::forward<Args>(args)...);
+  explicit AnyObject(std::in_place_type_t<U> type, Args&&... args)
+      : vtable_(tableOf<U>()), object_(type, std::forward<Args>(args)...) {
   }
 
   AnyObject(const AnyObject& other)
     requires isCopyable
-  {
-    copyFrom(other);
+      : vtable_(other.vtable_), object_(other.object_) {
   }
 
-  // The copy is made before the own object is destroyed: other may be owned
-  // by it, and a throwing copy leaves *this intact.
+  // The table is read first: other may be owned by the object of *this and
+  // be destroyed by the assignment of the storage.
   AnyObject& operator=(const AnyObject& other)
     requires isCopyable
   {
-    AnyObject tmp(other);
-    reset();
-    relocateFrom(tmp);
+    const TableType* table = other.vtable_;
+    object_ = other.object_;
+    vtable_ = table;
     return *this;
   }
 
   AnyObject(AnyObject&& other) noexcept
     requires isMovable
-  {
-    relocateFrom(other);
+      : vtable_(std::exchange(other.vtable_, nullptr)),
+        object_(std::move(other.object_)) {
   }
 
-  // other is moved out first: it may be owned by the object of *this.
   AnyObject& operator=(AnyObject&& other) noexcept
     requires isMovable
   {
-    AnyObject tmp(std::move(other));
-    reset();
-    relocateFrom(tmp);
+    const TableType* table = std::exchange(other.vtable_, nullptr);
+    object_ = std::move(other.object_);
+    vtable_ = table;
     return *this;
   }
 
   template<class OtherP, class OtherKind>
-    requires impl::detail::NarrowingConversion<P, Kind, OtherP, OtherKind>
-  AnyObject(Source<OtherP, OtherKind>&& other) noexcept {
-    relocateFrom(other);
+    requires impl::detail::NarrowingConversion<P, Kind, OtherP, OtherKind> &&
+             impl::detail::MovableKind<OtherKind>
+  AnyObject(Source<OtherP, OtherKind>&& other) noexcept
+      : vtable_(narrowTable<OtherP>(std::exchange(other.vtable_, nullptr))),
+        object_(std::move(other.object_)) {
   }
 
   template<class OtherP, class OtherKind>
     requires impl::detail::NarrowingConversion<P, Kind, OtherP, OtherKind> &&
              impl::detail::CopyableKind<OtherKind>
-  AnyObject(const Source<OtherP, OtherKind>& other) {
-    copyFrom(other);
+  AnyObject(const Source<OtherP, OtherKind>& other)
+      : vtable_(narrowTable<OtherP>(other.vtable_)), object_(other.object_) {
   }
 
   ~AnyObject() noexcept {
@@ -549,17 +540,17 @@ public:
   }
 
   explicit operator bool() const noexcept {
-    return ops_ != 0;
+    return static_cast<bool>(object_);
   }
 
   AnyPtr<P> ptr() & noexcept {
-    return impl::detail::AnyPtrAccess::make<P>(vtable_,
-                                               ops_ ? objectPtr() : nullptr);
+    return impl::detail::AnyPtrAccess::make<P>(
+        vtable_, object_ ? object_.objectPtr() : nullptr);
   }
 
   AnyPtr<const P> ptr() const& noexcept {
-    return impl::detail::AnyPtrAccess::make<const P>(vtable_, ops_ ? objectPtr()
-                                                                   : nullptr);
+    return impl::detail::AnyPtrAccess::make<const P>(
+        vtable_, object_ ? object_.objectPtr() : nullptr);
   }
 
   // A pointer into a temporary would dangle at the end of the expression.
@@ -579,25 +570,20 @@ public:
   void operator&() const&& = delete;
 
   impl::View<P> operator->() noexcept {
-    assert(ops_ != 0 && "call through an empty AnyObject");
-    return impl::View<P>(vtable_, objectPtr());
+    assert(object_ && "call through an empty AnyObject");
+    return impl::View<P>(vtable_, object_.objectPtr());
   }
 
   impl::View<const P> operator->() const noexcept {
-    assert(ops_ != 0 && "call through an empty AnyObject");
-    return impl::View<const P>(vtable_, objectPtr());
+    assert(object_ && "call through an empty AnyObject");
+    return impl::View<const P>(vtable_, object_.objectPtr());
   }
 
   // The object is destroyed after *this becomes empty, so its destructor sees
   // an empty AnyObject.
   void reset() noexcept {
-    if (!ops_) {
-      return;
-    }
-    const Ops* table = ops();
     vtable_ = nullptr;
-    ops_ = 0;
-    KindLayout::template slot<Destructible, 0> (*table)(&storage_);
+    object_.reset();
   }
 
   // The old object is destroyed first, so args MUST NOT refer to it. *this is
@@ -606,15 +592,16 @@ public:
     requires std::is_constructible_v<U, Args...>
   U& emplace(Args&&... args) {
     reset();
-    return *construct<U>(std::forward<Args>(args)...);
+    U& object = object_.template emplace<U>(std::forward<Args>(args)...);
+    vtable_ = tableOf<U>();
+    return object;
   }
 
   void swap(AnyObject& other) noexcept
     requires isMovable
   {
-    AnyObject tmp(std::move(other));
-    other.relocateFrom(*this);
-    relocateFrom(tmp);
+    std::swap(vtable_, other.vtable_);
+    object_.swap(other.object_);
   }
 
   friend void swap(AnyObject& a, AnyObject& b) noexcept
@@ -624,61 +611,14 @@ public:
   }
 
 private:
-  template<class U, class... Args>
-  U* construct(Args&&... args) {
-    static_assert(isObjectType<U>,
-                  "The stored type MUST be a non-cv non-array object type!");
-    static_assert(meetsKind<U>, "The stored type of a Copyable "
-                                "AnyObject MUST be copy constructible!");
-    if constexpr (isObjectType<U> && meetsKind<U>) {
-      return constructChecked<U>(std::forward<Args>(args)...);
+  // A type that is not storable is reported by the storage alone.
+  template<class U>
+  static const TableType* tableOf() noexcept {
+    if constexpr (ObjectStorage::template storable<U>) {
+      return impl::detail::checkedTable<P, U>();
     } else {
       return nullptr;
     }
-  }
-
-  template<class U, class... Args>
-  U* constructChecked(Args&&... args) {
-    constexpr bool inSitu = impl::detail::fitsInline<U, Kind, Size, Align>;
-    const TableType* table = impl::detail::checkedTable<P, U>();
-    U* object;
-    if constexpr (inSitu) {
-      object = ::new (static_cast<void*>(storage_.buffer))
-          U(std::forward<Args>(args)...);
-    } else {
-      object = new U(std::forward<Args>(args)...);
-      storage_.heap = object;
-    }
-    vtable_ = table;
-    ops_ = reinterpret_cast<std::uintptr_t>(
-               impl::detail::opsTable<U, Kind, inSitu>) |
-           (inSitu ? inSituBit : 0);
-    return object;
-  }
-
-  // The storage of *this MUST hold no object. *this stays empty if the copy
-  // throws.
-  template<class OtherP, class OtherKind>
-  void copyFrom(const Source<OtherP, OtherKind>& other) {
-    using OtherLayout = impl::detail::Layout<OtherKind>;
-    if (other.ops_) {
-      OtherLayout::template slot<Copyable, 0> (*other.ops())(&other.storage_,
-                                                             &storage_);
-    }
-    vtable_ = narrowTable<OtherP>(other.vtable_);
-    ops_ = narrowOps<OtherKind>(other.ops_);
-  }
-
-  // The storage of *this MUST hold no object.
-  template<class OtherP, class OtherKind>
-  void relocateFrom(Source<OtherP, OtherKind>& other) noexcept {
-    using OtherLayout = impl::detail::Layout<OtherKind>;
-    if (other.ops_) {
-      OtherLayout::template slot<Movable, 0> (*other.ops())(&other.storage_,
-                                                            &storage_);
-    }
-    vtable_ = narrowTable<OtherP>(std::exchange(other.vtable_, nullptr));
-    ops_ = narrowOps<OtherKind>(std::exchange(other.ops_, 0));
   }
 
   template<class OtherP>
@@ -687,40 +627,9 @@ private:
     return impl::detail::Layout<OtherP>::template base<P>(t);
   }
 
-  // An object that fits the buffer for a wider kind fits it for a narrower
-  // one, so the in-situ bit is kept.
-  template<class OtherKind>
-  static std::uintptr_t narrowOps(std::uintptr_t ops) noexcept {
-    if constexpr (std::is_same_v<OtherKind, Kind>) {
-      return ops;
-    } else {
-      using OtherOps = impl::detail::OpsTable<OtherKind>;
-      const auto* wide = reinterpret_cast<const OtherOps*>(ops & ~inSituBit);
-      const Ops* narrow =
-          impl::detail::Layout<OtherKind>::template base<Kind>(wide);
-      return reinterpret_cast<std::uintptr_t>(narrow) | (ops & inSituBit);
-    }
-  }
-
-  const Ops* ops() const noexcept {
-    return reinterpret_cast<const Ops*>(ops_ & ~inSituBit);
-  }
-
-  bool inSitu() const noexcept {
-    return ops_ & inSituBit;
-  }
-
-  void* objectPtr() noexcept {
-    return inSitu() ? static_cast<void*>(storage_.buffer) : storage_.heap;
-  }
-
-  const void* objectPtr() const noexcept {
-    return inSitu() ? static_cast<const void*>(storage_.buffer) : storage_.heap;
-  }
-
+  // The table is null if and only if the storage is empty.
   const TableType* vtable_ = nullptr;
-  std::uintptr_t ops_ = 0;
-  Storage storage_;
+  ObjectStorage object_;
 };
 } // namespace poly
 } // namespace ext
