@@ -19,6 +19,9 @@ namespace impl {
 
 // The lifecycle operations of an owned object. The erased this of every
 // operation is the storage of the object, not the object itself.
+
+// An AnyObject of this kind never moves its object, so the address of the
+// object is stable for its whole lifetime, even in the buffer.
 struct Destructible {
   template<class B>
   struct Interface : B {

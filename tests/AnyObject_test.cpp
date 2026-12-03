@@ -118,6 +118,24 @@ struct BothTracked : Tracked {
   }
 };
 
+using PinnedCounter = ext::poly::AnyObject<ICounter, Destructible>;
+
+struct SelfRef : Tracked {
+  explicit SelfRef(int v) : Tracked(v), self(this) {
+  }
+  SelfRef(SelfRef&&) = delete;
+
+  int value() const {
+    return self == this ? v : -1;
+  }
+
+  const SelfRef* self;
+};
+
+PinnedCounter makePinned(int v) {
+  return PinnedCounter(std::in_place_type<SelfRef>, v);
+}
+
 struct ThrowingCtor : Tracked {
   explicit ThrowingCtor(int v) : Tracked(v) {
     throw 1;
@@ -851,6 +869,57 @@ TEST(AnyObject, Swap) {
     swap(small, small);
     EXPECT_EQ(small->value(), 2);
     EXPECT_EQ(Tracked::alive, 2);
+  }
+  EXPECT_EQ(Tracked::alive, 0);
+}
+
+TEST(AnyObject, PinnedTraits) {
+  static_assert(sizeof(PinnedCounter) == sizeof(Counter));
+  static_assert(!std::is_move_constructible_v<PinnedCounter>);
+  static_assert(!std::is_copy_constructible_v<PinnedCounter>);
+  static_assert(!std::is_move_assignable_v<PinnedCounter>);
+  static_assert(!std::is_assignable_v<PinnedCounter&, Tracked>);
+  static_assert(std::is_constructible_v<PinnedCounter, Tracked>);
+  static_assert(std::is_constructible_v<PinnedCounter, Counter&&>);
+  static_assert(std::is_constructible_v<PinnedCounter, const CopyCounter&>);
+
+  static_assert(detail::fitsInline<SelfRef, Destructible, 3 * sizeof(void*),
+                                   alignof(void*)>);
+  static_assert(!detail::fitsInline<SelfRef, Movable, 3 * sizeof(void*),
+                                    alignof(void*)>);
+}
+
+TEST(AnyObject, PinnedObjectKeepsItsAddress) {
+  {
+    PinnedCounter pinned = makePinned(3);
+    EXPECT_TRUE(isInside(Tracked::last, pinned));
+    EXPECT_EQ(pinned->value(), 3);
+    pinned->add(1);
+
+    ext::poly::AnyPtr<ICounter> p = &pinned;
+    EXPECT_EQ(p->value(), 4);
+    EXPECT_EQ(Tracked::alive, 1);
+  }
+  EXPECT_EQ(Tracked::alive, 0);
+}
+
+TEST(AnyObject, PinnedOnHeap) {
+  {
+    PinnedCounter pinned(std::in_place_type<BigTracked>, 2);
+    EXPECT_FALSE(isInside(Tracked::last, pinned));
+    EXPECT_EQ(pinned->value(), 2);
+  }
+  EXPECT_EQ(Tracked::alive, 0);
+}
+
+TEST(AnyObject, PinnedFromWiderObject) {
+  {
+    ext::poly::AnyObject<IAdder> source(std::in_place_type<BigTracked>, 1);
+    const void* heapObject = Tracked::last;
+    ext::poly::AnyObject<IValue, Destructible> pinned(std::move(source));
+    EXPECT_EQ(Tracked::last, heapObject);
+    EXPECT_EQ(pinned->value(), 1);
+    EXPECT_EQ(Tracked::alive, 1);
   }
   EXPECT_EQ(Tracked::alive, 0);
 }
