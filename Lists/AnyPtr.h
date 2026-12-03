@@ -144,8 +144,7 @@ constexpr decltype(auto) cast_this(auto* This) noexcept {
                 "accessible unambiguous base of T!");
   using ConcretePtr =
       std::conditional_t<I::is_const, const Concrete*, Concrete*>;
-  auto* obj =
-      static_cast<typename I::ThisPtr>(static_cast<ConcretePtr>(This));
+  auto* obj = static_cast<typename I::ThisPtr>(static_cast<ConcretePtr>(This));
   if constexpr (I::pass == detail::ThisPass::Pointer) {
     return obj;
   } else if constexpr (I::pass == detail::ThisPass::LvalueRef) {
@@ -192,8 +191,7 @@ struct Wrap<f, Concrete, Info, TL::List<Args...>> {
   };
 };
 
-template<auto f,
-         class Concrete = typename ThisInfo<Values::TypeOf<f>>::Class>
+template<auto f, class Concrete = typename ThisInfo<Values::TypeOf<f>>::Class>
 struct MethodWrapperImpl {
   using Info = ThisInfo<Values::TypeOf<f>>;
   using signature = typename ErasedSig<Info>::type;
@@ -498,8 +496,8 @@ template<class P>
 using DirectBases = typename DirectBasesImpl<RawProtocol<P>>::type;
 
 template<class Acc, class T>
-using AddUnique = Logic::IfElse<TL::fast::Contains<Acc, T>, Acc,
-                                TL::fast::PushBack<Acc, T>>;
+using AddUnique =
+    Logic::IfElse<TL::fast::Contains<Acc, T>, Acc, TL::fast::PushBack<Acc, T>>;
 
 template<class TList>
 using NoDuplicates = TL::fast::FoldL<AddUnique, TL::List<>, TList>;
@@ -523,9 +521,9 @@ struct AllVTablesMatchImpl;
 
 template<class... Qs, class T>
 struct AllVTablesMatchImpl<TL::List<Qs...>, T>
-    : Values::Bool_t<(std::is_same_v<VTable<MembersOf<Qs, T>>,
-                                     InterfaceVTable<Qs>> &&
-                      ...)> {};
+    : Values::Bool_t<(
+          std::is_same_v<VTable<MembersOf<Qs, T>>, InterfaceVTable<Qs>> &&
+          ...)> {};
 } // namespace detail
 
 template<class To, class From>
@@ -562,10 +560,9 @@ struct MemberSignatureCheck : Logic::areSame2_t<Expected, Actual> {
 
 template<class Enumerated>
 struct EnumeratedSignatureCheck
-    : MemberSignatureCheck<
-          TL::fast::First<Enumerated>::value,
-          TL::fast::First<TL::fast::Second<Enumerated>>,
-          TL::fast::Second<TL::fast::Second<Enumerated>>> {};
+    : MemberSignatureCheck<TL::fast::First<Enumerated>::value,
+                           TL::fast::First<TL::fast::Second<Enumerated>>,
+                           TL::fast::Second<TL::fast::Second<Enumerated>>> {};
 
 // Whether Members<T> match is hasMatchingVTable; this only explains why not.
 template<class Data, class T>
@@ -583,9 +580,9 @@ public:
     static_assert(sameSize, "Members<T> MUST have the same number of members "
                             "as the Interface!");
     if constexpr (sameSize) {
-      (void)TL::fast::ifAll<
-          EnumeratedSignatureCheck,
-          TL::fast::Enum<TL::fast::ZipSame<Expected, Actual>>>;
+      (void)
+          TL::fast::ifAll<EnumeratedSignatureCheck,
+                          TL::fast::Enum<TL::fast::ZipSame<Expected, Actual>>>;
     }
   }
 };
@@ -697,7 +694,8 @@ public:
 
 // The table of P for T, or nullptr after reporting why Members<T> mismatch.
 template<class P, class T>
-constexpr const typename Layout<RawProtocol<P>>::Table* checkedTable() noexcept {
+constexpr const typename Layout<RawProtocol<P>>::Table*
+checkedTable() noexcept {
   if constexpr (hasMatchingVTable<P, T>) {
     return Layout<RawProtocol<P>>::template table<T>;
   } else {
@@ -740,9 +738,9 @@ public:
   }
 
   template<int ind, class... Args>
-  auto call(Args&&... args) const noexcept(
-      std::is_nothrow_invocable_v<decltype(slot<ind>()),
-                                  decltype(holder_->ptr_), Args...>) {
+  auto call(Args&&... args) const
+      noexcept(std::is_nothrow_invocable_v<decltype(slot<ind>()),
+                                           decltype(holder_->ptr_), Args...>) {
     return slot<ind>()(holder_->ptr_, std::forward<Args>(args)...);
   }
 
@@ -812,9 +810,9 @@ protected:
   using TableLayout = detail::Layout<detail::RawProtocol<Data>>;
   using TableType = typename TableLayout::Table;
 
-  using VPtr =
-      Logic::IfElse<isConstProtocol || detail::AllThisConstImpl<Protocols>::value,
-                    const void*, void*>;
+  using VPtr = Logic::IfElse<isConstProtocol ||
+                                 detail::AllThisConstImpl<Protocols>::value,
+                             const void*, void*>;
 
   template<class D>
     requires Protocol<D>
