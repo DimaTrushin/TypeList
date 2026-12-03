@@ -213,12 +213,21 @@ class AnyObject {
   static constexpr bool meetsKind =
       !isCopyable || std::is_copy_constructible_v<U>;
 
-  template<class OtherKind>
-  using WithKind = AnyObject<P, OtherKind, Size, Align>;
+  template<class OtherP, class OtherKind>
+  using Source = AnyObject<OtherP, OtherKind, Size, Align>;
 
   template<class OtherKind>
   static constexpr bool isCopyableKind =
       impl::detail::Layout<OtherKind>::template hasProtocol<Copyable>;
+
+  // Both the protocol and the kind may only narrow, and at least one of them
+  // MUST change.
+  template<class OtherP, class OtherKind>
+  static constexpr bool isNarrowerThan =
+      (std::is_same_v<P, OtherP> || ProtocolConvertibleFrom<P, OtherP>) &&
+      (std::is_same_v<Kind, OtherKind> ||
+       ProtocolConvertibleFrom<Kind, OtherKind>) &&
+      !(std::is_same_v<P, OtherP> && std::is_same_v<Kind, OtherKind>);
 
   template<class P2, class K2, std::size_t S2, std::size_t A2>
     requires Protocol<P2> && OwnershipKind<K2>
@@ -273,16 +282,15 @@ public:
     return *this;
   }
 
-  template<class OtherKind>
-    requires ProtocolConvertibleFrom<Kind, OtherKind>
-  AnyObject(WithKind<OtherKind>&& other) noexcept {
+  template<class OtherP, class OtherKind>
+    requires isNarrowerThan<OtherP, OtherKind>
+  AnyObject(Source<OtherP, OtherKind>&& other) noexcept {
     relocateFrom(other);
   }
 
-  template<class OtherKind>
-    requires ProtocolConvertibleFrom<Kind, OtherKind> &&
-             isCopyableKind<OtherKind>
-  AnyObject(const WithKind<OtherKind>& other) {
+  template<class OtherP, class OtherKind>
+    requires isNarrowerThan<OtherP, OtherKind> && isCopyableKind<OtherKind>
+  AnyObject(const Source<OtherP, OtherKind>& other) {
     copyFrom(other);
   }
 
@@ -372,27 +380,33 @@ private:
 
   // The storage of *this MUST hold no object. *this stays empty if the copy
   // throws.
-  template<class OtherKind>
-  void copyFrom(const WithKind<OtherKind>& other) {
+  template<class OtherP, class OtherKind>
+  void copyFrom(const Source<OtherP, OtherKind>& other) {
     using OtherLayout = impl::detail::Layout<OtherKind>;
     if (other.ops_) {
       OtherLayout::template slot<Copyable, 0> (*other.ops())(&other.storage_,
                                                              &storage_);
     }
-    vtable_ = other.vtable_;
+    vtable_ = narrowTable<OtherP>(other.vtable_);
     ops_ = narrowOps<OtherKind>(other.ops_);
   }
 
   // The storage of *this MUST hold no object.
-  template<class OtherKind>
-  void relocateFrom(WithKind<OtherKind>& other) noexcept {
+  template<class OtherP, class OtherKind>
+  void relocateFrom(Source<OtherP, OtherKind>& other) noexcept {
     using OtherLayout = impl::detail::Layout<OtherKind>;
     if (other.ops_) {
       OtherLayout::template slot<Movable, 0> (*other.ops())(&other.storage_,
                                                             &storage_);
     }
-    vtable_ = std::exchange(other.vtable_, nullptr);
+    vtable_ = narrowTable<OtherP>(std::exchange(other.vtable_, nullptr));
     ops_ = narrowOps<OtherKind>(std::exchange(other.ops_, 0));
+  }
+
+  template<class OtherP>
+  static const TableType*
+  narrowTable(const typename impl::detail::Layout<OtherP>::Table* t) noexcept {
+    return impl::detail::Layout<OtherP>::template base<P>(t);
   }
 
   // An object that fits the buffer for a wider kind fits it for a narrower

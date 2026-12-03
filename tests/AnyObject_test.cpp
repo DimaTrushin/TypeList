@@ -97,6 +97,27 @@ struct IAdder : ext::poly::Extends<IValue> {
   using Members = ext::AL::List<&T::add>;
 };
 
+struct IDoubler : ext::poly::Extends<IValue> {
+  template<class B>
+  struct Interface : B {
+    int doubled() const {
+      return ext::poly::call<0>(this);
+    }
+  };
+
+  template<class T>
+  using Members = ext::AL::List<&T::doubled>;
+};
+
+struct IBoth : ext::poly::Extends<IAdder, IDoubler> {};
+
+struct BothTracked : Tracked {
+  using Tracked::Tracked;
+  int doubled() const {
+    return 2 * v;
+  }
+};
+
 template<class O>
 concept CanTakePtrOfTemporary = requires { std::declval<O>().ptr(); };
 
@@ -650,6 +671,94 @@ TEST(AnyObject, PtrToBaseProtocol) {
     o->add(2);
     ext::poly::AnyPtr<IValue> p = &o;
     EXPECT_EQ(p->value(), 3);
+  }
+  EXPECT_EQ(Tracked::alive, 0);
+}
+
+TEST(AnyObject, ProtocolUpcastTraits) {
+  using ext::poly::AnyObject;
+  using Adder = AnyObject<IAdder>;
+  using CopyAdder = AnyObject<IAdder, Copyable>;
+  static_assert(std::is_convertible_v<Adder&&, Object>);
+  static_assert(std::is_nothrow_constructible_v<Object, Adder&&>);
+  static_assert(std::is_convertible_v<const CopyAdder&,
+                                      AnyObject<IValue, Copyable>>);
+  static_assert(std::is_convertible_v<const CopyAdder&, Object>);
+  static_assert(std::is_convertible_v<CopyAdder&&, Object>);
+  static_assert(std::is_convertible_v<AnyObject<IBoth>&&, Object>);
+  static_assert(std::is_convertible_v<AnyObject<IBoth>&&, Adder>);
+
+  static_assert(!std::is_convertible_v<const Adder&, Object>);
+  static_assert(!std::is_convertible_v<Object&&, Adder>);
+  static_assert(!std::is_convertible_v<Adder&&, CopyCounter>);
+  static_assert(!std::is_convertible_v<Adder&&, Counter>);
+  static_assert(!std::is_convertible_v<Adder&&, AnyObject<IValue, Movable, 64>>);
+  static_assert(!std::is_convertible_v<AnyObject<IValue, Destructible>&&,
+                                       AnyObject<IValue>>);
+}
+
+TEST(AnyObject, MoveUpcast) {
+  {
+    ext::poly::AnyObject<IAdder> small = Tracked(1);
+    small->add(1);
+    Object o(std::move(small));
+    EXPECT_FALSE(small);
+    EXPECT_EQ(o->value(), 2);
+    EXPECT_TRUE(isInside(Tracked::last, o));
+
+    ext::poly::AnyObject<IAdder> big(std::in_place_type<BigTracked>, 5);
+    const void* heapObject = Tracked::last;
+    Object b(std::move(big));
+    EXPECT_EQ(Tracked::last, heapObject);
+    EXPECT_EQ(b->value(), 5);
+
+    Object moved(std::move(o));
+    EXPECT_EQ(moved->value(), 2);
+    EXPECT_EQ(Tracked::alive, 2);
+
+    ext::poly::AnyObject<IAdder> empty;
+    Object fromEmpty(std::move(empty));
+    EXPECT_FALSE(fromEmpty);
+  }
+  EXPECT_EQ(Tracked::alive, 0);
+}
+
+TEST(AnyObject, CopyUpcastWithNarrowerKind) {
+  {
+    const ext::poly::AnyObject<IAdder, Copyable> source = Tracked(3);
+    Object copy(source);
+    EXPECT_EQ(Tracked::alive, 2);
+    EXPECT_EQ(copy->value(), 3);
+    EXPECT_EQ(source->value(), 3);
+  }
+  EXPECT_EQ(Tracked::alive, 0);
+}
+
+TEST(AnyObject, UpcastThroughDiamond) {
+  {
+    ext::poly::AnyObject<IBoth> both(std::in_place_type<BothTracked>, 4);
+    both->add(1);
+    EXPECT_EQ(both->doubled(), 10);
+
+    ext::poly::AnyObject<IDoubler> doubler(std::move(both));
+    EXPECT_EQ(doubler->doubled(), 10);
+    EXPECT_EQ(doubler->value(), 5);
+
+    Object value(std::move(doubler));
+    EXPECT_EQ(value->value(), 5);
+    EXPECT_EQ(Tracked::alive, 1);
+  }
+  EXPECT_EQ(Tracked::alive, 0);
+}
+
+TEST(AnyObject, AssignmentFromDerivedProtocol) {
+  {
+    Object target = Tracked(1);
+    ext::poly::AnyObject<IAdder> source(std::in_place_type<BigTracked>, 2);
+    target = std::move(source);
+    EXPECT_FALSE(source);
+    EXPECT_EQ(target->value(), 2);
+    EXPECT_EQ(Tracked::alive, 1);
   }
   EXPECT_EQ(Tracked::alive, 0);
 }
