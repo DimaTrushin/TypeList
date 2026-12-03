@@ -694,6 +694,17 @@ public:
     }
   }
 };
+
+// The table of P for T, or nullptr after reporting why Members<T> mismatch.
+template<class P, class T>
+constexpr const typename Layout<RawProtocol<P>>::Table* checkedTable() noexcept {
+  if constexpr (hasMatchingVTable<P, T>) {
+    return Layout<RawProtocol<P>>::template table<T>;
+  } else {
+    AllMembersReport<Linear<P>, T>::report();
+    return nullptr;
+  }
+}
 } // namespace detail
 //--------------------------------------------------------------------------------
 // call
@@ -818,16 +829,6 @@ protected:
       : vtable_(vtable), ptr_(ptr) {
   }
 
-  template<class T>
-  static constexpr const TableType* tableFor() noexcept {
-    if constexpr (hasMatchingVTable<Data, T>) {
-      return TableLayout::template table<T>;
-    } else {
-      detail::AllMembersReport<Protocols, T>::report();
-      return nullptr;
-    }
-  }
-
   template<class Other>
   static constexpr const TableType*
   baseTable(const PtrBase<Other>& other) noexcept {
@@ -844,7 +845,8 @@ public:
     requires(!std::is_same_v<std::remove_cv_t<T>, void>) &&
                 std::is_convertible_v<T*, VPtr>
   PtrBase(T* ptr) noexcept
-      : vtable_(ptr ? tableFor<std::remove_const_t<T>>() : nullptr),
+      : vtable_(ptr ? detail::checkedTable<Data, std::remove_const_t<T>>()
+                    : nullptr),
         ptr_(ptr) {
   }
 
