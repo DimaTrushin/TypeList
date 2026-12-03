@@ -2,9 +2,13 @@
 
 #include "AnyPtr.h"
 
+#include <cassert>
 #include <cstddef>
+#include <cstdint>
 #include <memory>
 #include <new>
+#include <type_traits>
+#include <utility>
 
 namespace ext {
 namespace poly {
@@ -54,9 +58,9 @@ struct Copyable : Extends<Movable> {
 };
 
 template<class Kind>
-concept OwnershipKind = std::is_same_v<Kind, Destructible> ||
-                        std::is_same_v<Kind, Movable> ||
-                        std::is_same_v<Kind, Copyable>;
+concept OwnershipKind =
+    std::is_same_v<Kind, Destructible> || std::is_same_v<Kind, Movable> ||
+    std::is_same_v<Kind, Copyable>;
 //--------------------------------------------------------------------------------
 // Storage models
 //--------------------------------------------------------------------------------
@@ -82,12 +86,14 @@ struct InSitu {
   }
 
   static void relocateTo(void* s, void* dst) noexcept {
+    assert(s != dst && "relocation to the same storage");
     T* src = object(s);
     ::new (dst) T(std::move(*src));
     std::destroy_at(src);
   }
 
   static void copyTo(const void* s, void* dst) {
+    assert(s != dst && "copy to the same storage");
     ::new (dst) T(*object(s));
   }
 
@@ -109,10 +115,12 @@ struct OnHeap {
   }
 
   static void relocateTo(void* s, void* dst) noexcept {
+    assert(s != dst && "relocation to the same storage");
     ::new (dst) void*(object(s));
   }
 
   static void copyTo(const void* s, void* dst) {
+    assert(s != dst && "copy to the same storage");
     const T& src = *object(s);
     ::new (dst) void*(new T(src));
   }
@@ -127,10 +135,9 @@ private:
 // object that is never relocated only has to fit.
 template<class T, class Kind, std::size_t Size, std::size_t Align>
   requires OwnershipKind<Kind>
-constexpr bool fitsInline =
-    sizeof(T) <= Size && alignof(T) <= Align &&
-    (std::is_same_v<Kind, Destructible> ||
-     std::is_nothrow_move_constructible_v<T>);
+constexpr bool fitsInline = sizeof(T) <= Size && alignof(T) <= Align &&
+                            (std::is_same_v<Kind, Destructible> ||
+                             std::is_nothrow_move_constructible_v<T>);
 
 template<class Kind>
 using OpsTable = typename Layout<Kind>::Table;
@@ -148,5 +155,145 @@ constexpr const OpsTable<Kind>* opsTable =
 using impl::Copyable;
 using impl::Destructible;
 using impl::Movable;
+using impl::OwnershipKind;
+//--------------------------------------------------------------------------------
+// AnyObject
+//--------------------------------------------------------------------------------
+
+template<class P, class Kind = Movable, std::size_t Size = 3 * sizeof(void*),
+         std::size_t Align = alignof(void*)>
+  requires Protocol<P> && OwnershipKind<Kind>
+class AnyObject;
+
+namespace impl::detail {
+template<class T>
+struct isAnyObjectImpl : Values::Bool_t<false> {};
+
+template<class P, class Kind, std::size_t Size, std::size_t Align>
+struct isAnyObjectImpl<AnyObject<P, Kind, Size, Align>> : Values::Bool_t<true> {
+};
+
+template<class T>
+struct isInPlaceTypeImpl : Values::Bool_t<false> {};
+
+template<class T>
+struct isInPlaceTypeImpl<std::in_place_type_t<T>> : Values::Bool_t<true> {};
+
+template<class T>
+concept StorableValue = !isAnyObjectImpl<std::remove_cvref_t<T>>::value &&
+                        !isInPlaceTypeImpl<std::remove_cvref_t<T>>::value;
+} // namespace impl::detail
+
+template<class P, class Kind, std::size_t Size, std::size_t Align>
+  requires Protocol<P> && OwnershipKind<Kind>
+class AnyObject {
+  static_assert(!std::is_const_v<P>,
+                "The protocol of AnyObject MUST NOT be const: the constness of "
+                "the object is the constness of AnyObject!");
+
+  using TableType = typename impl::detail::Layout<P>::Table;
+  using KindLayout = impl::detail::Layout<Kind>;
+  using Ops = impl::detail::OpsTable<Kind>;
+  using Storage = impl::detail::Storage<Size, Align>;
+
+  static constexpr std::uintptr_t inSituBit = 1;
+  static_assert(alignof(Ops) > inSituBit,
+                "The low bit of the address of an ops table MUST be free!");
+
+  static constexpr bool isMovable = KindLayout::template hasProtocol<Movable>;
+
+public:
+  AnyObject() noexcept = default;
+
+  template<class T>
+    requires impl::detail::StorableValue<T> &&
+             std::is_constructible_v<std::remove_cvref_t<T>, T>
+  AnyObject(T&& value) {
+    construct<std::remove_cvref_t<T>>(std::forward<T>(value));
+  }
+
+  template<class U, class... Args>
+    requires std::is_constructible_v<U, Args...>
+  explicit AnyObject(std::in_place_type_t<U>, Args&&... args) {
+    construct<U>(std::forward<Args>(args)...);
+  }
+
+  AnyObject(const AnyObject&) = delete;
+  AnyObject& operator=(const AnyObject&) = delete;
+
+  AnyObject(AnyObject&& other) noexcept
+    requires isMovable
+  {
+    relocateFrom(other);
+  }
+
+  // other is moved out first: it may be owned by the object of *this.
+  AnyObject& operator=(AnyObject&& other) noexcept
+    requires isMovable
+  {
+    AnyObject tmp(std::move(other));
+    reset();
+    relocateFrom(tmp);
+    return *this;
+  }
+
+  ~AnyObject() noexcept {
+    reset();
+  }
+
+  explicit operator bool() const noexcept {
+    return ops_ != 0;
+  }
+
+  // The object is destroyed after *this becomes empty, so its destructor sees
+  // an empty AnyObject.
+  void reset() noexcept {
+    if (!ops_) {
+      return;
+    }
+    const Ops* table = ops();
+    vtable_ = nullptr;
+    ops_ = 0;
+    KindLayout::template slot<Destructible, 0> (*table)(&storage_);
+  }
+
+private:
+  template<class U, class... Args>
+  void construct(Args&&... args) {
+    static_assert(std::is_object_v<U> && !std::is_const_v<U> &&
+                      !std::is_volatile_v<U> && !std::is_array_v<U>,
+                  "The stored type MUST be a non-cv non-array object type!");
+    constexpr bool inSitu = impl::detail::fitsInline<U, Kind, Size, Align>;
+    const TableType* table = impl::detail::checkedTable<P, U>();
+    if constexpr (inSitu) {
+      ::new (static_cast<void*>(storage_.buffer))
+          U(std::forward<Args>(args)...);
+    } else {
+      storage_.heap = new U(std::forward<Args>(args)...);
+    }
+    vtable_ = table;
+    ops_ = reinterpret_cast<std::uintptr_t>(
+               impl::detail::opsTable<U, Kind, inSitu>) |
+           (inSitu ? inSituBit : 0);
+  }
+
+  // The storage of *this MUST hold no object.
+  void relocateFrom(AnyObject& other) noexcept {
+    if (other.ops_) {
+      KindLayout::template slot<Movable, 0> (*other.ops())(&other.storage_,
+                                                           &storage_);
+    }
+    vtable_ = std::exchange(other.vtable_, nullptr);
+    ops_ = std::exchange(other.ops_, 0);
+  }
+
+  const Ops* ops() const noexcept {
+    return reinterpret_cast<const Ops*>(ops_ & ~inSituBit);
+  }
+
+  const TableType* vtable_ = nullptr;
+  std::uintptr_t ops_ = 0;
+  Storage storage_;
+};
 } // namespace poly
 } // namespace ext

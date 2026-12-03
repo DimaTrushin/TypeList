@@ -1,7 +1,9 @@
 #include "Lists/AnyObject.h"
 
 #include <gtest/gtest.h>
+#include <cstdint>
 #include <type_traits>
+#include <utility>
 
 using ext::poly::Copyable;
 using ext::poly::Destructible;
@@ -16,23 +18,78 @@ using KindLayout = detail::Layout<Kind>;
 
 struct Tracked {
   static inline int alive = 0;
+  static inline const void* last = nullptr;
 
   explicit Tracked(int v) : v(v) {
     ++alive;
+    last = this;
   }
   Tracked(const Tracked& other) : v(other.v) {
     ++alive;
+    last = this;
   }
   Tracked(Tracked&& other) noexcept : v(other.v) {
     other.v = -1;
     ++alive;
+    last = this;
   }
   ~Tracked() {
     --alive;
   }
 
+  int value() const {
+    return v;
+  }
+
   int v;
 };
+
+struct IValue {
+  template<class B>
+  struct Interface : B {
+    int value() const {
+      return ext::poly::call<0>(this);
+    }
+  };
+
+  template<class T>
+  using Members = ext::AL::List<&T::value>;
+};
+
+using Object = ext::poly::AnyObject<IValue>;
+
+struct BigTracked : Tracked {
+  using Tracked::Tracked;
+  char pad[64] = {};
+};
+
+struct ThrowingTracked : Tracked {
+  using Tracked::Tracked;
+  ThrowingTracked(ThrowingTracked&& other) noexcept(false)
+      : Tracked(std::move(other)) {
+  }
+};
+
+struct PinnedTracked : Tracked {
+  using Tracked::Tracked;
+  PinnedTracked(PinnedTracked&&) = delete;
+};
+
+struct Parent : Tracked {
+  static inline Parent* lastParent = nullptr;
+
+  Parent(int v, int childValue) : Tracked(v), child(Tracked(childValue)) {
+    lastParent = this;
+  }
+
+  Object child;
+};
+
+bool isInside(const void* p, const Object& o) {
+  auto addr = reinterpret_cast<std::uintptr_t>(p);
+  auto begin = reinterpret_cast<std::uintptr_t>(&o);
+  return begin <= addr && addr < begin + sizeof(o);
+}
 
 struct ThrowingMove {
   ThrowingMove(ThrowingMove&&) noexcept(false);
@@ -154,5 +211,122 @@ TEST(AnyObject, OnHeapOps) {
 
   destroy(ops, &a);
   destroy(ops, &c);
+  EXPECT_EQ(Tracked::alive, 0);
+}
+
+TEST(AnyObject, Traits) {
+  static_assert(sizeof(Object) == 5 * sizeof(void*));
+  static_assert(sizeof(ext::poly::AnyObject<IValue, Movable, 64>) ==
+                2 * sizeof(void*) + 64);
+  static_assert(alignof(ext::poly::AnyObject<IValue, Movable, 64, 64>) == 64);
+
+  static_assert(std::is_nothrow_default_constructible_v<Object>);
+  static_assert(std::is_nothrow_move_constructible_v<Object>);
+  static_assert(std::is_nothrow_move_assignable_v<Object>);
+  static_assert(!std::is_copy_constructible_v<Object>);
+  static_assert(!std::is_copy_assignable_v<Object>);
+
+  static_assert(std::is_constructible_v<Object, Tracked>);
+  static_assert(std::is_constructible_v<Object, const Tracked&>);
+  static_assert(std::is_convertible_v<Tracked, Object>);
+}
+
+TEST(AnyObject, Empty) {
+  Object o;
+  EXPECT_FALSE(o);
+  o.reset();
+  EXPECT_FALSE(o);
+
+  Object moved(std::move(o));
+  EXPECT_FALSE(moved);
+}
+
+TEST(AnyObject, SmallObjectIsInSitu) {
+  {
+    Object o = Tracked(1);
+    EXPECT_TRUE(o);
+    EXPECT_EQ(Tracked::alive, 1);
+    EXPECT_TRUE(isInside(Tracked::last, o));
+  }
+  EXPECT_EQ(Tracked::alive, 0);
+}
+
+TEST(AnyObject, LargeOrThrowingObjectIsOnHeap) {
+  {
+    Object big(std::in_place_type<BigTracked>, 1);
+    EXPECT_FALSE(isInside(Tracked::last, big));
+    Object throwing(std::in_place_type<ThrowingTracked>, 2);
+    EXPECT_FALSE(isInside(Tracked::last, throwing));
+    Object pinned(std::in_place_type<PinnedTracked>, 3);
+    EXPECT_FALSE(isInside(Tracked::last, pinned));
+    EXPECT_EQ(Tracked::alive, 3);
+  }
+  EXPECT_EQ(Tracked::alive, 0);
+}
+
+TEST(AnyObject, MoveConstruction) {
+  {
+    Object a = Tracked(1);
+    Object b(std::move(a));
+    EXPECT_FALSE(a);
+    EXPECT_TRUE(b);
+    EXPECT_EQ(Tracked::alive, 1);
+    EXPECT_TRUE(isInside(Tracked::last, b));
+
+    Object heapA(std::in_place_type<PinnedTracked>, 2);
+    const void* heapObject = Tracked::last;
+    Object heapB(std::move(heapA));
+    EXPECT_FALSE(heapA);
+    EXPECT_EQ(Tracked::last, heapObject);
+    EXPECT_EQ(Tracked::alive, 2);
+  }
+  EXPECT_EQ(Tracked::alive, 0);
+}
+
+TEST(AnyObject, MoveAssignment) {
+  {
+    Object a = Tracked(1);
+    Object b(std::in_place_type<BigTracked>, 2);
+    EXPECT_EQ(Tracked::alive, 2);
+
+    b = std::move(a);
+    EXPECT_FALSE(a);
+    EXPECT_TRUE(b);
+    EXPECT_EQ(Tracked::alive, 1);
+
+    b = Object();
+    EXPECT_FALSE(b);
+    EXPECT_EQ(Tracked::alive, 0);
+  }
+  EXPECT_EQ(Tracked::alive, 0);
+}
+
+TEST(AnyObject, SelfMoveAssignment) {
+  {
+    Object a = Tracked(1);
+    Object& alias = a;
+    a = std::move(alias);
+    EXPECT_TRUE(a);
+    EXPECT_EQ(Tracked::alive, 1);
+  }
+  EXPECT_EQ(Tracked::alive, 0);
+}
+
+TEST(AnyObject, MoveAssignmentFromOwnedObject) {
+  {
+    Object a(std::in_place_type<Parent>, 1, 2);
+    EXPECT_EQ(Tracked::alive, 2);
+    a = std::move(Parent::lastParent->child);
+    EXPECT_TRUE(a);
+    EXPECT_EQ(Tracked::alive, 1);
+    EXPECT_TRUE(isInside(Tracked::last, a));
+  }
+  EXPECT_EQ(Tracked::alive, 0);
+}
+
+TEST(AnyObject, Reset) {
+  Object a = Tracked(1);
+  a.reset();
+  EXPECT_FALSE(a);
   EXPECT_EQ(Tracked::alive, 0);
 }
