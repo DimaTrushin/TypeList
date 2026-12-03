@@ -27,6 +27,7 @@ add_executable(typelist_tests
     ArgDispatcher_test.cpp
     CascadeCall_test.cpp
     AnyPtr_test.cpp
+    AnyObject_test.cpp
 )
 
 target_link_libraries(typelist_tests PRIVATE
