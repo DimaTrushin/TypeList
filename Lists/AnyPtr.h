@@ -922,6 +922,10 @@ using impl::Protocol;
 using impl::ProtocolConstFrom;
 using impl::ProtocolConvertibleFrom;
 
+namespace impl::detail {
+struct AnyPtrAccess;
+} // namespace impl::detail
+
 template<class Data>
   requires Protocol<Data>
 class AnyPtr : impl::PtrBase<Data> {
@@ -932,6 +936,12 @@ private:
   template<class D>
     requires Protocol<D>
   friend class AnyPtr;
+  friend impl::detail::AnyPtrAccess;
+
+  AnyPtr(const typename Base::TableType* vtable,
+         typename Base::VPtr ptr) noexcept
+      : Base(vtable, ptr) {
+  }
 
 public:
   AnyPtr() noexcept = default;
@@ -989,5 +999,15 @@ public:
     return ViewType(Base::vtable_, Base::ptr_);
   }
 };
+
+namespace impl::detail {
+// For owners that already hold the table of Data for their object.
+struct AnyPtrAccess {
+  template<class Data, class Table, class Ptr>
+  static AnyPtr<Data> make(const Table* vtable, Ptr ptr) noexcept {
+    return AnyPtr<Data>(vtable, ptr);
+  }
+};
+} // namespace impl::detail
 } // namespace poly
 } // namespace ext

@@ -2,6 +2,7 @@
 
 #include <gtest/gtest.h>
 #include <cstdint>
+#include <memory>
 #include <type_traits>
 #include <utility>
 
@@ -84,6 +85,24 @@ concept CanAdd = requires(O& o) { o->add(1); };
 
 using CopyCounter = ext::poly::AnyObject<ICounter, Copyable>;
 
+struct IAdder : ext::poly::Extends<IValue> {
+  template<class B>
+  struct Interface : B {
+    void add(int d) {
+      ext::poly::call<0>(this, d);
+    }
+  };
+
+  template<class T>
+  using Members = ext::AL::List<&T::add>;
+};
+
+template<class O>
+concept CanTakePtrOfTemporary = requires { std::declval<O>().ptr(); };
+
+template<class O>
+concept CanTakeAddressOfTemporary = requires { &std::declval<O>(); };
+
 struct BigTracked : Tracked {
   using Tracked::Tracked;
   char pad[64] = {};
@@ -132,7 +151,7 @@ struct ThrowingCopy : Tracked {
 template<class O>
 bool isInside(const void* p, const O& o) {
   auto addr = reinterpret_cast<std::uintptr_t>(p);
-  auto begin = reinterpret_cast<std::uintptr_t>(&o);
+  auto begin = reinterpret_cast<std::uintptr_t>(std::addressof(o));
   return begin <= addr && addr < begin + sizeof(o);
 }
 
@@ -577,6 +596,60 @@ TEST(AnyObject, NarrowingToDestructible) {
     pinned->add(1);
     EXPECT_EQ(pinned->value(), 2);
     EXPECT_EQ(Tracked::alive, 1);
+  }
+  EXPECT_EQ(Tracked::alive, 0);
+}
+
+TEST(AnyObject, PtrTraits) {
+  using ext::poly::AnyPtr;
+  static_assert(std::is_same_v<decltype(std::declval<Counter&>().ptr()),
+                               AnyPtr<ICounter>>);
+  static_assert(std::is_same_v<decltype(std::declval<const Counter&>().ptr()),
+                               AnyPtr<const ICounter>>);
+  static_assert(
+      std::is_same_v<decltype(&std::declval<Counter&>()), AnyPtr<ICounter>>);
+  static_assert(std::is_same_v<decltype(&std::declval<const Counter&>()),
+                               AnyPtr<const ICounter>>);
+
+  static_assert(!CanTakePtrOfTemporary<Counter>);
+  static_assert(!CanTakePtrOfTemporary<const Counter>);
+  static_assert(!CanTakeAddressOfTemporary<Counter>);
+  static_assert(!CanTakeAddressOfTemporary<const Counter>);
+  static_assert(!std::is_constructible_v<AnyPtr<ICounter>, const Counter&>);
+}
+
+TEST(AnyObject, PtrSharesTheObject) {
+  {
+    Counter small = Tracked(1);
+    ext::poly::AnyPtr<ICounter> p = &small;
+    p->add(1);
+    EXPECT_EQ(small->value(), 2);
+    EXPECT_TRUE(isInside(Tracked::last, small));
+
+    Counter big(std::in_place_type<BigTracked>, 5);
+    big.ptr()->add(1);
+    EXPECT_EQ(big->value(), 6);
+
+    const Counter& cbig = big;
+    ext::poly::AnyPtr<const ICounter> cp = &cbig;
+    EXPECT_EQ(cp->value(), 6);
+    EXPECT_EQ(Tracked::alive, 2);
+  }
+  EXPECT_EQ(Tracked::alive, 0);
+}
+
+TEST(AnyObject, PtrOfEmpty) {
+  Counter empty;
+  EXPECT_FALSE(empty.ptr());
+  EXPECT_FALSE(&empty);
+}
+
+TEST(AnyObject, PtrToBaseProtocol) {
+  {
+    ext::poly::AnyObject<IAdder> o = Tracked(1);
+    o->add(2);
+    ext::poly::AnyPtr<IValue> p = &o;
+    EXPECT_EQ(p->value(), 3);
   }
   EXPECT_EQ(Tracked::alive, 0);
 }

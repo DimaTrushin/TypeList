@@ -294,6 +294,32 @@ public:
     return ops_ != 0;
   }
 
+  AnyPtr<P> ptr() & noexcept {
+    return impl::detail::AnyPtrAccess::make<P>(vtable_,
+                                               ops_ ? objectPtr() : nullptr);
+  }
+
+  AnyPtr<const P> ptr() const& noexcept {
+    return impl::detail::AnyPtrAccess::make<const P>(
+        vtable_, ops_ ? objectPtr() : nullptr);
+  }
+
+  // A pointer into a temporary would dangle at the end of the expression.
+  void ptr() && = delete;
+  void ptr() const&& = delete;
+
+  // Use std::addressof for the address of AnyObject itself.
+  AnyPtr<P> operator&() & noexcept {
+    return ptr();
+  }
+
+  AnyPtr<const P> operator&() const& noexcept {
+    return ptr();
+  }
+
+  void operator&() && = delete;
+  void operator&() const&& = delete;
+
   impl::View<P> operator->() noexcept {
     assert(ops_ != 0 && "call through an empty AnyObject");
     return impl::View<P>(vtable_, objectPtr());
