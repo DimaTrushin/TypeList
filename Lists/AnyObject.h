@@ -185,6 +185,27 @@ struct isInPlaceTypeImpl<std::in_place_type_t<T>> : Values::Bool_t<true> {};
 template<class T>
 concept StorableValue = !isAnyObjectImpl<std::remove_cvref_t<T>>::value &&
                         !isInPlaceTypeImpl<std::remove_cvref_t<T>>::value;
+
+// Separate concepts, so that a failed conversion names the failed part.
+template<class To, class From>
+concept SameOrBaseProtocol =
+    std::is_same_v<To, From> || ProtocolConvertibleFrom<To, From>;
+
+template<class To, class From>
+concept SameOrNarrowerKind =
+    std::is_same_v<To, From> || ProtocolConvertibleFrom<To, From>;
+
+template<class P, class Kind, class OtherP, class OtherKind>
+concept ChangesProtocolOrKind =
+    !std::is_same_v<P, OtherP> || !std::is_same_v<Kind, OtherKind>;
+
+template<class P, class Kind, class OtherP, class OtherKind>
+concept NarrowingConversion = SameOrBaseProtocol<P, OtherP> &&
+                              SameOrNarrowerKind<Kind, OtherKind> &&
+                              ChangesProtocolOrKind<P, Kind, OtherP, OtherKind>;
+
+template<class Kind>
+concept CopyableKind = Layout<Kind>::template hasProtocol<Copyable>;
 } // namespace impl::detail
 
 template<class P, class Kind, std::size_t Size, std::size_t Align>
@@ -218,19 +239,6 @@ class AnyObject {
 
   template<class OtherP, class OtherKind>
   using Source = AnyObject<OtherP, OtherKind, Size, Align>;
-
-  template<class OtherKind>
-  static constexpr bool isCopyableKind =
-      impl::detail::Layout<OtherKind>::template hasProtocol<Copyable>;
-
-  // Both the protocol and the kind may only narrow, and at least one of them
-  // MUST change.
-  template<class OtherP, class OtherKind>
-  static constexpr bool isNarrowerThan =
-      (std::is_same_v<P, OtherP> || ProtocolConvertibleFrom<P, OtherP>) &&
-      (std::is_same_v<Kind, OtherKind> ||
-       ProtocolConvertibleFrom<Kind, OtherKind>) &&
-      !(std::is_same_v<P, OtherP> && std::is_same_v<Kind, OtherKind>);
 
   template<class P2, class K2, std::size_t S2, std::size_t A2>
     requires Protocol<P2> && OwnershipKind<K2>
@@ -286,13 +294,14 @@ public:
   }
 
   template<class OtherP, class OtherKind>
-    requires isNarrowerThan<OtherP, OtherKind>
+    requires impl::detail::NarrowingConversion<P, Kind, OtherP, OtherKind>
   AnyObject(Source<OtherP, OtherKind>&& other) noexcept {
     relocateFrom(other);
   }
 
   template<class OtherP, class OtherKind>
-    requires isNarrowerThan<OtherP, OtherKind> && isCopyableKind<OtherKind>
+    requires impl::detail::NarrowingConversion<P, Kind, OtherP, OtherKind> &&
+             impl::detail::CopyableKind<OtherKind>
   AnyObject(const Source<OtherP, OtherKind>& other) {
     copyFrom(other);
   }

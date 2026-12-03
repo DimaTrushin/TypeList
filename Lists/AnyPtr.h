@@ -741,7 +741,17 @@ public:
   auto call(Args&&... args) const
       noexcept(std::is_nothrow_invocable_v<decltype(slot<ind>()),
                                            decltype(holder_->ptr_), Args...>) {
-    return slot<ind>()(holder_->ptr_, std::forward<Args>(args)...);
+    using Slot = decltype(slot<ind>());
+    constexpr bool needsMutableObject =
+        !std::is_invocable_v<Slot, decltype(holder_->ptr_), Args...> &&
+        std::is_invocable_v<Slot, void*, Args...>;
+    if constexpr (needsMutableObject) {
+      static_assert(!needsMutableObject,
+                    "A non-const member of the protocol MUST NOT be called "
+                    "through a const object!");
+    } else {
+      return slot<ind>()(holder_->ptr_, std::forward<Args>(args)...);
+    }
   }
 
 private:
