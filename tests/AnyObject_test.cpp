@@ -229,6 +229,29 @@ void copy(const detail::OpsTable<Copyable>& ops, const void* s, void* dst) {
   KindLayout<Copyable>::slot<Copyable, 0>(ops)(s, dst);
 }
 
+template<class Kind>
+using StorageOf = detail::AnyStorage<Kind, 3 * sizeof(void*), alignof(void*)>;
+
+using MoveStorage = StorageOf<Movable>;
+using CopyStorage = StorageOf<Copyable>;
+using PinnedStorage = StorageOf<Destructible>;
+
+template<class S>
+int valueOf(const S& s) {
+  return static_cast<const Tracked*>(s.objectPtr())->v;
+}
+
+struct StorageParent : Tracked {
+  static inline StorageParent* lastParent = nullptr;
+
+  StorageParent(int v, int childValue)
+      : Tracked(v), child(std::in_place_type<Tracked>, childValue) {
+    lastParent = this;
+  }
+
+  CopyStorage child;
+};
+
 } // namespace
 
 TEST(AnyObject, OwnershipKindsNest) {
@@ -928,5 +951,167 @@ TEST(AnyObject, Reset) {
   Object a = Tracked(1);
   a.reset();
   EXPECT_FALSE(a);
+  EXPECT_EQ(Tracked::alive, 0);
+}
+
+TEST(AnyStorage, Traits) {
+  static_assert(sizeof(MoveStorage) == 4 * sizeof(void*));
+  static_assert(std::is_nothrow_default_constructible_v<MoveStorage>);
+
+  static_assert(std::is_nothrow_move_constructible_v<MoveStorage>);
+  static_assert(std::is_nothrow_move_assignable_v<MoveStorage>);
+  static_assert(!std::is_copy_constructible_v<MoveStorage>);
+  static_assert(std::is_nothrow_swappable_v<MoveStorage>);
+
+  static_assert(std::is_copy_constructible_v<CopyStorage>);
+  static_assert(std::is_copy_assignable_v<CopyStorage>);
+
+  static_assert(!std::is_move_constructible_v<PinnedStorage>);
+  static_assert(!std::is_copy_constructible_v<PinnedStorage>);
+  static_assert(!std::is_swappable_v<PinnedStorage>);
+
+  static_assert(std::is_nothrow_constructible_v<MoveStorage, CopyStorage&&>);
+  static_assert(std::is_constructible_v<MoveStorage, const CopyStorage&>);
+  static_assert(std::is_constructible_v<PinnedStorage, MoveStorage&&>);
+  static_assert(!std::is_constructible_v<PinnedStorage, const MoveStorage&>);
+  static_assert(!std::is_constructible_v<CopyStorage, MoveStorage&&>);
+  static_assert(!std::is_constructible_v<
+                MoveStorage, detail::AnyStorage<Copyable, 64, alignof(void*)>&&>);
+}
+
+TEST(AnyStorage, Placement) {
+  {
+    MoveStorage s;
+    EXPECT_FALSE(s);
+    Tracked& small = s.emplace<Tracked>(1);
+    EXPECT_TRUE(s);
+    EXPECT_EQ(s.objectPtr(), &small);
+    EXPECT_TRUE(isInside(&small, s));
+
+    EXPECT_FALSE(isInside(&s.emplace<BigTracked>(2), s));
+    EXPECT_FALSE(isInside(&s.emplace<ThrowingTracked>(3), s));
+    EXPECT_FALSE(isInside(&s.emplace<PinnedTracked>(4), s));
+
+    PinnedStorage pinned(std::in_place_type<PinnedTracked>, 5);
+    EXPECT_TRUE(isInside(pinned.objectPtr(), pinned));
+    EXPECT_EQ(Tracked::alive, 2);
+  }
+  EXPECT_EQ(Tracked::alive, 0);
+}
+
+TEST(AnyStorage, Move) {
+  {
+    MoveStorage a(std::in_place_type<Tracked>, 1);
+    MoveStorage b(std::move(a));
+    EXPECT_FALSE(a);
+    EXPECT_EQ(valueOf(b), 1);
+    EXPECT_TRUE(isInside(b.objectPtr(), b));
+
+    MoveStorage heap(std::in_place_type<BigTracked>, 2);
+    const void* heapObject = heap.objectPtr();
+    a = std::move(heap);
+    EXPECT_FALSE(heap);
+    EXPECT_EQ(a.objectPtr(), heapObject);
+
+    MoveStorage& alias = a;
+    a = std::move(alias);
+    EXPECT_EQ(valueOf(a), 2);
+    EXPECT_EQ(Tracked::alive, 2);
+  }
+  EXPECT_EQ(Tracked::alive, 0);
+}
+
+TEST(AnyStorage, MoveFromOwnedStorage) {
+  {
+    CopyStorage a(std::in_place_type<StorageParent>, 1, 2);
+    EXPECT_EQ(Tracked::alive, 2);
+    a = std::move(StorageParent::lastParent->child);
+    EXPECT_EQ(valueOf(a), 2);
+    EXPECT_EQ(Tracked::alive, 1);
+  }
+  EXPECT_EQ(Tracked::alive, 0);
+}
+
+TEST(AnyStorage, Copy) {
+  {
+    CopyStorage a(std::in_place_type<Tracked>, 1);
+    CopyStorage b(a);
+    EXPECT_NE(a.objectPtr(), b.objectPtr());
+    EXPECT_EQ(valueOf(b), 1);
+
+    CopyStorage heap(std::in_place_type<BigTracked>, 2);
+    b = heap;
+    EXPECT_EQ(valueOf(b), 2);
+    EXPECT_NE(b.objectPtr(), heap.objectPtr());
+
+    const CopyStorage& alias = b;
+    b = alias;
+    EXPECT_EQ(valueOf(b), 2);
+    EXPECT_EQ(Tracked::alive, 3);
+  }
+  EXPECT_EQ(Tracked::alive, 0);
+}
+
+TEST(AnyStorage, CopyFromOwnedStorage) {
+  {
+    CopyStorage a(std::in_place_type<StorageParent>, 1, 2);
+    a = StorageParent::lastParent->child;
+    EXPECT_EQ(valueOf(a), 2);
+    EXPECT_EQ(Tracked::alive, 1);
+  }
+  EXPECT_EQ(Tracked::alive, 0);
+}
+
+TEST(AnyStorage, CopyStrongGuarantee) {
+  {
+    CopyStorage a(std::in_place_type<Tracked>, 1);
+    CopyStorage b(std::in_place_type<ThrowingCopy>, 2);
+    EXPECT_THROW(a = b, int);
+    EXPECT_EQ(valueOf(a), 1);
+    EXPECT_EQ(Tracked::alive, 2);
+  }
+  EXPECT_EQ(Tracked::alive, 0);
+}
+
+TEST(AnyStorage, KindNarrowing) {
+  {
+    CopyStorage source(std::in_place_type<Tracked>, 1);
+    MoveStorage copy(source);
+    EXPECT_EQ(valueOf(copy), 1);
+    EXPECT_EQ(Tracked::alive, 2);
+
+    MoveStorage moved(std::move(source));
+    EXPECT_FALSE(source);
+    MoveStorage again(std::move(moved));
+    EXPECT_EQ(valueOf(again), 1);
+
+    PinnedStorage pinned(std::move(again));
+    EXPECT_TRUE(isInside(pinned.objectPtr(), pinned));
+    EXPECT_EQ(valueOf(pinned), 1);
+    EXPECT_EQ(Tracked::alive, 2);
+  }
+  EXPECT_EQ(Tracked::alive, 0);
+}
+
+TEST(AnyStorage, EmplaceAndSwap) {
+  {
+    MoveStorage a(std::in_place_type<Tracked>, 1);
+    EXPECT_THROW(a.emplace<ThrowingCtor>(2), int);
+    EXPECT_FALSE(a);
+    EXPECT_EQ(Tracked::alive, 0);
+
+    a.emplace<Tracked>(3);
+    MoveStorage b(std::in_place_type<BigTracked>, 4);
+    swap(a, b);
+    EXPECT_EQ(valueOf(a), 4);
+    EXPECT_EQ(valueOf(b), 3);
+    EXPECT_TRUE(isInside(b.objectPtr(), b));
+
+    MoveStorage empty;
+    a.swap(empty);
+    EXPECT_FALSE(a);
+    EXPECT_EQ(valueOf(empty), 4);
+    EXPECT_EQ(Tracked::alive, 2);
+  }
   EXPECT_EQ(Tracked::alive, 0);
 }

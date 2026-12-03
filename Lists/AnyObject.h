@@ -152,6 +152,248 @@ template<class T, class Kind, bool inSitu>
   requires OwnershipKind<Kind>
 constexpr const OpsTable<Kind>* opsTable =
     Layout<Kind>::template table<StorageModel<T, inSitu>>;
+//--------------------------------------------------------------------------------
+// TaggedPtr
+//--------------------------------------------------------------------------------
+
+// A pointer to const T with a tag in its low bit.
+template<class T>
+class TaggedPtr {
+  static constexpr std::uintptr_t tagBit = 1;
+  static_assert(alignof(T) > tagBit,
+                "The low bit of a pointer to T MUST be free for the tag!");
+
+public:
+  TaggedPtr() noexcept = default;
+
+  TaggedPtr(const T* ptr, bool tag) noexcept
+      : bits_(reinterpret_cast<std::uintptr_t>(ptr) | (tag ? tagBit : 0)) {
+  }
+
+  const T* ptr() const noexcept {
+    return reinterpret_cast<const T*>(bits_ & ~tagBit);
+  }
+
+  bool tag() const noexcept {
+    return bits_ & tagBit;
+  }
+
+  explicit operator bool() const noexcept {
+    return bits_ != 0;
+  }
+
+private:
+  std::uintptr_t bits_ = 0;
+};
+//--------------------------------------------------------------------------------
+// AnyStorage
+//--------------------------------------------------------------------------------
+
+template<class Kind>
+concept MovableKind = Layout<Kind>::template hasProtocol<Movable>;
+
+template<class Kind>
+concept CopyableKind = Layout<Kind>::template hasProtocol<Copyable>;
+
+// An owned object of an erased type with only the lifecycle operations of
+// Kind.
+template<class Kind, std::size_t Size, std::size_t Align>
+  requires OwnershipKind<Kind>
+class AnyStorage {
+  using KindLayout = Layout<Kind>;
+  using Ops = OpsTable<Kind>;
+  // The tag is set if the object is in the buffer.
+  using TaggedOps = TaggedPtr<Ops>;
+
+  static constexpr bool isMovable = MovableKind<Kind>;
+  static constexpr bool isCopyable = CopyableKind<Kind>;
+
+  template<class U>
+  static constexpr bool isObjectType =
+      std::is_object_v<U> && !std::is_const_v<U> && !std::is_volatile_v<U> &&
+      !std::is_array_v<U>;
+
+  template<class U>
+  static constexpr bool meetsKind =
+      !isCopyable || std::is_copy_constructible_v<U>;
+
+  template<class OtherKind>
+  using WithKind = AnyStorage<OtherKind, Size, Align>;
+
+  template<class K2, std::size_t S2, std::size_t A2>
+    requires OwnershipKind<K2>
+  friend class AnyStorage;
+
+public:
+  AnyStorage() noexcept = default;
+
+  template<class U, class... Args>
+    requires std::is_constructible_v<U, Args...>
+  explicit AnyStorage(std::in_place_type_t<U>, Args&&... args) {
+    construct<U>(std::forward<Args>(args)...);
+  }
+
+  AnyStorage(const AnyStorage& other)
+    requires isCopyable
+  {
+    copyFrom(other);
+  }
+
+  // The copy is made before the own object is destroyed: other may be owned
+  // by it, and a throwing copy leaves *this intact.
+  AnyStorage& operator=(const AnyStorage& other)
+    requires isCopyable
+  {
+    AnyStorage tmp(other);
+    reset();
+    relocateFrom(tmp);
+    return *this;
+  }
+
+  AnyStorage(AnyStorage&& other) noexcept
+    requires isMovable
+  {
+    relocateFrom(other);
+  }
+
+  // other is moved out first: it may be owned by the object of *this.
+  AnyStorage& operator=(AnyStorage&& other) noexcept
+    requires isMovable
+  {
+    AnyStorage tmp(std::move(other));
+    reset();
+    relocateFrom(tmp);
+    return *this;
+  }
+
+  template<class OtherKind>
+    requires ProtocolConvertibleFrom<Kind, OtherKind>
+  AnyStorage(WithKind<OtherKind>&& other) noexcept {
+    relocateFrom(other);
+  }
+
+  template<class OtherKind>
+    requires ProtocolConvertibleFrom<Kind, OtherKind> && CopyableKind<OtherKind>
+  AnyStorage(const WithKind<OtherKind>& other) {
+    copyFrom(other);
+  }
+
+  ~AnyStorage() noexcept {
+    reset();
+  }
+
+  explicit operator bool() const noexcept {
+    return static_cast<bool>(ops_);
+  }
+
+  // The object is destroyed after *this becomes empty, so its destructor sees
+  // an empty storage.
+  void reset() noexcept {
+    if (!ops_) {
+      return;
+    }
+    const Ops* table = std::exchange(ops_, {}).ptr();
+    KindLayout::template slot<Destructible, 0> (*table)(&storage_);
+  }
+
+  // The old object is destroyed first, so args MUST NOT refer to it. *this is
+  // left empty if the construction throws.
+  template<class U, class... Args>
+    requires std::is_constructible_v<U, Args...>
+  U& emplace(Args&&... args) {
+    reset();
+    return *construct<U>(std::forward<Args>(args)...);
+  }
+
+  void swap(AnyStorage& other) noexcept
+    requires isMovable
+  {
+    AnyStorage tmp(std::move(other));
+    other.relocateFrom(*this);
+    relocateFrom(tmp);
+  }
+
+  friend void swap(AnyStorage& a, AnyStorage& b) noexcept
+    requires isMovable
+  {
+    a.swap(b);
+  }
+
+  // *this MUST hold an object.
+  void* objectPtr() noexcept {
+    return inSitu() ? static_cast<void*>(storage_.buffer) : storage_.heap;
+  }
+
+  // *this MUST hold an object.
+  const void* objectPtr() const noexcept {
+    return inSitu() ? static_cast<const void*>(storage_.buffer) : storage_.heap;
+  }
+
+private:
+  template<class U, class... Args>
+  U* construct(Args&&... args) {
+    static_assert(isObjectType<U>,
+                  "The stored type MUST be a non-cv non-array object type!");
+    static_assert(meetsKind<U>, "The stored type of a Copyable kind MUST be "
+                                "copy constructible!");
+    if constexpr (isObjectType<U> && meetsKind<U>) {
+      return constructChecked<U>(std::forward<Args>(args)...);
+    } else {
+      return nullptr;
+    }
+  }
+
+  template<class U, class... Args>
+  U* constructChecked(Args&&... args) {
+    constexpr bool inSitu = fitsInline<U, Kind, Size, Align>;
+    U* object;
+    if constexpr (inSitu) {
+      object = ::new (static_cast<void*>(storage_.buffer))
+          U(std::forward<Args>(args)...);
+    } else {
+      object = new U(std::forward<Args>(args)...);
+      storage_.heap = object;
+    }
+    ops_ = TaggedOps(opsTable<U, Kind, inSitu>, inSitu);
+    return object;
+  }
+
+  // The storage of *this MUST hold no object. *this stays empty if the copy
+  // throws.
+  template<class OtherKind>
+  void copyFrom(const WithKind<OtherKind>& other) {
+    if (other.ops_) {
+      Layout<OtherKind>::template slot<Copyable, 0> (*other.ops_.ptr())(
+          &other.storage_, &storage_);
+    }
+    ops_ = narrowOps<OtherKind>(other.ops_);
+  }
+
+  // The storage of *this MUST hold no object.
+  template<class OtherKind>
+  void relocateFrom(WithKind<OtherKind>& other) noexcept {
+    if (other.ops_) {
+      Layout<OtherKind>::template slot<Movable, 0> (*other.ops_.ptr())(
+          &other.storage_, &storage_);
+    }
+    ops_ = narrowOps<OtherKind>(std::exchange(other.ops_, {}));
+  }
+
+  // An object that fits the buffer for a wider kind fits it for a narrower
+  // one, so the in-situ tag is kept.
+  template<class OtherKind>
+  static TaggedOps narrowOps(TaggedPtr<OpsTable<OtherKind>> ops) noexcept {
+    return TaggedOps(Layout<OtherKind>::template base<Kind>(ops.ptr()),
+                     ops.tag());
+  }
+
+  bool inSitu() const noexcept {
+    return ops_.tag();
+  }
+
+  TaggedOps ops_;
+  Storage<Size, Align> storage_;
+};
 } // namespace detail
 } // namespace impl
 
@@ -200,12 +442,9 @@ concept ChangesProtocolOrKind =
     !std::is_same_v<P, OtherP> || !std::is_same_v<Kind, OtherKind>;
 
 template<class P, class Kind, class OtherP, class OtherKind>
-concept NarrowingConversion = SameOrBaseProtocol<P, OtherP> &&
-                              SameOrNarrowerKind<Kind, OtherKind> &&
-                              ChangesProtocolOrKind<P, Kind, OtherP, OtherKind>;
-
-template<class Kind>
-concept CopyableKind = Layout<Kind>::template hasProtocol<Copyable>;
+concept NarrowingConversion =
+    SameOrBaseProtocol<P, OtherP> && SameOrNarrowerKind<Kind, OtherKind> &&
+    ChangesProtocolOrKind<P, Kind, OtherP, OtherKind>;
 } // namespace impl::detail
 
 template<class P, class Kind, std::size_t Size, std::size_t Align>
@@ -228,10 +467,9 @@ class AnyObject {
   static constexpr bool isCopyable = KindLayout::template hasProtocol<Copyable>;
 
   template<class U>
-  static constexpr bool isObjectType = std::is_object_v<U> &&
-                                       !std::is_const_v<U> &&
-                                       !std::is_volatile_v<U> &&
-                                       !std::is_array_v<U>;
+  static constexpr bool isObjectType =
+      std::is_object_v<U> && !std::is_const_v<U> && !std::is_volatile_v<U> &&
+      !std::is_array_v<U>;
 
   template<class U>
   static constexpr bool meetsKind =
@@ -320,8 +558,8 @@ public:
   }
 
   AnyPtr<const P> ptr() const& noexcept {
-    return impl::detail::AnyPtrAccess::make<const P>(
-        vtable_, ops_ ? objectPtr() : nullptr);
+    return impl::detail::AnyPtrAccess::make<const P>(vtable_, ops_ ? objectPtr()
+                                                                   : nullptr);
   }
 
   // A pointer into a temporary would dangle at the end of the expression.
@@ -477,8 +715,7 @@ private:
   }
 
   const void* objectPtr() const noexcept {
-    return inSitu() ? static_cast<const void*>(storage_.buffer)
-                    : storage_.heap;
+    return inSitu() ? static_cast<const void*>(storage_.buffer) : storage_.heap;
   }
 
   const TableType* vtable_ = nullptr;
