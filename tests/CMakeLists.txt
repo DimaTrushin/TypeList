@@ -11,7 +11,8 @@ set(BUILD_GMOCK OFF CACHE BOOL "" FORCE)
 set(gtest_force_shared_crt ON CACHE BOOL "" FORCE)
 FetchContent_MakeAvailable(googletest)
 
-add_executable(typelist_tests
+set(TYPELIST_TEST_SOURCES
+    Builtins_test.cpp
     ValuesBasic_test.cpp
     Values_test.cpp
     Logic_test.cpp
@@ -31,14 +32,21 @@ add_executable(typelist_tests
     Callable_test.cpp
 )
 
-target_link_libraries(typelist_tests PRIVATE
-    TypeList::TypeList
-    GTest::gtest_main
-)
-
-if(MSVC)
-    target_compile_options(typelist_tests PRIVATE /permissive-)
-endif()
-
 include(GoogleTest)
+
+# The same tests with the standard fallbacks instead of compiler builtins.
+foreach(target typelist_tests typelist_tests_no_builtins)
+    add_executable(${target} ${TYPELIST_TEST_SOURCES})
+    target_link_libraries(${target} PRIVATE
+        TypeList::TypeList
+        GTest::gtest_main
+    )
+    if(MSVC)
+        target_compile_options(${target} PRIVATE /permissive-)
+    endif()
+endforeach()
+
+target_compile_definitions(typelist_tests_no_builtins PRIVATE EXT_NO_BUILTINS)
+
 gtest_discover_tests(typelist_tests)
+gtest_discover_tests(typelist_tests_no_builtins TEST_PREFIX "no_builtins.")

@@ -1,0 +1,81 @@
+#pragma once
+// The only header that names compiler builtins: the rest of the library uses
+// the EXT_ macros and ext::builtin. EXT_NO_BUILTINS selects the standard
+// fallbacks everywhere, and the tests MUST pass with it.
+
+#include <cstddef>
+#include <type_traits>
+#include <utility>
+
+#if defined(__has_builtin) && !defined(EXT_NO_BUILTINS)
+#define EXT_HAS_BUILTIN(builtin) __has_builtin(builtin)
+#else
+#define EXT_HAS_BUILTIN(builtin) 0
+#endif
+
+//--------------------------------------------------------------------------------
+// EXT_IS_SAME(A, B) EXT_IS_BASE_OF(Base, Derived) EXT_IS_CONVERTIBLE(From, To)
+//--------------------------------------------------------------------------------
+// Macros, not templates: a template costs one more instantiation per query.
+// Variadic, so that the arguments MAY contain commas.
+
+#if EXT_HAS_BUILTIN(__is_same)
+#define EXT_IS_SAME(...) __is_same(__VA_ARGS__)
+#else
+#define EXT_IS_SAME(...) (std::is_same_v<__VA_ARGS__>)
+#endif
+
+#if EXT_HAS_BUILTIN(__is_base_of)
+#define EXT_IS_BASE_OF(...) __is_base_of(__VA_ARGS__)
+#else
+#define EXT_IS_BASE_OF(...) (std::is_base_of_v<__VA_ARGS__>)
+#endif
+
+#if EXT_HAS_BUILTIN(__is_convertible)
+#define EXT_IS_CONVERTIBLE(...) __is_convertible(__VA_ARGS__)
+#else
+#define EXT_IS_CONVERTIBLE(...) (std::is_convertible_v<__VA_ARGS__>)
+#endif
+
+namespace ext {
+namespace builtin {
+//--------------------------------------------------------------------------------
+// PackAt<index, Ts...>
+//--------------------------------------------------------------------------------
+// The fallback is linear in the size of the pack per use: an algorithm that
+// indexes one pack many times SHOULD do it through a class instantiated once
+// per pack.
+
+#if EXT_HAS_BUILTIN(__type_pack_element)
+template<std::size_t index, class... Ts>
+using PackAt = __type_pack_element<index, Ts...>;
+#else
+namespace detail {
+template<std::size_t index, class T>
+struct IndexedType {
+  using type = T;
+};
+
+template<class IndexSeq, class... Ts>
+struct IndexedTypes;
+
+template<std::size_t... inds, class... Ts>
+struct IndexedTypes<std::index_sequence<inds...>, Ts...>
+    : IndexedType<inds, Ts>... {};
+
+template<std::size_t index, class T>
+IndexedType<index, T> indexedAt(const IndexedType<index, T>&) noexcept;
+
+template<std::size_t index, class... Ts>
+struct PackAtImpl {
+  using Indexed = IndexedTypes<std::index_sequence_for<Ts...>, Ts...>;
+  using type =
+      typename decltype(indexedAt<index>(std::declval<const Indexed&>()))::type;
+};
+} // namespace detail
+
+template<std::size_t index, class... Ts>
+using PackAt = typename detail::PackAtImpl<index, Ts...>::type;
+#endif
+} // namespace builtin
+} // namespace ext
