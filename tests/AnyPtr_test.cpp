@@ -886,3 +886,38 @@ TEST(AnyRef, ConvertsToAnyPtr) {
   foo = AnyRef<PQux>(q);
   EXPECT_EQ(foo->foo(), 1);
 }
+
+TEST(AnyRef, DereferenceOfAnyPtr) {
+  static_assert(std::is_same_v<decltype(*std::declval<AnyPtr<FG>&>()),
+                               AnyRef<FG>>);
+  static_assert(std::is_same_v<decltype(*std::declval<const AnyPtr<FG>&>()),
+                               AnyRef<FG>>);
+  static_assert(
+      std::is_same_v<decltype(*std::declval<AnyPtr<const FG>&>()),
+                     AnyRef<const FG>>);
+
+  Obj o;
+  const AnyPtr<FG> p = &o;
+  AnyRef<FG> r = *p;
+  EXPECT_EQ(r->h(), 1);
+  EXPECT_EQ((*p)->h(), 2);
+  EXPECT_EQ(o.h_, 2);
+
+  AnyPtr<FG> back = *p;
+  EXPECT_EQ(back->h(), 3);
+
+  QObj q;
+  AnyPtr<PQux> pq = &q;
+  AnyRef<PFoo> foo = *pq;
+  AnyRef<const PBaz> cbaz = *pq;
+  pq->baz();
+  EXPECT_EQ(foo->foo(), 101);
+  EXPECT_EQ(cbaz->foo(), 101);
+}
+
+#ifndef NDEBUG
+TEST(AnyRefDeathTest, DereferenceOfEmptyAnyPtrAsserts) {
+  AnyPtr<FG> p;
+  EXPECT_DEATH((void)*p, "dereference of an empty AnyPtr");
+}
+#endif

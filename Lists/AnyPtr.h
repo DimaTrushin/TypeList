@@ -1033,6 +1033,11 @@ public:
     assert(Base::vtable_ != nullptr && "call through an empty AnyPtr");
     return ViewType(Base::vtable_, Base::ptr_);
   }
+
+  AnyRef<Data> operator*() const noexcept {
+    assert(Base::vtable_ != nullptr && "dereference of an empty AnyPtr");
+    return AnyRef<Data>(Base::vtable_, Base::ptr_);
+  }
 };
 //--------------------------------------------------------------------------------
 // AnyRef
@@ -1052,6 +1057,11 @@ private:
   template<class D>
     requires Protocol<D>
   friend class AnyRef;
+
+  AnyRef(const typename Base::TableType* vtable,
+         typename Base::VPtr ptr) noexcept
+      : Base(vtable, ptr) {
+  }
 
 public:
   template<class T>
