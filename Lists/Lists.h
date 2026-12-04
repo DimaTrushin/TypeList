@@ -990,19 +990,14 @@ struct NoDuplicatesImpl {
   using type = void;
 };
 
+// The first occurrence of every element is kept.
+template<class Acc, class T>
+using NoDuplicatesStep =
+    Logic::IfElse<fast::Contains<Acc, T>, Acc, fast::PushBack<Acc, T>>;
+
 template<template<class...> class L, class... Ts>
 struct NoDuplicatesImpl<L<Ts...>> {
-  using TList = L<Ts...>;
-  template<class T>
-  using ExtraIndOf = EL::fast::PopFront1<fast::IndicesOf<TList, T>>;
-  using ExtraIndPacks = TL::fast::Map<ExtraIndOf, TList>;
-  using ExtraInds = TL::fast::FoldL0<EL::fast::Merge2, ExtraIndPacks>;
-  using type = fast::Cut<TList, ExtraInds>;
-};
-
-template<template<class...> class TList>
-struct NoDuplicatesImpl<TList<>> {
-  using type = TList<>;
+  using type = TL::fast::FoldL<NoDuplicatesStep, L<>, L<Ts...>>;
 };
 } // namespace detail
 //--------------------------------------------------------------------------------
@@ -3264,19 +3259,17 @@ struct NoDuplicatesImpl {
   using type = void;
 };
 
+// The first occurrence of every element is kept. The elements are folded as
+// types: WE is MakeValue of an element.
+template<class Acc, class WE>
+using NoDuplicatesStep =
+    Logic::IfElse<fast::Contains<Acc, WE::value>, Acc,
+                  fast::PushBack<Acc, WE::value>>;
+
 template<template<class U, U...> class L, class T, T... Es>
 struct NoDuplicatesImpl<L<T, Es...>> {
-  using TList = L<T, Es...>;
-  template<auto E>
-  using ExtraIndOf = fast::PopFront1<fast::IndicesOf<TList, E>>;
-  using ExtraIndPacks = TL::fast::MapFromEL<ExtraIndOf, TList>;
-  using ExtraInds = TL::fast::FoldL0<EL::fast::Merge2, ExtraIndPacks>;
-  using type = fast::Cut<TList, ExtraInds>;
-};
-
-template<template<class U, U...> class TList, class T>
-struct NoDuplicatesImpl<TList<T>> {
-  using type = TList<T>;
+  using type = TL::fast::FoldL<NoDuplicatesStep, L<T>,
+                               TL::List<Values::MakeValue<Es>...>>;
 };
 } // namespace detail
 //--------------------------------------------------------------------------------
@@ -5417,19 +5410,17 @@ struct NoDuplicatesImpl {
   using type = void;
 };
 
+// The first occurrence of every element is kept. The elements are folded as
+// types: WE is MakeValue of an element.
+template<class Acc, class WE>
+using NoDuplicatesStep =
+    Logic::IfElse<fast::Contains<Acc, WE::value>, Acc,
+                  fast::PushBack<Acc, WE::value>>;
+
 template<template<auto...> class L, auto... Es>
 struct NoDuplicatesImpl<L<Es...>> {
-  using TList = L<Es...>;
-  template<auto E>
-  using ExtraIndOf = fast::PopFront1<fast::IndicesOf<TList, E>>;
-  using ExtraIndPacks = TL::fast::MapFromAL<ExtraIndOf, TList>;
-  using ExtraInds = TL::fast::FoldL0<AL::fast::Merge2, ExtraIndPacks>;
-  using type = fast::Cut<TList, ExtraInds>;
-};
-
-template<template<auto...> class TList>
-struct NoDuplicatesImpl<TList<>> {
-  using type = TList<>;
+  using type = TL::fast::FoldL<NoDuplicatesStep, L<>,
+                               TL::List<Values::MakeValue<Es>...>>;
 };
 } // namespace detail
 //--------------------------------------------------------------------------------
