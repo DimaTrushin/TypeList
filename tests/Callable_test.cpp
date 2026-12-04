@@ -1,3 +1,4 @@
+#include "Lists/AnyObject.h"
 #include "Lists/Callable.h"
 
 #include <gtest/gtest.h>
@@ -6,10 +7,18 @@
 #include <type_traits>
 #include <utility>
 
+using ext::poly::AnyObject;
 using ext::poly::AnyPtr;
 using ext::poly::AnyRef;
 using ext::poly::Callable;
+using ext::poly::Copyable;
 using ext::poly::hasMatchingVTable;
+
+template<class Sig>
+using Function = AnyObject<Callable<Sig>, Copyable>;
+
+template<class Sig>
+using MoveFunction = AnyObject<Callable<Sig>>;
 
 namespace {
 
@@ -70,6 +79,23 @@ struct NamedFn {
 
 template<class F, class... Args>
 concept CanCall = requires(F f, Args... args) { f(args...); };
+
+// Counts the alive copies of the captured state.
+struct Alive {
+  explicit Alive(int& count) : count(&count) {
+    ++*this->count;
+  }
+  Alive(const Alive& o) : count(o.count) {
+    ++*count;
+  }
+  Alive(Alive&& o) noexcept : count(o.count) {
+    ++*count;
+  }
+  ~Alive() {
+    --*count;
+  }
+  int* count;
+};
 
 } // namespace
 
@@ -217,4 +243,112 @@ TEST(Callable, ExtendedProtocol) {
 
   AnyRef<Callable<int(int)>> asFn = r;
   EXPECT_EQ(asFn(2), 3);
+}
+
+TEST(CallableObject, CallsOwnedObject) {
+  Function<int(int)> f = [k = 10](int x) { return x + k; };
+  EXPECT_TRUE(f);
+  EXPECT_EQ(f(1), 11);
+
+  MoveFunction<int(int)> g = Adder{};
+  EXPECT_EQ(g(2), 12);
+
+  EXPECT_EQ(Function<int()>([] { return 7; })(), 7);
+}
+
+TEST(CallableObject, Empty) {
+  static_assert(std::is_nothrow_default_constructible_v<Function<int()>>);
+  Function<int()> f;
+  EXPECT_FALSE(f);
+  f = [] { return 1; };
+  EXPECT_EQ(f(), 1);
+  f.reset();
+  EXPECT_FALSE(f);
+}
+
+#ifndef NDEBUG
+TEST(CallableObjectDeathTest, CallOfEmptyAsserts) {
+  Function<int()> f;
+  EXPECT_DEATH((void)f(), "call through an empty AnyObject");
+}
+#endif
+
+TEST(CallableObject, Constness) {
+  static_assert(CanCall<Function<int()>>);
+  static_assert(!CanCall<const Function<int()>>);
+  static_assert(CanCall<const Function<int() const>>);
+
+  const Function<int(int) const> f = Adder{};
+  EXPECT_EQ(f(1), 11);
+}
+
+TEST(CallableObject, Noexcept) {
+  MoveFunction<int() noexcept> f = []() noexcept { return 1; };
+  MoveFunction<int()> g = []() noexcept { return 1; };
+  static_assert(noexcept(f()));
+  static_assert(!noexcept(g()));
+  EXPECT_EQ(f(), 1);
+}
+
+TEST(CallableObject, CopiesAreIndependent) {
+  Function<int()> a = [n = 0]() mutable { return ++n; };
+  EXPECT_EQ(a(), 1);
+  Function<int()> b = a;
+  EXPECT_EQ(b(), 2);
+  EXPECT_EQ(b(), 3);
+  EXPECT_EQ(a(), 2);
+}
+
+TEST(CallableObject, MoveOnlyState) {
+  static_assert(!std::is_copy_constructible_v<MoveFunction<int()>>);
+  MoveFunction<int()> f = [p = std::make_unique<int>(5)] { return *p; };
+  MoveFunction<int()> g = std::move(f);
+  EXPECT_FALSE(f);
+  EXPECT_EQ(g(), 5);
+}
+
+TEST(CallableObject, StateLifetimeInBufferAndOnHeap) {
+  int alive = 0;
+  {
+    Function<int()> small = [a = Alive(alive)] { return *a.count; };
+    struct Big {
+      Alive a;
+      char pad[64];
+    };
+    Function<int()> big = [b = Big{Alive(alive), {}}] { return *b.a.count; };
+    EXPECT_EQ(alive, 2);
+    EXPECT_EQ(small(), 2);
+
+    Function<int()> copy = big;
+    EXPECT_EQ(alive, 3);
+    big = small;
+    EXPECT_EQ(alive, 3);
+    EXPECT_EQ(big(), 3);
+  }
+  EXPECT_EQ(alive, 0);
+}
+
+TEST(CallableObject, Reassignment) {
+  Function<int(int)> f = [](int x) { return x; };
+  f = [](int x) { return -x; };
+  EXPECT_EQ(f(3), -3);
+  f.emplace<Adder>();
+  EXPECT_EQ(f(3), 13);
+}
+
+TEST(CallableObject, ReferenceToOwnedObject) {
+  Function<int()> f = [n = 0]() mutable { return ++n; };
+  AnyRef<Callable<int()>> r = *f;
+  EXPECT_EQ(r(), 1);
+  EXPECT_EQ(f(), 2);
+}
+
+TEST(CallableObject, ExtendedProtocol) {
+  AnyObject<INamedFn> named = NamedFn{};
+  EXPECT_EQ(named(1), 2);
+  EXPECT_EQ(named->name(), "inc");
+
+  MoveFunction<int(int)> fn = std::move(named);
+  EXPECT_FALSE(named);
+  EXPECT_EQ(fn(4), 5);
 }

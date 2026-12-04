@@ -582,6 +582,25 @@ public:
     return impl::View<const P>(vtable_, object_.objectPtr());
   }
 
+  // Exists only if the protocol declares a matching operator().
+  template<class... Args>
+    requires std::is_invocable_v<impl::View<P>&, Args...>
+  decltype(auto) operator()(Args&&... args) noexcept(
+      std::is_nothrow_invocable_v<impl::View<P>&, Args...>) {
+    assert(object_ && "call through an empty AnyObject");
+    impl::View<P> view(vtable_, object_.objectPtr());
+    return view(std::forward<Args>(args)...);
+  }
+
+  template<class... Args>
+    requires std::is_invocable_v<const impl::View<const P>&, Args...>
+  decltype(auto) operator()(Args&&... args) const noexcept(
+      std::is_nothrow_invocable_v<const impl::View<const P>&, Args...>) {
+    assert(object_ && "call through an empty AnyObject");
+    const impl::View<const P> view(vtable_, object_.objectPtr());
+    return view(std::forward<Args>(args)...);
+  }
+
   AnyRef<P> operator*() & noexcept {
     assert(object_ && "dereference of an empty AnyObject");
     return impl::detail::AnyPtrAccess::make<AnyRef<P>>(vtable_,
