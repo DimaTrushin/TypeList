@@ -1,6 +1,7 @@
 #pragma once
 
 #include "AListBasic.h"
+#include "Builtins.h"
 #include "EListBasic.h"
 #include "Values.h"
 
@@ -70,6 +71,40 @@ using Logic::isNotGreater_u;
 using Logic::isNotGreater_w;
 using Logic::isNotLess_u;
 using Logic::isNotLess_w;
+
+namespace detail {
+// Over an array, not a fold expression: clang rejects a fold of more than
+// 2048 operands and builds || and && folds in quadratic time. The callers
+// pass {false, cs...} or {true, cs...}, so that the array is never empty.
+template<std::size_t n>
+constexpr bool allOf(const bool (&cs)[n]) noexcept {
+  for (bool c : cs) {
+    if (!c) {
+      return false;
+    }
+  }
+  return true;
+}
+
+template<std::size_t n>
+constexpr bool anyOf(const bool (&cs)[n]) noexcept {
+  for (bool c : cs) {
+    if (c) {
+      return true;
+    }
+  }
+  return false;
+}
+
+template<std::size_t n>
+constexpr int countOf(const bool (&cs)[n]) noexcept {
+  int count = 0;
+  for (bool c : cs) {
+    count += c;
+  }
+  return count;
+}
+} // namespace detail
 //--------------------------------------------------------------------------------
 // isList
 //--------------------------------------------------------------------------------
@@ -1071,7 +1106,7 @@ struct CountImpl {
 template<template<class...> class TList, class... Ts, class T>
 struct CountImpl<TList<Ts...>, T> {
   using value_type = int;
-  static constexpr value_type value = (0 + ... + int(areSame2<T, Ts>));
+  static constexpr value_type value = countOf({false, areSame2<T, Ts>...});
 };
 } // namespace detail
 
@@ -1114,7 +1149,7 @@ struct CountIfImpl {
 template<template<class> class P, template<class...> class TList, class... Ts>
 struct CountIfImpl<P, TList<Ts...>> {
   using value_type = int;
-  static constexpr value_type value = (0 + ... + int(P<Ts>::value));
+  static constexpr value_type value = countOf({false, bool(P<Ts>::value)...});
 };
 } // namespace detail
 
@@ -1157,7 +1192,7 @@ struct ContainsImpl {
 
 template<template<class...> class TList, class... Ts, class T>
 struct ContainsImpl<TList<Ts...>, T>
-    : Bool_t<(false || ... || areSame2<T, Ts>)> {};
+    : Bool_t<anyOf({false, areSame2<T, Ts>...})> {};
 } // namespace detail
 
 namespace fast {
@@ -1199,7 +1234,7 @@ struct hasNoDuplicatesImpl {
 
 template<template<class...> class TList, class... Ts>
 struct hasNoDuplicatesImpl<TList<Ts...>>
-    : Bool_t<(true && ... && (fast::Count<TList<Ts...>, Ts> <= 1))> {};
+    : Bool_t<allOf({true, (fast::Count<TList<Ts...>, Ts> <= 1)...})> {};
 } // namespace detail
 
 namespace fast {
@@ -1473,7 +1508,8 @@ struct ifAllImpl {
 };
 
 template<template<class> class P, template<class...> class TList, class... Ts>
-struct ifAllImpl<P, TList<Ts...>> : Bool_t<(true && ... && P<Ts>::value)> {};
+struct ifAllImpl<P, TList<Ts...>>
+    : Bool_t<allOf({true, bool(P<Ts>::value)...})> {};
 } // namespace detail
 
 namespace fast {
@@ -1513,8 +1549,8 @@ struct ifExistsImpl {
 };
 
 template<template<class> class P, template<class...> class TList, class... Ts>
-struct ifExistsImpl<P, TList<Ts...>> : Bool_t<(false || ... || P<Ts>::value)> {
-};
+struct ifExistsImpl<P, TList<Ts...>>
+    : Bool_t<anyOf({false, bool(P<Ts>::value)...})> {};
 } // namespace detail
 
 namespace fast {
@@ -1554,7 +1590,8 @@ struct ifNoneImpl {
 };
 
 template<template<class> class P, template<class...> class TList, class... Ts>
-struct ifNoneImpl<P, TList<Ts...>> : Bool_t<(true && ... && !P<Ts>::value)> {};
+struct ifNoneImpl<P, TList<Ts...>>
+    : Bool_t<!anyOf({false, bool(P<Ts>::value)...})> {};
 } // namespace detail
 
 namespace fast {
@@ -1613,15 +1650,21 @@ struct DerivedFrom {};
 template<template<class...> class TList, class... Ts>
 struct DerivedFrom<TList<Ts...>> : Ts... {};
 
+// Instantiated once per list, so that every index is an alias substitution.
+// Neither TList nor any other instance of its template is instantiated: it
+// MAY be declared only, final or constrained.
+template<class TList>
+struct PackOf;
+
+template<template<class...> class TList, class... Ts>
+struct PackOf<TList<Ts...>> {
+  template<int index>
+  using at = builtin::PackAt<index, Ts...>;
+};
+
 template<class TList, int index>
 struct AtImpl<TList, index, true> {
-  template<class... Ts>
-  using MyList = ListTemplate_t<TList>::template type<Ts...>;
-  using EList = fast::Enum<TList>;
-  using D = DerivedFrom<EList>;
-  template<int ind, class T>
-  static Type_t<T> get(const MyList<Value_t<int, ind>, T>&) noexcept;
-  using type = typename decltype(get<index>(std::declval<D>()))::type;
+  using type = typename PackOf<TList>::template at<index>;
 };
 } // namespace detail
 
@@ -1712,12 +1755,12 @@ struct SliceCheckImpl : Bool_t<false> {};
 template<template<class...> class TList, class... Ts,
          template<class U, U...> class IList, int... inds>
 struct SliceCheckImpl<TList<Ts...>, IList<int, inds...>>
-    : Bool_t<(true && ... && (0 <= inds && inds < int(sizeof...(Ts))))> {};
+    : Bool_t<allOf({true, (0 <= inds && inds < int(sizeof...(Ts)))...})> {};
 
 template<template<class...> class TList, class... Ts,
          template<auto...> class IList, int... inds>
 struct SliceCheckImpl<TList<Ts...>, IList<inds...>>
-    : Bool_t<(true && ... && (0 <= inds && inds < int(sizeof...(Ts))))> {};
+    : Bool_t<allOf({true, (0 <= inds && inds < int(sizeof...(Ts)))...})> {};
 
 template<class TList, class IList>
 struct SliceCheck_t : SliceCheckImpl<TList, IList> {};
@@ -1863,7 +1906,8 @@ struct MergeImpl<true> {
 namespace detail {
 
 template<template<class> class P, class... Ts>
-struct isPredicate_t : And_w<Values::hasValueOfType_t<P<Ts>, bool>...> {};
+struct isPredicate_t
+    : Bool_t<allOf({true, Values::hasValueOfType<P<Ts>, bool>...})> {};
 
 template<template<class> class P, class TList>
 struct isPredicateOnList_t : Bool_t<false> {};
@@ -2532,6 +2576,35 @@ struct Tail_w : Tail_t<typename WList::type, WSize::value> {};
 
 template<class WList, class WSize>
 using Tail_u = typename Tail_w<WList, WSize>::type;
+//--------------------------------------------------------------------------------
+// FoldL and FoldR of long lists
+//--------------------------------------------------------------------------------
+
+namespace detail {
+// clang rejects a fold expression of more than 2048 operands, so long lists
+// are folded by chunks. Declared after Head and Tail, before any use.
+constexpr int foldChunk = 1024;
+
+template<template<class, class> class Op, class T0,
+         template<class...> class TList, class... Ts>
+  requires(sizeof...(Ts) > foldChunk)
+struct FoldLImpl<Op, T0, TList<Ts...>> {
+  using List = TList<Ts...>;
+  using First = fast::FoldL<Op, T0, fast::Head<List, foldChunk>>;
+  using type =
+      fast::FoldL<Op, First, fast::Tail<List, int(sizeof...(Ts)) - foldChunk>>;
+};
+
+template<template<class, class> class Op, class Tn,
+         template<class...> class TList, class... Ts>
+  requires(sizeof...(Ts) > foldChunk)
+struct FoldRImpl<Op, TList<Ts...>, Tn> {
+  using List = TList<Ts...>;
+  using Last = fast::FoldR<Op, fast::Tail<List, foldChunk>, Tn>;
+  using type =
+      fast::FoldR<Op, fast::Head<List, int(sizeof...(Ts)) - foldChunk>, Last>;
+};
+} // namespace detail
 //--------------------------------------------------------------------------------
 // PopFront
 //--------------------------------------------------------------------------------

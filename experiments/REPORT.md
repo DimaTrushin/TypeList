@@ -209,6 +209,14 @@ pack indexing (`Ts...[I]` появился в gcc 15), поэтому эти в�
 
 ## Баги
 
+> **Перенесено в библиотеку** коммитом после `46089d8`: оба патча наложены, а
+> `At` берёт тип через `ext::builtin::PackAt` из `Lists/Builtins.h`. Вместо
+> `EXT_TL_NO_TYPE_PACK_ELEMENT` теперь общий `EXT_NO_BUILTINS`. Регрессионные
+> тесты лежат в `tests/Lists_test.cpp`: `DeclaredOnlyListTemplate`,
+> `FinalListTemplate`, `ConstrainedListTemplate`, `LongList`, `DeepList`.
+> `check_fixes.sh` описывает состояние до переноса и на текущем `Lists/` не
+> пройдёт: патчи уже применены.
+
 Все четыре воспроизводятся в `lists_fixes/fixes_test.cpp`. Проверено
 `check_fixes.sh`:
 

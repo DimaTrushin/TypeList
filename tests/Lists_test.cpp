@@ -528,3 +528,108 @@ TEST(ListsAL, PowerPairCProdJoin) {
   EXPECT_TRUE((std::is_same_v<ext::AL::Join<Vec<AVec<1, 2>, AVec<3>, AVec<>>>,
                               AVec<1, 2, 3>>));
 }
+
+namespace {
+template<int>
+struct X {};
+
+template<class A, class B>
+struct XLess;
+
+template<int a, int b>
+struct XLess<X<a>, X<b>> : std::bool_constant<(a < b)> {};
+
+// List templates that the algorithms MUST NOT instantiate.
+template<class...>
+struct Decl;
+
+template<class...>
+struct Final final {};
+
+template<class... Ts>
+  requires(sizeof...(Ts) != 2)
+struct NoPairs {};
+
+template<template<class...> class L>
+void expectWorksWithoutInstantiation() {
+  namespace TL = ext::TL;
+  using V = L<X<2>, X<0>, X<1>, X<0>>;
+  EXPECT_TRUE((std::is_same_v<TL::At<V, 2>, X<1>>));
+  EXPECT_TRUE((std::is_same_v<TL::Back<V>, X<0>>));
+  EXPECT_TRUE((std::is_same_v<TL::Reverse<V>, L<X<0>, X<1>, X<0>, X<2>>>));
+  EXPECT_TRUE((std::is_same_v<TL::Head<V, 2>, L<X<2>, X<0>>>));
+  EXPECT_TRUE((std::is_same_v<TL::Tail<V, 1>, L<X<0>>>));
+  EXPECT_TRUE((std::is_same_v<TL::PopBack1<V>, L<X<2>, X<0>, X<1>>>));
+  EXPECT_TRUE((std::is_same_v<TL::Sort<XLess, V>, L<X<0>, X<0>, X<1>, X<2>>>));
+  EXPECT_EQ((TL::IndexOfFirst<V, X<0>>), 1);
+  EXPECT_EQ((TL::IndexOfLast<V, X<0>>), 3);
+  EXPECT_TRUE((std::is_same_v<TL::Diff<V, L<X<0>>>, L<X<2>, X<1>, X<0>>>));
+  EXPECT_TRUE((std::is_same_v<TL::EraseFirst1<V, X<0>>, L<X<2>, X<1>, X<0>>>));
+  EXPECT_TRUE((std::is_same_v<TL::ReplaceFirst<V, X<0>, int>,
+                              L<X<2>, int, X<1>, X<0>>>));
+  EXPECT_TRUE((std::is_same_v<TL::ReplaceAt<V, ext::EL::List<int, 0, 3>, int>,
+                              L<int, X<0>, X<1>, int>>));
+}
+
+template<class Seq>
+struct LongListImpl;
+
+template<int... is>
+struct LongListImpl<std::integer_sequence<int, is...>> {
+  using type = ext::TL::List<X<is>...>;
+};
+
+// Longer than clang's limit of 2048 operands of a fold expression.
+using LongList =
+    typename LongListImpl<std::make_integer_sequence<int, 2500>>::type;
+
+// Longer than the default depth of template instantiation: 900 for gcc, 1024
+// for clang.
+using DeepList =
+    typename LongListImpl<std::make_integer_sequence<int, 1200>>::type;
+
+template<class A, class B>
+using SecondOf = B;
+
+template<class A, class B>
+using FirstOf = A;
+} // namespace
+
+TEST(ListsTL, DeclaredOnlyListTemplate) {
+  expectWorksWithoutInstantiation<Decl>();
+}
+
+TEST(ListsTL, FinalListTemplate) {
+  expectWorksWithoutInstantiation<Final>();
+}
+
+// Zip makes pairs of the list template by definition, so it is not checked
+// here.
+TEST(ListsTL, ConstrainedListTemplate) {
+  namespace TL = ext::TL;
+  using V = NoPairs<X<2>, X<0>, X<1>>;
+  EXPECT_EQ((TL::IndexOfFirst<V, X<0>>), 1);
+  EXPECT_TRUE((std::is_same_v<TL::Reverse<V>, NoPairs<X<1>, X<0>, X<2>>>));
+  EXPECT_TRUE((std::is_same_v<TL::Sort<XLess, V>, NoPairs<X<0>, X<1>, X<2>>>));
+  EXPECT_TRUE(
+      (std::is_same_v<TL::ReplaceAll<V, X<0>, int>, NoPairs<X<2>, int, X<1>>>));
+}
+
+TEST(ListsTL, LongList) {
+  namespace TL = ext::TL;
+  EXPECT_TRUE((TL::Contains<LongList, X<2499>>));
+  EXPECT_FALSE((TL::Contains<LongList, int>));
+  EXPECT_EQ((TL::Count<LongList, X<7>>), 1);
+  EXPECT_EQ((TL::CountIf<std::is_class, LongList>), 2500);
+  EXPECT_TRUE((TL::ifAll<std::is_class, LongList>));
+  EXPECT_TRUE((TL::ifExists<std::is_class, LongList>));
+  EXPECT_FALSE((TL::ifNone<std::is_class, LongList>));
+  EXPECT_TRUE((std::is_same_v<TL::Back<LongList>, X<2499>>));
+}
+
+TEST(ListsTL, DeepList) {
+  namespace TL = ext::TL;
+  EXPECT_EQ((TL::Size<TL::Filter<std::is_class, DeepList>>), 1200);
+  EXPECT_TRUE((std::is_same_v<TL::FoldL<SecondOf, int, DeepList>, X<1199>>));
+  EXPECT_TRUE((std::is_same_v<TL::FoldR<FirstOf, DeepList, int>, X<0>>));
+}

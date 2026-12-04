@@ -649,7 +649,9 @@ struct IndicesOfIfImpl {
 
 template<template<class> class P, class TList>
 struct IndicesOfIfImpl<P, TList, true> {
-  using EList = fast::Enum<TList>;
+  // The pairs are made of List: the template of TList MAY be declared only,
+  // final or constrained.
+  using EList = fast::Enum<fast::Convert<TList, List>>;
   template<class X>
   struct PredF : Bool_t<P<fast::Second<X>>::value> {};
   using FList = fast::Filter<PredF, EList>;
@@ -1512,7 +1514,7 @@ struct ReplaceAtImpl {
 
 template<class TList, class IList, class U>
 struct ReplaceAtImpl<TList, IList, U, true, true> {
-  using EList = fast::Enum<TList>;
+  using EList = fast::Enum<fast::Convert<TList, List>>;
   template<class Pair>
   struct Replacer_t {
     using Ind_t = fast::First<Pair>;
@@ -1522,12 +1524,12 @@ struct ReplaceAtImpl<TList, IList, U, true, true> {
   };
   template<class Pair>
   using Replacer = typename Replacer_t<Pair>::type;
-  using type = TL::fast::Map<Replacer, EList>;
+  using type = fast::ConvertLike<TL::fast::Map<Replacer, EList>, TList>;
 };
 
 template<class TList, class IList, class U>
 struct ReplaceAtImpl<TList, IList, U, false, true> {
-  using EList = fast::Enum<TList>;
+  using EList = fast::Enum<fast::Convert<TList, List>>;
   template<class Pair>
   struct Replacer_t {
     using Ind_t = fast::First<Pair>;
@@ -1537,7 +1539,7 @@ struct ReplaceAtImpl<TList, IList, U, false, true> {
   };
   template<class Pair>
   using Replacer = typename Replacer_t<Pair>::type;
-  using type = TL::fast::Map<Replacer, EList>;
+  using type = fast::ConvertLike<TL::fast::Map<Replacer, EList>, TList>;
 };
 } // namespace detail
 //--------------------------------------------------------------------------------
@@ -1816,20 +1818,43 @@ struct SortImplHelper<P, TList, IList<Values::Value_t<int, inds>...>> {
   template<int i>
   static constexpr int rank =
       (0 + ... + (precedes<P, TList, inds, i> ? 1 : 0));
-  using RList = fast::MakeLike<TList, Values::Int_t<rank<inds>>...>;
-  using RTList = fast::ZipSame<RList, TList>;
-  using D = DerivedFrom<RTList>;
-  template<int index>
-  struct GetType_t {
-    template<class... Ts>
-    using MyList = fast::ListTemplate_t<TList>::template type<Ts...>;
-    template<int ind, class T>
-    static Type_t<T> get(const MyList<Values::Int_t<ind>, T>&) noexcept;
-    using type = typename decltype(get<index>(std::declval<D>()))::type;
+
+  // Two equal ranks come from P<T, T> being true for some T.
+  static constexpr bool areRanksDistinct = [] {
+    constexpr int ranks[] = {rank<inds>..., -1};
+    bool seen[sizeof...(inds) + 1] = {};
+    for (int k = 0; k < int(sizeof...(inds)); ++k) {
+      if (seen[ranks[k]]) {
+        return false;
+      }
+      seen[ranks[k]] = true;
+    }
+    return true;
+  }();
+  static_assert(areRanksDistinct, "The predicate of Sort MUST be a strict "
+                                  "order: P<T, T> MUST be false!");
+
+  // The pairs are made of List: the template of TList MAY be declared only,
+  // final or constrained.
+  using RList = List<Values::Int_t<rank<inds>>...>;
+  using RTList = fast::ZipSame<RList, fast::Convert<TList, List>>;
+
+  template<bool areDistinct, class = void>
+  struct Build {
+    using type = TList;
   };
-  template<int index>
-  using GetType = typename GetType_t<index>::type;
-  using type = fast::MakeLike<TList, GetType<inds>...>;
+
+  template<class Void>
+  struct Build<true, Void> {
+    using D = DerivedFrom<RTList>;
+    template<int ind, class T>
+    static Type_t<T> get(const List<Values::Int_t<ind>, T>&) noexcept;
+    template<int index>
+    using GetType = typename decltype(get<index>(std::declval<D>()))::type;
+    using type = fast::MakeLike<TList, GetType<inds>...>;
+  };
+
+  using type = typename Build<areRanksDistinct>::type;
 };
 
 template<template<class, class> class P, template<class...> class L,
