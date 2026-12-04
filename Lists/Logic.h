@@ -3,7 +3,6 @@
 #include "ValuesBasic.h"
 
 #include <cstddef>
-#include <type_traits>
 
 namespace ext {
 namespace Logic {
@@ -24,65 +23,66 @@ using Values::MakeValue_w;
 // False / True
 //--------------------------------------------------------------------------------
 
-namespace detail {
+template<class W>
+struct False_w : Bool_t<false> {};
 
 template<class T>
-struct FalseImpl : Bool_t<false> {};
+struct False_t : Bool_t<false> {};
 
 template<class T>
-struct TrueImpl : Bool_t<true> {};
-} // namespace detail
+constexpr bool False = false;
 
 template<class W>
-struct False_w : detail::FalseImpl<W> {};
-
-template<class T>
-struct False_t : False_w<Type_t<T>> {};
-
-template<class T>
-constexpr bool False = detail::FalseImpl<T>::value;
+constexpr bool False_u = false;
 
 template<class W>
-constexpr bool False_u = False_w<W>::value;
-
-template<class W>
-struct True_w : detail::TrueImpl<W> {};
+struct True_w : Bool_t<true> {};
 
 template<class T>
-struct True_t : True_w<Type_t<T>> {};
+struct True_t : Bool_t<true> {};
 
 template<class T>
-constexpr bool True = detail::TrueImpl<T>::value;
+constexpr bool True = true;
 
 template<class W>
-constexpr bool True_u = True_w<W>::value;
+constexpr bool True_u = true;
 //--------------------------------------------------------------------------------
 // IfElse
 //--------------------------------------------------------------------------------
+// Selected names both branches, but instantiates neither of them.
 
 namespace detail {
 
-template<bool condition, class W1, class W2>
-struct IfElseImpl : W2 {};
+template<bool condition>
+struct Selector {
+  template<class W1, class W2>
+  using type = W1;
+};
 
-template<class W1, class W2>
-struct IfElseImpl<true, W1, W2> : W1 {};
+template<>
+struct Selector<false> {
+  template<class W1, class W2>
+  using type = W2;
+};
+
+template<bool condition, class W1, class W2>
+using Selected = typename Selector<condition>::template type<W1, W2>;
 } // namespace detail
 
 template<bool condition, class W1, class W2>
-struct IfElse_w : detail::IfElseImpl<condition, W1, W2> {};
+struct IfElse_w : detail::Selected<condition, W1, W2> {};
 
 template<bool condition, class W1, class W2>
-constexpr auto IfElse_v = IfElse_w<condition, W1, W2>::value;
+constexpr auto IfElse_v = detail::Selected<condition, W1, W2>::value;
 
 template<bool condition, class W1, class W2>
-using IfElse_u = typename IfElse_w<condition, W1, W2>::type;
+using IfElse_u = typename detail::Selected<condition, W1, W2>::type;
 
 template<bool condition, class T1, class T2>
-struct IfElse_t : IfElse_w<condition, Type_t<T1>, Type_t<T2>> {};
+struct IfElse_t : detail::Selected<condition, Type_t<T1>, Type_t<T2>> {};
 
 template<bool condition, class T1, class T2>
-using IfElse = typename IfElse_t<condition, T1, T2>::type;
+using IfElse = detail::Selected<condition, T1, T2>;
 //--------------------------------------------------------------------------------
 // allOf, anyOf, countOf
 //--------------------------------------------------------------------------------
@@ -178,26 +178,35 @@ constexpr bool callC() {
 //--------------------------------------------------------------------------------
 // And takes computed values and has no depth limit. And_w reads W::value only
 // up to the first false one, so the later wrappers MAY be ill-formed then;
-// for that it nests one instantiation per wrapper.
+// for that it substitutes one alias per wrapper, and gcc counts each one
+// against the depth of template instantiation.
 
 namespace detail {
 
-template<class /*void*/, class W1, class... Ws>
-struct AndImpl : W1 {};
+// Res is the wrapper read last.
+template<bool readNext>
+struct AndStep {
+  template<class Res, class... Ws>
+  using type = Res;
+};
 
-template<class W1, class W2, class... Ws>
-struct AndImpl<std::enable_if_t<bool(W1::value)>, W1, W2, Ws...>
-    : AndImpl<void, W2, Ws...> {};
+template<>
+struct AndStep<true> {
+  template<class Res, class W, class... Ws>
+  using type = typename AndStep<bool(W::value) &&
+                                sizeof...(Ws) != 0>::template type<W, Ws...>;
+};
+
+template<class... Ws>
+using AndOf = typename AndStep<sizeof...(Ws) != 0>::template type<Bool_t<true>,
+                                                                  Ws...>;
 } // namespace detail
 
 template<class... Ws>
-struct And_w : detail::AndImpl<void, Ws...> {};
-
-template<>
-struct And_w<> : Bool_t<true> {};
+struct And_w : detail::AndOf<Ws...> {};
 
 template<class... Ws>
-constexpr bool And_u = And_w<Ws...>::value;
+constexpr bool And_u = bool(detail::AndOf<Ws...>::value);
 
 template<bool... Cs>
 constexpr bool And = detail::allOf({true, Cs...});
@@ -206,13 +215,13 @@ template<bool... Cs>
 struct And_t : Bool_t<And<Cs...>> {};
 
 template<class W1, class W2>
-struct And2_w : And_w<W1, W2> {};
+struct And2_w : detail::AndOf<W1, W2> {};
 
 template<class W1, class W2>
-constexpr bool And2_u = And2_w<W1, W2>::value;
+constexpr bool And2_u = And_u<W1, W2>;
 
 template<bool c1, bool c2>
-struct And2_t : And_t<c1, c2> {};
+struct And2_t : Bool_t<And<c1, c2>> {};
 
 template<bool c1, bool c2>
 constexpr bool And2 = And<c1, c2>;
@@ -221,26 +230,35 @@ constexpr bool And2 = And<c1, c2>;
 //--------------------------------------------------------------------------------
 // Or takes computed values and has no depth limit. Or_w reads W::value only
 // up to the first true one, so the later wrappers MAY be ill-formed then;
-// for that it nests one instantiation per wrapper.
+// for that it substitutes one alias per wrapper, and gcc counts each one
+// against the depth of template instantiation.
 
 namespace detail {
 
-template<class /*void*/, class W1, class... Ws>
-struct OrImpl : W1 {};
+// Res is the wrapper read last.
+template<bool readNext>
+struct OrStep {
+  template<class Res, class... Ws>
+  using type = Res;
+};
 
-template<class W1, class W2, class... Ws>
-struct OrImpl<std::enable_if_t<!bool(W1::value)>, W1, W2, Ws...>
-    : OrImpl<void, W2, Ws...> {};
+template<>
+struct OrStep<true> {
+  template<class Res, class W, class... Ws>
+  using type = typename OrStep<!bool(W::value) &&
+                               sizeof...(Ws) != 0>::template type<W, Ws...>;
+};
+
+template<class... Ws>
+using OrOf = typename OrStep<sizeof...(Ws) != 0>::template type<Bool_t<false>,
+                                                                Ws...>;
 } // namespace detail
 
 template<class... Ws>
-struct Or_w : detail::OrImpl<void, Ws...> {};
-
-template<>
-struct Or_w<> : Bool_t<false> {};
+struct Or_w : detail::OrOf<Ws...> {};
 
 template<class... Ws>
-constexpr bool Or_u = Or_w<Ws...>::value;
+constexpr bool Or_u = bool(detail::OrOf<Ws...>::value);
 
 template<bool... Cs>
 constexpr bool Or = detail::anyOf({false, Cs...});
@@ -249,13 +267,13 @@ template<bool... Cs>
 struct Or_t : Bool_t<Or<Cs...>> {};
 
 template<class W1, class W2>
-struct Or2_w : Or_w<W1, W2> {};
+struct Or2_w : detail::OrOf<W1, W2> {};
 
 template<class W1, class W2>
-constexpr bool Or2_u = Or2_w<W1, W2>::value;
+constexpr bool Or2_u = Or_u<W1, W2>;
 
 template<bool c1, bool c2>
-struct Or2_t : Or_t<c1, c2> {};
+struct Or2_t : Bool_t<Or<c1, c2>> {};
 
 template<bool c1, bool c2>
 constexpr bool Or2 = Or<c1, c2>;
@@ -263,17 +281,11 @@ constexpr bool Or2 = Or<c1, c2>;
 // Not
 //--------------------------------------------------------------------------------
 
-namespace detail {
+template<class W>
+struct Not_w : Bool_t<!bool(W::value)> {};
 
 template<class W>
-struct NotImpl : Bool_t<!bool(W::value)> {};
-} // namespace detail
-
-template<class W>
-struct Not_w : detail::NotImpl<W> {};
-
-template<class W>
-constexpr bool Not_u = Not_w<W>::value;
+constexpr bool Not_u = !bool(W::value);
 
 template<bool C>
 constexpr bool Not = !C;
@@ -286,17 +298,13 @@ struct Not_t : Bool_t<Not<C>> {};
 // Imply_w reads W2::value only if W1::value is true, so W2 MAY be ill-formed
 // otherwise.
 
-namespace detail {
-template<class W1, class W2>
-struct ImplyImpl : Or_w<Not_w<W1>, W2> {};
-} // namespace detail
-
 // A => B
 template<class W1, class W2>
-struct Imply_w : detail::ImplyImpl<W1, W2> {};
+struct Imply_w : detail::Selected<bool(W1::value), W2, Bool_t<true>> {};
 
 template<class W1, class W2>
-constexpr bool Imply_u = Imply_w<W1, W2>::value;
+constexpr bool Imply_u =
+    bool(detail::Selected<bool(W1::value), W2, Bool_t<true>>::value);
 
 // A => B
 template<bool A, bool B>
@@ -308,17 +316,12 @@ struct Imply_t : Bool_t<Imply<A, B>> {};
 // Equiv
 //--------------------------------------------------------------------------------
 
-namespace detail {
-template<class W1, class W2>
-struct EquivImpl : Bool_t<(bool(W1::value) == bool(W2::value))> {};
-} // namespace detail
-
 // A <=> B
 template<class W1, class W2>
-struct Equiv_w : detail::EquivImpl<W1, W2> {};
+struct Equiv_w : Bool_t<(bool(W1::value) == bool(W2::value))> {};
 
 template<class W1, class W2>
-constexpr bool Equiv_u = Equiv_w<W1, W2>::value;
+constexpr bool Equiv_u = bool(W1::value) == bool(W2::value);
 
 // A <=> B
 template<bool A, bool B>
@@ -334,13 +337,15 @@ template<class T1, class T2>
 constexpr bool areSame2 = EXT_IS_SAME(T1, T2);
 
 template<class T1, class T2>
-struct areSame2_t : Bool_t<areSame2<T1, T2>> {};
+struct areSame2_t : Bool_t<EXT_IS_SAME(T1, T2)> {};
 
 template<class W1, class W2>
-struct areSame2_w : areSame2_t<typename W1::type, typename W2::type> {};
+struct areSame2_w
+    : Bool_t<EXT_IS_SAME(typename W1::type, typename W2::type)> {};
 
 template<class W1, class W2>
-constexpr bool areSame2_u = areSame2_w<W1, W2>::value;
+constexpr bool areSame2_u =
+    EXT_IS_SAME(typename W1::type, typename W2::type);
 //--------------------------------------------------------------------------------
 // areSame
 //--------------------------------------------------------------------------------
@@ -348,103 +353,85 @@ constexpr bool areSame2_u = areSame2_w<W1, W2>::value;
 namespace detail {
 
 template<class... Ts>
-struct areSameImpl : Bool_t<true> {};
+constexpr bool allSame = true;
 
 template<class T1, class... Ts>
-struct areSameImpl<T1, Ts...> : Bool_t<And<EXT_IS_SAME(T1, Ts)...>> {};
+constexpr bool allSame<T1, Ts...> = And<EXT_IS_SAME(T1, Ts)...>;
 } // namespace detail
 
 template<class... Ts>
-struct areSame_t : detail::areSameImpl<Ts...> {};
+struct areSame_t : Bool_t<detail::allSame<Ts...>> {};
 
 template<class... Ts>
-constexpr bool areSame = areSame_t<Ts...>::value;
+constexpr bool areSame = detail::allSame<Ts...>;
 
 template<class... Ws>
-struct areSame_w : areSame_t<typename Ws::type...> {};
+struct areSame_w : Bool_t<detail::allSame<typename Ws::type...>> {};
 
 template<class... Ws>
-constexpr bool areSame_u = areSame_w<Ws...>::value;
+constexpr bool areSame_u = detail::allSame<typename Ws::type...>;
 //--------------------------------------------------------------------------------
 // isLess, isNotLess, isGreater, isNotGreater, areEqualValues
 //--------------------------------------------------------------------------------
 
-namespace detail {
+template<class W1, class W2>
+struct isLess_w : Bool_t<(W1::value < W2::value)> {};
 
 template<class W1, class W2>
-struct isLessImpl : Bool_t<(W1::value < W2::value)> {};
-
-template<class W1, class W2>
-struct isNotLessImpl : Bool_t<(W1::value >= W2::value)> {};
-
-template<class W1, class W2>
-struct isGreaterImpl : Bool_t<(W1::value > W2::value)> {};
-
-template<class W1, class W2>
-struct isNotGreaterImpl : Bool_t<(W1::value <= W2::value)> {};
-
-template<class W1, class W2>
-struct areEqualValuesImpl : Bool_t<(W1::value == W2::value)> {};
-} // namespace detail
-
-template<class W1, class W2>
-struct isLess_w : detail::isLessImpl<W1, W2> {};
-
-template<class W1, class W2>
-constexpr bool isLess_u = isLess_w<W1, W2>::value;
+constexpr bool isLess_u = (W1::value < W2::value);
 
 template<auto A, auto B>
-struct isLess_t : isLess_w<MakeValue<A>, MakeValue<B>> {};
+struct isLess_t : Bool_t<(A < B)> {};
 
 template<auto A, auto B>
-constexpr bool isLess = isLess_t<A, B>::value;
+constexpr bool isLess = (A < B);
 
 template<class W1, class W2>
-struct isNotLess_w : detail::isNotLessImpl<W1, W2> {};
+struct isNotLess_w : Bool_t<(W1::value >= W2::value)> {};
 
 template<class W1, class W2>
-constexpr bool isNotLess_u = isNotLess_w<W1, W2>::value;
+constexpr bool isNotLess_u = (W1::value >= W2::value);
 
 template<auto A, auto B>
-struct isNotLess_t : isNotLess_w<MakeValue<A>, MakeValue<B>> {};
+struct isNotLess_t : Bool_t<(A >= B)> {};
 
 template<auto A, auto B>
-constexpr bool isNotLess = isNotLess_t<A, B>::value;
+constexpr bool isNotLess = (A >= B);
 
 template<class W1, class W2>
-struct isGreater_w : detail::isGreaterImpl<W1, W2> {};
+struct isGreater_w : Bool_t<(W1::value > W2::value)> {};
 
 template<class W1, class W2>
-constexpr bool isGreater_u = isGreater_w<W1, W2>::value;
+constexpr bool isGreater_u = (W1::value > W2::value);
 
 template<auto A, auto B>
-struct isGreater_t : isGreater_w<MakeValue<A>, MakeValue<B>> {};
+struct isGreater_t : Bool_t<(A > B)> {};
 
 template<auto A, auto B>
-constexpr bool isGreater = isGreater_t<A, B>::value;
+constexpr bool isGreater = (A > B);
 
 template<class W1, class W2>
-struct isNotGreater_w : detail::isNotGreaterImpl<W1, W2> {};
+struct isNotGreater_w : Bool_t<(W1::value <= W2::value)> {};
 
 template<class W1, class W2>
-constexpr bool isNotGreater_u = isNotGreater_w<W1, W2>::value;
+constexpr bool isNotGreater_u = (W1::value <= W2::value);
 
 template<auto A, auto B>
-struct isNotGreater_t : isNotGreater_w<MakeValue<A>, MakeValue<B>> {};
+struct isNotGreater_t : Bool_t<(A <= B)> {};
 
 template<auto A, auto B>
-constexpr bool isNotGreater = isNotGreater_t<A, B>::value;
+constexpr bool isNotGreater = (A <= B);
 
 template<class W1, class W2>
-struct areEqualValues_w : detail::areEqualValuesImpl<W1, W2> {};
+struct areEqualValues_w : Bool_t<(W1::value == W2::value)> {};
 
 template<class W1, class W2>
-constexpr bool areEqualValues_u = areEqualValues_w<W1, W2>::value;
+constexpr bool areEqualValues_u = (W1::value == W2::value);
 
 template<auto A, auto B>
-struct areEqualValues_t : areEqualValues_w<MakeValue<A>, MakeValue<B>> {};
+struct areEqualValues_t : Bool_t<(A == B)> {};
 
 template<auto A, auto B>
-constexpr bool areEqualValues = areEqualValues_t<A, B>::value;
+constexpr bool areEqualValues = (A == B);
 } // namespace Logic
 } // namespace ext
