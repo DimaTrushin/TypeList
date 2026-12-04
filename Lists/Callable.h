@@ -71,8 +71,49 @@ POLY_CALLABLE(noexcept, T&, NoThrow);
 POLY_CALLABLE(const, const T&, Throw);
 POLY_CALLABLE(const noexcept, const T&, NoThrow);
 #undef POLY_CALLABLE
+
+namespace detail {
+// A stateless object calling f, so that f is bound at compile time.
+template<auto f>
+struct FnConstant {
+  template<class... Args>
+  constexpr decltype(auto) operator()(Args&&... args) const
+      noexcept(std::is_nothrow_invocable_v<decltype(f), Args...>) {
+    return std::invoke(f, std::forward<Args>(args)...);
+  }
+};
+
+template<class Sig>
+struct FnPointer {
+  static_assert(Logic::False<Sig>, "The signature of fnAs MUST be a function "
+                                   "type or a pointer to member type!");
+  using type = void*;
+};
+
+template<class Sig>
+  requires std::is_function_v<Sig>
+struct FnPointer<Sig> {
+  using type = Sig*;
+};
+
+template<class Sig>
+  requires std::is_member_pointer_v<Sig>
+struct FnPointer<Sig> {
+  using type = Sig;
+};
+} // namespace detail
 } // namespace impl
 
 using impl::Callable;
+
+// fn<twice> or fn<&Obj::method>. Not const, so that it binds to the
+// signatures without const too.
+template<auto f>
+inline impl::detail::FnConstant<f> fn{};
+
+// fnAs<int(int), over> or fnAs<int (Obj::*)(double) const, &Obj::over>
+// chooses an overload.
+template<class Sig, typename impl::detail::FnPointer<Sig>::type f>
+inline constexpr auto& fnAs = fn<f>;
 } // namespace poly
 } // namespace ext

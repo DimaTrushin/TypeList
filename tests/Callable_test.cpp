@@ -50,6 +50,31 @@ int twice(int x) {
   return 2 * x;
 }
 
+int triple(int x) {
+  return 3 * x;
+}
+
+int over(int x) {
+  return x;
+}
+
+double over(double x) {
+  return 10 * x;
+}
+
+struct Shift {
+  int by(int x) const {
+    return x + v;
+  }
+  int by(double) const {
+    return -1;
+  }
+  int add(int x) {
+    return v += x;
+  }
+  int v = 100;
+};
+
 struct IName {
   template<class B>
   struct Interface : B {
@@ -223,9 +248,6 @@ TEST(Callable, ArgumentsAreNotCopied) {
 }
 
 TEST(Callable, FunctionPointer) {
-  static_assert(
-      !std::is_constructible_v<AnyRef<Callable<int(int)>>, int (&)(int)>);
-
   int (*fp)(int) = &twice;
   AnyRef<Callable<int(int) const>> f = fp;
   EXPECT_EQ(f(4), 8);
@@ -261,6 +283,60 @@ TEST(AnyFunction, Aliases) {
   EXPECT_EQ(f(1), 11);
   EXPECT_EQ(r(2), 12);
   EXPECT_EQ((*p)(3), 13);
+}
+
+TEST(BoundFunction, ObjectFromFunctionName) {
+  static_assert(std::is_constructible_v<Function<int(int)>, int (&)(int)>);
+
+  Function<int(int)> f = twice;
+  EXPECT_EQ(f(3), 6);
+  f = triple;
+  EXPECT_EQ(f(3), 9);
+  f = &twice;
+  EXPECT_EQ(f(3), 6);
+}
+
+TEST(BoundFunction, Fn) {
+  using ext::poly::fn;
+  static_assert(std::is_same_v<decltype(fn<twice>), decltype(fn<&twice>)>);
+  static_assert(std::is_empty_v<std::remove_reference_t<decltype(fn<twice>)>>);
+
+  FunctionRef<int(int)> r = fn<twice>;
+  FunctionRef<int(int) const noexcept> cr = fn<[](int x) noexcept {
+    return x + 1;
+  }>;
+  static_assert(noexcept(cr(4)));
+  EXPECT_EQ(r(4), 8);
+  EXPECT_EQ(cr(4), 5);
+  r = fn<triple>;
+  EXPECT_EQ(r(4), 12);
+
+  Function<int(int)> f = fn<twice>;
+  EXPECT_EQ(f(5), 10);
+
+  Shift s;
+  FunctionRef<int(Shift&, int)> add = fn<&Shift::add>;
+  EXPECT_EQ(add(s, 1), 101);
+  EXPECT_EQ(s.v, 101);
+}
+
+TEST(BoundFunction, FnAsChoosesOverload) {
+  using ext::poly::fn;
+  using ext::poly::fnAs;
+  EXPECT_EQ((&fnAs<int(int), over>), &fn<static_cast<int (*)(int)>(over)>);
+
+  FunctionRef<int(int)> i = fnAs<int(int), over>;
+  FunctionRef<double(double)> d = fnAs<double(double), over>;
+  EXPECT_EQ(i(2), 2);
+  EXPECT_EQ(d(2), 20.0);
+
+  Shift s;
+  FunctionRef<int(const Shift&, int)> byInt =
+      fnAs<int (Shift::*)(int) const, &Shift::by>;
+  FunctionRef<int(const Shift&, double)> byDouble =
+      fnAs<int (Shift::*)(double) const, &Shift::by>;
+  EXPECT_EQ(byInt(s, 1), 101);
+  EXPECT_EQ(byDouble(s, 1.0), -1);
 }
 
 TEST(CallableObject, CallsOwnedObject) {

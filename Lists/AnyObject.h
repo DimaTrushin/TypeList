@@ -437,6 +437,12 @@ template<class T>
 concept StorableValue = !isAnyObjectImpl<std::remove_cvref_t<T>>::value &&
                         !isInPlaceTypeImpl<std::remove_cvref_t<T>>::value;
 
+// A function is stored as a pointer to it, like in std::function.
+template<class T>
+using StoredValue =
+    Logic::IfElse<std::is_function_v<std::remove_reference_t<T>>,
+                  std::remove_reference_t<T>*, std::remove_cvref_t<T>>;
+
 // Separate concepts, so that a failed conversion names the failed part.
 template<class To, class From>
 concept SameOrBaseProtocol =
@@ -481,10 +487,10 @@ public:
 
   template<class T>
     requires impl::detail::StorableValue<T> &&
-             std::is_constructible_v<std::remove_cvref_t<T>, T>
+             std::is_constructible_v<impl::detail::StoredValue<T>, T>
   AnyObject(T&& value)
-      : vtable_(tableOf<std::remove_cvref_t<T>>()),
-        object_(std::in_place_type<std::remove_cvref_t<T>>,
+      : vtable_(tableOf<impl::detail::StoredValue<T>>()),
+        object_(std::in_place_type<impl::detail::StoredValue<T>>,
                 std::forward<T>(value)) {
   }
 

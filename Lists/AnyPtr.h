@@ -1100,6 +1100,15 @@ public:
             (!impl::detail::isPolyHandle<std::remove_cvref_t<T>>)
   AnyRef(T&&) = delete;
 
+  // A function is not an object: AnyRef has nowhere to keep its address.
+  template<class F>
+    requires std::is_function_v<F>
+  AnyRef(F&) noexcept {
+    static_assert(Logic::False<F>, "A function MUST be bound to AnyRef "
+                                   "through fn<f> or fnAs<Sig, f> of "
+                                   "Callable.h!");
+  }
+
   template<class Other>
     requires ProtocolConvertibleFrom<Data, Other>
   AnyRef(const AnyRef<Other>& src) noexcept
