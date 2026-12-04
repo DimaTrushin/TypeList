@@ -37,6 +37,21 @@
 #define EXT_IS_CONVERTIBLE(...) (std::is_convertible_v<__VA_ARGS__>)
 #endif
 
+//--------------------------------------------------------------------------------
+// EXT_HAS_PACK_INDEXING EXT_PACK_INDEXING_BEGIN EXT_PACK_INDEXING_END
+//--------------------------------------------------------------------------------
+// clang allows args...[i] before C++26 with a warning, which is emitted where
+// the indexing is written. The code between BEGIN and END MUST have a fallback
+// for EXT_HAS_PACK_INDEXING undefined.
+
+#if defined(__cpp_pack_indexing) && !defined(EXT_NO_BUILTINS)
+#define EXT_HAS_PACK_INDEXING
+#define EXT_PACK_INDEXING_BEGIN \
+  _Pragma("GCC diagnostic push") \
+  _Pragma("GCC diagnostic ignored \"-Wc++26-extensions\"")
+#define EXT_PACK_INDEXING_END _Pragma("GCC diagnostic pop")
+#endif
+
 namespace ext {
 namespace builtin {
 //--------------------------------------------------------------------------------

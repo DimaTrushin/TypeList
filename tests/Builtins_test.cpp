@@ -28,7 +28,8 @@ struct FromPair : Pair<int, char> {};
 #if defined(EXT_NO_BUILTINS) &&                                     \
     (EXT_HAS_BUILTIN(__is_same) || EXT_HAS_BUILTIN(__is_base_of) || \
      EXT_HAS_BUILTIN(__is_convertible) ||                           \
-     EXT_HAS_BUILTIN(__type_pack_element))
+     EXT_HAS_BUILTIN(__type_pack_element) ||                        \
+     defined(EXT_HAS_PACK_INDEXING))
 #error "EXT_NO_BUILTINS MUST turn every builtin off"
 #endif
 

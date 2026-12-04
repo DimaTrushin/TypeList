@@ -1,4 +1,5 @@
 #pragma once
+#include "Builtins.h"
 #include "Lists.h"
 #include "Signature.h"
 #include "Tuple.h"
@@ -14,16 +15,19 @@ struct ApplyInds;
 
 template<template<class U, U...> class L, int... Es>
 struct ApplyInds<L<int, Es...>> {
-#if defined(__cpp_pack_indexing)
+#ifdef EXT_HAS_PACK_INDEXING
+  EXT_PACK_INDEXING_BEGIN
   template<class F, class... Args>
   constexpr static decltype(auto) from_pack(F&& f, Args&&... args) {
-    return std::forward<F>(f)(std::forward<Args...[Es]>(args...[Es])...);
+    return std::forward<F>(f)(
+        std::forward<builtin::PackAt<Es, Args...>>(args...[Es])...);
   }
 
   template<auto f, class... Args>
   constexpr static decltype(auto) from_pack(Args&&... args) {
-    return f(std::forward<Args...[Es]>(args...[Es])...);
+    return f(std::forward<builtin::PackAt<Es, Args...>>(args...[Es])...);
   }
+  EXT_PACK_INDEXING_END
 #else
   template<class F, class... Args>
   constexpr static decltype(auto) from_pack(F&& f, Args&&... args) {
