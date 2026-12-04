@@ -2,6 +2,8 @@
 #include "Lists/Tuple.h"
 
 #include <gtest/gtest.h>
+#include <type_traits>
+#include <utility>
 
 using ext::Fun::auto_call;
 using ext::Fun::auto_call_first_unused;
@@ -43,6 +45,18 @@ struct AddIC {
     return x + c;
   }
 };
+
+int& ref_ic(int& x, char) {
+  return x;
+}
+
+int& ref_first(int& a, int&) {
+  return a;
+}
+
+const int& cref_i(const int& x) {
+  return x;
+}
 
 } // namespace
 
@@ -120,4 +134,27 @@ TEST(ArgDispatcher, DispatcherMutatesStoredValue) {
   EXPECT_EQ(Get<0>(d.data), 2);
   d.call<bump>();
   EXPECT_EQ(Get<int>(d.data), 3);
+}
+
+TEST(ArgDispatcher, ReturnsReferencesUnchanged) {
+  static_assert(std::is_same_v<decltype(auto_call(sum_ic, 'a', 2)), int>);
+
+  int x = 1;
+  int y = 2;
+  char c = 'c';
+  static_assert(std::is_same_v<decltype(auto_call(ref_ic, c, x)), int&>);
+  EXPECT_EQ(&auto_call(ref_ic, c, x), &x);
+  EXPECT_EQ(&auto_call<ref_ic>(c, x), &x);
+  EXPECT_EQ(&auto_call(cref_i, x), &x);
+  EXPECT_EQ(&auto_call_first_unused(ref_first, y, x), &y);
+  EXPECT_EQ(&auto_call_first_unused<ref_first>(y, x), &y);
+  EXPECT_EQ(&auto_call_since<1>(ref_ic, x, c), &x);
+  EXPECT_EQ((&auto_call_since<1, ref_ic>(x, c)), &x);
+
+  Dispatcher d(1, 'a');
+  EXPECT_EQ(&d.call(ref_ic), &Get<int>(d.data));
+  EXPECT_EQ(&d.call<ref_ic>(), &Get<int>(d.data));
+  const auto& cd = std::as_const(d);
+  EXPECT_EQ(&cd.call(cref_i), &Get<int>(d.data));
+  EXPECT_EQ(&cd.call<cref_i>(), &Get<int>(d.data));
 }

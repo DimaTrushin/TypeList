@@ -16,35 +16,35 @@ template<template<class U, U...> class L, int... Es>
 struct ApplyInds<L<int, Es...>> {
 #if defined(__cpp_pack_indexing)
   template<class F, class... Args>
-  constexpr static auto from_pack(F&& f, Args&&... args) {
+  constexpr static decltype(auto) from_pack(F&& f, Args&&... args) {
     return std::forward<F>(f)(std::forward<Args...[Es]>(args...[Es])...);
   }
 
   template<auto f, class... Args>
-  constexpr static auto from_pack(Args&&... args) {
+  constexpr static decltype(auto) from_pack(Args&&... args) {
     return f(std::forward<Args...[Es]>(args...[Es])...);
   }
 #else
   template<class F, class... Args>
-  constexpr static auto from_pack(F&& f, Args&&... args) {
+  constexpr static decltype(auto) from_pack(F&& f, Args&&... args) {
     return from_tuple(std::forward<F>(f),
                       Values::ForwardAsTuple(std::forward<Args>(args)...));
   }
 
   template<auto f, class... Args>
-  constexpr static auto from_pack(Args&&... args) {
+  constexpr static decltype(auto) from_pack(Args&&... args) {
     return ApplyInds::template from_tuple<f>(
         Values::ForwardAsTuple(std::forward<Args>(args)...));
   }
 #endif
 
   template<class F, class Tuple>
-  constexpr static auto from_tuple(F&& f, Tuple&& data) {
+  constexpr static decltype(auto) from_tuple(F&& f, Tuple&& data) {
     return std::forward<F>(f)(Values::Get<Es>(std::forward<Tuple>(data))...);
   }
 
   template<auto f, class Tuple>
-  constexpr static auto from_tuple(Tuple&& data) {
+  constexpr static decltype(auto) from_tuple(Tuple&& data) {
     return f(Values::Get<Es>(std::forward<Tuple>(data))...);
   }
 };
@@ -85,7 +85,7 @@ constexpr int add(int x) noexcept {
 //--------------------------------------------------------------------------------
 
 template<class F, class... Args>
-constexpr auto auto_call(F&& f, Args&&... args) {
+constexpr decltype(auto) auto_call(F&& f, Args&&... args) {
   using FnArgs = ArgsOf<F>;
   using CleanFnArgs = detail::RemoveRefCV<FnArgs>;
   using Vals = TL::List<Args...>;
@@ -113,7 +113,7 @@ constexpr auto auto_call(F&& f, Args&&... args) {
 //--------------------------------------------------------------------------------
 
 template<auto f, class... Args>
-constexpr auto auto_call(Args&&... args) {
+constexpr decltype(auto) auto_call(Args&&... args) {
   using FnArgs = ArgsOf<decltype(f)>;
   using CleanFnArgs = detail::RemoveRefCV<FnArgs>;
   using Vals = TL::List<Args...>;
@@ -165,7 +165,7 @@ using IndexGood = Logic::isLess_t<TL::fast::First<Pair>::value,
 } // namespace detail
 
 template<class F, class... Args>
-constexpr auto auto_call_first_unused(F&& f, Args&&... args) {
+constexpr decltype(auto) auto_call_first_unused(F&& f, Args&&... args) {
   using FnArgs = ArgsOf<F>;
   using CleanFnArgs = detail::RemoveRefCV<FnArgs>;
   using Vals = TL::List<Args...>;
@@ -196,7 +196,7 @@ constexpr auto auto_call_first_unused(F&& f, Args&&... args) {
 //--------------------------------------------------------------------------------
 
 template<auto f, class... Args>
-constexpr auto auto_call_first_unused(Args&&... args) {
+constexpr decltype(auto) auto_call_first_unused(Args&&... args) {
   using FnArgs = ArgsOf<decltype(f)>;
   using CleanFnArgs = detail::RemoveRefCV<FnArgs>;
   using Vals = TL::List<Args...>;
@@ -227,7 +227,7 @@ constexpr auto auto_call_first_unused(Args&&... args) {
 //--------------------------------------------------------------------------------
 
 template<int ind, class F, class... Args>
-constexpr auto auto_call_since(F&& f, Args&&... args) {
+constexpr decltype(auto) auto_call_since(F&& f, Args&&... args) {
   using FnArgs = ArgsOf<F>;
   static_assert(ind >= 0, "The index of auto_call_since MUST be non-negative!");
   using HeadFnArgs = TL::fast::Head<FnArgs, ind>;
@@ -274,7 +274,7 @@ constexpr auto auto_call_since(F&& f, Args&&... args) {
 //--------------------------------------------------------------------------------
 
 template<int ind, auto f, class... Args>
-constexpr auto auto_call_since(Args&&... args) {
+constexpr decltype(auto) auto_call_since(Args&&... args) {
   using FnArgs = ArgsOf<decltype(f)>;
   static_assert(ind >= 0, "The index of auto_call_since MUST be non-negative!");
   using HeadFnArgs = TL::fast::Head<FnArgs, ind>;
@@ -334,25 +334,25 @@ struct Dispatcher {
   }
 
   template<class F>
-  constexpr auto call(F&& f) {
+  constexpr decltype(auto) call(F&& f) {
     using Inds = typename CallCheck<F, StoredRefs>::EIndList;
     return detail::ApplyInds<Inds>::from_tuple(std::forward<F>(f), data);
   }
 
   template<class F>
-  constexpr auto call(F&& f) const {
+  constexpr decltype(auto) call(F&& f) const {
     using Inds = typename CallCheck<F, StoredConstRefs>::EIndList;
     return detail::ApplyInds<Inds>::from_tuple(std::forward<F>(f), data);
   }
 
   template<auto f>
-  constexpr auto call() {
+  constexpr decltype(auto) call() {
     using Inds = typename CallCheck<decltype(f), StoredRefs>::EIndList;
     return detail::ApplyInds<Inds>::template from_tuple<f>(data);
   }
 
   template<auto f>
-  constexpr auto call() const {
+  constexpr decltype(auto) call() const {
     using Inds = typename CallCheck<decltype(f), StoredConstRefs>::EIndList;
     return detail::ApplyInds<Inds>::template from_tuple<f>(data);
   }
