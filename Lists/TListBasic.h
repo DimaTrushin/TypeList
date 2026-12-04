@@ -72,39 +72,6 @@ using Logic::isNotGreater_w;
 using Logic::isNotLess_u;
 using Logic::isNotLess_w;
 
-namespace detail {
-// Over an array, not a fold expression: clang rejects a fold of more than
-// 2048 operands and builds || and && folds in quadratic time. The callers
-// pass {false, cs...} or {true, cs...}, so that the array is never empty.
-template<std::size_t n>
-constexpr bool allOf(const bool (&cs)[n]) noexcept {
-  for (bool c : cs) {
-    if (!c) {
-      return false;
-    }
-  }
-  return true;
-}
-
-template<std::size_t n>
-constexpr bool anyOf(const bool (&cs)[n]) noexcept {
-  for (bool c : cs) {
-    if (c) {
-      return true;
-    }
-  }
-  return false;
-}
-
-template<std::size_t n>
-constexpr int countOf(const bool (&cs)[n]) noexcept {
-  int count = 0;
-  for (bool c : cs) {
-    count += c;
-  }
-  return count;
-}
-} // namespace detail
 //--------------------------------------------------------------------------------
 // isList
 //--------------------------------------------------------------------------------
@@ -1106,7 +1073,8 @@ struct CountImpl {
 template<template<class...> class TList, class... Ts, class T>
 struct CountImpl<TList<Ts...>, T> {
   using value_type = int;
-  static constexpr value_type value = countOf({false, areSame2<T, Ts>...});
+  static constexpr value_type value =
+      Logic::detail::countOf({false, areSame2<T, Ts>...});
 };
 } // namespace detail
 
@@ -1149,7 +1117,8 @@ struct CountIfImpl {
 template<template<class> class P, template<class...> class TList, class... Ts>
 struct CountIfImpl<P, TList<Ts...>> {
   using value_type = int;
-  static constexpr value_type value = countOf({false, bool(P<Ts>::value)...});
+  static constexpr value_type value =
+      Logic::detail::countOf({false, bool(P<Ts>::value)...});
 };
 } // namespace detail
 
@@ -1192,7 +1161,7 @@ struct ContainsImpl {
 
 template<template<class...> class TList, class... Ts, class T>
 struct ContainsImpl<TList<Ts...>, T>
-    : Bool_t<anyOf({false, areSame2<T, Ts>...})> {};
+    : Bool_t<Logic::Or<areSame2<T, Ts>...>> {};
 } // namespace detail
 
 namespace fast {
@@ -1234,7 +1203,7 @@ struct hasNoDuplicatesImpl {
 
 template<template<class...> class TList, class... Ts>
 struct hasNoDuplicatesImpl<TList<Ts...>>
-    : Bool_t<allOf({true, (fast::Count<TList<Ts...>, Ts> <= 1)...})> {};
+    : Bool_t<Logic::And<(fast::Count<TList<Ts...>, Ts> <= 1)...>> {};
 } // namespace detail
 
 namespace fast {
@@ -1509,7 +1478,7 @@ struct ifAllImpl {
 
 template<template<class> class P, template<class...> class TList, class... Ts>
 struct ifAllImpl<P, TList<Ts...>>
-    : Bool_t<allOf({true, bool(P<Ts>::value)...})> {};
+    : Bool_t<Logic::And<bool(P<Ts>::value)...>> {};
 } // namespace detail
 
 namespace fast {
@@ -1550,7 +1519,7 @@ struct ifExistsImpl {
 
 template<template<class> class P, template<class...> class TList, class... Ts>
 struct ifExistsImpl<P, TList<Ts...>>
-    : Bool_t<anyOf({false, bool(P<Ts>::value)...})> {};
+    : Bool_t<Logic::Or<bool(P<Ts>::value)...>> {};
 } // namespace detail
 
 namespace fast {
@@ -1591,7 +1560,7 @@ struct ifNoneImpl {
 
 template<template<class> class P, template<class...> class TList, class... Ts>
 struct ifNoneImpl<P, TList<Ts...>>
-    : Bool_t<!anyOf({false, bool(P<Ts>::value)...})> {};
+    : Bool_t<!Logic::Or<bool(P<Ts>::value)...>> {};
 } // namespace detail
 
 namespace fast {
@@ -1755,12 +1724,12 @@ struct SliceCheckImpl : Bool_t<false> {};
 template<template<class...> class TList, class... Ts,
          template<class U, U...> class IList, int... inds>
 struct SliceCheckImpl<TList<Ts...>, IList<int, inds...>>
-    : Bool_t<allOf({true, (0 <= inds && inds < int(sizeof...(Ts)))...})> {};
+    : Bool_t<Logic::And<(0 <= inds && inds < int(sizeof...(Ts)))...>> {};
 
 template<template<class...> class TList, class... Ts,
          template<auto...> class IList, int... inds>
 struct SliceCheckImpl<TList<Ts...>, IList<inds...>>
-    : Bool_t<allOf({true, (0 <= inds && inds < int(sizeof...(Ts)))...})> {};
+    : Bool_t<Logic::And<(0 <= inds && inds < int(sizeof...(Ts)))...>> {};
 
 template<class TList, class IList>
 struct SliceCheck_t : SliceCheckImpl<TList, IList> {};
@@ -1907,7 +1876,7 @@ namespace detail {
 
 template<template<class> class P, class... Ts>
 struct isPredicate_t
-    : Bool_t<allOf({true, Values::hasValueOfType<P<Ts>, bool>...})> {};
+    : Bool_t<Logic::And<Values::hasValueOfType<P<Ts>, bool>...>> {};
 
 template<template<class> class P, class TList>
 struct isPredicateOnList_t : Bool_t<false> {};

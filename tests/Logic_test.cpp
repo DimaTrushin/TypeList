@@ -1,7 +1,9 @@
 #include "Lists/Logic.h"
 
+#include <cstddef>
 #include <gtest/gtest.h>
 #include <type_traits>
+#include <utility>
 
 using namespace ext::Values;
 using namespace ext::Logic;
@@ -16,6 +18,30 @@ struct Bomb {
 };
 
 struct NoValue {};
+
+// Longer than clang's limit of 2048 operands of a fold expression and than
+// the default depth of template instantiation.
+constexpr std::size_t longPack = 3000;
+
+template<std::size_t... is>
+constexpr bool allTrueAnd(std::index_sequence<is...>) {
+  return And<(is < sizeof...(is))...> && And_t<(is < sizeof...(is))...>::value;
+}
+
+template<std::size_t... is>
+constexpr bool lastFalseAnd(std::index_sequence<is...>) {
+  return And<(is + 1 < sizeof...(is))...>;
+}
+
+template<std::size_t... is>
+constexpr bool allFalseOr(std::index_sequence<is...>) {
+  return Or<(is >= sizeof...(is))...> || Or_t<(is >= sizeof...(is))...>::value;
+}
+
+template<std::size_t... is>
+constexpr bool lastTrueOr(std::index_sequence<is...>) {
+  return Or<(is + 1 == sizeof...(is))...>;
+}
 
 } // namespace
 
@@ -65,6 +91,12 @@ TEST(And, TruthTableAndEmpty) {
   EXPECT_FALSE((And_u<Bool_t<true>, Bool_t<false>>));
 }
 
+TEST(And, LongPack) {
+  EXPECT_TRUE(allTrueAnd(std::make_index_sequence<longPack>{}));
+  EXPECT_FALSE(lastFalseAnd(std::make_index_sequence<longPack>{}));
+  EXPECT_TRUE((std::is_base_of_v<Bool_t<false>, And_t<true, false>>));
+}
+
 TEST(And, InheritsFirstFalsyWrapper) {
   using R = And_w<Bool_t<true>, Int_t<0>, Bool_t<true>>;
   EXPECT_EQ(R::value, 0);
@@ -84,6 +116,12 @@ TEST(Or, TruthTableAndEmpty) {
   EXPECT_TRUE((Or2<false, true>));
   EXPECT_FALSE((Or2<false, false>));
   EXPECT_TRUE((Or_u<Bool_t<false>, Bool_t<true>>));
+}
+
+TEST(Or, LongPack) {
+  EXPECT_FALSE(allFalseOr(std::make_index_sequence<longPack>{}));
+  EXPECT_TRUE(lastTrueOr(std::make_index_sequence<longPack>{}));
+  EXPECT_TRUE((std::is_base_of_v<Bool_t<true>, Or_t<false, true>>));
 }
 
 TEST(Or, InheritsFirstTruthyWrapper) {

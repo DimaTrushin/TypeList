@@ -1,6 +1,7 @@
 #pragma once
 #include "ValuesBasic.h"
 
+#include <cstddef>
 #include <type_traits>
 
 namespace ext {
@@ -82,6 +83,44 @@ struct IfElse_t : IfElse_w<condition, Type_t<T1>, Type_t<T2>> {};
 template<bool condition, class T1, class T2>
 using IfElse = typename IfElse_t<condition, T1, T2>::type;
 //--------------------------------------------------------------------------------
+// allOf, anyOf, countOf
+//--------------------------------------------------------------------------------
+// Over an array, not a fold expression: clang rejects a fold of more than
+// 2048 operands and builds || and && folds in quadratic time. The callers
+// pass {false, cs...} or {true, cs...}, so that the array is never empty.
+
+namespace detail {
+
+template<std::size_t n>
+constexpr bool allOf(const bool (&cs)[n]) noexcept {
+  for (bool c : cs) {
+    if (!c) {
+      return false;
+    }
+  }
+  return true;
+}
+
+template<std::size_t n>
+constexpr bool anyOf(const bool (&cs)[n]) noexcept {
+  for (bool c : cs) {
+    if (c) {
+      return true;
+    }
+  }
+  return false;
+}
+
+template<std::size_t n>
+constexpr int countOf(const bool (&cs)[n]) noexcept {
+  int count = 0;
+  for (bool c : cs) {
+    count += c;
+  }
+  return count;
+}
+} // namespace detail
+//--------------------------------------------------------------------------------
 // And, And2
 //--------------------------------------------------------------------------------
 
@@ -105,10 +144,10 @@ template<class... Ws>
 constexpr bool And_u = And_w<Ws...>::value;
 
 template<bool... Cs>
-struct And_t : And_w<Bool_t<Cs>...> {};
+constexpr bool And = detail::allOf({true, Cs...});
 
 template<bool... Cs>
-constexpr bool And = And_t<Cs...>::value;
+struct And_t : Bool_t<And<Cs...>> {};
 
 template<class W1, class W2>
 struct And2_w : And_w<W1, W2> {};
@@ -145,10 +184,10 @@ template<class... Ws>
 constexpr bool Or_u = Or_w<Ws...>::value;
 
 template<bool... Cs>
-struct Or_t : Or_w<Bool_t<Cs>...> {};
+constexpr bool Or = detail::anyOf({false, Cs...});
 
 template<bool... Cs>
-constexpr bool Or = Or_t<Cs...>::value;
+struct Or_t : Bool_t<Or<Cs...>> {};
 
 template<class W1, class W2>
 struct Or2_w : Or_w<W1, W2> {};
