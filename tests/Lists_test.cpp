@@ -139,6 +139,8 @@ TEST(ListsTL, EraseReplaceNoDuplicatesDiff) {
   EXPECT_TRUE((std::is_same_v<ext::TL::NoDuplicates<Vec<int, char, int, char, double>>,
                               Vec<int, char, double>>));
   EXPECT_TRUE((std::is_same_v<ext::TL::NoDuplicates<Vec<>>, Vec<>>));
+  EXPECT_TRUE((std::is_same_v<ext::TL::NoDuplicates<Vec<char, int, char, double, int>>,
+                              Vec<char, int, double>>));
   EXPECT_TRUE((std::is_same_v<ext::TL::Diff<Vec<int, int, char, int>, Vec<int, char>>,
                               Vec<int, int>>));
   EXPECT_TRUE((std::is_same_v<ext::TL::Intersect2<Vec<int, char, int, double, int>,
@@ -281,6 +283,8 @@ TEST(ListsEL, EraseReplaceNoDuplicatesDiff) {
   EXPECT_TRUE((std::is_same_v<ext::EL::NoDuplicates<EVec<int, 1, 2, 1, 3, 2>>,
                               EVec<int, 1, 2, 3>>));
   EXPECT_TRUE((std::is_same_v<ext::EL::NoDuplicates<EVec<int>>, EVec<int>>));
+  EXPECT_TRUE((std::is_same_v<ext::EL::NoDuplicates<EVec<int, 2, 1, 2, 3, 1>>,
+                              EVec<int, 2, 1, 3>>));
   EXPECT_TRUE((std::is_same_v<ext::EL::Diff<EVec<int, 1, 1, 2, 1>, EVec<int, 1, 2>>,
                               EVec<int, 1, 1>>));
   EXPECT_TRUE((std::is_same_v<ext::EL::Intersect2<EVec<int, 1, 2, 1, 3, 1>,
@@ -435,6 +439,9 @@ TEST(ListsAL, EraseReplaceNoDuplicatesDiff) {
 
   EXPECT_TRUE((std::is_same_v<ext::AL::NoDuplicates<AVec<1, 2, 1, 3, 2>>, AVec<1, 2, 3>>));
   EXPECT_TRUE((std::is_same_v<ext::AL::NoDuplicates<AVec<>>, AVec<>>));
+  EXPECT_TRUE((std::is_same_v<ext::AL::NoDuplicates<AVec<2, 1, 2, 3, 1>>, AVec<2, 1, 3>>));
+  EXPECT_TRUE((std::is_same_v<ext::AL::NoDuplicates<AVec<1, 1u, 1, 'a', 1u>>,
+                              AVec<1, 1u, 'a'>>));
   EXPECT_TRUE((std::is_same_v<ext::AL::Diff<AVec<1, 1, 2, 1>, AVec<1, 2>>, AVec<1, 1>>));
   EXPECT_TRUE((std::is_same_v<ext::AL::Intersect2<AVec<1, 2, 1, 3, 1>, AVec<1, 1, 2>>,
                               AVec<1, 1, 2>>));

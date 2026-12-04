@@ -326,6 +326,76 @@ struct PDrawBoth : ext::poly::Extends<PDraw, PDrawInt> {
   using Members = ext::AL::List<&T::other>;
 };
 
+template<class...>
+struct OwnTypeList {};
+
+// Replaces the Interface of PFoo without slots of its own. Hides MAY be any
+// type list.
+struct PLoudFoo : ext::poly::Extends<PFoo> {
+  using Hides = OwnTypeList<PFoo>;
+
+  template<class B>
+  struct Interface : B {
+    int foo() const {
+      return 10 * ext::poly::call<PFoo, 0>(this);
+    }
+  };
+
+  template<class T>
+  using Members = ext::AL::List<>;
+};
+
+// The protocols hidden by PLoudFoo stay hidden.
+struct PLouderFoo : ext::poly::Extends<PLoudFoo> {
+  using Hides = ext::TL::List<PLoudFoo>;
+
+  template<class B>
+  struct Interface : B {
+    int foo() const {
+      return 100 * ext::poly::call<PFoo, 0>(this);
+    }
+  };
+
+  template<class T>
+  using Members = ext::AL::List<>;
+};
+
+// PFoo is reached through both PBar and PBaz; its Interface is hidden once.
+struct PQuxHidesFoo : ext::poly::Extends<PBar, PBaz> {
+  using Hides = ext::TL::List<PFoo>;
+
+  template<class B>
+  struct Interface : B {
+    int foo() const {
+      return -ext::poly::call<PFoo, 0>(this);
+    }
+    int qux() const {
+      return ext::poly::call<PQuxHidesFoo, 0>(this);
+    }
+  };
+
+  template<class T>
+  using Members = ext::AL::List<&T::qux>;
+};
+
+// Both draw become overloads of one Interface instead of being ambiguous.
+struct PDrawOverloads : ext::poly::Extends<PDraw, PDrawInt> {
+  using Hides = ext::TL::List<PDraw, PDrawInt>;
+
+  template<class B>
+  struct Interface : B {
+    int draw() {
+      return ext::poly::call<PDraw, 0>(this);
+    }
+    int draw(int x) {
+      return ext::poly::call<PDrawInt, 0>(this, x);
+    }
+  };
+
+  template<class T>
+  using Members = ext::AL::List<>;
+};
+
 struct NonMovable {
   explicit NonMovable(int v) : v(v) {
   }
@@ -683,6 +753,75 @@ TEST(AnyPtr, SameNameInTwoProtocolsIsAmbiguous) {
   DrawObj o;
   AnyPtr<PDrawBoth> p = &o;
   EXPECT_EQ(p->other(), 3);
+}
+
+TEST(AnyPtr, HiddenInterfaces) {
+  namespace detail = ext::poly::impl::detail;
+  using ext::TL::List;
+  static_assert(std::is_same_v<detail::Linear<PLoudFoo>, List<PLoudFoo, PFoo>>);
+  static_assert(
+      std::is_same_v<detail::VisibleProtocols<PLoudFoo>, List<PLoudFoo>>);
+  static_assert(std::is_same_v<detail::VisibleProtocols<PLouderFoo>,
+                               List<PLouderFoo>>);
+  static_assert(std::is_same_v<detail::VisibleProtocols<PQuxHidesFoo>,
+                               List<PQuxHidesFoo, PBar, PBaz>>);
+  static_assert(std::is_same_v<detail::VisibleProtocols<PQux>,
+                               detail::Linear<PQux>>);
+  // The slots of the hidden protocols stay in the table.
+  static_assert(
+      std::is_same_v<detail::Layout<PLoudFoo>::Table,
+                     ext::Values::Tuple<detail::Layout<PFoo>::Table>>);
+  static_assert(hasMatchingVTable<PLoudFoo, QObj>);
+  static_assert(hasMatchingVTable<PQuxHidesFoo, QObj>);
+}
+
+TEST(AnyPtr, HidingProtocolReplacesInterface) {
+  QObj o;
+  o.v = 2;
+  AnyPtr<PLoudFoo> loud = &o;
+  EXPECT_EQ(loud->foo(), 20);
+  AnyPtr<PLouderFoo> louder = &o;
+  EXPECT_EQ(louder->foo(), 200);
+
+  const AnyRef<const PLoudFoo> ref = o;
+  EXPECT_EQ(ref->foo(), 20);
+}
+
+TEST(AnyPtr, HiddenProtocolIsVisibleAfterConversion) {
+  QObj o;
+  o.v = 2;
+  AnyPtr<PLouderFoo> louder = &o;
+  AnyPtr<PLoudFoo> loud = louder;
+  AnyPtr<PFoo> foo = louder;
+  EXPECT_EQ(loud->foo(), 20);
+  EXPECT_EQ(foo->foo(), 2);
+}
+
+TEST(AnyPtr, HiddenProtocolInDiamond) {
+  QObj o;
+  AnyPtr<PQuxHidesFoo> p = &o;
+  p->bar(5);
+  EXPECT_EQ(p->foo(), -5);
+  p->baz();
+  EXPECT_EQ(p->foo(), -105);
+  EXPECT_EQ(p->qux(), -105);
+  static_assert(canCallBar<AnyPtr<PQuxHidesFoo>>);
+  static_assert(canCallQux<AnyPtr<PQuxHidesFoo>>);
+
+  AnyPtr<PBar> bar = p;
+  EXPECT_EQ(bar->foo(), 105);
+}
+
+TEST(AnyPtr, HidingMakesOverloads) {
+  static_assert(canCallDraw<AnyPtr<PDrawOverloads>>);
+
+  DrawObj o;
+  AnyPtr<PDrawOverloads> p = &o;
+  EXPECT_EQ(p->draw(), 1);
+  EXPECT_EQ(p->draw(7), 7);
+
+  AnyPtr<PDrawInt> drawInt = p;
+  EXPECT_EQ(drawInt->draw(8), 8);
 }
 
 TEST(AnyPtr, ProtocolConvertibleFromConcept) {

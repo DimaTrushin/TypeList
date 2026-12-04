@@ -496,13 +496,6 @@ struct DirectBasesImpl<P, true, false> {
 template<class P>
 using DirectBases = typename DirectBasesImpl<RawProtocol<P>>::type;
 
-template<class Acc, class T>
-using AddUnique =
-    Logic::IfElse<TL::fast::Contains<Acc, T>, Acc, TL::fast::PushBack<Acc, T>>;
-
-template<class TList>
-using NoDuplicates = TL::fast::FoldL<AddUnique, TL::List<>, TList>;
-
 // Depth-first, left to right, the protocol itself first, the first occurrence
 // of every protocol kept.
 template<class P, class Bases = DirectBases<P>>
@@ -510,12 +503,74 @@ struct LinearImpl;
 
 template<class P, class... Bs>
 struct LinearImpl<P, TL::List<Bs...>> {
-  using type = NoDuplicates<
+  using type = TL::fast::NoDuplicates<
       TL::fast::Join<TL::List<TL::List<P>, typename LinearImpl<Bs>::type...>>>;
 };
 
 template<class P>
 using Linear = typename LinearImpl<RawProtocol<P>>::type;
+
+// using Hides = TL::List<Qs...>; (or any other type list) in a protocol takes
+// the Interfaces of its bases Qs out of View. Their slots stay in the table:
+// the conversions to Qs and call<Q, N> are unaffected.
+template<class P>
+concept HasHides = requires { typename P::Hides; };
+
+// Not a type list is kept as is for HidesCheck to report it.
+template<class Hidden, bool = TL::fast::isList<Hidden>>
+struct AsTypeList {
+  using type = Hidden;
+};
+
+template<class Hidden>
+struct AsTypeList<Hidden, true> {
+  using type = TL::fast::ConvertToList<Hidden>;
+};
+
+// The check is a separate class: a failed static_assert spoils the class it is
+// in, and errors would follow from every use of its type.
+template<class P, class Hidden>
+struct HidesCheck : Values::Bool_t<false> {
+  static_assert(Logic::False<P>, "Hides of a protocol MUST be a type list!");
+};
+
+template<class P, class... Qs>
+struct HidesCheck<P, TL::List<Qs...>>
+    : Values::Bool_t<((TL::fast::Contains<Linear<P>, Qs> &&
+                       !std::is_same_v<Qs, P>) &&
+                      ...)> {
+  static_assert(((TL::fast::Contains<Linear<P>, Qs> &&
+                  !std::is_same_v<Qs, P>) &&
+                 ...),
+                "Hides of a protocol MUST list only its bases!");
+};
+
+template<class P, bool = HasHides<P>>
+struct HiddenByImpl {
+  using type = TL::List<>;
+};
+
+template<class P>
+struct HiddenByImpl<P, true> {
+private:
+  using Hidden = typename AsTypeList<typename P::Hides>::type;
+
+public:
+  using type =
+      Logic::IfElse<HidesCheck<P, Hidden>::value, Hidden, TL::List<>>;
+};
+
+template<class P>
+using HiddenBy = typename HiddenByImpl<P>::type;
+
+// The protocols hidden by any protocol of Linear<P>.
+template<class P>
+using HiddenIn =
+    TL::fast::NoDuplicates<TL::fast::Join<TL::fast::Map<HiddenBy, Linear<P>>>>;
+
+// Both lists have no duplicates, and the hidden ones are in Linear<P>.
+template<class P>
+using VisibleProtocols = TL::fast::Diff<Linear<P>, HiddenIn<P>>;
 
 template<class Protocols, class T>
 struct AllVTablesMatchImpl;
@@ -728,6 +783,32 @@ struct LayerTraits<Layer<H, P>> {
   using Protocol = P;
 };
 
+// Returned where no slot is called: while capturing Interface signatures and
+// after a failed static_assert, so that no other error follows. Never invoked,
+// but defined: a type with internal linkage needs the definition in this TU. A
+// class returned by value is made by its copy, move, or no constructor at all,
+// so exactly one conversion MUST be viable for it.
+struct Convertible {
+  template<class U>
+    requires(!std::is_class_v<U> || std::is_const_v<U> ||
+             std::is_copy_constructible_v<U>)
+  operator U&() const noexcept {
+    std::unreachable();
+  }
+
+  template<class U>
+    requires(!std::is_class_v<U> || std::is_move_constructible_v<U>)
+  operator U&&() const noexcept {
+    std::unreachable();
+  }
+
+  template<class U>
+    requires(std::is_class_v<U> && !std::is_move_constructible_v<U>)
+  operator U() const noexcept {
+    std::unreachable();
+  }
+};
+
 template<class T, bool isCapture = std::is_base_of_v<SignatureCapture, T>>
 class ProxyPtr {
   using Traits = LayerTraits<LayerOf<T>>;
@@ -740,26 +821,50 @@ public:
 
   template<int ind, class... Args>
   decltype(auto) call(Args&&... args) const
-      noexcept(std::is_nothrow_invocable_v<decltype(slot<ind>()),
-                                           decltype(holder_->ptr_), Args...>) {
-    using Slot = decltype(slot<ind>());
-    constexpr bool needsMutableObject =
-        !std::is_invocable_v<Slot, decltype(holder_->ptr_), Args...> &&
-        std::is_invocable_v<Slot, void*, Args...>;
-    if constexpr (needsMutableObject) {
-      static_assert(!needsMutableObject,
-                    "A non-const member of the protocol MUST NOT be called "
-                    "through a const object!");
+      noexcept(isNothrow<P, ind, Args...>()) {
+    return call<P, ind>(std::forward<Args>(args)...);
+  }
+
+  template<class Q, int ind, class... Args>
+  decltype(auto) call(Args&&... args) const
+      noexcept(isNothrow<Q, ind, Args...>()) {
+    static_assert(TL::fast::Contains<Linear<P>, Q>,
+                  "The protocol of call<Q, N> MUST be the calling protocol or "
+                  "one of its bases!");
+    if constexpr (TL::fast::Contains<Linear<P>, Q>) {
+      using Slot = decltype(slot<Q, ind>());
+      constexpr bool needsMutableObject =
+          !std::is_invocable_v<Slot, decltype(holder_->ptr_), Args...> &&
+          std::is_invocable_v<Slot, void*, Args...>;
+      if constexpr (needsMutableObject) {
+        static_assert(!needsMutableObject,
+                      "A non-const member of the protocol MUST NOT be called "
+                      "through a const object!");
+        return Convertible{};
+      } else {
+        return slot<Q, ind>()(holder_->ptr_, std::forward<Args>(args)...);
+      }
     } else {
-      return slot<ind>()(holder_->ptr_, std::forward<Args>(args)...);
+      return Convertible{};
     }
   }
 
 private:
-  template<int ind>
+  template<class Q, int ind, class... Args>
+  static constexpr bool isNothrow() noexcept {
+    if constexpr (TL::fast::Contains<Linear<P>, Q>) {
+      return std::is_nothrow_invocable_v<
+          decltype(std::declval<const ProxyPtr&>().template slot<Q, ind>()),
+          decltype(holder_->ptr_), Args...>;
+    } else {
+      return false;
+    }
+  }
+
+  template<class Q, int ind>
   decltype(auto) slot() const noexcept {
     using Root = typename Holder::Root;
-    return Layout<Root>::template slot<P, ind>(*holder_->vtable_);
+    return Layout<Root>::template slot<Q, ind>(*holder_->vtable_);
   }
 
   const Holder* holder_;
@@ -768,35 +873,15 @@ private:
 template<class T>
 class ProxyPtr<T, true> {
 public:
-  // Used only while capturing Interface signatures. Never invoked, but defined:
-  // a type with internal linkage needs the definition in this TU. A class
-  // returned by value is made by its copy, move, or no constructor at all, so
-  // exactly one conversion MUST be viable for it.
-  struct Convertible {
-    template<class U>
-      requires(!std::is_class_v<U> || std::is_const_v<U> ||
-               std::is_copy_constructible_v<U>)
-    operator U&() const noexcept {
-      std::unreachable();
-    }
-
-    template<class U>
-      requires(!std::is_class_v<U> || std::is_move_constructible_v<U>)
-    operator U&&() const noexcept {
-      std::unreachable();
-    }
-
-    template<class U>
-      requires(std::is_class_v<U> && !std::is_move_constructible_v<U>)
-    operator U() const noexcept {
-      std::unreachable();
-    }
-  };
-
   ProxyPtr(T* ptr) noexcept : ptr_(ptr) {
   }
 
   template<int ind, class... Args>
+  auto call(Args&&...) const noexcept {
+    return Convertible{};
+  }
+
+  template<class Q, int ind, class... Args>
   auto call(Args&&...) const noexcept {
     return Convertible{};
   }
@@ -811,6 +896,16 @@ decltype(auto) call(T* This, Args&&... args) noexcept(
     noexcept(detail::ProxyPtr<T>(This).template call<ind>(
         std::forward<Args>(args)...))) {
   return detail::ProxyPtr<T>(This).template call<ind>(
+      std::forward<Args>(args)...);
+}
+
+// Calls the slot N of the protocol Q: the calling protocol or one of its bases,
+// e.g. a base whose Interface is hidden.
+template<class Q, int ind, class T, class... Args>
+decltype(auto) call(T* This, Args&&... args) noexcept(
+    noexcept(detail::ProxyPtr<T>(This).template call<Q, ind>(
+        std::forward<Args>(args)...))) {
+  return detail::ProxyPtr<T>(This).template call<Q, ind>(
       std::forward<Args>(args)...);
 }
 } // namespace impl
@@ -828,7 +923,7 @@ namespace impl {
 // PtrBase
 //--------------------------------------------------------------------------------
 
-template<class Data, class Protocols = detail::Linear<Data>>
+template<class Data, class Protocols = detail::VisibleProtocols<Data>>
   requires Protocol<Data>
 class View;
 
@@ -909,7 +1004,7 @@ protected:
 // View
 //--------------------------------------------------------------------------------
 
-// Every protocol of Data is a separate base, so a name declared in two
+// Every visible protocol of Data is a separate base, so a name declared in two
 // protocols is ambiguous instead of being silently hidden.
 template<class Data, class... Qs>
   requires Protocol<Data>
