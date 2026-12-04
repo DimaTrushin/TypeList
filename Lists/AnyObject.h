@@ -422,6 +422,9 @@ template<class P, class Kind, std::size_t Size, std::size_t Align>
 struct isAnyObjectImpl<AnyObject<P, Kind, Size, Align>> : Values::Bool_t<true> {
 };
 
+template<class P, class Kind, std::size_t Size, std::size_t Align>
+constexpr bool isPolyHandle<AnyObject<P, Kind, Size, Align>> = true;
+
 template<class T>
 struct isInPlaceTypeImpl : Values::Bool_t<false> {};
 

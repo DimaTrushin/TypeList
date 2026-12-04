@@ -3,6 +3,7 @@
 #include "Tuple.h"
 
 #include <cassert>
+#include <memory>
 #include <type_traits>
 #include <utility>
 
@@ -801,6 +802,10 @@ template<class Data>
   requires impl::Protocol<Data>
 class AnyPtr;
 
+template<class Data>
+  requires impl::Protocol<Data>
+class AnyRef;
+
 namespace impl {
 //--------------------------------------------------------------------------------
 // PtrBase
@@ -934,6 +939,17 @@ using impl::ProtocolConvertibleFrom;
 
 namespace impl::detail {
 struct AnyPtrAccess;
+
+// Handles of erased objects are converted by their own rules and are never
+// erased as objects themselves.
+template<class T>
+constexpr bool isPolyHandle = false;
+
+template<class D>
+constexpr bool isPolyHandle<AnyPtr<D>> = true;
+
+template<class D>
+constexpr bool isPolyHandle<AnyRef<D>> = true;
 } // namespace impl::detail
 
 template<class Data>
@@ -946,6 +962,9 @@ private:
   template<class D>
     requires Protocol<D>
   friend class AnyPtr;
+  template<class D>
+    requires Protocol<D>
+  friend class AnyRef;
   friend impl::detail::AnyPtrAccess;
 
   AnyPtr(const typename Base::TableType* vtable,
@@ -968,6 +987,12 @@ public:
     requires ProtocolConvertibleFrom<Data, Other>
   AnyPtr(const AnyPtr<Other>& src) noexcept
       : Base(static_cast<const impl::PtrBase<Other>&>(src)) {
+  }
+
+  template<class Other>
+    requires std::is_same_v<Data, Other> || ProtocolConvertibleFrom<Data, Other>
+  AnyPtr(const AnyRef<Other>& ref) noexcept
+      : Base(static_cast<const impl::PtrBase<Other>&>(ref)) {
   }
 
   explicit operator bool() const noexcept {
@@ -1006,6 +1031,57 @@ public:
 
   ViewType operator->() const noexcept {
     assert(Base::vtable_ != nullptr && "call through an empty AnyPtr");
+    return ViewType(Base::vtable_, Base::ptr_);
+  }
+};
+//--------------------------------------------------------------------------------
+// AnyRef
+//--------------------------------------------------------------------------------
+
+// An AnyPtr that is never null. Assignment rebinds it to another object.
+template<class Data>
+  requires Protocol<Data>
+class AnyRef : impl::PtrBase<Data> {
+private:
+  using Base = impl::PtrBase<Data>;
+  using ViewType = impl::View<Data>;
+
+  template<class D>
+    requires Protocol<D>
+  friend class AnyPtr;
+  template<class D>
+    requires Protocol<D>
+  friend class AnyRef;
+
+public:
+  template<class T>
+    requires(!impl::detail::isPolyHandle<std::remove_cv_t<T>>) &&
+            std::is_convertible_v<T*, typename Base::VPtr>
+  AnyRef(T& object) noexcept
+      : Base(impl::detail::checkedTable<Data, std::remove_const_t<T>>(),
+             std::addressof(object)) {
+  }
+
+  // A reference to a temporary would dangle at the end of the expression.
+  template<class T>
+    requires(!std::is_lvalue_reference_v<T>) &&
+            (!impl::detail::isPolyHandle<std::remove_cvref_t<T>>)
+  AnyRef(T&&) = delete;
+
+  template<class Other>
+    requires ProtocolConvertibleFrom<Data, Other>
+  AnyRef(const AnyRef<Other>& src) noexcept
+      : Base(static_cast<const impl::PtrBase<Other>&>(src)) {
+  }
+
+  template<class Other>
+    requires ProtocolConvertibleFrom<Data, Other>
+  AnyRef& operator=(const AnyRef<Other>& src) noexcept {
+    Base::operator=(static_cast<const impl::PtrBase<Other>&>(src));
+    return *this;
+  }
+
+  ViewType operator->() const noexcept {
     return ViewType(Base::vtable_, Base::ptr_);
   }
 };

@@ -7,6 +7,7 @@
 
 using ext::Fun::sig;
 using ext::poly::AnyPtr;
+using ext::poly::AnyRef;
 using ext::poly::hasMatchingVTable;
 using ext::poly::Protocol;
 using ext::poly::ProtocolConstFrom;
@@ -788,4 +789,100 @@ TEST(AnyPtr, FreeFunctionOnOffsetBase) {
   Derived d;
   AnyPtr<FreeG> p = &d;
   EXPECT_EQ(p->g(), 43);
+}
+
+TEST(AnyRef, NeverNull) {
+  static_assert(!std::is_default_constructible_v<AnyRef<FG>>);
+  static_assert(!std::is_constructible_v<AnyRef<FG>, std::nullptr_t>);
+  static_assert(!std::is_constructible_v<AnyRef<FG>, Obj*>);
+  static_assert(!std::is_constructible_v<bool, AnyRef<FG>>);
+  static_assert(!std::is_constructible_v<AnyRef<FG>, AnyPtr<FG>>);
+  static_assert(!std::is_constructible_v<AnyRef<FG>, AnyPtr<FG>&>);
+}
+
+TEST(AnyRef, TriviallyCopyable) {
+  static_assert(std::is_trivially_copyable_v<AnyRef<FG>>);
+  static_assert(std::is_trivially_copyable_v<AnyRef<const FG>>);
+  static_assert(sizeof(AnyRef<FG>) == 2 * sizeof(void*));
+}
+
+TEST(AnyRef, BindsOnlyLvalues) {
+  static_assert(std::is_constructible_v<AnyRef<FG>, Obj&>);
+  static_assert(!std::is_constructible_v<AnyRef<FG>, const Obj&>);
+  static_assert(std::is_constructible_v<AnyRef<const FG>, const Obj&>);
+  static_assert(!std::is_constructible_v<AnyRef<FG>, Obj>);
+  static_assert(!std::is_constructible_v<AnyRef<FG>, Obj&&>);
+  static_assert(!std::is_constructible_v<AnyRef<const FG>, const Obj&&>);
+}
+
+TEST(AnyRef, DispatchesToObject) {
+  static_assert(canCallH<AnyRef<FG>>);
+  static_assert(canCallH<const AnyRef<FG>>);
+  static_assert(!canCallH<AnyRef<const FG>>);
+
+  Obj o;
+  AnyRef<FG> r = o;
+  EXPECT_EQ(r->g(), 3);
+  EXPECT_EQ(r->h(), 1);
+  EXPECT_EQ(o.h_, 1);
+
+  const Obj co{};
+  AnyRef<const FG> cr = co;
+  EXPECT_EQ(cr->g(), 3);
+}
+
+TEST(AnyRef, AssignmentRebinds) {
+  Obj a;
+  Obj b;
+  AnyRef<FG> r = a;
+  AnyRef<FG> other = b;
+  r = other;
+  EXPECT_EQ(r->h(), 1);
+  EXPECT_EQ(a.h_, 0);
+  EXPECT_EQ(b.h_, 1);
+
+  r = a;
+  EXPECT_EQ(r->h(), 1);
+  EXPECT_EQ(a.h_, 1);
+}
+
+TEST(AnyRef, ConvertsToBaseProtocols) {
+  static_assert(std::is_convertible_v<AnyRef<FG>, AnyRef<const FG>>);
+  static_assert(!std::is_convertible_v<AnyRef<const FG>, AnyRef<FG>>);
+  static_assert(std::is_convertible_v<AnyRef<PQux>, AnyRef<PFoo>>);
+  static_assert(!std::is_convertible_v<AnyRef<PFoo>, AnyRef<PBar>>);
+
+  QObj o;
+  AnyRef<PQux> q = o;
+  AnyRef<PBaz> baz = q;
+  AnyRef<PFoo> foo = baz;
+  baz->baz();
+  EXPECT_EQ(foo->foo(), 101);
+
+  AnyRef<const PFoo> cfoo = q;
+  EXPECT_EQ(cfoo->foo(), 101);
+
+  QObj o2;
+  foo = AnyRef<PBar>(o2);
+  EXPECT_EQ(foo->foo(), 1);
+}
+
+TEST(AnyRef, ConvertsToAnyPtr) {
+  static_assert(std::is_convertible_v<AnyRef<FG>, AnyPtr<FG>>);
+  static_assert(std::is_convertible_v<AnyRef<FG>, AnyPtr<const FG>>);
+  static_assert(std::is_convertible_v<AnyRef<PQux>, AnyPtr<PFoo>>);
+  static_assert(!std::is_convertible_v<AnyRef<const FG>, AnyPtr<FG>>);
+  static_assert(!std::is_convertible_v<AnyRef<PFoo>, AnyPtr<PBar>>);
+
+  Obj o;
+  AnyRef<FG> r = o;
+  AnyPtr<FG> p = r;
+  EXPECT_TRUE(p);
+  EXPECT_EQ(p->h(), 1);
+  EXPECT_EQ(r->h(), 2);
+
+  QObj q;
+  AnyPtr<PFoo> foo;
+  foo = AnyRef<PQux>(q);
+  EXPECT_EQ(foo->foo(), 1);
 }

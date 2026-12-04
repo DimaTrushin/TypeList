@@ -684,6 +684,8 @@ TEST(AnyObject, PtrTraits) {
   static_assert(!CanTakeAddressOfTemporary<Counter>);
   static_assert(!CanTakeAddressOfTemporary<const Counter>);
   static_assert(!std::is_constructible_v<AnyPtr<ICounter>, const Counter&>);
+  static_assert(!std::is_constructible_v<ext::poly::AnyRef<ICounter>, Counter&>);
+  static_assert(!std::is_constructible_v<ext::poly::AnyRef<ICounter>, Counter>);
 }
 
 TEST(AnyObject, PtrSharesTheObject) {
