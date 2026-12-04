@@ -1037,10 +1037,6 @@ public:
     return !static_cast<bool>(*this);
   }
 
-  bool operator!=(std::nullptr_t) const noexcept {
-    return !(*this == nullptr);
-  }
-
   ViewType operator->() noexcept {
     assert(Base::vtable_ != nullptr && "call through an empty AnyPtr");
     return ViewType(Base::vtable_, Base::ptr_);

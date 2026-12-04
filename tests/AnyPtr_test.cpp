@@ -431,6 +431,8 @@ TEST(AnyPtr, NullAndBool) {
   EXPECT_FALSE(p);
   EXPECT_EQ(p, nullptr);
   EXPECT_FALSE(p != nullptr);
+  EXPECT_TRUE(nullptr == p);
+  EXPECT_FALSE(nullptr != p);
 
   AnyPtr<FG> n = nullptr;
   EXPECT_FALSE(n);
@@ -439,6 +441,7 @@ TEST(AnyPtr, NullAndBool) {
   p = &o;
   EXPECT_TRUE(p);
   EXPECT_NE(p, nullptr);
+  EXPECT_TRUE(nullptr != p);
 
   p.reset();
   EXPECT_FALSE(p);
