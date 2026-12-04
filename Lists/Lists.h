@@ -692,13 +692,14 @@ using IndicesOfIf_u = typename IndicesOfIf_w<WP, WList>::type;
 
 namespace detail {
 
-template<template<class> class P, class TList>
+template<template<class> class P, class TList,
+         bool isCorrect = isPredicateOnList<P, TList>>
 struct IndexOfFirstIfImpl;
 }
 
 namespace fast {
 template<template<class> class P, class TList>
-struct IndexOfFirstIf_t : detail::IndexOfFirstIfImpl<P, TList> {};
+struct IndexOfFirstIf_t : detail::IndexOfFirstIfImpl<P, TList, true> {};
 
 template<template<class> class P, class TList>
 constexpr int IndexOfFirstIf = IndexOfFirstIf_t<P, TList>::value;
@@ -727,20 +728,22 @@ constexpr int IndexOfFirstIf_u = IndexOfFirstIf_w<WP, WList>::value;
 
 namespace detail {
 
-template<template<class> class P, class TList>
+template<template<class> class P, class TList, bool isCorrect>
 struct IndexOfFirstIfImpl {
   static_assert(fast::isList<TList>,
                 "The second argument of IndexOfFirstIf MUST be a type list!");
+  static_assert(
+      Imply_u<fast::isList_t<TList>, isPredicateOnList_t<P, TList>>,
+      "The first argument of IndexOfFirstIf MUST be a Predicate on types!");
+  using value_type = int;
+  static constexpr value_type value = -1;
 };
 
 template<template<class> class P, template<class...> class L, class... Ts>
-struct IndexOfFirstIfImpl<P, L<Ts...>> {
-  using TList = L<Ts...>;
-  using Indices = fast::IndicesOfIf<P, TList>;
+struct IndexOfFirstIfImpl<P, L<Ts...>, true> {
   using value_type = int;
   static constexpr value_type value =
-      IfElse_v<EL::fast::isEmpty<Indices>, Int_t<-1>,
-               EL::fast::Front_t<Indices>>;
+      Logic::detail::indexOfFirst({bool(P<Ts>::value)..., false});
 };
 } // namespace detail
 //--------------------------------------------------------------------------------
@@ -749,26 +752,29 @@ struct IndexOfFirstIfImpl<P, L<Ts...>> {
 
 namespace detail {
 
-template<template<class> class P, class TList>
+template<template<class> class P, class TList,
+         bool isCorrect = isPredicateOnList<P, TList>>
 struct IndexOfLastIfImpl {
   static_assert(fast::isList<TList>,
                 "The second argument of IndexOfLastIf MUST be a type list!");
+  static_assert(
+      Imply_u<fast::isList_t<TList>, isPredicateOnList_t<P, TList>>,
+      "The first argument of IndexOfLastIf MUST be a Predicate on types!");
+  using value_type = int;
+  static constexpr value_type value = -1;
 };
 
 template<template<class> class P, template<class...> class L, class... Ts>
-struct IndexOfLastIfImpl<P, L<Ts...>> {
-  using TList = L<Ts...>;
-  using Indices = fast::IndicesOfIf<P, TList>;
+struct IndexOfLastIfImpl<P, L<Ts...>, true> {
   using value_type = int;
   static constexpr value_type value =
-      IfElse_v<EL::fast::isEmpty<Indices>, Int_t<-1>,
-               EL::fast::Back_t<Indices>>;
+      Logic::detail::indexOfLast({bool(P<Ts>::value)..., false});
 };
 } // namespace detail
 
 namespace fast {
 template<template<class> class P, class TList>
-struct IndexOfLastIf_t : detail::IndexOfLastIfImpl<P, TList> {};
+struct IndexOfLastIf_t : detail::IndexOfLastIfImpl<P, TList, true> {};
 
 template<template<class> class P, class TList>
 constexpr int IndexOfLastIf = IndexOfLastIf_t<P, TList>::value;
@@ -889,12 +895,9 @@ struct IndexOfFirstImpl {
 
 template<class T, template<class...> class L, class... Ts>
 struct IndexOfFirstImpl<L<Ts...>, T> {
-  using TList = L<Ts...>;
-  using Indices = fast::IndicesOf<TList, T>;
   using value_type = int;
   static constexpr value_type value =
-      IfElse_v<EL::fast::isEmpty<Indices>, Int_t<-1>,
-               EL::fast::Front_t<Indices>>;
+      Logic::detail::indexOfFirst({EXT_IS_SAME(T, Ts)..., false});
 };
 } // namespace detail
 //--------------------------------------------------------------------------------
@@ -911,12 +914,9 @@ struct IndexOfLastImpl {
 
 template<class T, template<class...> class L, class... Ts>
 struct IndexOfLastImpl<L<Ts...>, T> {
-  using TList = L<Ts...>;
-  using Indices = fast::IndicesOf<TList, T>;
   using value_type = int;
   static constexpr value_type value =
-      IfElse_v<EL::fast::isEmpty<Indices>, Int_t<-1>,
-               EL::fast::Back_t<Indices>>;
+      Logic::detail::indexOfLast({EXT_IS_SAME(T, Ts)..., false});
 };
 } // namespace detail
 
@@ -928,7 +928,7 @@ template<class TList, class T>
 constexpr int IndexOfLast = IndexOfLast_t<TList, T>::value;
 
 template<class WList, class WT>
-struct IndexOfLast_w : IndexOfLast_t<typename WList::type, typename WT::value> {
+struct IndexOfLast_w : IndexOfLast_t<typename WList::type, typename WT::type> {
 };
 
 template<class WList, class WT>

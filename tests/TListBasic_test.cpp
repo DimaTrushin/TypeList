@@ -181,6 +181,45 @@ TEST(TListBasic_Query, CountContainsLogic) {
   EXPECT_TRUE((hasNoDuplicates<Vec<int, char>>));
   EXPECT_FALSE((hasNoDuplicates<Vec<int, char, int>>));
   EXPECT_TRUE((hasNoDuplicates_u<Type_t<Vec<bool>>>));
+}
+
+struct Incomplete;
+
+struct Final final {};
+
+struct Abstract {
+  virtual void f() = 0;
+};
+
+TEST(TListBasic_Query, ContainsCountAndDuplicatesOfAnyTypes) {
+  using L = Vec<void, int&, int&&, int(), const int, int[], Incomplete, Final,
+                Abstract>;
+  EXPECT_TRUE((Contains<L, void>));
+  EXPECT_TRUE((Contains<L, int&>));
+  EXPECT_TRUE((Contains<L, int&&>));
+  EXPECT_TRUE((Contains<L, int()>));
+  EXPECT_TRUE((Contains<L, const int>));
+  EXPECT_TRUE((Contains<L, int[]>));
+  EXPECT_TRUE((Contains<L, Incomplete>));
+  EXPECT_TRUE((Contains<L, Final>));
+  EXPECT_TRUE((Contains<L, Abstract>));
+  EXPECT_FALSE((Contains<L, int>));
+  EXPECT_FALSE((Contains<L, const void>));
+  EXPECT_FALSE((Contains<Vec<>, int>));
+  EXPECT_TRUE((fast::Contains<L, Final>));
+  EXPECT_TRUE((Contains_u<Type_t<L>, Type_t<void>>));
+  EXPECT_TRUE((Contains<const L, void>));
+  EXPECT_TRUE((Contains<Vec<int, int>, int>));
+
+  EXPECT_EQ((Count<Vec<void, int&, void, Incomplete, void>, void>), 3);
+  EXPECT_EQ((Count<L, int>), 0);
+
+  EXPECT_TRUE((hasNoDuplicates<L>));
+  EXPECT_FALSE((hasNoDuplicates<Vec<void, int, void>>));
+  EXPECT_FALSE((hasNoDuplicates<Vec<int&, Final, int&>>));
+  EXPECT_FALSE((hasNoDuplicates<Vec<Incomplete, Incomplete>>));
+  EXPECT_FALSE((hasNoDuplicates<Vec<int, char, int, char>>));
+  EXPECT_TRUE((fast::hasNoDuplicates<Vec<int, const int, volatile int>>));
 
   EXPECT_TRUE((ifAll<isInt, Vec<int, int>>));
   EXPECT_FALSE((ifAll<isInt, Vec<int, char>>));

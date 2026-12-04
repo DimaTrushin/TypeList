@@ -1059,6 +1059,37 @@ template<class WT, class Wbegin, class Wend,
          class Wstep = Values::Value_t<typename Wbegin::value_type, 1>>
 using MakeSeq_u = typename MakeSeq_w<WT, Wbegin, Wend, Wstep>::type;
 //--------------------------------------------------------------------------------
+// BoxSetOf
+//--------------------------------------------------------------------------------
+// Instantiated once per list, so that a query on the list is one builtin.
+// Box<T> is a base of the set exactly when T is in the list, and an ambiguous
+// one, to which the set is not convertible, exactly when T occurs in it more
+// than once. Box<T> is formed for any T, also void, a reference or a function.
+
+namespace detail {
+
+template<class T>
+struct Box {};
+
+template<std::size_t index, class T>
+struct IndexedBox : Box<T> {};
+
+template<class Indices, class... Ts>
+struct BoxSet;
+
+template<std::size_t... inds, class... Ts>
+struct BoxSet<std::index_sequence<inds...>, Ts...> : IndexedBox<inds, Ts>... {
+};
+
+template<class TList>
+struct BoxSetOf;
+
+template<template<class...> class TList, class... Ts>
+struct BoxSetOf<TList<Ts...>> {
+  using type = BoxSet<std::index_sequence_for<Ts...>, Ts...>;
+};
+} // namespace detail
+//--------------------------------------------------------------------------------
 // Count
 //--------------------------------------------------------------------------------
 
@@ -1074,7 +1105,7 @@ template<template<class...> class TList, class... Ts, class T>
 struct CountImpl<TList<Ts...>, T> {
   using value_type = int;
   static constexpr value_type value =
-      Logic::detail::countOf({false, areSame2<T, Ts>...});
+      Logic::detail::countOf({false, EXT_IS_SAME(T, Ts)...});
 };
 } // namespace detail
 
@@ -1153,15 +1184,16 @@ constexpr int CountIf_u = CountIf_w<WP, WList>::value;
 
 namespace detail {
 
-template<class TList, class T>
+template<class TList, class T, bool isCorrect = fast::isList<TList>>
 struct ContainsImpl {
   static_assert(fast::isList<TList>,
                 "The first argument of Contains MUST be a type list!");
 };
 
-template<template<class...> class TList, class... Ts, class T>
-struct ContainsImpl<TList<Ts...>, T>
-    : Bool_t<Logic::Or<areSame2<T, Ts>...>> {};
+// Not specialized on the pack, so that a query does not deduce it again.
+template<class TList, class T>
+struct ContainsImpl<TList, T, true>
+    : Bool_t<EXT_IS_BASE_OF(Box<T>, typename BoxSetOf<TList>::type)> {};
 } // namespace detail
 
 namespace fast {
@@ -1203,7 +1235,8 @@ struct hasNoDuplicatesImpl {
 
 template<template<class...> class TList, class... Ts>
 struct hasNoDuplicatesImpl<TList<Ts...>>
-    : Bool_t<Logic::And<(fast::Count<TList<Ts...>, Ts> <= 1)...>> {};
+    : Bool_t<Logic::And<EXT_IS_CONVERTIBLE(
+          typename BoxSetOf<TList<Ts...>>::type*, Box<Ts>*)...>> {};
 } // namespace detail
 
 namespace fast {

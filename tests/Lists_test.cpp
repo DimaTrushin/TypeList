@@ -105,6 +105,16 @@ TEST(ListsTL, IndicesAndIndexOf) {
   EXPECT_EQ((ext::TL::IndexOfFirst<L, int>), 0);
   EXPECT_EQ((ext::TL::IndexOfLast<L, int>), 4);
   EXPECT_EQ((ext::TL::IndexOfFirst<L, bool>), -1);
+  EXPECT_EQ((ext::TL::IndexOfLast<L, bool>), -1);
+  EXPECT_EQ((ext::TL::IndexOfFirst<Vec<>, int>), -1);
+  EXPECT_EQ((ext::TL::IndexOfLast<Vec<>, int>), -1);
+  EXPECT_EQ((ext::TL::IndexOfFirstIf<isInt, Vec<>>), -1);
+
+  using ext::Values::Type_t;
+  EXPECT_EQ((ext::TL::IndexOfLast_w<Type_t<L>, Type_t<int>>::value), 4);
+  EXPECT_EQ((ext::TL::fast::IndexOfLast_w<Type_t<L>, Type_t<int>>::value), 4);
+  EXPECT_EQ((ext::TL::fast::IndexOfFirstIf<isInt, L>), 0);
+  EXPECT_EQ((ext::TL::fast::IndexOfLastIf<isInt, L>), 4);
 }
 
 TEST(ListsTL, EraseReplaceNoDuplicatesDiff) {
@@ -620,6 +630,10 @@ TEST(ListsTL, LongList) {
   EXPECT_TRUE((TL::Contains<LongList, X<2499>>));
   EXPECT_FALSE((TL::Contains<LongList, int>));
   EXPECT_EQ((TL::Count<LongList, X<7>>), 1);
+  EXPECT_EQ((TL::IndexOfFirst<LongList, X<2499>>), 2499);
+  EXPECT_EQ((TL::IndexOfLast<LongList, X<0>>), 0);
+  EXPECT_EQ((TL::IndexOfFirstIf<std::is_class, LongList>), 0);
+  EXPECT_EQ((TL::IndexOfLastIf<std::is_class, LongList>), 2499);
   EXPECT_EQ((TL::CountIf<std::is_class, LongList>), 2500);
   EXPECT_TRUE((TL::ifAll<std::is_class, LongList>));
   EXPECT_TRUE((TL::ifExists<std::is_class, LongList>));
@@ -630,6 +644,7 @@ TEST(ListsTL, LongList) {
 TEST(ListsTL, DeepList) {
   namespace TL = ext::TL;
   EXPECT_EQ((TL::Size<TL::Filter<std::is_class, DeepList>>), 1200);
+  EXPECT_TRUE((TL::hasNoDuplicates<DeepList>));
   EXPECT_TRUE((std::is_same_v<TL::FoldL<SecondOf, int, DeepList>, X<1199>>));
   EXPECT_TRUE((std::is_same_v<TL::FoldR<FirstOf, DeepList, int>, X<0>>));
 }

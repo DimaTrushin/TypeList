@@ -84,11 +84,12 @@ struct IfElse_t : detail::Selected<condition, Type_t<T1>, Type_t<T2>> {};
 template<bool condition, class T1, class T2>
 using IfElse = detail::Selected<condition, T1, T2>;
 //--------------------------------------------------------------------------------
-// allOf, anyOf, countOf
+// allOf, anyOf, countOf, indexOfFirst, indexOfLast
 //--------------------------------------------------------------------------------
 // Over an array, not a fold expression: clang rejects a fold of more than
 // 2048 operands and builds || and && folds in quadratic time. The callers
-// pass {false, cs...} or {true, cs...}, so that the array is never empty.
+// pass {false, cs...} or {true, cs...}, and {cs..., false} to indexOfFirst
+// and indexOfLast, so that the array is never empty.
 
 namespace detail {
 
@@ -119,6 +120,28 @@ constexpr int countOf(const bool (&cs)[n]) noexcept {
     count += c;
   }
   return count;
+}
+
+// The index of the first true condition, or -1.
+template<std::size_t n>
+constexpr int indexOfFirst(const bool (&cs)[n]) noexcept {
+  for (std::size_t i = 0; i < n; ++i) {
+    if (cs[i]) {
+      return int(i);
+    }
+  }
+  return -1;
+}
+
+// The index of the last true condition, or -1.
+template<std::size_t n>
+constexpr int indexOfLast(const bool (&cs)[n]) noexcept {
+  for (std::size_t i = n; i > 0; --i) {
+    if (cs[i - 1]) {
+      return int(i - 1);
+    }
+  }
+  return -1;
 }
 } // namespace detail
 //--------------------------------------------------------------------------------
