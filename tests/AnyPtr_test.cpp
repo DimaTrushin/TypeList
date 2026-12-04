@@ -2,6 +2,7 @@
 #include "Lists/Signature.h"
 
 #include <gtest/gtest.h>
+#include <memory>
 #include <type_traits>
 #include <utility>
 
@@ -323,6 +324,51 @@ struct PDrawBoth : ext::poly::Extends<PDraw, PDrawInt> {
 
   template<class T>
   using Members = ext::AL::List<&T::other>;
+};
+
+struct NonMovable {
+  explicit NonMovable(int v) : v(v) {
+  }
+  NonMovable(const NonMovable&) = delete;
+  NonMovable(NonMovable&&) = delete;
+  int v;
+};
+
+struct ReturnsObj {
+  std::unique_ptr<int> make() {
+    return std::make_unique<int>(v);
+  }
+  int& ref() {
+    return v;
+  }
+  const int& cref() const {
+    return v;
+  }
+  NonMovable pinned() const {
+    return NonMovable(v);
+  }
+  int v = 4;
+};
+
+struct IReturns {
+  template<class B>
+  struct Interface : B {
+    std::unique_ptr<int> make() {
+      return ext::poly::call<0>(this);
+    }
+    int& ref() {
+      return ext::poly::call<1>(this);
+    }
+    const int& cref() const {
+      return ext::poly::call<2>(this);
+    }
+    NonMovable pinned() const {
+      return ext::poly::call<3>(this);
+    }
+  };
+
+  template<class T>
+  using Members = ext::AL::List<&T::make, &T::ref, &T::cref, &T::pinned>;
 };
 
 template<class P>
@@ -789,6 +835,16 @@ TEST(AnyPtr, FreeFunctionOnOffsetBase) {
   Derived d;
   AnyPtr<FreeG> p = &d;
   EXPECT_EQ(p->g(), 43);
+}
+
+TEST(AnyPtr, ReturnTypes) {
+  ReturnsObj o;
+  AnyPtr<IReturns> p = &o;
+  EXPECT_EQ(*p->make(), 4);
+  p->ref() = 5;
+  EXPECT_EQ(o.v, 5);
+  EXPECT_EQ(&p->cref(), &o.v);
+  EXPECT_EQ(p->pinned().v, 5);
 }
 
 TEST(AnyRef, NeverNull) {

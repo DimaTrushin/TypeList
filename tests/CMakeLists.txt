@@ -28,6 +28,7 @@ add_executable(typelist_tests
     CascadeCall_test.cpp
     AnyPtr_test.cpp
     AnyObject_test.cpp
+    Callable_test.cpp
 )
 
 target_link_libraries(typelist_tests PRIVATE

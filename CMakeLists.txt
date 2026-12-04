@@ -26,6 +26,7 @@ if(PROJECT_IS_TOP_LEVEL)
         Lists/AListBasic.h
         Lists/AnyObject.h
         Lists/AnyPtr.h
+        Lists/Callable.h
         Lists/ArgDispatcher.h
         Lists/CascadeCall.h
         Lists/EListBasic.h

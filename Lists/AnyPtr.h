@@ -739,7 +739,7 @@ public:
   }
 
   template<int ind, class... Args>
-  auto call(Args&&... args) const
+  decltype(auto) call(Args&&... args) const
       noexcept(std::is_nothrow_invocable_v<decltype(slot<ind>()),
                                            decltype(holder_->ptr_), Args...>) {
     using Slot = decltype(slot<ind>());
@@ -768,12 +768,29 @@ private:
 template<class T>
 class ProxyPtr<T, true> {
 public:
-  // Used only while capturing Interface signatures. Never invoked.
+  // Used only while capturing Interface signatures. Never invoked, but defined:
+  // a type with internal linkage needs the definition in this TU. A class
+  // returned by value is made by its copy, move, or no constructor at all, so
+  // exactly one conversion MUST be viable for it.
   struct Convertible {
     template<class U>
-    operator U&() const noexcept;
+      requires(!std::is_class_v<U> || std::is_const_v<U> ||
+               std::is_copy_constructible_v<U>)
+    operator U&() const noexcept {
+      std::unreachable();
+    }
+
     template<class U>
-    operator U&&() const noexcept;
+      requires(!std::is_class_v<U> || std::is_move_constructible_v<U>)
+    operator U&&() const noexcept {
+      std::unreachable();
+    }
+
+    template<class U>
+      requires(std::is_class_v<U> && !std::is_move_constructible_v<U>)
+    operator U() const noexcept {
+      std::unreachable();
+    }
   };
 
   ProxyPtr(T* ptr) noexcept : ptr_(ptr) {
@@ -790,7 +807,7 @@ private:
 } // namespace detail
 
 template<int ind, class T, class... Args>
-auto call(T* This, Args&&... args) noexcept(
+decltype(auto) call(T* This, Args&&... args) noexcept(
     noexcept(detail::ProxyPtr<T>(This).template call<ind>(
         std::forward<Args>(args)...))) {
   return detail::ProxyPtr<T>(This).template call<ind>(
@@ -1050,6 +1067,10 @@ class AnyRef : impl::PtrBase<Data> {
 private:
   using Base = impl::PtrBase<Data>;
   using ViewType = impl::View<Data>;
+  // The non-const members of a const protocol are callable only on a
+  // non-const View.
+  using CallTarget = Logic::IfElse<std::is_const_v<Data>, const ViewType,
+                                   ViewType>;
 
   template<class D>
     requires Protocol<D>
@@ -1094,6 +1115,15 @@ public:
 
   ViewType operator->() const noexcept {
     return ViewType(Base::vtable_, Base::ptr_);
+  }
+
+  // Exists only if the protocol declares a matching operator().
+  template<class... Args>
+    requires std::is_invocable_v<CallTarget&, Args...>
+  decltype(auto) operator()(Args&&... args) const
+      noexcept(std::is_nothrow_invocable_v<CallTarget&, Args...>) {
+    CallTarget view(Base::vtable_, Base::ptr_);
+    return view(std::forward<Args>(args)...);
   }
 };
 
