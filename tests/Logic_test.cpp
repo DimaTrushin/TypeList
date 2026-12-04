@@ -43,6 +43,20 @@ constexpr bool lastTrueOr(std::index_sequence<is...>) {
   return Or<(is + 1 == sizeof...(is))...>;
 }
 
+template<std::size_t i>
+using Index_t = std::integral_constant<std::size_t, i>;
+
+template<std::size_t... is>
+constexpr bool allSameTypes(std::index_sequence<is...>) {
+  return areSame<Index_t<is - is>...> &&
+         areSame_u<Type_t<Index_t<is - is>>...>;
+}
+
+template<std::size_t... is>
+constexpr bool lastOtherType(std::index_sequence<is...>) {
+  return areSame<Index_t<(is + 1 == sizeof...(is))>...>;
+}
+
 } // namespace
 
 TEST(FalseTrue, AreDependentConstants) {
@@ -140,6 +154,7 @@ TEST(Not, Negates) {
   EXPECT_FALSE((Not_u<Bool_t<true>>));
   EXPECT_FALSE((Not_u<Int_t<1>>));
   EXPECT_TRUE((Not_u<Int_t<0>>));
+  EXPECT_TRUE((std::is_base_of_v<Bool_t<false>, Not_t<true>>));
 }
 
 TEST(Imply, TruthTable) {
@@ -148,6 +163,11 @@ TEST(Imply, TruthTable) {
   EXPECT_TRUE((Imply<false, true>));
   EXPECT_TRUE((Imply<false, false>));
   EXPECT_TRUE((Imply_u<Bool_t<false>, Bool_t<false>>));
+  EXPECT_TRUE((std::is_base_of_v<Bool_t<false>, Imply_t<true, false>>));
+}
+
+TEST(Imply, DoesNotReadConsequentValueWhenPremiseIsFalse) {
+  EXPECT_TRUE((Imply_u<Bool_t<false>, Bomb<0>>));
 }
 
 TEST(Equiv, TruthTable) {
@@ -157,6 +177,7 @@ TEST(Equiv, TruthTable) {
   EXPECT_TRUE((Equiv<false, false>));
   EXPECT_TRUE((Equiv_u<Int_t<1>, Int_t<2>>));
   EXPECT_FALSE((Equiv_u<Int_t<0>, Int_t<2>>));
+  EXPECT_TRUE((std::is_base_of_v<Bool_t<true>, Equiv_t<false, false>>));
 }
 
 TEST(areSame2, TypeIdentity) {
@@ -172,6 +193,12 @@ TEST(areSame, NaryTypeIdentity) {
   EXPECT_TRUE((areSame<int, int, int>));
   EXPECT_FALSE((areSame<int, int, long>));
   EXPECT_TRUE((areSame_u<Type_t<int>, Type_t<int>>));
+  EXPECT_FALSE((areSame_u<Type_t<int>, Type_t<long>>));
+}
+
+TEST(areSame, LongPack) {
+  EXPECT_TRUE(allSameTypes(std::make_index_sequence<longPack>()));
+  EXPECT_FALSE(lastOtherType(std::make_index_sequence<longPack>()));
 }
 
 TEST(areEqualValues, ComparesValuesNotTypes) {
