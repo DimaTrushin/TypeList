@@ -202,6 +202,61 @@ TEST(Callable, Noexcept) {
   EXPECT_EQ(cf(4), 4);
 }
 
+TEST(Callable, NoexceptTableHoldsThrowingTable) {
+  namespace detail = ext::poly::impl::detail;
+  using ext::Values::Tuple;
+  static_assert(
+      std::is_same_v<detail::Layout<Callable<int(int) noexcept>>::Table,
+                     Tuple<detail::Layout<Callable<int(int)>>::Table,
+                           int (*)(void*, int) noexcept>>);
+  static_assert(
+      std::is_same_v<detail::Layout<Callable<int(int) const noexcept>>::Table,
+                     Tuple<detail::Layout<Callable<int(int) const>>::Table,
+                           int (*)(const void*, int) noexcept>>);
+
+  auto mutableNothrow = [n = 0](int x) mutable noexcept { return n += x; };
+  static_assert(hasMatchingVTable<Callable<int(int) noexcept>,
+                                  decltype(mutableNothrow)>);
+  static_assert(!hasMatchingVTable<Callable<int(int) const noexcept>,
+                                   decltype(mutableNothrow)>);
+  static_assert(!hasMatchingVTable<Callable<int(int) noexcept>, NotCallable>);
+}
+
+TEST(Callable, NoexceptConvertsToThrowing) {
+  using NF = Function<int(int) noexcept>;
+  static_assert(std::is_convertible_v<NF, Function<int(int)>>);
+  static_assert(!std::is_convertible_v<Function<int(int)>, NF>);
+  static_assert(std::is_convertible_v<MoveFunction<int(int) noexcept>,
+                                      MoveFunction<int(int)>>);
+  static_assert(std::is_convertible_v<FunctionRef<int(int) noexcept>,
+                                      FunctionRef<int(int)>>);
+  static_assert(std::is_convertible_v<FunctionPtr<int(int) noexcept>,
+                                      FunctionPtr<int(int)>>);
+  static_assert(std::is_convertible_v<FunctionRef<int(int) const noexcept>,
+                                      FunctionRef<int(int) const>>);
+  // Only noexcept is dropped: the bases of int(int) const noexcept are
+  // int(int) const and nothing else.
+  static_assert(!std::is_convertible_v<FunctionRef<int(int) const noexcept>,
+                                       FunctionRef<int(int) noexcept>>);
+
+  auto times = [k = 2](int x) noexcept { return x * k; };
+  NF f = times;
+  static_assert(noexcept(f(1)));
+  Function<int(int)> g = f;
+  EXPECT_EQ(g(3), 6);
+  EXPECT_EQ(f(4), 8);
+
+  FunctionRef<int(int) noexcept> r = times;
+  FunctionRef<int(int)> rr = r;
+  EXPECT_EQ(rr(5), 10);
+  FunctionRef<int(int)> fromObject = *f;
+  EXPECT_EQ(fromObject(6), 12);
+
+  FunctionPtr<int(int) noexcept> p = &times;
+  FunctionPtr<int(int)> pp = p;
+  EXPECT_EQ((*pp)(7), 14);
+}
+
 TEST(Callable, ReturnConversions) {
   Adder adder;
   AnyRef<Callable<long(int)>> asLong = adder;
