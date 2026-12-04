@@ -2147,7 +2147,7 @@ using CProd2_u = typename CProd2_w<WList1, WList2>::type;
 namespace detail {
 template<class... TLists>
 struct CProdImplCheck {
-  using AreLists = Values::Bool_t<(true && ... && fast::isList<TLists>)>;
+  using AreLists = Values::Bool_t<Logic::And<fast::isList<TLists>...>>;
   using value_type = bool;
   static constexpr value_type value =
       Logic::And_u<Values::Bool_t<(sizeof...(TLists) > 0)>, AreLists,
@@ -2161,10 +2161,10 @@ template<bool isCorrect, class... TLists>
 struct CProdImpl {
   static_assert(sizeof...(TLists) > 0,
                 "CProd MUST be given at least one type list!");
-  static_assert((true && ... && fast::isList<TLists>),
+  static_assert(Logic::And<fast::isList<TLists>...>,
                 "The arguments of CProd MUST be type lists!");
   static_assert(
-      Logic::Imply_u<Values::Bool_t<(true && ... && fast::isList<TLists>)>,
+      Logic::Imply_u<Values::Bool_t<Logic::And<fast::isList<TLists>...>>,
                      fast::areSameLists_t<TLists...>>,
       "The arguments of CProd MUST be type lists of the same kind!");
   using type = void;
@@ -3450,7 +3450,7 @@ namespace detail {
 
 template<class... TLists>
 struct IntersectCheckImpl {
-  using AreLists = Values::Bool_t<(true && ... && fast::isList<TLists>)>;
+  using AreLists = Values::Bool_t<Logic::And<fast::isList<TLists>...>>;
   using value_type = bool;
   static constexpr value_type value =
       Logic::And_u<Values::Bool_t<(sizeof...(TLists) > 0)>, AreLists,
@@ -3466,14 +3466,14 @@ template<bool isCorrect, class... TLists>
 struct IntersectImpl {
   static_assert(sizeof...(TLists) > 0,
                 "Intersect MUST be given at least one element list!");
-  static_assert((true && ... && fast::isList<TLists>),
+  static_assert(Logic::And<fast::isList<TLists>...>,
                 "The arguments of Intersect MUST be element lists!");
   static_assert(
-      Logic::Imply_u<Values::Bool_t<(true && ... && fast::isList<TLists>)>,
+      Logic::Imply_u<Values::Bool_t<Logic::And<fast::isList<TLists>...>>,
                      fast::areSameLists_t<TLists...>>,
       "The arguments of Intersect MUST be element lists of the same kind!");
   static_assert(
-      Logic::Imply_u<Values::Bool_t<(true && ... && fast::isList<TLists>)>,
+      Logic::Imply_u<Values::Bool_t<Logic::And<fast::isList<TLists>...>>,
                      areSame_w<fast::TypeOf_t<TLists>...>>,
       "The arguments of Intersect MUST be element lists with elements of the "
       "same type!");
@@ -4053,7 +4053,7 @@ struct JoinSameKind_t : Bool_t<false> {};
 
 template<template<class...> class L, class First, class... Rest>
 struct JoinSameKind_t<L<First, Rest...>>
-    : Bool_t<(true && ... && areSameJoinKind<First, Rest>::value)> {};
+    : Bool_t<Logic::And<areSameJoinKind<First, Rest>::value...>> {};
 
 template<class TList>
 struct JoinCheck_t {
@@ -4410,7 +4410,7 @@ using CProd2_u = typename CProd2_w<WList1, WList2>::type;
 namespace detail {
 template<class... TLists>
 struct CProdImplCheck {
-  using AreLists = Values::Bool_t<(true && ... && fast::isList<TLists>)>;
+  using AreLists = Values::Bool_t<Logic::And<fast::isList<TLists>...>>;
   using value_type = bool;
   static constexpr value_type value =
       Logic::And_u<Values::Bool_t<(sizeof...(TLists) > 0)>, AreLists,
@@ -4425,14 +4425,14 @@ template<bool isCorrect, class... TLists>
 struct CProdImpl {
   static_assert(sizeof...(TLists) > 0,
                 "CProd MUST be given at least one element list!");
-  static_assert((true && ... && fast::isList<TLists>),
+  static_assert(Logic::And<fast::isList<TLists>...>,
                 "The arguments of CProd MUST be element lists!");
   static_assert(
-      Logic::Imply_u<Values::Bool_t<(true && ... && fast::isList<TLists>)>,
+      Logic::Imply_u<Values::Bool_t<Logic::And<fast::isList<TLists>...>>,
                      fast::areSameLists_t<TLists...>>,
       "The arguments of CProd MUST be element lists of the same kind!");
   static_assert(
-      Logic::Imply_u<Values::Bool_t<(true && ... && fast::isList<TLists>)>,
+      Logic::Imply_u<Values::Bool_t<Logic::And<fast::isList<TLists>...>>,
                      areSame_w<fast::TypeOf_t<TLists>...>>,
       "The arguments of CProd MUST be element lists with elements of the same "
       "type!");
@@ -5589,7 +5589,7 @@ namespace detail {
 
 template<class... TLists>
 struct IntersectCheckImpl {
-  using AreLists = Values::Bool_t<(true && ... && fast::isList<TLists>)>;
+  using AreLists = Values::Bool_t<Logic::And<fast::isList<TLists>...>>;
   using value_type = bool;
   static constexpr value_type value =
       Logic::And_u<Values::Bool_t<(sizeof...(TLists) > 0)>, AreLists,
@@ -5604,10 +5604,10 @@ template<bool isCorrect, class... TLists>
 struct IntersectImpl {
   static_assert(sizeof...(TLists) > 0,
                 "Intersect MUST be given at least one element list!");
-  static_assert((true && ... && fast::isList<TLists>),
+  static_assert(Logic::And<fast::isList<TLists>...>,
                 "The arguments of Intersect MUST be element lists!");
   static_assert(
-      Logic::Imply_u<Values::Bool_t<(true && ... && fast::isList<TLists>)>,
+      Logic::Imply_u<Values::Bool_t<Logic::And<fast::isList<TLists>...>>,
                      fast::areSameLists_t<TLists...>>,
       "The arguments of Intersect MUST be element lists of the same kind!");
   using type = void;
@@ -6143,7 +6143,7 @@ struct JoinSameKind_t : Bool_t<false> {};
 
 template<template<class...> class L, class First, class... Rest>
 struct JoinSameKind_t<L<First, Rest...>>
-    : Bool_t<(true && ... && fast::areSame2Lists<First, Rest>)> {};
+    : Bool_t<Logic::And<fast::areSame2Lists<First, Rest>...>> {};
 
 template<class TList>
 struct JoinCheck_t {
@@ -6486,7 +6486,7 @@ using CProd2_u = typename CProd2_w<WList1, WList2>::type;
 namespace detail {
 template<class... TLists>
 struct CProdImplCheck {
-  using AreLists = Values::Bool_t<(true && ... && fast::isList<TLists>)>;
+  using AreLists = Values::Bool_t<Logic::And<fast::isList<TLists>...>>;
   using value_type = bool;
   static constexpr value_type value =
       Logic::And_u<Values::Bool_t<(sizeof...(TLists) > 0)>, AreLists,
@@ -6500,10 +6500,10 @@ template<bool isCorrect, class... TLists>
 struct CProdImpl {
   static_assert(sizeof...(TLists) > 0,
                 "CProd MUST be given at least one element list!");
-  static_assert((true && ... && fast::isList<TLists>),
+  static_assert(Logic::And<fast::isList<TLists>...>,
                 "The arguments of CProd MUST be element lists!");
   static_assert(
-      Logic::Imply_u<Values::Bool_t<(true && ... && fast::isList<TLists>)>,
+      Logic::Imply_u<Values::Bool_t<Logic::And<fast::isList<TLists>...>>,
                      fast::areSameLists_t<TLists...>>,
       "The arguments of CProd MUST be element lists of the same kind!");
   using type = void;
@@ -6648,7 +6648,7 @@ namespace detail {
 
 template<class... TLists>
 struct IntersectCheckImpl {
-  using AreLists = Values::Bool_t<(true && ... && fast::isList<TLists>)>;
+  using AreLists = Values::Bool_t<Logic::And<fast::isList<TLists>...>>;
   using value_type = bool;
   static constexpr value_type value =
       Logic::And_u<Values::Bool_t<(sizeof...(TLists) > 0)>, AreLists,
@@ -6663,10 +6663,10 @@ template<bool isCorrect, class... TLists>
 struct IntersectImpl {
   static_assert(sizeof...(TLists) > 0,
                 "Intersect MUST be given at least one type list!");
-  static_assert((true && ... && fast::isList<TLists>),
+  static_assert(Logic::And<fast::isList<TLists>...>,
                 "The arguments of Intersect MUST be type lists!");
   static_assert(
-      Logic::Imply_u<Values::Bool_t<(true && ... && fast::isList<TLists>)>,
+      Logic::Imply_u<Values::Bool_t<Logic::And<fast::isList<TLists>...>>,
                      fast::areSameLists_t<TLists...>>,
       "The arguments of Intersect MUST be type lists of the same kind!");
   using type = void;

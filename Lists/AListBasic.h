@@ -1269,7 +1269,8 @@ struct CountImpl {
 template<template<auto...> class TList, auto E, auto... Es>
 struct CountImpl<TList<Es...>, E> {
   using value_type = int;
-  static constexpr value_type value = (0 + ... + int(Equal<Es, E>));
+  static constexpr value_type value =
+      Logic::detail::countOf({false, Equal<Es, E>...});
 };
 } // namespace detail
 
@@ -1312,7 +1313,8 @@ struct CountIfFImpl {
 template<auto P, template<auto...> class TList, auto... Es>
 struct CountIfFImpl<P, TList<Es...>> {
   using value_type = int;
-  static constexpr value_type value = (0 + ... + int(P(Es)));
+  static constexpr value_type value =
+      Logic::detail::countOf({false, bool(P(Es))...});
 };
 
 template<template<auto> class P, class TList>
@@ -1324,7 +1326,8 @@ struct CountIfTImpl {
 template<template<auto> class P, template<auto...> class TList, auto... Es>
 struct CountIfTImpl<P, TList<Es...>> {
   using value_type = int;
-  static constexpr value_type value = (0 + ... + int(P<Es>::value));
+  static constexpr value_type value =
+      Logic::detail::countOf({false, bool(P<Es>::value)...});
 };
 
 template<class P, class TList>
@@ -1336,7 +1339,8 @@ struct CountIfCImpl {
 template<class P, template<auto...> class TList, auto... Es>
 struct CountIfCImpl<P, TList<Es...>> {
   using value_type = int;
-  static constexpr value_type value = (0 + ... + int(P()(Es)));
+  static constexpr value_type value =
+      Logic::detail::countOf({false, bool(P()(Es))...});
 };
 } // namespace detail
 
@@ -1426,7 +1430,7 @@ struct ContainsImpl {
 };
 
 template<template<auto...> class TList, auto E, auto... Es>
-struct ContainsImpl<TList<Es...>, E> : Bool_t<(false || ... || Equal<Es, E>)> {
+struct ContainsImpl<TList<Es...>, E> : Bool_t<Logic::Or<Equal<Es, E>...>> {
 };
 } // namespace detail
 
@@ -1469,7 +1473,7 @@ struct hasNoDuplicatesImpl {
 
 template<template<auto...> class TList, auto... Es>
 struct hasNoDuplicatesImpl<TList<Es...>>
-    : Bool_t<(true && ... && (fast::Count<TList<Es...>, Es> <= 1))> {};
+    : Bool_t<Logic::And<(fast::Count<TList<Es...>, Es> <= 1)...>> {};
 } // namespace detail
 
 namespace fast {
@@ -1941,7 +1945,9 @@ struct ifAllFImpl {
 };
 
 template<auto P, template<auto...> class TList, auto... Es>
-struct ifAllFImpl<P, TList<Es...>> : Bool_t<(true && ... && P(Es))> {};
+struct ifAllFImpl<P, TList<Es...>>
+    : Bool_t<Logic::detail::allOfCalls(
+          {&Logic::detail::returnTrue, &Logic::detail::callF<P, Es>...})> {};
 
 template<template<auto> class P, class TList>
 struct ifAllTImpl {
@@ -1950,7 +1956,8 @@ struct ifAllTImpl {
 };
 
 template<template<auto> class P, template<auto...> class TList, auto... Es>
-struct ifAllTImpl<P, TList<Es...>> : Bool_t<(true && ... && P<Es>::value)> {};
+struct ifAllTImpl<P, TList<Es...>>
+    : Bool_t<Logic::And<bool(P<Es>::value)...>> {};
 
 template<class P, class TList>
 struct ifAllCImpl {
@@ -1959,7 +1966,9 @@ struct ifAllCImpl {
 };
 
 template<class P, template<auto...> class TList, auto... Es>
-struct ifAllCImpl<P, TList<Es...>> : Bool_t<(true && ... && P()(Es))> {};
+struct ifAllCImpl<P, TList<Es...>>
+    : Bool_t<Logic::detail::allOfCalls(
+          {&Logic::detail::returnTrue, &Logic::detail::callC<P, Es>...})> {};
 } // namespace detail
 
 namespace fast {
@@ -2047,7 +2056,9 @@ struct ifExistsFImpl {
 };
 
 template<auto P, template<auto...> class TList, auto... Es>
-struct ifExistsFImpl<P, TList<Es...>> : Bool_t<(false || ... || P(Es))> {};
+struct ifExistsFImpl<P, TList<Es...>>
+    : Bool_t<Logic::detail::anyOfCalls(
+          {&Logic::detail::returnFalse, &Logic::detail::callF<P, Es>...})> {};
 
 template<template<auto> class P, class TList>
 struct ifExistsTImpl {
@@ -2056,8 +2067,8 @@ struct ifExistsTImpl {
 };
 
 template<template<auto> class P, template<auto...> class TList, auto... Es>
-struct ifExistsTImpl<P, TList<Es...>> : Bool_t<(false || ... || P<Es>::value)> {
-};
+struct ifExistsTImpl<P, TList<Es...>>
+    : Bool_t<Logic::Or<bool(P<Es>::value)...>> {};
 
 template<class P, class TList>
 struct ifExistsCImpl {
@@ -2066,7 +2077,9 @@ struct ifExistsCImpl {
 };
 
 template<class P, template<auto...> class TList, auto... Es>
-struct ifExistsCImpl<P, TList<Es...>> : Bool_t<(false || ... || P()(Es))> {};
+struct ifExistsCImpl<P, TList<Es...>>
+    : Bool_t<Logic::detail::anyOfCalls(
+          {&Logic::detail::returnFalse, &Logic::detail::callC<P, Es>...})> {};
 } // namespace detail
 
 namespace fast {
@@ -2155,7 +2168,9 @@ struct ifNoneFImpl {
 };
 
 template<auto P, template<auto...> class TList, auto... Es>
-struct ifNoneFImpl<P, TList<Es...>> : Bool_t<(true && ... && !P(Es))> {};
+struct ifNoneFImpl<P, TList<Es...>>
+    : Bool_t<!Logic::detail::anyOfCalls(
+          {&Logic::detail::returnFalse, &Logic::detail::callF<P, Es>...})> {};
 
 template<template<auto> class P, class TList>
 struct ifNoneTImpl {
@@ -2164,7 +2179,7 @@ struct ifNoneTImpl {
 };
 
 template<template<auto> class P, template<auto...> class TList, auto... Es>
-struct ifNoneTImpl<P, TList<Es...>> : Bool_t<(true && ... && !P<Es>::value)> {};
+struct ifNoneTImpl<P, TList<Es...>> : Bool_t<Logic::And<!P<Es>::value...>> {};
 
 template<class P, class TList>
 struct ifNoneCImpl {
@@ -2173,7 +2188,9 @@ struct ifNoneCImpl {
 };
 
 template<class P, template<auto...> class TList, auto... Es>
-struct ifNoneCImpl<P, TList<Es...>> : Bool_t<(true && ... && !P()(Es))> {};
+struct ifNoneCImpl<P, TList<Es...>>
+    : Bool_t<!Logic::detail::anyOfCalls(
+          {&Logic::detail::returnFalse, &Logic::detail::callC<P, Es>...})> {};
 } // namespace detail
 
 namespace fast {
@@ -2429,7 +2446,7 @@ struct SliceCheckImpl : Bool_t<false> {};
 template<template<auto...> class TList, auto... Es,
          template<auto...> class IList, int... inds>
 struct SliceCheckImpl<TList<Es...>, IList<inds...>>
-    : Bool_t<(true && ... && (0 <= inds && inds < int(sizeof...(Es))))> {};
+    : Bool_t<Logic::And<(0 <= inds && inds < int(sizeof...(Es)))...>> {};
 
 template<class TList, class IList>
 struct SliceCheck_t : SliceCheckImpl<TList, IList> {};
@@ -2609,8 +2626,8 @@ struct isPredicateFOnList_t : Bool_t<false> {};
 
 template<auto P, template<auto...> class TList, auto... Es>
 struct isPredicateFOnList_t<P, TList<Es...>>
-    : Bool_t<(true && ... &&
-              std::is_invocable_r_v<bool, decltype(P), decltype(Es)>)> {};
+    : Bool_t<Logic::And<
+          std::is_invocable_r_v<bool, decltype(P), decltype(Es)>...>> {};
 
 template<auto P, class TList>
 constexpr bool isPredicateFOnList = isPredicateFOnList_t<P, TList>::value;
@@ -2620,7 +2637,7 @@ struct isPredicateTOnList_t : Bool_t<false> {};
 
 template<template<auto> class P, template<auto...> class TList, auto... Es>
 struct isPredicateTOnList_t<P, TList<Es...>>
-    : And_w<Values::hasValueOfType_t<P<Es>, bool>...> {};
+    : Bool_t<Logic::And<Values::hasValueOfType<P<Es>, bool>...>> {};
 
 template<template<auto> class P, class TList>
 constexpr bool isPredicateTOnList = isPredicateTOnList_t<P, TList>::value;
@@ -2630,7 +2647,7 @@ struct isPredicateCOnList_t : Bool_t<false> {};
 
 template<class P, template<auto...> class TList, auto... Es>
 struct isPredicateCOnList_t<P, TList<Es...>>
-    : Bool_t<(true && ... && std::is_invocable_r_v<bool, P, decltype(Es)>)> {};
+    : Bool_t<Logic::And<std::is_invocable_r_v<bool, P, decltype(Es)>...>> {};
 
 template<class P, class TList>
 constexpr bool isPredicateCOnList = isPredicateCOnList_t<P, TList>::value;

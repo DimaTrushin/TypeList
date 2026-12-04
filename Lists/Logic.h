@@ -121,6 +121,58 @@ constexpr int countOf(const bool (&cs)[n]) noexcept {
 }
 } // namespace detail
 //--------------------------------------------------------------------------------
+// allOfCalls, anyOfCalls
+//--------------------------------------------------------------------------------
+// As allOf and anyOf, but the conditions are calls, made in order up to the
+// first decisive one, as || and && do: a later call MAY be no constant
+// expression. The callers pass {&returnTrue, calls...} or
+// {&returnFalse, calls...}.
+
+namespace detail {
+
+using Call = bool (*)();
+
+constexpr bool returnTrue() noexcept {
+  return true;
+}
+
+constexpr bool returnFalse() noexcept {
+  return false;
+}
+
+template<std::size_t n>
+constexpr bool allOfCalls(const Call (&calls)[n]) {
+  for (Call call : calls) {
+    if (!call()) {
+      return false;
+    }
+  }
+  return true;
+}
+
+template<std::size_t n>
+constexpr bool anyOfCalls(const Call (&calls)[n]) {
+  for (Call call : calls) {
+    if (call()) {
+      return true;
+    }
+  }
+  return false;
+}
+
+// P(e) for a predicate given as a value.
+template<auto P, auto e>
+constexpr bool callF() {
+  return bool(P(e));
+}
+
+// P()(e) for a predicate given as a class.
+template<class P, auto e>
+constexpr bool callC() {
+  return bool(P()(e));
+}
+} // namespace detail
+//--------------------------------------------------------------------------------
 // And, And2
 //--------------------------------------------------------------------------------
 

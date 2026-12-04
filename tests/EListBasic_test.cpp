@@ -286,3 +286,80 @@ TEST(EListBasic_Slice, SliceCutZipEnumMakeList) {
                               EVec<int, 5, 4, 3, 2>>));
   EXPECT_TRUE((std::is_same_v<Convert<MakeList<int, 3, 3>, EVec>, EVec<int>>));
 }
+
+namespace {
+template<class Seq>
+struct LongListImpl;
+
+template<int... is>
+struct LongListImpl<std::integer_sequence<int, is...>> {
+  using type = EVec<int, is...>;
+};
+
+// Longer than clang's limit of 2048 operands of a fold expression.
+using LongList =
+    typename LongListImpl<std::make_integer_sequence<int, 2500>>::type;
+
+// Longer than the default depth of template instantiation: 900 for gcc, 1024
+// for clang.
+using DeepList =
+    typename LongListImpl<std::make_integer_sequence<int, 1200>>::type;
+
+constexpr bool isNotNegative(int x) {
+  return x >= 0;
+}
+
+template<auto E>
+struct IsNotNegativeT : std::bool_constant<(E >= 0)> {};
+
+struct IsNotNegativeC {
+  constexpr bool operator()(int x) const {
+    return isNotNegative(x);
+  }
+};
+
+// No constant expression for 0.
+constexpr bool dividesTen(int x) {
+  return 10 / x * x == 10;
+}
+
+struct DividesTenC {
+  constexpr bool operator()(int x) const {
+    return dividesTen(x);
+  }
+};
+} // namespace
+
+TEST(EListBasic, LongList) {
+  EXPECT_TRUE((Contains<LongList, 2499>));
+  EXPECT_FALSE((Contains<LongList, -1>));
+  EXPECT_EQ((Count<LongList, 2499>), 1);
+  EXPECT_EQ((CountIfF<isNotNegative, LongList>), 2500);
+  EXPECT_EQ((CountIfT<IsNotNegativeT, LongList>), 2500);
+  EXPECT_EQ((CountIfC<IsNotNegativeC, LongList>), 2500);
+  EXPECT_TRUE((ifAllF<isNotNegative, LongList>));
+  EXPECT_TRUE((ifAllT<IsNotNegativeT, LongList>));
+  EXPECT_TRUE((ifAllC<IsNotNegativeC, LongList>));
+  EXPECT_TRUE((ifExistsF<isNotNegative, LongList>));
+  EXPECT_TRUE((ifExistsT<IsNotNegativeT, LongList>));
+  EXPECT_TRUE((ifExistsC<IsNotNegativeC, LongList>));
+  EXPECT_FALSE((ifNoneF<isNotNegative, LongList>));
+  EXPECT_FALSE((ifNoneT<IsNotNegativeT, LongList>));
+  EXPECT_FALSE((ifNoneC<IsNotNegativeC, LongList>));
+}
+
+TEST(EListBasic, DeepList) {
+  EXPECT_TRUE((std::is_same_v<FilterF<isNotNegative, DeepList>, DeepList>));
+  EXPECT_TRUE((std::is_same_v<FilterT<IsNotNegativeT, DeepList>, DeepList>));
+  EXPECT_TRUE((std::is_same_v<FilterC<IsNotNegativeC, DeepList>, DeepList>));
+}
+
+// As with || and &&, the predicate is not called after the decisive element.
+TEST(EListBasic, PredicateCallsStopAtDecisiveElement) {
+  EXPECT_TRUE((ifExistsF<dividesTen, EVec<int, 5, 0>>));
+  EXPECT_FALSE((ifAllF<dividesTen, EVec<int, 3, 0>>));
+  EXPECT_FALSE((ifNoneF<dividesTen, EVec<int, 5, 0>>));
+  EXPECT_TRUE((ifExistsC<DividesTenC, EVec<int, 5, 0>>));
+  EXPECT_FALSE((ifAllC<DividesTenC, EVec<int, 3, 0>>));
+  EXPECT_FALSE((ifNoneC<DividesTenC, EVec<int, 5, 0>>));
+}
