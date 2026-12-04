@@ -409,7 +409,9 @@ using impl::OwnershipKind;
 // AnyObject
 //--------------------------------------------------------------------------------
 
-template<class P, class Kind = Movable, std::size_t Size = 3 * sizeof(void*),
+inline constexpr std::size_t defaultObjectSize = 3 * sizeof(void*);
+
+template<class P, class Kind = Movable, std::size_t Size = defaultObjectSize,
          std::size_t Align = alignof(void*)>
   requires Protocol<P> && OwnershipKind<Kind>
 class AnyObject;

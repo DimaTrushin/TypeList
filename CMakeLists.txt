@@ -24,6 +24,7 @@ if(PROJECT_IS_TOP_LEVEL)
     target_sources(CppPlayground4 PRIVATE
         Lists/Alias.h
         Lists/AListBasic.h
+        Lists/AnyFunction.h
         Lists/AnyObject.h
         Lists/AnyPtr.h
         Lists/Callable.h

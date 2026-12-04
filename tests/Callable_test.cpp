@@ -1,5 +1,4 @@
-#include "Lists/AnyObject.h"
-#include "Lists/Callable.h"
+#include "Lists/AnyFunction.h"
 
 #include <gtest/gtest.h>
 #include <memory>
@@ -11,14 +10,11 @@ using ext::poly::AnyObject;
 using ext::poly::AnyPtr;
 using ext::poly::AnyRef;
 using ext::poly::Callable;
-using ext::poly::Copyable;
+using ext::poly::Function;
+using ext::poly::FunctionPtr;
+using ext::poly::FunctionRef;
 using ext::poly::hasMatchingVTable;
-
-template<class Sig>
-using Function = AnyObject<Callable<Sig>, Copyable>;
-
-template<class Sig>
-using MoveFunction = AnyObject<Callable<Sig>>;
+using ext::poly::MoveFunction;
 
 namespace {
 
@@ -243,6 +239,28 @@ TEST(Callable, ExtendedProtocol) {
 
   AnyRef<Callable<int(int)>> asFn = r;
   EXPECT_EQ(asFn(2), 3);
+}
+
+TEST(AnyFunction, Aliases) {
+  using ext::poly::Copyable;
+  using ext::poly::Movable;
+  static_assert(std::is_same_v<Function<int(int)>,
+                               AnyObject<Callable<int(int)>, Copyable>>);
+  static_assert(std::is_same_v<MoveFunction<int(int)>,
+                               AnyObject<Callable<int(int)>, Movable>>);
+  static_assert(
+      std::is_same_v<FunctionRef<int(int)>, AnyRef<Callable<int(int)>>>);
+  static_assert(
+      std::is_same_v<FunctionPtr<int(int)>, AnyPtr<Callable<int(int)>>>);
+  static_assert(sizeof(Function<int()>) == 5 * sizeof(void*));
+  static_assert(sizeof(Function<int(), 64>) == 2 * sizeof(void*) + 64);
+
+  Function<int(int)> f = Adder{};
+  FunctionRef<int(int)> r = *f;
+  FunctionPtr<int(int)> p = r;
+  EXPECT_EQ(f(1), 11);
+  EXPECT_EQ(r(2), 12);
+  EXPECT_EQ((*p)(3), 13);
 }
 
 TEST(CallableObject, CallsOwnedObject) {
