@@ -487,7 +487,7 @@ public:
 
   template<class T>
     requires impl::detail::StorableValue<T> &&
-             std::is_constructible_v<impl::detail::StoredValue<T>, T>
+                 std::is_constructible_v<impl::detail::StoredValue<T>, T>
   AnyObject(T&& value)
       : vtable_(tableOf<impl::detail::StoredValue<T>>()),
         object_(std::in_place_type<impl::detail::StoredValue<T>>,
@@ -533,7 +533,7 @@ public:
 
   template<class OtherP, class OtherKind>
     requires impl::detail::NarrowingConversion<P, Kind, OtherP, OtherKind> &&
-             impl::detail::MovableKind<OtherKind>
+                 impl::detail::MovableKind<OtherKind>
   AnyObject(Source<OtherP, OtherKind>&& other) noexcept
       : vtable_(narrowTable<OtherP>(std::exchange(other.vtable_, nullptr))),
         object_(std::move(other.object_)) {
@@ -541,7 +541,7 @@ public:
 
   template<class OtherP, class OtherKind>
     requires impl::detail::NarrowingConversion<P, Kind, OtherP, OtherKind> &&
-             impl::detail::CopyableKind<OtherKind>
+                 impl::detail::CopyableKind<OtherKind>
   AnyObject(const Source<OtherP, OtherKind>& other)
       : vtable_(narrowTable<OtherP>(other.vtable_)), object_(other.object_) {
   }
@@ -552,6 +552,10 @@ public:
 
   explicit operator bool() const noexcept {
     return static_cast<bool>(object_);
+  }
+
+  bool operator==(std::nullptr_t) const noexcept {
+    return !static_cast<bool>(*this);
   }
 
   AnyPtr<P> ptr() & noexcept {

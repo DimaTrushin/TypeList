@@ -376,6 +376,24 @@ TEST(AnyObject, Empty) {
   EXPECT_FALSE(moved);
 }
 
+TEST(AnyObject, CompareWithNullptr) {
+  Object o;
+  EXPECT_TRUE(o == nullptr);
+  EXPECT_TRUE(nullptr == o);
+  EXPECT_FALSE(o != nullptr);
+
+  o = Tracked(1);
+  EXPECT_TRUE(o != nullptr);
+  EXPECT_TRUE(nullptr != o);
+  EXPECT_FALSE(o == nullptr);
+
+  o.reset();
+  EXPECT_TRUE(o == nullptr);
+
+  const Object c = Tracked(2);
+  EXPECT_TRUE(c != nullptr);
+}
+
 TEST(AnyObject, SmallObjectIsInSitu) {
   {
     Object o = Tracked(1);

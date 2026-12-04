@@ -288,7 +288,11 @@ TEST(AnyFunction, Aliases) {
 TEST(BoundFunction, ObjectFromFunctionName) {
   static_assert(std::is_constructible_v<Function<int(int)>, int (&)(int)>);
 
+  Function<int(int)> empty;
+  EXPECT_TRUE(empty == nullptr);
+
   Function<int(int)> f = twice;
+  EXPECT_TRUE(f != nullptr);
   EXPECT_EQ(f(3), 6);
   f = triple;
   EXPECT_EQ(f(3), 9);
