@@ -47,8 +47,8 @@ template<class Self, class R, class... Args>
   requires(std::is_invocable_r_v<R, Self, Args...> &&
            !std::is_nothrow_invocable_r_v<R, Self, Args...>)
 struct Invoker<Self, Except::NoThrow, R, Args...> {
-  static NotNothrowInvocableWithTheSignatureOfCallable invoke(Self,
-                                                              Args...) noexcept {
+  static NotNothrowInvocableWithTheSignatureOfCallable
+  invoke(Self, Args...) noexcept {
     return {};
   }
 };
@@ -112,6 +112,77 @@ POLY_CALLABLE_NOEXCEPT(const, const T&);
 #undef POLY_CALLABLE
 #undef POLY_CALLABLE_NOEXCEPT
 
+// Callable<Overloads<int(int), int(double) const>> has one operator() per
+// signature.
+template<class... Sigs>
+struct Overloads {};
+
+namespace detail {
+// What two call operators MUST differ in to overload each other: neither the
+// return type nor noexcept counts.
+template<class Sig>
+struct OverloadKey {
+  using type = Sig;
+};
+
+// Self is the Interface of Callable<Overloads<...>>: the call goes through
+// the slot of the hidden Callable<Sig>.
+template<class Self, class Sig>
+struct OverloadCall;
+
+#define POLY_OVERLOAD(cv, nx)                                                  \
+  template<class R, class... Args>                                             \
+  struct OverloadKey<R(Args...) cv nx> {                                       \
+    using type = void(Args...) cv;                                             \
+  };                                                                           \
+                                                                               \
+  template<class Self, class R, class... Args>                                 \
+  struct OverloadCall<Self, R(Args...) cv nx> {                                \
+    R operator()(Args... args) cv nx {                                         \
+      if constexpr (std::is_void_v<R>) {                                       \
+        call<Callable<R(Args...) cv nx>, 0>(static_cast<cv Self*>(this),       \
+                                            std::forward<Args>(args)...);      \
+      } else {                                                                 \
+        return call<Callable<R(Args...) cv nx>, 0>(                            \
+            static_cast<cv Self*>(this), std::forward<Args>(args)...);         \
+      }                                                                        \
+    }                                                                          \
+  }
+
+POLY_OVERLOAD(, );
+POLY_OVERLOAD(const, );
+POLY_OVERLOAD(, noexcept);
+POLY_OVERLOAD(const, noexcept);
+#undef POLY_OVERLOAD
+
+template<class... Sigs>
+constexpr bool overloadEachOther =
+    TL::fast::Size<TL::fast::NoDuplicates<
+        TL::List<typename OverloadKey<Sigs>::type...>>> == sizeof...(Sigs);
+
+template<class... Sigs>
+struct OverloadsCheck : Values::Bool_t<overloadEachOther<Sigs...>> {
+  static_assert(overloadEachOther<Sigs...>,
+                "The signatures of Overloads MUST differ in the arguments or "
+                "in const!");
+};
+} // namespace detail
+
+template<class... Sigs>
+struct Callable<Overloads<Sigs...>> : Extends<Callable<Sigs>...> {
+  // Checked here, as every handle type reads Hides.
+  using Hides = Logic::IfElse<detail::OverloadsCheck<Sigs...>::value,
+                              TL::List<Callable<Sigs>...>, TL::List<>>;
+
+  template<class B>
+  struct Interface : B, detail::OverloadCall<Interface<B>, Sigs>... {
+    using detail::OverloadCall<Interface<B>, Sigs>::operator()...;
+  };
+
+  template<class T>
+  using Members = AL::List<>;
+};
+
 namespace detail {
 // A stateless object calling f, so that f is bound at compile time.
 template<auto f>
@@ -145,6 +216,7 @@ struct FnPointer<Sig> {
 } // namespace impl
 
 using impl::Callable;
+using impl::Overloads;
 
 // fn<twice> or fn<&Obj::method>. Not const, so that it binds to the
 // signatures without const too.

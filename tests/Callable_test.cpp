@@ -15,6 +15,7 @@ using ext::poly::FunctionPtr;
 using ext::poly::FunctionRef;
 using ext::poly::hasMatchingVTable;
 using ext::poly::MoveFunction;
+using ext::poly::Overloads;
 
 namespace {
 
@@ -281,6 +282,84 @@ TEST(Callable, OverloadIsChosenBySignature) {
   AnyRef<Callable<int(double) const>> byDouble = o;
   EXPECT_EQ(byInt(0), 1);
   EXPECT_EQ(byDouble(0), 2);
+}
+
+TEST(Overloads, CallsEachSignature) {
+  using O = Overloads<int(int) const noexcept, int(double) const,
+                      std::string(std::string)>;
+  struct All {
+    int operator()(int) const noexcept {
+      return 1;
+    }
+    int operator()(double) const {
+      return 2;
+    }
+    std::string operator()(std::string s) {
+      return s + "!";
+    }
+  } all;
+  static_assert(hasMatchingVTable<Callable<O>, All>);
+  static_assert(!hasMatchingVTable<Callable<O>, Overloaded>);
+
+  AnyRef<Callable<O>> r = all;
+  static_assert(noexcept(r(0)));
+  static_assert(!noexcept(r(0.0)));
+  EXPECT_EQ(r(0), 1);
+  EXPECT_EQ(r(0.0), 2);
+  EXPECT_EQ(r(std::string("hi")), "hi!");
+
+  const Function<O> f = all;
+  EXPECT_EQ(f(0), 1);
+  EXPECT_EQ(f(0.0), 2);
+  static_assert(!std::is_invocable_v<const Function<O>&, std::string>);
+}
+
+TEST(Overloads, TableHoldsTablesOfSignatures) {
+  namespace detail = ext::poly::impl::detail;
+  using ext::Values::Tuple;
+  using O = Overloads<int(int), int(double)>;
+  static_assert(std::is_same_v<detail::Layout<Callable<O>>::Table,
+                               Tuple<Tuple<int (*)(void*, int)>,
+                                     Tuple<int (*)(void*, double)>>>);
+}
+
+TEST(Overloads, ConvertsToEachSignature) {
+  using O = Overloads<int(int) const, int(double) const>;
+  using Reordered = Overloads<int(double) const, int(int) const>;
+  static_assert(std::is_convertible_v<Function<O>, Function<int(int) const>>);
+  static_assert(
+      std::is_convertible_v<MoveFunction<O>, MoveFunction<int(int) const>>);
+  static_assert(
+      std::is_convertible_v<FunctionPtr<O>, FunctionPtr<int(double) const>>);
+  // The conversion is nominal: another order of signatures is another
+  // protocol.
+  static_assert(
+      !std::is_convertible_v<FunctionRef<O>, FunctionRef<Reordered>>);
+
+  Overloaded o;
+  FunctionRef<O> r = o;
+  FunctionRef<int(double) const> byDouble = r;
+  EXPECT_EQ(byDouble(0), 2);
+
+  Function<O> f = o;
+  Function<int(int) const> byInt = f;
+  EXPECT_EQ(byInt(0), 1);
+}
+
+TEST(Overloads, ConstOverloadsNonConst) {
+  struct ByConstness {
+    int operator()(int) {
+      return 1;
+    }
+    int operator()(int) const {
+      return 2;
+    }
+  };
+  using O = Overloads<int(int), int(int) const>;
+  Function<O> f = ByConstness{};
+  const Function<O>& cf = f;
+  EXPECT_EQ(f(0), 1);
+  EXPECT_EQ(cf(0), 2);
 }
 
 TEST(Callable, MoveOnlyArgumentAndResult) {
