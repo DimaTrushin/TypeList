@@ -547,12 +547,12 @@ public:
   }
 
   AnyPtr<P> ptr() & noexcept {
-    return impl::detail::AnyPtrAccess::make<P>(
+    return impl::detail::AnyPtrAccess::make<AnyPtr<P>>(
         vtable_, object_ ? object_.objectPtr() : nullptr);
   }
 
   AnyPtr<const P> ptr() const& noexcept {
-    return impl::detail::AnyPtrAccess::make<const P>(
+    return impl::detail::AnyPtrAccess::make<AnyPtr<const P>>(
         vtable_, object_ ? object_.objectPtr() : nullptr);
   }
 
@@ -581,6 +581,22 @@ public:
     assert(object_ && "call through an empty AnyObject");
     return impl::View<const P>(vtable_, object_.objectPtr());
   }
+
+  AnyRef<P> operator*() & noexcept {
+    assert(object_ && "dereference of an empty AnyObject");
+    return impl::detail::AnyPtrAccess::make<AnyRef<P>>(vtable_,
+                                                       object_.objectPtr());
+  }
+
+  AnyRef<const P> operator*() const& noexcept {
+    assert(object_ && "dereference of an empty AnyObject");
+    return impl::detail::AnyPtrAccess::make<AnyRef<const P>>(
+        vtable_, object_.objectPtr());
+  }
+
+  // A reference into a temporary would dangle at the end of the expression.
+  void operator*() && = delete;
+  void operator*() const&& = delete;
 
   // The object is destroyed after *this becomes empty, so its destructor sees
   // an empty AnyObject.

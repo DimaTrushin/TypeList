@@ -148,6 +148,9 @@ concept CanTakePtrOfTemporary = requires { std::declval<O>().ptr(); };
 template<class O>
 concept CanTakeAddressOfTemporary = requires { &std::declval<O>(); };
 
+template<class O>
+concept CanDereferenceTemporary = requires { *std::declval<O>(); };
+
 struct BigTracked : Tracked {
   using Tracked::Tracked;
   char pad[64] = {};
@@ -723,6 +726,50 @@ TEST(AnyObject, PtrToBaseProtocol) {
   }
   EXPECT_EQ(Tracked::alive, 0);
 }
+
+TEST(AnyObject, DereferenceTraits) {
+  using ext::poly::AnyRef;
+  static_assert(
+      std::is_same_v<decltype(*std::declval<Counter&>()), AnyRef<ICounter>>);
+  static_assert(std::is_same_v<decltype(*std::declval<const Counter&>()),
+                               AnyRef<const ICounter>>);
+  static_assert(!CanDereferenceTemporary<Counter>);
+  static_assert(!CanDereferenceTemporary<const Counter>);
+}
+
+TEST(AnyObject, DereferenceSharesTheObject) {
+  using ext::poly::AnyRef;
+  {
+    Counter small = Tracked(1);
+    AnyRef<ICounter> r = *small;
+    r->add(1);
+    EXPECT_EQ(small->value(), 2);
+
+    Counter big(std::in_place_type<BigTracked>, 5);
+    (*big)->add(1);
+    EXPECT_EQ(big->value(), 6);
+
+    const Counter& cbig = big;
+    AnyRef<const ICounter> cr = *cbig;
+    EXPECT_EQ(cr->value(), 6);
+
+    ext::poly::AnyPtr<ICounter> p = *small;
+    EXPECT_EQ(p->value(), 2);
+
+    ext::poly::AnyObject<IAdder> adder = Tracked(3);
+    AnyRef<IValue> value = *adder;
+    EXPECT_EQ(value->value(), 3);
+    EXPECT_EQ(Tracked::alive, 3);
+  }
+  EXPECT_EQ(Tracked::alive, 0);
+}
+
+#ifndef NDEBUG
+TEST(AnyObjectDeathTest, DereferenceOfEmptyAsserts) {
+  Counter empty;
+  EXPECT_DEATH((void)*empty, "dereference of an empty AnyObject");
+}
+#endif
 
 TEST(AnyObject, ProtocolUpcastTraits) {
   using ext::poly::AnyObject;

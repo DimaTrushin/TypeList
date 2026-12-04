@@ -1057,6 +1057,7 @@ private:
   template<class D>
     requires Protocol<D>
   friend class AnyRef;
+  friend impl::detail::AnyPtrAccess;
 
   AnyRef(const typename Base::TableType* vtable,
          typename Base::VPtr ptr) noexcept
@@ -1098,10 +1099,11 @@ public:
 
 namespace impl::detail {
 // For owners that already hold the table of Data for their object.
+// Handle is AnyPtr<Data> or AnyRef<Data>; the ptr of AnyRef MUST NOT be null.
 struct AnyPtrAccess {
-  template<class Data, class Table, class Ptr>
-  static AnyPtr<Data> make(const Table* vtable, Ptr ptr) noexcept {
-    return AnyPtr<Data>(vtable, ptr);
+  template<class Handle, class Table, class Ptr>
+  static Handle make(const Table* vtable, Ptr ptr) noexcept {
+    return Handle(vtable, ptr);
   }
 };
 } // namespace impl::detail
