@@ -4,6 +4,8 @@
 #include "Logic.h"
 #include "Values.h"
 
+#include <array>
+#include <cstddef>
 #include <limits>
 #include <utility>
 
@@ -75,21 +77,21 @@ using Logic::isNotLess_w;
 
 namespace detail {
 
+// A function, so that a query over the elements instantiates it once per pair
+// of types, not per pair of values.
+template<class T, class U>
+constexpr bool areEqual(const T& x, const U& y) noexcept {
+  if constexpr (EXT_IS_SAME(T, U)) {
+    return x == y;
+  } else {
+    return false;
+  }
+}
+
 template<auto x, auto y>
 struct EqualImpl {
-private:
-  using T = Values::TypeOf<x>;
-  using U = Values::TypeOf<y>;
-
-public:
   using value_type = bool;
-  static constexpr value_type value = [] {
-    if constexpr (areSame2<T, U>) {
-      return x == y;
-    } else {
-      return false;
-    }
-  }();
+  static constexpr value_type value = areEqual(x, y);
 };
 } // namespace detail
 
@@ -1255,22 +1257,84 @@ template<class WT, class WBegin, class WEnd,
          class WStep = Value_t<typename WT::type, 1>>
 using MakeList_u = typename MakeList_w<WT, WBegin, WEnd, WStep>::type;
 //--------------------------------------------------------------------------------
+// ValuesOf, SortedOf, Occurrences
+//--------------------------------------------------------------------------------
+// As in EL. The elements are compared by Equal, and the ones of a list of a
+// single totally ordered type are found by a binary search in SortedOf.
+
+namespace detail {
+
+template<class TList>
+constexpr bool isOrderedList = false;
+
+template<template<auto...> class TList, auto E, auto... Es>
+constexpr bool isOrderedList<TList<E, Es...>> =
+    Logic::detail::isTotallyOrdered<decltype(E)> &&
+    Logic::And<EXT_IS_SAME(decltype(E), decltype(Es))...>;
+
+template<class TList>
+struct ValuesOf;
+
+template<template<auto...> class TList, auto E, auto... Es>
+struct ValuesOf<TList<E, Es...>> {
+  using value_type = decltype(E);
+  static constexpr std::array<value_type, sizeof...(Es) + 1> values = {E,
+                                                                       Es...};
+};
+
+template<class TList>
+struct SortedOf {
+  static constexpr auto entries =
+      Logic::detail::sortedEntries(ValuesOf<TList>::values);
+  static constexpr auto firstOccurrences =
+      Logic::detail::firstOccurrences(entries);
+};
+
+template<class TList, auto E, bool isOrdered = isOrderedList<TList>>
+struct Occurrences {
+  static constexpr Logic::detail::Range range =
+      Logic::detail::equalRange(SortedOf<TList>::entries, E);
+  static constexpr int count = int(range.end - range.begin);
+  static constexpr int first =
+      count != 0 ? SortedOf<TList>::entries[range.begin].index : -1;
+  static constexpr int last =
+      count != 0 ? SortedOf<TList>::entries[range.end - 1].index : -1;
+};
+
+template<template<auto...> class TList, auto... Es, auto E>
+struct Occurrences<TList<Es...>, E, false> {
+  static constexpr int count =
+      Logic::detail::countOf({false, areEqual(Es, E)...});
+  static constexpr int first =
+      Logic::detail::indexOfFirst({areEqual(Es, E)..., false});
+  static constexpr int last =
+      Logic::detail::indexOfLast({areEqual(Es, E)..., false});
+};
+
+template<class TList, bool isOrdered = isOrderedList<TList>>
+constexpr bool areElementsUnique =
+    Logic::detail::areUnique(SortedOf<TList>::entries);
+
+template<template<auto...> class TList, auto... Es>
+constexpr bool areElementsUnique<TList<Es...>, false> =
+    Logic::And<(Occurrences<TList<Es...>, Es, false>::count <= 1)...>;
+} // namespace detail
+//--------------------------------------------------------------------------------
 // Count
 //--------------------------------------------------------------------------------
 
 namespace detail {
 
-template<class TList, auto E>
+template<class TList, auto E, bool isCorrect = fast::isList<TList>>
 struct CountImpl {
   static_assert(fast::isList<TList>,
                 "The first argument of Count MUST be an element list!");
 };
 
-template<template<auto...> class TList, auto E, auto... Es>
-struct CountImpl<TList<Es...>, E> {
+template<class TList, auto E>
+struct CountImpl<TList, E, true> {
   using value_type = int;
-  static constexpr value_type value =
-      Logic::detail::countOf({false, Equal<Es, E>...});
+  static constexpr value_type value = Occurrences<TList, E>::count;
 };
 } // namespace detail
 
@@ -1423,15 +1487,15 @@ constexpr int CountIfC_u = CountIfC_w<WP, WList>::value;
 
 namespace detail {
 
-template<class TList, auto E>
+template<class TList, auto E, bool isCorrect = fast::isList<TList>>
 struct ContainsImpl {
   static_assert(fast::isList<TList>,
                 "The first argument of Contains MUST be an element list!");
 };
 
-template<template<auto...> class TList, auto E, auto... Es>
-struct ContainsImpl<TList<Es...>, E> : Bool_t<Logic::Or<Equal<Es, E>...>> {
-};
+template<class TList, auto E>
+struct ContainsImpl<TList, E, true>
+    : Bool_t<Occurrences<TList, E>::count != 0> {};
 } // namespace detail
 
 namespace fast {
@@ -1473,7 +1537,7 @@ struct hasNoDuplicatesImpl {
 
 template<template<auto...> class TList, auto... Es>
 struct hasNoDuplicatesImpl<TList<Es...>>
-    : Bool_t<Logic::And<(fast::Count<TList<Es...>, Es> <= 1)...>> {};
+    : Bool_t<areElementsUnique<TList<Es...>>> {};
 } // namespace detail
 
 namespace fast {
@@ -2290,23 +2354,50 @@ struct AtImpl {
                 "size of the element list!");
 };
 
+// Instantiated once per list, so that every index is an alias substitution.
 template<class TList>
-struct DerivedFrom {};
+struct PackOf;
 
-template<template<class...> class TList, class... Ts>
-struct DerivedFrom<TList<Ts...>> : Ts... {};
+template<template<auto...> class TList, auto... Es>
+struct PackOf<TList<Es...>> {
+  template<int index>
+  using at = builtin::PackAt<index, Values::MakeValue<Es>...>;
+};
 
 template<class TList, int index>
 struct AtImpl<TList, index, true> {
-  using EList = fast::Enum<TList>;
-  using D = DerivedFrom<EList>;
-  template<int ind, auto v>
-  static constexpr decltype(v) get(EL::Pair<ind, v>) noexcept {
-    return v;
-  }
-  static constexpr auto value = get<index>(D{});
+  static constexpr auto value = PackOf<TList>::template at<index>::value;
   using value_type = std::remove_cv_t<decltype(value)>;
 };
+
+template<class TList, bool isOrdered = isOrderedList<TList>>
+struct PickerOf {
+  template<int... inds>
+  using type = fast::MakeLike<TList, ValuesOf<TList>::values[inds]...>;
+};
+
+template<class TList>
+struct PickerOf<TList, false> {
+  template<int... inds>
+  using type =
+      fast::MakeLike<TList, PackOf<TList>::template at<inds>::value...>;
+};
+
+template<class TList>
+struct IndexListOf {
+  template<int... inds>
+  using type = fast::MakeLike<TList, inds...>;
+};
+
+// The elements of TList at the true elements of the mask.
+template<auto& mask, class TList>
+using Pick = typename Logic::detail::Kept<mask>::template Apply<
+    PickerOf<TList>::template type>;
+
+// The indices of the true elements of the mask in a list like TList.
+template<auto& mask, class TList>
+using KeptIndices = typename Logic::detail::Kept<mask>::template Apply<
+    IndexListOf<TList>::template type>;
 } // namespace detail
 
 namespace fast {
@@ -2474,9 +2565,7 @@ struct SliceImpl {
 
 template<class TList, template<auto...> class AList, int... inds>
 struct SliceImpl<TList, AList<inds...>, true> {
-  template<int ind>
-  static constexpr auto at = fast::At<TList, ind>;
-  using type = fast::MakeLike<TList, at<inds>...>;
+  using type = typename PickerOf<TList>::template type<inds...>;
 };
 } // namespace detail
 
@@ -2664,12 +2753,9 @@ struct FilterFImpl {
 
 template<auto P, template<auto...> class TList, auto... Es>
 struct FilterFImpl<P, TList<Es...>, true> {
-  using type = fast::Merge<IfElse<P(Es), TList<Es>, TList<>>...>;
-};
-
-template<auto P, template<auto...> class TList>
-struct FilterFImpl<P, TList<>, true> {
-  using type = TList<>;
+  static constexpr std::array<bool, sizeof...(Es) + 1> mask = {bool(P(Es))...,
+                                                               false};
+  using type = Pick<mask, TList<Es...>>;
 };
 
 template<template<auto> class P, class TList,
@@ -2685,12 +2771,9 @@ struct FilterTImpl {
 
 template<template<auto> class P, template<auto...> class TList, auto... Es>
 struct FilterTImpl<P, TList<Es...>, true> {
-  using type = fast::Merge<IfElse<P<Es>::value, TList<Es>, TList<>>...>;
-};
-
-template<template<auto> class P, template<auto...> class TList>
-struct FilterTImpl<P, TList<>, true> {
-  using type = TList<>;
+  static constexpr std::array<bool, sizeof...(Es) + 1> mask = {
+      bool(P<Es>::value)..., false};
+  using type = Pick<mask, TList<Es...>>;
 };
 
 template<class P, class TList, bool isCorrect = isPredicateCOnList<P, TList>>
@@ -2705,12 +2788,9 @@ struct FilterCImpl {
 
 template<class P, template<auto...> class TList, auto... Es>
 struct FilterCImpl<P, TList<Es...>, true> {
-  using type = fast::Merge<IfElse<P()(Es), TList<Es>, TList<>>...>;
-};
-
-template<class P, template<auto...> class TList>
-struct FilterCImpl<P, TList<>, true> {
-  using type = TList<>;
+  static constexpr std::array<bool, sizeof...(Es) + 1> mask = {bool(P()(Es))...,
+                                                               false};
+  using type = Pick<mask, TList<Es...>>;
 };
 } // namespace detail
 
@@ -2804,16 +2884,13 @@ struct CutImpl {
   using type = void;
 };
 
+// Out of bounds indices are ignored.
 template<template<auto...> class TList, auto... Es,
          template<auto...> class EList, int... inds>
 struct CutImpl<TList<Es...>, EList<inds...>> {
-  using List = TList<Es...>;
-  using IList = EList<inds...>;
-  using Indices = fast::MakeList0<int, sizeof...(Es)>;
-  template<int ind>
-  struct NotInIList : Bool_t<!fast::Contains<IList, ind>> {};
-  using LIndices = fast::FilterT<NotInIList, Indices>;
-  using type = fast::Slice<List, LIndices>;
+  static constexpr auto mask =
+      Logic::detail::cutMask<sizeof...(Es), inds...>();
+  using type = Pick<mask, TList<Es...>>;
 };
 } // namespace detail
 

@@ -1670,46 +1670,24 @@ struct AtImpl<TList, index, true> {
   using type = typename PackOf<TList>::template at<index>;
 };
 
-// The positions of the true elements of a mask: a constexpr
-// std::array<bool, n> whose last element is false, so that it is never empty.
-// They are found by a loop, and the elements at them by PackOf: there is no
-// recursion over the elements.
-template<std::size_t n>
-constexpr std::size_t countKept(const std::array<bool, n>& mask) noexcept {
-  std::size_t count = 0;
-  for (bool keep : mask) {
-    count += keep;
-  }
-  return count;
-}
-
-template<std::size_t count, std::size_t n>
-constexpr std::array<int, count> keptIndices(
-    const std::array<bool, n>& mask) noexcept {
-  std::array<int, count> indices{};
-  std::size_t k = 0;
-  for (std::size_t i = 0; i < n; ++i) {
-    if (mask[i]) {
-      indices[k++] = int(i);
-    }
-  }
-  return indices;
-}
-
-template<auto& mask, class Ks = std::make_index_sequence<countKept(mask)>>
-struct Kept;
-
-template<auto& mask, std::size_t... ks>
-struct Kept<mask, std::index_sequence<ks...>> {
-  static constexpr std::array<int, sizeof...(ks)> indices =
-      keptIndices<sizeof...(ks)>(mask);
-
-  template<class TList>
-  using Pick =
-      fast::MakeLike<TList, typename PackOf<TList>::template at<indices[ks]>...>;
-
-  using IndexList = EL::List<int, indices[ks]...>;
+template<class TList>
+struct PickerOf {
+  template<int... inds>
+  using type =
+      fast::MakeLike<TList, typename PackOf<TList>::template at<inds>...>;
 };
+
+template<int... inds>
+using IntList = EL::List<int, inds...>;
+
+// The elements of TList at the true elements of the mask.
+template<auto& mask, class TList>
+using Pick = typename Logic::detail::Kept<mask>::template Apply<
+    PickerOf<TList>::template type>;
+
+template<auto& mask>
+using KeptIndices =
+    typename Logic::detail::Kept<mask>::template Apply<IntList>;
 } // namespace detail
 
 namespace fast {
@@ -1976,7 +1954,7 @@ template<template<class> class P, template<class...> class TList, class... Ts>
 struct FilterImpl<P, TList<Ts...>, true> {
   static constexpr std::array<bool, sizeof...(Ts) + 1> mask = {
       bool(P<Ts>::value)..., false};
-  using type = typename Kept<mask>::template Pick<TList<Ts...>>;
+  using type = Pick<mask, TList<Ts...>>;
 };
 } // namespace detail
 
@@ -2043,30 +2021,18 @@ struct CutImpl {
 };
 
 // Out of bounds indices are ignored.
-template<std::size_t size, int... inds>
-constexpr std::array<bool, size + 1> cutMask() noexcept {
-  std::array<bool, size + 1> mask{};
-  for (std::size_t i = 0; i < size; ++i) {
-    mask[i] = true;
-  }
-  for (int ind : {inds..., -1}) {
-    if (0 <= ind && ind < int(size)) {
-      mask[std::size_t(ind)] = false;
-    }
-  }
-  return mask;
-}
-
 template<class TList, template<class U, U...> class EList, int... inds>
 struct CutImpl<TList, EList<int, inds...>, true, true> {
-  static constexpr auto mask = cutMask<fast::Size<TList>, inds...>();
-  using type = typename Kept<mask>::template Pick<TList>;
+  static constexpr auto mask =
+      Logic::detail::cutMask<fast::Size<TList>, inds...>();
+  using type = Pick<mask, TList>;
 };
 
 template<class TList, template<auto...> class AList, auto... inds>
 struct CutImpl<TList, AList<inds...>, false, true> {
-  static constexpr auto mask = cutMask<fast::Size<TList>, int(inds)...>();
-  using type = typename Kept<mask>::template Pick<TList>;
+  static constexpr auto mask =
+      Logic::detail::cutMask<fast::Size<TList>, int(inds)...>();
+  using type = Pick<mask, TList>;
 };
 } // namespace detail
 

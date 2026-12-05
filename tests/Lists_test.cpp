@@ -1,6 +1,7 @@
 #include "Lists/Lists.h"
 
 #include <gtest/gtest.h>
+#include <limits>
 #include <type_traits>
 
 using ext::Values::Int_t;
@@ -671,4 +672,179 @@ TEST(ListsTL, DeepList) {
                               TL::PopFront1<DeepList>>));
   EXPECT_TRUE((std::is_same_v<TL::FoldL<SecondOf, int, DeepList>, X<1199>>));
   EXPECT_TRUE((std::is_same_v<TL::FoldR<FirstOf, DeepList, int>, X<0>>));
+}
+
+namespace {
+enum class Sign : signed char { Minus = -100, Zero = 0, Plus = 100 };
+
+constexpr int intMin = std::numeric_limits<int>::min();
+constexpr int intMax = std::numeric_limits<int>::max();
+constexpr auto ullMax = std::numeric_limits<unsigned long long>::max();
+constexpr double quietNan = std::numeric_limits<double>::quiet_NaN();
+
+template<class Seq>
+struct LongValueListsImpl;
+
+template<int... is>
+struct LongValueListsImpl<std::integer_sequence<int, is...>> {
+  using EDown = EVec<int, -is...>;
+  using EHalves = EVec<int, (is / 2)...>;
+  using ADown = AVec<-is...>;
+  using AHalves = AVec<(is / 2)...>;
+};
+
+using LongValueLists =
+    LongValueListsImpl<std::make_integer_sequence<int, 2500>>;
+} // namespace
+
+TEST(ListsEL, OrderedElements) {
+  using L = EVec<int, 5, -3, 7, -3, 5, intMin, intMax>;
+  EXPECT_EQ((ext::EL::Count<L, -3>), 2);
+  EXPECT_EQ((ext::EL::Count<L, 0>), 0);
+  EXPECT_TRUE((ext::EL::Contains<L, intMin>));
+  EXPECT_TRUE((ext::EL::Contains<L, intMax>));
+  EXPECT_FALSE((ext::EL::hasNoDuplicates<L>));
+  EXPECT_TRUE((ext::EL::hasNoDuplicates<EVec<int, intMax, -1, intMin, 0>>));
+  EXPECT_EQ((ext::EL::IndexOfFirst<L, 5>), 0);
+  EXPECT_EQ((ext::EL::IndexOfLast<L, 5>), 4);
+  EXPECT_EQ((ext::EL::IndexOfLast<L, -3>), 3);
+  EXPECT_EQ((ext::EL::IndexOfLast<L, 0>), -1);
+  EXPECT_TRUE((std::is_same_v<ext::EL::NoDuplicates<L>,
+                              EVec<int, 5, -3, 7, intMin, intMax>>));
+  EXPECT_TRUE((std::is_same_v<ext::EL::Diff<L, EVec<int, 5, -3, 9, intMax>>,
+                              EVec<int, 7, -3, 5, intMin>>));
+  EXPECT_TRUE((std::is_same_v<ext::EL::Diff<L, EVec<int>>, L>));
+  EXPECT_TRUE((std::is_same_v<ext::EL::Diff<EVec<int>, L>, EVec<int>>));
+
+  using S = EVec<Sign, Sign::Plus, Sign::Minus, Sign::Zero, Sign::Minus>;
+  EXPECT_EQ((ext::EL::Count<S, Sign::Minus>), 2);
+  EXPECT_EQ((ext::EL::IndexOfLast<S, Sign::Minus>), 3);
+  EXPECT_TRUE((std::is_same_v<ext::EL::NoDuplicates<S>,
+                              EVec<Sign, Sign::Plus, Sign::Minus, Sign::Zero>>));
+  EXPECT_TRUE((std::is_same_v<ext::EL::Diff<S, EVec<Sign, Sign::Minus>>,
+                              EVec<Sign, Sign::Plus, Sign::Zero, Sign::Minus>>));
+
+  using U = EVec<unsigned long long, ullMax, 0, ullMax, 1>;
+  EXPECT_EQ((ext::EL::IndexOfLast<U, ullMax>), 2);
+  EXPECT_TRUE(
+      (std::is_same_v<ext::EL::NoDuplicates<U>,
+                      EVec<unsigned long long, ullMax, 0, 1>>));
+  EXPECT_TRUE((std::is_same_v<ext::EL::NoDuplicates<EVec<bool, true, false, true>>,
+                              EVec<bool, true, false>>));
+
+  EXPECT_EQ((ext::EL::fast::Count<L, -3>), 2);
+  EXPECT_TRUE((ext::EL::fast::Contains<L, intMin>));
+  EXPECT_FALSE((ext::EL::fast::hasNoDuplicates<L>));
+  EXPECT_EQ((ext::EL::fast::IndexOfFirst<L, 7>), 2);
+  EXPECT_EQ((ext::EL::fast::IndexOfLast<L, -3>), 3);
+  EXPECT_TRUE((std::is_same_v<ext::EL::fast::NoDuplicates<L>,
+                              EVec<int, 5, -3, 7, intMin, intMax>>));
+  EXPECT_TRUE((std::is_same_v<ext::EL::fast::Diff<L, EVec<int, 5>>,
+                              EVec<int, -3, 7, -3, 5, intMin, intMax>>));
+}
+
+// Floating point elements are compared by ==, not by their representation.
+TEST(ListsEL, FloatingPointElements) {
+  EXPECT_TRUE((ext::EL::Contains<EVec<double, 0.0>, -0.0>));
+  EXPECT_FALSE((ext::EL::hasNoDuplicates<EVec<double, 0.0, -0.0>>));
+  EXPECT_TRUE((std::is_same_v<ext::EL::NoDuplicates<EVec<double, 0.0, -0.0>>,
+                              EVec<double, 0.0>>));
+  EXPECT_FALSE((ext::EL::Contains<EVec<double, quietNan>, quietNan>));
+  EXPECT_EQ((ext::EL::Count<EVec<double, quietNan, 1.0, quietNan>, quietNan>), 0);
+  EXPECT_EQ((ext::EL::IndexOfFirst<EVec<double, quietNan>, quietNan>), -1);
+  EXPECT_TRUE((ext::EL::hasNoDuplicates<EVec<double, quietNan, quietNan>>));
+  EXPECT_TRUE((std::is_same_v<ext::EL::NoDuplicates<EVec<double, quietNan, quietNan>>,
+                              EVec<double, quietNan, quietNan>>));
+  EXPECT_EQ((ext::EL::IndexOfLast<EVec<double, -0.0, 1.0, 0.0>, 0.0>), 2);
+}
+
+TEST(ListsEL, LongList) {
+  using Down = LongValueLists::EDown;
+  using Halves = LongValueLists::EHalves;
+  EXPECT_TRUE((ext::EL::Contains<Down, -2499>));
+  EXPECT_FALSE((ext::EL::Contains<Down, 1>));
+  EXPECT_EQ((ext::EL::IndexOfFirst<Down, -1234>), 1234);
+  EXPECT_TRUE((ext::EL::hasNoDuplicates<Down>));
+  EXPECT_TRUE((std::is_same_v<ext::EL::NoDuplicates<Down>, Down>));
+  EXPECT_EQ((ext::EL::Size<ext::EL::Diff<Down, EVec<int, 0, -2499, 1>>>),
+            2498);
+
+  EXPECT_EQ((ext::EL::Count<Halves, 7>), 2);
+  EXPECT_EQ((ext::EL::IndexOfFirst<Halves, 7>), 14);
+  EXPECT_EQ((ext::EL::IndexOfLast<Halves, 7>), 15);
+  EXPECT_FALSE((ext::EL::hasNoDuplicates<Halves>));
+  using Once = ext::EL::NoDuplicates<Halves>;
+  EXPECT_EQ((ext::EL::Size<Once>), 1250);
+  EXPECT_TRUE((ext::EL::hasNoDuplicates<Once>));
+  EXPECT_TRUE((std::is_same_v<ext::EL::Diff<Halves, Once>, Once>));
+}
+
+TEST(ListsAL, OrderedElements) {
+  using L = AVec<5, -3, 7, -3, 5, intMin, intMax>;
+  EXPECT_EQ((ext::AL::Count<L, -3>), 2);
+  EXPECT_EQ((ext::AL::Count<L, -3L>), 0);
+  EXPECT_TRUE((ext::AL::Contains<L, intMin>));
+  EXPECT_FALSE((ext::AL::Contains<L, 5u>));
+  EXPECT_FALSE((ext::AL::hasNoDuplicates<L>));
+  EXPECT_TRUE((ext::AL::hasNoDuplicates<AVec<intMax, -1, intMin, 0>>));
+  EXPECT_EQ((ext::AL::IndexOfFirst<L, 5>), 0);
+  EXPECT_EQ((ext::AL::IndexOfLast<L, 5>), 4);
+  EXPECT_EQ((ext::AL::IndexOfLast<L, 5L>), -1);
+  EXPECT_TRUE((std::is_same_v<ext::AL::NoDuplicates<L>,
+                              AVec<5, -3, 7, intMin, intMax>>));
+  EXPECT_TRUE((std::is_same_v<ext::AL::Diff<L, AVec<5, -3, 9, intMax>>,
+                              AVec<7, -3, 5, intMin>>));
+  EXPECT_TRUE((std::is_same_v<ext::AL::Diff<L, AVec<5L, -3L>>, L>));
+  EXPECT_TRUE((std::is_same_v<ext::AL::Diff<L, AVec<>>, L>));
+
+  using S = AVec<Sign::Plus, Sign::Minus, Sign::Zero, Sign::Minus>;
+  EXPECT_EQ((ext::AL::Count<S, Sign::Minus>), 2);
+  EXPECT_TRUE((std::is_same_v<ext::AL::NoDuplicates<S>,
+                              AVec<Sign::Plus, Sign::Minus, Sign::Zero>>));
+  EXPECT_TRUE((std::is_same_v<ext::AL::Diff<S, AVec<Sign::Minus>>,
+                              AVec<Sign::Plus, Sign::Zero, Sign::Minus>>));
+
+  EXPECT_EQ((ext::AL::fast::Count<L, -3>), 2);
+  EXPECT_TRUE((ext::AL::fast::Contains<L, intMin>));
+  EXPECT_EQ((ext::AL::fast::IndexOfLast<L, -3>), 3);
+  EXPECT_TRUE((std::is_same_v<ext::AL::fast::NoDuplicates<L>,
+                              AVec<5, -3, 7, intMin, intMax>>));
+  EXPECT_TRUE((std::is_same_v<ext::AL::fast::Diff<L, AVec<5>>,
+                              AVec<-3, 7, -3, 5, intMin, intMax>>));
+}
+
+TEST(ListsAL, MixedElements) {
+  using L = AVec<1, 1L, 'a', 1, 0.0, 1L, -0.0, quietNan>;
+  EXPECT_EQ((ext::AL::Count<L, 1>), 2);
+  EXPECT_EQ((ext::AL::Count<L, 0.0>), 2);
+  EXPECT_FALSE((ext::AL::Contains<L, quietNan>));
+  EXPECT_FALSE((ext::AL::Contains<L, 'b'>));
+  EXPECT_EQ((ext::AL::IndexOfFirst<L, 1L>), 1);
+  EXPECT_EQ((ext::AL::IndexOfLast<L, 1L>), 5);
+  EXPECT_FALSE((ext::AL::hasNoDuplicates<L>));
+  EXPECT_TRUE((ext::AL::hasNoDuplicates<AVec<1, 1L, 1u, quietNan, quietNan>>));
+  EXPECT_TRUE((std::is_same_v<ext::AL::NoDuplicates<L>,
+                              AVec<1, 1L, 'a', 0.0, quietNan>>));
+  EXPECT_TRUE((std::is_same_v<ext::AL::Diff<AVec<1, 1L, 1>, AVec<1>>,
+                              AVec<1L, 1>>));
+  EXPECT_TRUE((std::is_same_v<ext::AL::Cut<AVec<1, 1L, 'a'>, AVec<-1, 5, 1>>,
+                              AVec<1, 'a'>>));
+}
+
+TEST(ListsAL, LongList) {
+  using Down = LongValueLists::ADown;
+  using Halves = LongValueLists::AHalves;
+  EXPECT_TRUE((ext::AL::Contains<Down, -2499>));
+  EXPECT_FALSE((ext::AL::Contains<Down, -2499L>));
+  EXPECT_EQ((ext::AL::IndexOfFirst<Down, -1234>), 1234);
+  EXPECT_TRUE((ext::AL::hasNoDuplicates<Down>));
+  EXPECT_TRUE((std::is_same_v<ext::AL::NoDuplicates<Down>, Down>));
+  EXPECT_EQ((ext::AL::Size<ext::AL::Diff<Down, AVec<0, -2499, 1>>>), 2498);
+
+  EXPECT_EQ((ext::AL::Count<Halves, 7>), 2);
+  EXPECT_EQ((ext::AL::IndexOfLast<Halves, 7>), 15);
+  EXPECT_FALSE((ext::AL::hasNoDuplicates<Halves>));
+  using Once = ext::AL::NoDuplicates<Halves>;
+  EXPECT_EQ((ext::AL::Size<Once>), 1250);
+  EXPECT_TRUE((std::is_same_v<ext::AL::Diff<Halves, Once>, Once>));
 }

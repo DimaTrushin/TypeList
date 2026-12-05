@@ -2,7 +2,10 @@
 #include "Builtins.h"
 #include "ValuesBasic.h"
 
+#include <array>
 #include <cstddef>
+#include <type_traits>
+#include <utility>
 
 namespace ext {
 namespace Logic {
@@ -142,6 +145,221 @@ constexpr int indexOfLast(const bool (&cs)[n]) noexcept {
     }
   }
   return -1;
+}
+} // namespace detail
+//--------------------------------------------------------------------------------
+// countKept, keptIndices, cutMask, Kept
+//--------------------------------------------------------------------------------
+// A mask is a constexpr std::array<bool, n> whose last element is false, so
+// that it is never empty. Kept<mask> gives the positions of its true elements,
+// found by a loop: a list picks its elements at them without recursion.
+
+namespace detail {
+
+template<std::size_t n>
+constexpr std::size_t countKept(const std::array<bool, n>& mask) noexcept {
+  std::size_t count = 0;
+  for (bool keep : mask) {
+    count += keep;
+  }
+  return count;
+}
+
+template<std::size_t count, std::size_t n>
+constexpr std::array<int, count> keptIndices(
+    const std::array<bool, n>& mask) noexcept {
+  std::array<int, count> indices{};
+  std::size_t k = 0;
+  for (std::size_t i = 0; i < n; ++i) {
+    if (mask[i]) {
+      indices[k++] = int(i);
+    }
+  }
+  return indices;
+}
+
+// Out of bounds indices are ignored.
+template<std::size_t size, int... inds>
+constexpr std::array<bool, size + 1> cutMask() noexcept {
+  std::array<bool, size + 1> mask{};
+  for (std::size_t i = 0; i < size; ++i) {
+    mask[i] = true;
+  }
+  for (int ind : {inds..., -1}) {
+    if (0 <= ind && ind < int(size)) {
+      mask[std::size_t(ind)] = false;
+    }
+  }
+  return mask;
+}
+
+template<auto& mask, class Ks = std::make_index_sequence<countKept(mask)>>
+struct Kept;
+
+template<auto& mask, std::size_t... ks>
+struct Kept<mask, std::index_sequence<ks...>> {
+  static constexpr std::array<int, sizeof...(ks)> indices =
+      keptIndices<sizeof...(ks)>(mask);
+
+  template<template<int...> class Make>
+  using Apply = Make<indices[ks]...>;
+};
+} // namespace detail
+//--------------------------------------------------------------------------------
+// isTotallyOrdered, Entry, sortedEntries, equalRange, areUnique,
+// firstOccurrences, remainderMask
+//--------------------------------------------------------------------------------
+// The values of a totally ordered type, where < is a total order and == is
+// the identity, are sorted with their indices once per list, so that a query
+// on the list is a binary search made by the constant evaluator, not
+// instantiations over the elements.
+
+namespace detail {
+
+template<class T>
+constexpr bool isTotallyOrdered =
+    (std::is_integral_v<T> || std::is_enum_v<T>) &&
+    sizeof(T) <= sizeof(unsigned long long);
+
+template<class T>
+struct Entry {
+  T value;
+  int index;
+};
+
+// Increasing with the value.
+template<class T>
+constexpr unsigned long long orderKey(T x) noexcept {
+  if constexpr (std::is_enum_v<T>) {
+    return orderKey(static_cast<std::underlying_type_t<T>>(x));
+  } else if constexpr (std::is_signed_v<T>) {
+    return static_cast<unsigned long long>(static_cast<long long>(x)) ^
+           (1ULL << 63);
+  } else {
+    return static_cast<unsigned long long>(x);
+  }
+}
+
+// Sorted by value, and by index among equal values. A radix sort over the
+// bytes of the distance from the least key: the number of its steps is linear,
+// so that a long list stays within the limit of the steps of the constant
+// evaluator. Built-in arrays, since every call of std::array::operator[] is
+// counted as steps too.
+template<class T, std::size_t n>
+constexpr std::array<Entry<T>, n> sortedEntries(
+    const std::array<T, n>& values) noexcept {
+  unsigned long long keys[n + 1]{};
+  std::size_t orders[2][n + 1]{};
+  std::size_t* order = orders[0];
+  std::size_t* buffer = orders[1];
+  unsigned long long least = ~0ULL;
+  unsigned long long greatest = 0;
+  for (std::size_t i = 0; i < n; ++i) {
+    const unsigned long long key = orderKey(values[i]);
+    keys[i] = key;
+    order[i] = i;
+    least = key < least ? key : least;
+    greatest = key > greatest ? key : greatest;
+  }
+  const unsigned long long span = n != 0 ? greatest - least : 0;
+  for (int shift = 0; shift < 64 && (span >> shift) != 0; shift += 8) {
+    std::size_t starts[257]{};
+    for (std::size_t i = 0; i < n; ++i) {
+      ++starts[(((keys[order[i]] - least) >> shift) & 255) + 1];
+    }
+    for (std::size_t digit = 0; digit < 256; ++digit) {
+      starts[digit + 1] += starts[digit];
+    }
+    for (std::size_t i = 0; i < n; ++i) {
+      buffer[starts[((keys[order[i]] - least) >> shift) & 255]++] = order[i];
+    }
+    std::size_t* const sorted = buffer;
+    buffer = order;
+    order = sorted;
+  }
+  std::array<Entry<T>, n> entries{};
+  for (std::size_t i = 0; i < n; ++i) {
+    entries[i] = {values[order[i]], int(order[i])};
+  }
+  return entries;
+}
+
+struct Range {
+  std::size_t begin;
+  std::size_t end;
+};
+
+// The positions of the entries equal to x.
+template<class T, std::size_t n, class U>
+constexpr Range equalRange(const std::array<Entry<T>, n>& entries,
+                           const U& x) noexcept {
+  if constexpr (EXT_IS_SAME(T, U)) {
+    std::size_t begin = 0;
+    std::size_t end = n;
+    while (begin < end) {
+      std::size_t middle = begin + (end - begin) / 2;
+      if (entries[middle].value < x) {
+        begin = middle + 1;
+      } else {
+        end = middle;
+      }
+    }
+    std::size_t last = begin;
+    end = n;
+    while (last < end) {
+      std::size_t middle = last + (end - last) / 2;
+      if (x < entries[middle].value) {
+        end = middle;
+      } else {
+        last = middle + 1;
+      }
+    }
+    return {begin, last};
+  } else {
+    return {0, 0};
+  }
+}
+
+template<class T, std::size_t n>
+constexpr bool areUnique(const std::array<Entry<T>, n>& entries) noexcept {
+  for (std::size_t k = 1; k < n; ++k) {
+    if (entries[k - 1].value == entries[k].value) {
+      return false;
+    }
+  }
+  return true;
+}
+
+// The mask of the first occurrences of the values.
+template<class T, std::size_t n>
+constexpr std::array<bool, n + 1> firstOccurrences(
+    const std::array<Entry<T>, n>& entries) noexcept {
+  std::array<bool, n + 1> mask{};
+  for (std::size_t k = 0; k < n; ++k) {
+    if (k == 0 || entries[k - 1].value != entries[k].value) {
+      mask[std::size_t(entries[k].index)] = true;
+    }
+  }
+  return mask;
+}
+
+// The mask of the elements left after the removal of the first k occurrences
+// of every value, where k is the number of its occurrences in removed.
+template<class T, std::size_t n, std::size_t m>
+constexpr std::array<bool, n + 1> remainderMask(
+    const std::array<Entry<T>, n>& entries,
+    const std::array<Entry<T>, m>& removed) noexcept {
+  std::array<bool, n + 1> mask{};
+  std::size_t j = 0;
+  for (std::size_t k = 0; k < n; ++k) {
+    while (j < m && removed[j].value < entries[k].value) {
+      ++j;
+    }
+    bool isRemoved = j < m && removed[j].value == entries[k].value;
+    mask[std::size_t(entries[k].index)] = !isRemoved;
+    j += isRemoved;
+  }
+  return mask;
 }
 } // namespace detail
 //--------------------------------------------------------------------------------
