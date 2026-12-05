@@ -647,15 +647,11 @@ struct IndicesOfIfImpl {
   using type = void;
 };
 
-template<template<class> class P, class TList>
-struct IndicesOfIfImpl<P, TList, true> {
-  // The pairs are made of List: the template of TList MAY be declared only,
-  // final or constrained.
-  using EList = fast::Enum<fast::Convert<TList, List>>;
-  template<class X>
-  struct PredF : Bool_t<P<fast::Second<X>>::value> {};
-  using FList = fast::Filter<PredF, EList>;
-  using type = EL::fast::FromTList<fast::Map<First, FList>, EL::List, int>;
+template<template<class> class P, template<class...> class L, class... Ts>
+struct IndicesOfIfImpl<P, L<Ts...>, true> {
+  static constexpr std::array<bool, sizeof...(Ts) + 1> mask = {
+      bool(P<Ts>::value)..., false};
+  using type = typename Kept<mask>::IndexList;
 };
 } // namespace detail
 
@@ -815,10 +811,9 @@ struct IndicesOfImpl {
 
 template<class T, template<class...> class L, class... Ts>
 struct IndicesOfImpl<L<Ts...>, T> {
-  using TList = L<Ts...>;
-  template<class X>
-  struct IsT : areSame2_t<X, T> {};
-  using type = fast::IndicesOfIf<IsT, TList>;
+  static constexpr std::array<bool, sizeof...(Ts) + 1> mask = {
+      EXT_IS_SAME(T, Ts)..., false};
+  using type = typename Kept<mask>::IndexList;
 };
 } // namespace detail
 
@@ -992,14 +987,28 @@ struct NoDuplicatesImpl {
   using type = void;
 };
 
-// The first occurrence of every element is kept.
-template<class Acc, class T>
-using NoDuplicatesStep =
-    Logic::IfElse<fast::Contains<Acc, T>, Acc, fast::PushBack<Acc, T>>;
+template<class TList, class Indices>
+struct NoDuplicatesMask;
+
+// The first occurrence of every element is kept. The first occurrence is
+// searched only for elements that are not unique.
+template<template<class...> class L, class... Ts, std::size_t... inds>
+struct NoDuplicatesMask<L<Ts...>, std::index_sequence<inds...>> {
+  using Set = typename BoxSetOf<L<Ts...>>::type;
+  template<std::size_t index, class T>
+  struct IsFirst
+      : Bool_t<Logic::detail::indexOfFirst({EXT_IS_SAME(T, Ts)..., false}) ==
+               int(index)> {};
+  static constexpr std::array<bool, sizeof...(Ts) + 1> value = {
+      Logic::detail::Selected<EXT_IS_CONVERTIBLE(Set*, Box<Ts>*),
+                              Bool_t<true>, IsFirst<inds, Ts>>::value...,
+      false};
+};
 
 template<template<class...> class L, class... Ts>
 struct NoDuplicatesImpl<L<Ts...>> {
-  using type = TL::fast::FoldL<NoDuplicatesStep, L<>, L<Ts...>>;
+  using type = typename Kept<NoDuplicatesMask<
+      L<Ts...>, std::index_sequence_for<Ts...>>::value>::template Pick<L<Ts...>>;
 };
 } // namespace detail
 //--------------------------------------------------------------------------------
@@ -1424,33 +1433,34 @@ struct DiffImpl {
   using type = void;
 };
 
-template<class TList, class RList>
-struct DiffImpl<TList, RList, true> {
-  template<class T>
-  using IndsOf = fast::IndicesOf<TList, T>;
-  using IndPacks = fast::Map<IndsOf, RList>;
-  template<class T>
-  using MultOf = EL::fast::Size_t<fast::IndicesOf<RList, T>>;
-  using MultPacks = fast::Map<MultOf, RList>;
-  using MultIndPack = fast::ZipSame<MultPacks, IndPacks>;
-  template<class Pair>
-  struct GetInd_t {
-    using MultVal_t = fast::First<Pair>;
-    using IndList = fast::Second<Pair>;
-    static constexpr int mult = MultVal_t::value;
-    using type = EL::fast::Head<IndList, mult>;
-  };
+template<class TList, class RList, class Indices>
+struct DiffMask;
 
-  template<class Pair>
-  using GetInd = typename GetInd_t<Pair>::type;
-  using MIndPacks = fast::Map<GetInd, MultIndPack>;
-  using Inds = fast::FoldL0<EL::fast::Merge2, MIndPacks>;
-  using type = fast::Cut<TList, Inds>;
+// An element is removed if it is among the first k occurrences of its type,
+// where k is the number of occurrences of the type in RList. The occurrences
+// are counted only for elements that are in RList and not unique in TList.
+template<template<class...> class L, class... Ts,
+         template<class...> class R, class... Rs, std::size_t... inds>
+struct DiffMask<L<Ts...>, R<Rs...>, std::index_sequence<inds...>> {
+  using Set = typename BoxSetOf<L<Ts...>>::type;
+  template<std::size_t index, class T>
+  struct IsKept
+      : Bool_t<(Logic::detail::countOf(
+                    {false, (inds < index && EXT_IS_SAME(T, Ts))...}) >=
+                Logic::detail::countOf({false, EXT_IS_SAME(T, Rs)...}))> {};
+  static constexpr std::array<bool, sizeof...(Ts) + 1> value = {
+      Logic::detail::Selected<
+          !fast::Contains<R<Rs...>, Ts>, Bool_t<true>,
+          Logic::detail::Selected<EXT_IS_CONVERTIBLE(Set*, Box<Ts>*),
+                                  Bool_t<false>, IsKept<inds, Ts>>>::value...,
+      false};
 };
 
-template<class TList, template<class...> class RList>
-struct DiffImpl<TList, RList<>, true> {
-  using type = TList;
+template<template<class...> class L, class... Ts, class RList>
+struct DiffImpl<L<Ts...>, RList, true> {
+  using type = typename Kept<DiffMask<
+      L<Ts...>, RList, std::index_sequence_for<Ts...>>::value>::template Pick<
+      L<Ts...>>;
 };
 } // namespace detail
 //--------------------------------------------------------------------------------

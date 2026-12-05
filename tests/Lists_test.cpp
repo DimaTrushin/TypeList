@@ -151,8 +151,24 @@ TEST(ListsTL, EraseReplaceNoDuplicatesDiff) {
   EXPECT_TRUE((std::is_same_v<ext::TL::NoDuplicates<Vec<>>, Vec<>>));
   EXPECT_TRUE((std::is_same_v<ext::TL::NoDuplicates<Vec<char, int, char, double, int>>,
                               Vec<char, int, double>>));
+  EXPECT_TRUE((std::is_same_v<ext::TL::NoDuplicates<Vec<void, int&, void, int[],
+                                                         int&, int[], void>>,
+                              Vec<void, int&, int[]>>));
+  EXPECT_TRUE((std::is_same_v<ext::TL::fast::NoDuplicates<Vec<int, int, int>>,
+                              Vec<int>>));
   EXPECT_TRUE((std::is_same_v<ext::TL::Diff<Vec<int, int, char, int>, Vec<int, char>>,
                               Vec<int, int>>));
+  EXPECT_TRUE((std::is_same_v<ext::TL::Diff<Vec<int, char, int, bool, int>,
+                                           Vec<int, double, int, int, int>>,
+                              Vec<char, bool>>));
+  EXPECT_TRUE((std::is_same_v<ext::TL::Diff<Vec<void, int&, void, int()>,
+                                           Vec<int(), void>>,
+                              Vec<int&, void>>));
+  EXPECT_TRUE((std::is_same_v<ext::TL::Diff<Vec<int, char>, Vec<>>,
+                              Vec<int, char>>));
+  EXPECT_TRUE((std::is_same_v<ext::TL::Diff<Vec<>, Vec<int>>, Vec<>>));
+  EXPECT_TRUE((std::is_same_v<ext::TL::fast::Diff<Vec<int, char>, Vec<char>>,
+                              Vec<int>>));
   EXPECT_TRUE((std::is_same_v<ext::TL::Intersect2<Vec<int, char, int, double, int>,
                                                  Vec<int, int, char>>,
                               Vec<int, int, char>>));
@@ -645,6 +661,14 @@ TEST(ListsTL, DeepList) {
   namespace TL = ext::TL;
   EXPECT_EQ((TL::Size<TL::Filter<std::is_class, DeepList>>), 1200);
   EXPECT_TRUE((TL::hasNoDuplicates<DeepList>));
+  EXPECT_TRUE((std::is_same_v<TL::NoDuplicates<DeepList>, DeepList>));
+  EXPECT_TRUE((std::is_same_v<TL::Diff<DeepList, TL::List<X<0>, int>>,
+                              TL::PopFront1<DeepList>>));
+  EXPECT_EQ((ext::EL::Size<TL::IndicesOfIf<std::is_class, DeepList>>), 1200);
+  EXPECT_TRUE((std::is_same_v<TL::IndicesOf<DeepList, X<1199>>,
+                              ext::EL::List<int, 1199>>));
+  EXPECT_TRUE((std::is_same_v<TL::Cut<DeepList, ext::EL::List<int, 0>>,
+                              TL::PopFront1<DeepList>>));
   EXPECT_TRUE((std::is_same_v<TL::FoldL<SecondOf, int, DeepList>, X<1199>>));
   EXPECT_TRUE((std::is_same_v<TL::FoldR<FirstOf, DeepList, int>, X<0>>));
 }

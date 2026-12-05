@@ -233,6 +233,29 @@ TEST(TListBasic_Query, ContainsCountAndDuplicatesOfAnyTypes) {
   EXPECT_TRUE((ifAll_u<IsIntW, Type_t<Vec<int, int>>>));
 }
 
+TEST(TListBasic_MapFilter, FilterAndCutOfAnyTypes) {
+  using L = Vec<void, int&, int&&, int(), const int, int[], Incomplete, Final,
+                Abstract>;
+  EXPECT_TRUE((std::is_same_v<Filter<std::is_reference, L>, Vec<int&, int&&>>));
+  EXPECT_TRUE((std::is_same_v<Filter<std::is_class, L>,
+                              Vec<Incomplete, Final, Abstract>>));
+  EXPECT_TRUE((std::is_same_v<fast::Filter<std::is_void, L>, Vec<void>>));
+  EXPECT_TRUE((std::is_same_v<Filter<std::is_void, const L>, Vec<void>>));
+  EXPECT_TRUE((std::is_same_v<Filter<isInt, Fat<int, NoCopy, int>>,
+                              Fat<int, int>>));
+
+  EXPECT_TRUE((std::is_same_v<Cut<L, EL::List<int, 8, 0, 2, 3, 4, 5, 6, 7>>,
+                              Vec<int&>>));
+  EXPECT_TRUE((std::is_same_v<Cut<L, AL::List<1, 1, 8>>,
+                              Vec<void, int&&, int(), const int, int[],
+                                  Incomplete, Final>>));
+  EXPECT_TRUE((std::is_same_v<Cut<Vec<int, char>, EL::List<int, -1, 2, 1>>,
+                              Vec<int>>));
+  EXPECT_TRUE((std::is_same_v<Cut<Vec<>, EL::List<int, 0>>, Vec<>>));
+  EXPECT_TRUE((std::is_same_v<fast::Cut<Fat<int, NoCopy>, AL::List<0>>,
+                              Fat<NoCopy>>));
+}
+
 TEST(TListBasic_Slice, SliceCutZipEnum) {
   using L = Vec<int, char, double, bool>;
   EXPECT_TRUE((std::is_same_v<Slice<L, EL::List<int, 2, 0, 2>>,
