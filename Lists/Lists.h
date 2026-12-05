@@ -4120,7 +4120,7 @@ struct JoinImpl {
 
 template<class TList>
 struct JoinImpl<TList, true> {
-  using type = TL::fast::FoldL0<fast::Merge2, TList>;
+  using type = typename MergeRange<TList, 0, TL::fast::Size<TList>>::type;
 };
 } // namespace detail
 
@@ -4484,13 +4484,7 @@ struct CProdImpl<true, TList, TLists...> {
   using Split = TL::fast::MapFromEL<AppList, List>;
   template<class List1, class List2>
   using Op = TL::fast::Map<fast::Join, TL::fast::CProd2<List1, Split<List2>>>;
-  using Bind = BindBinOp<Op>;
-  template<class T>
-  static constexpr auto comb_t = Bind::template comb_t<T>;
-  static constexpr auto res = (comb_t<Split<TList>> + ... + comb_t<TLists>);
-  using WR = std::remove_cv_t<decltype(res)>;
-  using R = typename WR::type;
-  using type = R;
+  using type = TL::fast::FoldL<Op, Split<TList>, TL::List<TLists...>>;
 };
 } // namespace detail
 
@@ -6239,7 +6233,7 @@ struct JoinImpl {
 
 template<class TList>
 struct JoinImpl<TList, true> {
-  using type = TL::fast::FoldL0<fast::Merge2, TList>;
+  using type = typename MergeRange<TList, 0, TL::fast::Size<TList>>::type;
 };
 } // namespace detail
 
@@ -6583,13 +6577,7 @@ struct CProdImpl<true, TList, TLists...> {
   using Split = TL::fast::MapFromAL<AppList, List>;
   template<class List1, class List2>
   using Op = TL::fast::Map<fast::Join, TL::fast::CProd2<List1, Split<List2>>>;
-  using Bind = BindBinOp<Op>;
-  template<class T>
-  static constexpr auto comb_t = Bind::template comb_t<T>;
-  static constexpr auto res = (comb_t<Split<TList>> + ... + comb_t<TLists>);
-  using WR = std::remove_cv_t<decltype(res)>;
-  using R = typename WR::type;
-  using type = R;
+  using type = TL::fast::FoldL<Op, Split<TList>, TL::List<TLists...>>;
 };
 } // namespace detail
 

@@ -120,6 +120,11 @@ TEST(TListBasic_Build, AppendPrependMerge) {
   EXPECT_TRUE((std::is_same_v<Merge<Vec<int>, Vec<char>, Vec<bool, double>>,
                               Vec<int, char, bool, double>>));
   EXPECT_TRUE((std::is_same_v<Merge2<List<int>, List<>>, List<int>>));
+  EXPECT_TRUE(
+      (std::is_same_v<Merge<Vec<int>, Vec<>, Vec<char, bool>, Vec<int&>,
+                            Vec<void>, Vec<>, Vec<double>, Vec<NoCopy>,
+                            Vec<int()>>,
+                      Vec<int, char, bool, int&, void, double, NoCopy, int()>>));
 }
 
 TEST(TListBasic_Build, PopReverseHeadTail) {
@@ -142,6 +147,11 @@ TEST(TListBasic_Build, PopReverseHeadTail) {
   EXPECT_TRUE(
       (std::is_same_v<Tail<Vec<int, char, double>, 2>, Vec<char, double>>));
   EXPECT_TRUE((std::is_same_v<Tail<Vec<int, char>, 10>, Vec<int, char>>));
+  EXPECT_TRUE((std::is_same_v<Tail<Vec<int, char>, 0>, Vec<>>));
+  EXPECT_TRUE(
+      (std::is_same_v<Tail<Vec<int&, void, int(), NoCopy, const int>, 4>,
+                      Vec<void, int(), NoCopy, const int>>));
+  EXPECT_TRUE((std::is_same_v<PopFront<Vec<int&, void, int[]>, 2>, Vec<int[]>>));
 }
 
 TEST(TListBasic_MapFilter, MapFilterJoinSplit) {
@@ -161,6 +171,8 @@ TEST(TListBasic_MapFilter, MapFilterJoinSplit) {
   EXPECT_TRUE((std::is_same_v<Join<Seq<Seq<int>, Seq<char, double>>>,
                               Seq<int, char, double>>));
   EXPECT_TRUE((std::is_same_v<Join<Vec<>>, Vec<>>));
+  EXPECT_TRUE((std::is_same_v<Join<Vec<Vec<int&, void>>>, Vec<int&, void>>));
+  EXPECT_TRUE((std::is_same_v<Join<Vec<Vec<>, Vec<>>>, Vec<>>));
 
   EXPECT_TRUE((std::is_same_v<Split<Vec<int, char, bool>>,
                               Vec<Vec<int>, Vec<char>, Vec<bool>>>));

@@ -2760,52 +2760,25 @@ struct MergeImpl {
   using type = void;
 };
 
-// TO DO
-// Duplication with TL
-template<template<class, class> class Op>
-struct BindBinOp {
-
-  template<class T1>
-  struct Comb_t {
-    using type = T1;
-    template<class T2>
-    constexpr auto operator+(const Comb_t<T2>&) const noexcept {
-      return Comb_t<Op<T1, T2>>{};
-    }
-  };
-  template<class T>
-  static constexpr Comb_t<T> comb_t = {};
+// The lists at [begin, end) of the type list of lists, merged by a balanced
+// tree, so that an element is copied log2(count) times, not count times.
+template<class Lists, int begin, int end, bool isLeaf = (end - begin == 1)>
+struct MergeRange {
+  static constexpr int middle = begin + (end - begin) / 2;
+  using type = fast::Merge2<typename MergeRange<Lists, begin, middle>::type,
+                            typename MergeRange<Lists, middle, end>::type>;
 };
 
-template<template<class, class> class Op, class T0, class TList>
-struct TFoldLImpl;
-
-template<template<class, class> class Op, class T0,
-         template<class...> class TList, class... Ts>
-struct TFoldLImpl<Op, T0, TList<Ts...>> {
-  using Bind = BindBinOp<Op>;
-  template<class T>
-  static constexpr auto comb_t = Bind::template comb_t<T>;
-  static constexpr auto res = (comb_t<T0> + ... + comb_t<Ts>);
-  using WR = std::remove_cv_t<decltype(res)>;
-  using R = typename WR::type;
-  using type = R;
+template<template<class...> class Lists, class... Ls, int begin, int end>
+struct MergeRange<Lists<Ls...>, begin, end, true> {
+  using type = builtin::PackAt<begin, Ls...>;
 };
-
-template<template<class, class> class Op, class E0, class TList>
-using TFoldL = typename TFoldLImpl<Op, E0, TList>::type;
-// End Duplication with TL
 
 template<class TList, class... TLists>
 struct MergeImpl<true, TList, TLists...> {
-  using ListT = TL::List<TList, TLists...>;
   using type =
-      TFoldL<fast::Merge2, fast::EmptyLike<TList, fast::TypeOf<TList>>, ListT>;
-};
-
-template<class TList>
-struct MergeImpl<true, TList> {
-  using type = TList;
+      typename MergeRange<TL::List<TList, TLists...>, 0,
+                          int(sizeof...(TLists)) + 1>::type;
 };
 } // namespace detail
 //--------------------------------------------------------------------------------
@@ -3712,13 +3685,27 @@ struct TailImpl {
   using type = void;
 };
 
-template<class TList, int size>
-struct TailImpl<TList, size, true> {
-  static constexpr int cut =
-      (size <= fast::Size<TList> ? fast::Size<TList> - size : 0);
-  using IList =
-      fast::ConvertLike<fast::MakeList<int, cut, fast::Size<TList>>, TList>;
-  using type = fast::Slice<TList, IList>;
+template<std::size_t>
+using VoidPtr = const void*;
+
+// The leading const void* parameters swallow the skipped elements, and the
+// rest is deduced at once, not picked by an index each.
+template<class Indices>
+struct Skip;
+
+template<std::size_t... skipped>
+struct Skip<std::index_sequence<skipped...>> {
+  template<template<class U, U...> class TList, class T, T... Rest>
+  static std::type_identity<TList<T, Rest...>> rest(
+      VoidPtr<skipped>..., Values::Value_t<T, Rest>*...);
+};
+
+template<template<class U, U...> class TList, class T, T... Es, int size>
+struct TailImpl<TList<T, Es...>, size, true> {
+  static constexpr int count = int(sizeof...(Es));
+  using Skipped = std::make_index_sequence<size <= count ? count - size : 0>;
+  using type = typename decltype(Skip<Skipped>::template rest<TList, T>(
+      static_cast<Values::Value_t<T, Es>*>(nullptr)...))::type;
 };
 } // namespace detail
 

@@ -1818,12 +1818,12 @@ struct SliceImpl {
 
 template<class TList, template<class U, U...> class EList, int... inds>
 struct SliceImpl<TList, EList<int, inds...>, true> {
-  using type = fast::MakeLike<TList, fast::At<TList, inds>...>;
+  using type = typename PickerOf<TList>::template type<inds...>;
 };
 
 template<class TList, template<auto...> class EList, int... inds>
 struct SliceImpl<TList, EList<inds...>, true> {
-  using type = fast::MakeLike<TList, fast::At<TList, inds>...>;
+  using type = typename PickerOf<TList>::template type<inds...>;
 };
 } // namespace detail
 
@@ -1910,10 +1910,25 @@ struct MergeImpl {
   using type = void;
 };
 
+// The lists at [begin, end) of the list of lists, merged by a balanced tree,
+// so that an element is copied log2(count) times, not count times.
+template<class Lists, int begin, int end, bool isLeaf = (end - begin == 1)>
+struct MergeRange {
+  static constexpr int middle = begin + (end - begin) / 2;
+  using type = fast::Merge2<typename MergeRange<Lists, begin, middle>::type,
+                            typename MergeRange<Lists, middle, end>::type>;
+};
+
+template<template<class...> class Lists, class... Ls, int begin, int end>
+struct MergeRange<Lists<Ls...>, begin, end, true> {
+  using type = builtin::PackAt<begin, Ls...>;
+};
+
 template<class TList, class... TLists>
 struct MergeImpl<true, TList, TLists...> {
-  using ListT = fast::MakeLike<TList, TList, TLists...>;
-  using type = fast::FoldL<fast::Merge2, fast::EmptyLike<ListT>, ListT>;
+  using type =
+      typename MergeRange<List<TList, TLists...>, 0,
+                          int(sizeof...(TLists)) + 1>::type;
 };
 
 template<>
@@ -2461,7 +2476,12 @@ struct JoinImpl {
 
 template<class TList>
 struct JoinImpl<TList, true> {
-  using type = fast::FoldL<fast::Merge2, fast::EmptyLike<TList>, TList>;
+  using type = typename MergeRange<TList, 0, fast::Size<TList>>::type;
+};
+
+template<template<class...> class TList>
+struct JoinImpl<TList<>, true> {
+  using type = TList<>;
 };
 } // namespace detail
 
@@ -2558,12 +2578,27 @@ struct TailImpl {
   using type = void;
 };
 
-template<class TList, int size>
-struct TailImpl<TList, size, true> {
-  static constexpr int cut =
-      (size <= fast::Size<TList> ? fast::Size<TList> - size : 0);
-  using IList = EL::fast::MakeList<int, cut, fast::Size<TList>>;
-  using type = fast::Slice<TList, IList>;
+template<std::size_t>
+using VoidPtr = const void*;
+
+// The leading const void* parameters swallow the skipped elements, and the
+// rest is deduced at once, not picked by an index each.
+template<class Indices>
+struct Skip;
+
+template<std::size_t... skipped>
+struct Skip<std::index_sequence<skipped...>> {
+  template<template<class...> class TList, class... Rest>
+  static std::type_identity<TList<Rest...>> rest(VoidPtr<skipped>...,
+                                                 Box<Rest>*...);
+};
+
+template<template<class...> class TList, class... Ts, int size>
+struct TailImpl<TList<Ts...>, size, true> {
+  static constexpr int count = int(sizeof...(Ts));
+  using Skipped = std::make_index_sequence<size <= count ? count - size : 0>;
+  using type = typename decltype(Skip<Skipped>::template rest<TList>(
+      static_cast<Box<Ts>*>(nullptr)...))::type;
 };
 } // namespace detail
 

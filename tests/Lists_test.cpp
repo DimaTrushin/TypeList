@@ -596,6 +596,11 @@ void expectWorksWithoutInstantiation() {
                               L<X<2>, int, X<1>, X<0>>>));
   EXPECT_TRUE((std::is_same_v<TL::ReplaceAt<V, ext::EL::List<int, 0, 3>, int>,
                               L<int, X<0>, X<1>, int>>));
+  EXPECT_TRUE((std::is_same_v<TL::PopFront<V, 3>, L<X<0>>>));
+  EXPECT_TRUE((std::is_same_v<TL::Merge<L<X<0>>, L<>, L<X<1>, X<2>>>,
+                              L<X<0>, X<1>, X<2>>>));
+  EXPECT_TRUE(
+      (std::is_same_v<TL::Join<L<L<X<0>>, L<X<1>, X<2>>>>, L<X<0>, X<1>, X<2>>>));
 }
 
 template<class Seq>
@@ -656,6 +661,10 @@ TEST(ListsTL, LongList) {
   EXPECT_TRUE((TL::ifExists<std::is_class, LongList>));
   EXPECT_FALSE((TL::ifNone<std::is_class, LongList>));
   EXPECT_TRUE((std::is_same_v<TL::Back<LongList>, X<2499>>));
+  EXPECT_TRUE((std::is_same_v<TL::Front<TL::Tail<LongList, 500>>, X<2000>>));
+  EXPECT_TRUE(
+      (std::is_same_v<TL::PopFront<LongList, 2499>, TL::List<X<2499>>>));
+  EXPECT_TRUE((std::is_same_v<TL::Join<TL::Split<LongList>>, LongList>));
 }
 
 TEST(ListsTL, DeepList) {
@@ -777,6 +786,16 @@ TEST(ListsEL, LongList) {
   EXPECT_EQ((ext::EL::Size<Once>), 1250);
   EXPECT_TRUE((ext::EL::hasNoDuplicates<Once>));
   EXPECT_TRUE((std::is_same_v<ext::EL::Diff<Halves, Once>, Once>));
+
+  EXPECT_TRUE(
+      (std::is_same_v<ext::EL::Tail<Down, 2>, EVec<int, -2498, -2499>>));
+  EXPECT_TRUE((std::is_same_v<ext::EL::PopFront<Down, 2499>, EVec<int, -2499>>));
+  EXPECT_TRUE((std::is_same_v<ext::EL::Join<ext::EL::Split<Down>>, Down>));
+  EXPECT_TRUE((std::is_same_v<
+               ext::EL::Merge<EVec<int, 1>, EVec<int>, EVec<int, 2, 3>,
+                              EVec<int, 4>, EVec<int>, EVec<int, 5>,
+                              EVec<int, 6>, EVec<int, 7>, EVec<int, 8>>,
+               EVec<int, 1, 2, 3, 4, 5, 6, 7, 8>>));
 }
 
 TEST(ListsAL, OrderedElements) {
@@ -847,4 +866,15 @@ TEST(ListsAL, LongList) {
   using Once = ext::AL::NoDuplicates<Halves>;
   EXPECT_EQ((ext::AL::Size<Once>), 1250);
   EXPECT_TRUE((std::is_same_v<ext::AL::Diff<Halves, Once>, Once>));
+
+  EXPECT_TRUE((std::is_same_v<ext::AL::Tail<Down, 2>, AVec<-2498, -2499>>));
+  EXPECT_TRUE((std::is_same_v<ext::AL::PopFront<Down, 2499>, AVec<-2499>>));
+  EXPECT_TRUE((std::is_same_v<ext::AL::Join<ext::AL::Split<Down>>, Down>));
+  EXPECT_TRUE((std::is_same_v<ext::AL::Tail<AVec<1, 'a', 2L, true>, 3>,
+                              AVec<'a', 2L, true>>));
+  EXPECT_TRUE(
+      (std::is_same_v<ext::AL::Merge<AVec<1>, AVec<>, AVec<'a', 2L>, AVec<true>,
+                                     AVec<>, AVec<3u>, AVec<4>, AVec<5>,
+                                     AVec<6>>,
+                      AVec<1, 'a', 2L, true, 3u, 4, 5, 6>>));
 }
