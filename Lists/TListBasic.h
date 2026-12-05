@@ -207,13 +207,8 @@ template<class... Ts>
 struct areSameListsImpl : Bool_t<false> {};
 
 template<class TList1, class... TLists>
-struct areSameListsImpl<TList1, TLists...> {
-  template<class T>
-  using isAsFirstOne = fast::areSame2Lists_t<TList1, T>;
-  using areAllSame = And_w<isAsFirstOne<TLists>...>;
-  using value_type = bool;
-  static constexpr bool value = areAllSame::value;
-};
+struct areSameListsImpl<TList1, TLists...>
+    : Bool_t<And<fast::areSame2Lists<TList1, TLists>...>> {};
 
 template<template<class...> class TList, class... Ts>
 struct areSameListsImpl<TList<Ts...>> : Bool_t<true> {};
@@ -1905,9 +1900,9 @@ namespace detail {
 
 template<bool isCorrect, class... TLists>
 struct MergeImpl {
-  static_assert(And_u<fast::isList_t<TLists>...>,
+  static_assert(And<fast::isList<TLists>...>,
                 "All arguments of Merge MUST be type lists!");
-  static_assert(Imply_u<And_w<fast::isList_t<TLists>...>,
+  static_assert(Imply_u<And_t<fast::isList<TLists>...>,
                         fast::areSameLists_t<TLists...>>,
                 "All arguments of Merge MUST use the same list template!");
   static_assert(sizeof...(TLists) > 0,

@@ -250,6 +250,11 @@ TEST(EListBasic_Query, CountContainsFoldReduce) {
   EXPECT_EQ((FoldR0F<sub, EVec<int, 1, 2, 3>>), 2);
   EXPECT_EQ((FoldR0T<SubT, EVec<int, 1, 2, 3>>), 2);
   EXPECT_EQ((FoldR0C<SubC, EVec<int, 1, 2, 3>>), 2);
+  EXPECT_EQ((FoldLF<add, char(1), EVec<char, 2, 3>>), char(6));
+  EXPECT_EQ((FoldRF<sub, EVec<char, 1, 2>, char(10)>), char(9));
+  EXPECT_TRUE(
+      (std::is_same_v<FoldLF_t<add, char(1), EVec<char, 2>>::value_type,
+                      char>));
 
   EXPECT_EQ((Max<EVec<int, 3, 1, 4, 2>>), 4);
   EXPECT_EQ((Min<EVec<int, 3, 1, 4, 2>>), 1);
@@ -328,6 +333,23 @@ struct DividesTenC {
     return dividesTen(x);
   }
 };
+
+template<class Seq>
+struct OneElementLists;
+
+template<int... is>
+struct OneElementLists<std::integer_sequence<int, is...>> {
+  using Merged = Merge<EVec<int, is>...>;
+  static constexpr bool areOfSameList = areSameLists<EVec<int, is>...>;
+  static constexpr bool areOfOneType = areSameType<is...>;
+  using Appended = Append<EVec<int>, is...>;
+};
+
+using DeepLists = OneElementLists<std::make_integer_sequence<int, 1200>>;
+
+// 0 + 1 + ... + 2499 and 0 - 1 + 2 - ... - 2499.
+constexpr int longSum = 2499 * 2500 / 2;
+constexpr int longAlternatingSum = -1250;
 } // namespace
 
 TEST(EListBasic, LongList) {
@@ -346,12 +368,28 @@ TEST(EListBasic, LongList) {
   EXPECT_FALSE((ifNoneF<isNotNegative, LongList>));
   EXPECT_FALSE((ifNoneT<IsNotNegativeT, LongList>));
   EXPECT_FALSE((ifNoneC<IsNotNegativeC, LongList>));
+  EXPECT_EQ((FoldLF<add, 0, LongList>), longSum);
+  EXPECT_EQ((FoldLT<AddT, 0, LongList>), longSum);
+  EXPECT_EQ((FoldLC<AddC, 0, LongList>), longSum);
+  EXPECT_EQ((FoldL0F<sub, LongList>), -longSum);
+  EXPECT_EQ((FoldRF<sub, LongList, 0>), longAlternatingSum);
+  EXPECT_EQ((FoldRT<SubT, LongList, 0>), longAlternatingSum);
+  EXPECT_EQ((FoldRC<SubC, LongList, 0>), longAlternatingSum);
+  EXPECT_EQ((FoldR0F<sub, LongList>), longAlternatingSum);
+  EXPECT_EQ((Sum<LongList>), longSum);
+  EXPECT_EQ((Prod<LongList>), 0);
+  EXPECT_EQ((Max<LongList>), 2499);
+  EXPECT_EQ((Min<LongList>), 0);
 }
 
 TEST(EListBasic, DeepList) {
   EXPECT_TRUE((std::is_same_v<FilterF<isNotNegative, DeepList>, DeepList>));
   EXPECT_TRUE((std::is_same_v<FilterT<IsNotNegativeT, DeepList>, DeepList>));
   EXPECT_TRUE((std::is_same_v<FilterC<IsNotNegativeC, DeepList>, DeepList>));
+  EXPECT_TRUE((std::is_same_v<DeepLists::Merged, DeepList>));
+  EXPECT_TRUE(DeepLists::areOfSameList);
+  EXPECT_TRUE(DeepLists::areOfOneType);
+  EXPECT_TRUE((std::is_same_v<DeepLists::Appended, DeepList>));
 }
 
 // As with || and &&, the predicate is not called after the decisive element.

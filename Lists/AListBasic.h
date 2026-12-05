@@ -251,16 +251,8 @@ template<class... Ts>
 struct areSameListsImpl : Bool_t<false> {};
 
 template<class TList, class... TLists>
-struct areSameListsImpl<TList, TLists...> {
-private:
-  template<class T>
-  using isAsFirstOne = fast::areSame2Lists_t<TList, T>;
-  using areAllSame = And_w<isAsFirstOne<TLists>...>;
-
-public:
-  using value_type = bool;
-  static constexpr bool value = areAllSame::value;
-};
+struct areSameListsImpl<TList, TLists...>
+    : Bool_t<And<fast::areSame2Lists<TList, TLists>...>> {};
 
 template<template<auto...> class TList, auto... Es>
 struct areSameListsImpl<TList<Es...>> : Bool_t<true> {};
@@ -1957,30 +1949,48 @@ struct FoldLFImpl {
                 "The third argument of FoldL MUST be an element list!");
 };
 
+// The folds by a function or a class pass the partial results as function
+// arguments: a step is then a call and not a class, as Comb_t is.
 template<auto Op>
-struct BindBinOpF {
-
-  template<auto E1>
-  struct Comb_t {
-    static constexpr auto value = E1;
-    using value_type = std::remove_cv_t<decltype(value)>;
-
-    template<auto E2>
-    constexpr auto operator+(const Comb_t<E2>&) const noexcept {
-      return Comb_t<Op(E1, E2)>{};
-    }
-  };
-  template<auto E>
-  static constexpr Comb_t<E> comb_t = {};
+struct CallF {
+  constexpr auto operator()(auto x, auto y) const {
+    return Op(std::move(x), std::move(y));
+  }
 };
+
+template<class E>
+struct Operand {
+  E value;
+};
+
+template<class Op, class T>
+struct FoldedL {
+  T value;
+};
+
+template<class Op, class T>
+struct FoldedR {
+  T value;
+};
+
+template<class Op, class T, class E>
+constexpr auto operator+(FoldedL<Op, T> folded, Operand<E> operand) {
+  auto value = Op()(std::move(folded.value), std::move(operand.value));
+  return FoldedL<Op, decltype(value)>{std::move(value)};
+}
+
+template<class Op, class E, class T>
+constexpr auto operator+(Operand<E> operand, FoldedR<Op, T> folded) {
+  auto value = Op()(std::move(operand.value), std::move(folded.value));
+  return FoldedR<Op, decltype(value)>{std::move(value)};
+}
 
 template<auto Op, auto E0, template<auto...> class TList, auto... Es>
 struct FoldLFImpl<Op, E0, TList<Es...>> {
-  using Bind = BindBinOpF<Op>;
-  template<auto E>
-  static constexpr auto comb_t = Bind::template comb_t<E>;
-  static constexpr auto res = (comb_t<E0> + ... + comb_t<Es>);
-  static constexpr auto value = decltype(res)::value;
+  static constexpr auto value =
+      (FoldedL<CallF<Op>, std::remove_cv_t<decltype(E0)>>{E0} + ... +
+       Operand<std::remove_cv_t<decltype(Es)>>{Es})
+          .value;
   using value_type = std::remove_cv_t<decltype(value)>;
 };
 
@@ -2024,30 +2034,12 @@ struct FoldLCImpl {
                 "The third argument of FoldL MUST be an element list!");
 };
 
-template<class Op>
-struct BindBinOpC {
-
-  template<auto E1>
-  struct Comb_t {
-    static constexpr auto value = E1;
-    using value_type = std::remove_cv_t<decltype(value)>;
-
-    template<auto E2>
-    constexpr auto operator+(const Comb_t<E2>&) const noexcept {
-      return Comb_t<Op()(E1, E2)>{};
-    }
-  };
-  template<auto E>
-  static constexpr Comb_t<E> comb_t = {};
-};
-
 template<class Op, auto E0, template<auto...> class TList, auto... Es>
 struct FoldLCImpl<Op, E0, TList<Es...>> {
-  using Bind = BindBinOpC<Op>;
-  template<auto E>
-  static constexpr auto comb_t = Bind::template comb_t<E>;
-  static constexpr auto res = (comb_t<E0> + ... + comb_t<Es>);
-  static constexpr auto value = decltype(res)::value;
+  static constexpr auto value =
+      (FoldedL<Op, std::remove_cv_t<decltype(E0)>>{E0} + ... +
+       Operand<std::remove_cv_t<decltype(Es)>>{Es})
+          .value;
   using value_type = std::remove_cv_t<decltype(value)>;
 };
 
@@ -2733,9 +2725,9 @@ namespace detail {
 
 template<bool isCorrect, class... TLists>
 struct MergeImpl {
-  static_assert(And_u<fast::isList_t<TLists>...>,
+  static_assert(And<fast::isList<TLists>...>,
                 "All arguments of Merge MUST be element lists!");
-  static_assert(Imply_u<And_w<fast::isList_t<TLists>...>,
+  static_assert(Imply_u<And_t<fast::isList<TLists>...>,
                         fast::areSameLists_t<TLists...>>,
                 "All arguments of Merge MUST be the same element lists!");
   static_assert(sizeof...(TLists) > 0,
@@ -3339,11 +3331,10 @@ struct FoldRFImpl {
 
 template<auto Op, auto En, template<auto...> class TList, auto... Es>
 struct FoldRFImpl<Op, TList<Es...>, En> {
-  using Bind = BindBinOpF<Op>;
-  template<auto E>
-  static constexpr auto comb_t = Bind::template comb_t<E>;
-  static constexpr auto res = (comb_t<Es> + ... + comb_t<En>);
-  static constexpr auto value = decltype(res)::value;
+  static constexpr auto value =
+      (Operand<std::remove_cv_t<decltype(Es)>>{Es} + ... +
+       FoldedR<CallF<Op>, std::remove_cv_t<decltype(En)>>{En})
+          .value;
   using value_type = std::remove_cv_t<decltype(value)>;
 };
 
@@ -3372,11 +3363,10 @@ struct FoldRCImpl {
 
 template<class Op, auto En, template<auto...> class TList, auto... Es>
 struct FoldRCImpl<Op, TList<Es...>, En> {
-  using Bind = BindBinOpC<Op>;
-  template<auto E>
-  static constexpr auto comb_t = Bind::template comb_t<E>;
-  static constexpr auto res = (comb_t<Es> + ... + comb_t<En>);
-  static constexpr auto value = decltype(res)::value;
+  static constexpr auto value =
+      (Operand<std::remove_cv_t<decltype(Es)>>{Es} + ... +
+       FoldedR<Op, std::remove_cv_t<decltype(En)>>{En})
+          .value;
   using value_type = std::remove_cv_t<decltype(value)>;
 };
 
@@ -3434,13 +3424,21 @@ struct MaxImpl {
                 "The argument of Max MUST be non-empty!");
 };
 
+struct MaxOf {
+  constexpr auto operator()(auto x, auto y) const {
+    return x > y ? x : y;
+  }
+};
+
+struct MinOf {
+  constexpr auto operator()(auto x, auto y) const {
+    return x < y ? x : y;
+  }
+};
+
 template<template<auto...> class TList, auto E1, auto... Es>
 struct MaxImpl<TList<E1, Es...>> {
-  template<auto x, auto y>
-  struct max : Values::MakeValue<(x > y ? x : y)> {};
-
-public:
-  static constexpr auto value = fast::FoldL0T<max, TList<E1, Es...>>;
+  static constexpr auto value = fast::FoldL0C<MaxOf, TList<E1, Es...>>;
   using value_type = std::remove_cv_t<decltype(value)>;
 };
 
@@ -3454,12 +3452,7 @@ struct MinImpl {
 
 template<template<auto...> class TList, auto E1, auto... Es>
 struct MinImpl<TList<E1, Es...>> {
-private:
-  template<auto x, auto y>
-  struct min : Values::MakeValue<(x < y ? x : y)> {};
-
-public:
-  static constexpr auto value = fast::FoldL0T<min, TList<E1, Es...>>;
+  static constexpr auto value = fast::FoldL0C<MinOf, TList<E1, Es...>>;
   using value_type = std::remove_cv_t<decltype(value)>;
 };
 
@@ -3706,6 +3699,126 @@ struct Tail_w : Tail_t<typename WList::type, WSize::value> {};
 
 template<class WList, class WSize>
 using Tail_u = typename Tail_w<WList, WSize>::type;
+//--------------------------------------------------------------------------------
+// FoldL, FoldR, Sum and Prod of long lists
+//--------------------------------------------------------------------------------
+
+namespace detail {
+// A list longer than foldChunk is folded by halves, after Head and Tail are
+// declared: clang rejects a fold expression of more than 2048 operands, and
+// gcc spends memory quadratic in the length of a fold of Comb_t.
+constexpr int foldChunk = 128;
+
+template<class TList>
+struct Halves {
+  static constexpr int size = fast::Size<TList>;
+  using First = fast::Head<TList, size / 2>;
+  using Second = fast::Tail<TList, size - size / 2>;
+};
+
+template<auto Op, auto E0, template<auto...> class TList, auto... Es>
+  requires(sizeof...(Es) > foldChunk)
+struct FoldLFImpl<Op, E0, TList<Es...>> {
+  using Parts = Halves<TList<Es...>>;
+  static constexpr auto first = fast::FoldLF<Op, E0, typename Parts::First>;
+  static constexpr auto value =
+      fast::FoldLF<Op, first, typename Parts::Second>;
+  using value_type = std::remove_cv_t<decltype(value)>;
+};
+
+template<template<auto, auto> class Op, auto E0, template<auto...> class TList,
+         auto... Es>
+  requires(sizeof...(Es) > foldChunk)
+struct FoldLTImpl<Op, E0, TList<Es...>> {
+  using Parts = Halves<TList<Es...>>;
+  static constexpr auto first = fast::FoldLT<Op, E0, typename Parts::First>;
+  static constexpr auto value =
+      fast::FoldLT<Op, first, typename Parts::Second>;
+  using value_type = std::remove_cv_t<decltype(value)>;
+};
+
+template<class Op, auto E0, template<auto...> class TList, auto... Es>
+  requires(sizeof...(Es) > foldChunk)
+struct FoldLCImpl<Op, E0, TList<Es...>> {
+  using Parts = Halves<TList<Es...>>;
+  static constexpr auto first = fast::FoldLC<Op, E0, typename Parts::First>;
+  static constexpr auto value =
+      fast::FoldLC<Op, first, typename Parts::Second>;
+  using value_type = std::remove_cv_t<decltype(value)>;
+};
+
+template<auto Op, auto En, template<auto...> class TList, auto... Es>
+  requires(sizeof...(Es) > foldChunk)
+struct FoldRFImpl<Op, TList<Es...>, En> {
+  using Parts = Halves<TList<Es...>>;
+  static constexpr auto last = fast::FoldRF<Op, typename Parts::Second, En>;
+  static constexpr auto value = fast::FoldRF<Op, typename Parts::First, last>;
+  using value_type = std::remove_cv_t<decltype(value)>;
+};
+
+template<template<auto, auto> class Op, auto En, template<auto...> class TList,
+         auto... Es>
+  requires(sizeof...(Es) > foldChunk)
+struct FoldRTImpl<Op, TList<Es...>, En> {
+  using Parts = Halves<TList<Es...>>;
+  static constexpr auto last = fast::FoldRT<Op, typename Parts::Second, En>;
+  static constexpr auto value = fast::FoldRT<Op, typename Parts::First, last>;
+  using value_type = std::remove_cv_t<decltype(value)>;
+};
+
+template<class Op, auto En, template<auto...> class TList, auto... Es>
+  requires(sizeof...(Es) > foldChunk)
+struct FoldRCImpl<Op, TList<Es...>, En> {
+  using Parts = Halves<TList<Es...>>;
+  static constexpr auto last = fast::FoldRC<Op, typename Parts::Second, En>;
+  static constexpr auto value = fast::FoldRC<Op, typename Parts::First, last>;
+  using value_type = std::remove_cv_t<decltype(value)>;
+};
+
+// (sum + ... + Es) and (prod * ... * Es) by halves. The partial results are
+// passed as function arguments, not as template ones, so that their types
+// need not be structural, as with the fold of the whole list.
+template<class TList>
+struct HalvedFolds;
+
+template<template<auto...> class TList, auto... Es>
+struct HalvedFolds<TList<Es...>> {
+  static constexpr auto add(auto sum) {
+    return (sum + ... + Es);
+  }
+  static constexpr auto multiply(auto prod) {
+    return (prod * ... * Es);
+  }
+};
+
+template<template<auto...> class TList, auto... Es>
+  requires(sizeof...(Es) > foldChunk)
+struct HalvedFolds<TList<Es...>> {
+  using Parts = Halves<TList<Es...>>;
+  using First = HalvedFolds<typename Parts::First>;
+  using Second = HalvedFolds<typename Parts::Second>;
+  static constexpr auto add(auto sum) {
+    return Second::add(First::add(sum));
+  }
+  static constexpr auto multiply(auto prod) {
+    return Second::multiply(First::multiply(prod));
+  }
+};
+
+template<template<auto...> class TList, auto E1, auto... Es>
+  requires(sizeof...(Es) > foldChunk)
+struct SumImpl<TList<E1, Es...>> {
+  static constexpr auto value = HalvedFolds<TList<Es...>>::add(E1);
+  using value_type = std::remove_cv_t<decltype(value)>;
+};
+
+template<template<auto...> class TList, auto E1, auto... Es>
+  requires(sizeof...(Es) > foldChunk)
+struct ProdImpl<TList<E1, Es...>> {
+  static constexpr auto value = HalvedFolds<TList<Es...>>::multiply(E1);
+  using value_type = std::remove_cv_t<decltype(value)>;
+};
+} // namespace detail
 //--------------------------------------------------------------------------------
 // PopFront
 //--------------------------------------------------------------------------------

@@ -315,3 +315,24 @@ TEST(TListBasic_Fold, FoldLFoldRMakeSeq) {
                               List<Int_t<5>, Int_t<4>, Int_t<3>, Int_t<2>>>));
   EXPECT_TRUE((std::is_same_v<MakeSeq<int, 3, 3>, List<>>));
 }
+
+namespace {
+template<class Seq>
+struct OneTypeLists;
+
+template<int... is>
+struct OneTypeLists<std::integer_sequence<int, is...>> {
+  using Merged = Merge<Vec<Int_t<is>>...>;
+  using Expected = Vec<Int_t<is>...>;
+  static constexpr bool areOfSameList = areSameLists<Vec<Int_t<is>>...>;
+};
+
+// More lists than the default depth of template instantiation: 900 for gcc,
+// 1024 for clang.
+using DeepLists = OneTypeLists<std::make_integer_sequence<int, 1200>>;
+} // namespace
+
+TEST(TListBasic_Build, MergeOfManyLists) {
+  EXPECT_TRUE((std::is_same_v<DeepLists::Merged, DeepLists::Expected>));
+  EXPECT_TRUE(DeepLists::areOfSameList);
+}
