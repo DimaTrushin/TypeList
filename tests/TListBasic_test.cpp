@@ -336,3 +336,30 @@ TEST(TListBasic_Build, MergeOfManyLists) {
   EXPECT_TRUE((std::is_same_v<DeepLists::Merged, DeepLists::Expected>));
   EXPECT_TRUE(DeepLists::areOfSameList);
 }
+
+namespace {
+template<class A, class B>
+using AddInts = Int_t<A::value + B::value>;
+
+template<class A, class B>
+using SubInts = Int_t<A::value - B::value>;
+
+template<class Seq>
+struct LongLists;
+
+template<int... is>
+struct LongLists<std::integer_sequence<int, is...>> {
+  using type = Vec<Int_t<is>...>;
+};
+
+// More elements than clang allows in a fold expression: 2048.
+using LongList = LongLists<std::make_integer_sequence<int, 2500>>::type;
+} // namespace
+
+TEST(TListBasic_Fold, LongList) {
+  // 0 + 1 + ... + 2499 and 0 - (1 - (2 - ... - (2499 - 0))).
+  EXPECT_EQ((FoldL<AddInts, Int_t<0>, LongList>::value), 2499 * 2500 / 2);
+  EXPECT_EQ((FoldR<SubInts, LongList, Int_t<0>>::value), -1250);
+  EXPECT_EQ((FoldL0<AddInts, LongList>::value), 2499 * 2500 / 2);
+  EXPECT_EQ((FoldR0<SubInts, LongList>::value), -1250);
+}

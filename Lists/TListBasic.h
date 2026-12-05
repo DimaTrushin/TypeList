@@ -2628,13 +2628,15 @@ struct Tail_w : Tail_t<typename WList::type, WSize::value> {};
 template<class WList, class WSize>
 using Tail_u = typename Tail_w<WList, WSize>::type;
 //--------------------------------------------------------------------------------
-// FoldL and FoldR of long lists
+// FoldL, FoldR and FoldR0 of long lists
 //--------------------------------------------------------------------------------
 
 namespace detail {
 // clang rejects a fold expression of more than 2048 operands, so long lists
-// are folded by chunks. Declared after Head and Tail, before any use.
-constexpr int foldChunk = 1024;
+// are folded by chunks. Declared after Head and Tail, before any use. Both
+// folds cut the chunks from the front: Head of a few elements and Tail of all
+// but a few are cheap, while Head of all but a few costs the whole list.
+constexpr int foldChunk = 256;
 
 template<template<class, class> class Op, class T0,
          template<class...> class TList, class... Ts>
@@ -2651,9 +2653,19 @@ template<template<class, class> class Op, class Tn,
   requires(sizeof...(Ts) > foldChunk)
 struct FoldRImpl<Op, TList<Ts...>, Tn> {
   using List = TList<Ts...>;
-  using Last = fast::FoldR<Op, fast::Tail<List, foldChunk>, Tn>;
-  using type =
-      fast::FoldR<Op, fast::Head<List, int(sizeof...(Ts)) - foldChunk>, Last>;
+  using Rest =
+      fast::FoldR<Op, fast::Tail<List, int(sizeof...(Ts)) - foldChunk>, Tn>;
+  using type = fast::FoldR<Op, fast::Head<List, foldChunk>, Rest>;
+};
+
+template<template<class, class> class Op, template<class...> class TList,
+         class T1, class... Ts>
+  requires(sizeof...(Ts) > foldChunk)
+struct FoldR0Impl<Op, TList<T1, Ts...>> {
+  using List = TList<T1, Ts...>;
+  using Rest =
+      fast::FoldR0<Op, fast::Tail<List, int(sizeof...(Ts)) + 1 - foldChunk>>;
+  using type = fast::FoldR<Op, fast::Head<List, foldChunk>, Rest>;
 };
 } // namespace detail
 //--------------------------------------------------------------------------------
