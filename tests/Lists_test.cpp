@@ -566,6 +566,21 @@ struct XLess;
 template<int a, int b>
 struct XLess<X<a>, X<b>> : std::bool_constant<(a < b)> {};
 
+template<class A, class B>
+struct XHalfLess;
+
+template<int a, int b>
+struct XHalfLess<X<a>, X<b>> : std::bool_constant<(a / 2 < b / 2)> {};
+
+template<auto A, auto B>
+struct HalfLessT : std::bool_constant<(A / 2 < B / 2)> {};
+
+constexpr bool halfLess(int a, int b) { return a / 2 < b / 2; }
+
+struct HalfLessC {
+  constexpr bool operator()(auto a, auto b) const { return a / 2 < b / 2; }
+};
+
 // List templates that the algorithms MUST NOT instantiate.
 template<class...>
 struct Decl;
@@ -662,6 +677,12 @@ TEST(ListsTL, LongList) {
   EXPECT_FALSE((TL::ifNone<std::is_class, LongList>));
   EXPECT_TRUE((std::is_same_v<TL::Back<LongList>, X<2499>>));
   EXPECT_TRUE((std::is_same_v<TL::Front<TL::Tail<LongList, 500>>, X<2000>>));
+  using Last = TL::Tail<LongList, 300>;
+  EXPECT_TRUE((std::is_same_v<TL::Sort<XLess, TL::Reverse<Last>>, Last>));
+  EXPECT_TRUE(
+      (std::is_same_v<TL::Sort<XHalfLess, TL::List<X<5>, X<1>, X<4>, X<0>,
+                                                   X<3>, X<2>>>,
+                      TL::List<X<1>, X<0>, X<3>, X<2>, X<5>, X<4>>>));
   EXPECT_TRUE(
       (std::is_same_v<TL::PopFront<LongList, 2499>, TL::List<X<2499>>>));
   EXPECT_TRUE((std::is_same_v<TL::Join<TL::Split<LongList>>, LongList>));
@@ -831,6 +852,21 @@ TEST(ListsEL, LongList) {
                               EVec<int, 4>, EVec<int>, EVec<int, 5>,
                               EVec<int, 6>, EVec<int, 7>, EVec<int, 8>>,
                EVec<int, 1, 2, 3, 4, 5, 6, 7, 8>>));
+
+  using Up = ext::EL::Reverse<Down>;
+  EXPECT_TRUE((std::is_same_v<ext::EL::SortF<less, Down>, Up>));
+  EXPECT_TRUE((std::is_same_v<ext::EL::SortC<LessC, Down>, Up>));
+  using Last = ext::EL::Tail<Down, 300>;
+  EXPECT_TRUE((std::is_same_v<ext::EL::SortT<LessT, Last>,
+                              ext::EL::Reverse<Last>>));
+  EXPECT_TRUE((std::is_same_v<ext::EL::SortF<less, ext::EL::Reverse<Halves>>,
+                              Halves>));
+
+  using U = EVec<int, 5, 1, 4, 0, 3, 2>;
+  using Stable = EVec<int, 1, 0, 3, 2, 5, 4>;
+  EXPECT_TRUE((std::is_same_v<ext::EL::SortF<halfLess, U>, Stable>));
+  EXPECT_TRUE((std::is_same_v<ext::EL::SortT<HalfLessT, U>, Stable>));
+  EXPECT_TRUE((std::is_same_v<ext::EL::SortC<HalfLessC, U>, Stable>));
 }
 
 TEST(ListsAL, OrderedElements) {
@@ -930,4 +966,23 @@ TEST(ListsAL, LongList) {
                                      AVec<>, AVec<3u>, AVec<4>, AVec<5>,
                                      AVec<6>>,
                       AVec<1, 'a', 2L, true, 3u, 4, 5, 6>>));
+
+  using Up = ext::AL::Reverse<Down>;
+  EXPECT_TRUE((std::is_same_v<ext::AL::SortF<less, Down>, Up>));
+  EXPECT_TRUE((std::is_same_v<ext::AL::SortC<LessC, Down>, Up>));
+  using Last = ext::AL::Tail<Down, 300>;
+  EXPECT_TRUE((std::is_same_v<ext::AL::SortT<LessT, Last>,
+                              ext::AL::Reverse<Last>>));
+
+  using U = AVec<5, 1, 4, 0, 3, 2>;
+  using Stable = AVec<1, 0, 3, 2, 5, 4>;
+  EXPECT_TRUE((std::is_same_v<ext::AL::SortF<halfLess, U>, Stable>));
+  EXPECT_TRUE((std::is_same_v<ext::AL::SortT<HalfLessT, U>, Stable>));
+  EXPECT_TRUE((std::is_same_v<ext::AL::SortC<HalfLessC, U>, Stable>));
+
+  using Mixed = AVec<5L, 1, 4u, 0, 3LL, 2, 'a'>;
+  using MixedStable = AVec<1, 0, 3LL, 2, 5L, 4u, 'a'>;
+  EXPECT_TRUE((std::is_same_v<ext::AL::SortF<halfLess, Mixed>, MixedStable>));
+  EXPECT_TRUE((std::is_same_v<ext::AL::SortT<HalfLessT, Mixed>, MixedStable>));
+  EXPECT_TRUE((std::is_same_v<ext::AL::SortC<HalfLessC, Mixed>, MixedStable>));
 }

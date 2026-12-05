@@ -496,6 +496,148 @@ constexpr int countEqual(const std::array<T, n>& values, const T& x,
 }
 } // namespace detail
 //--------------------------------------------------------------------------------
+// stableOrder, MergeSortedOrder, Ordered
+//--------------------------------------------------------------------------------
+// A sort finds the order of the indices of the elements, and a list picks its
+// elements in it. The values of one type compared by a call are sorted by the
+// constant evaluator. Otherwise, the halves are sorted and merged, where
+// Before<i, j>::value tells whether the element i goes before the element j,
+// and the place of an element in the merge is found by a binary search in the
+// other half: O(N log^2 N) instantiations of Before, not N^2. Both are stable.
+
+namespace detail {
+
+template<class T, std::size_t n, class Less>
+constexpr std::array<int, n> stableOrder(const std::array<T, n>& values,
+                                         Less less) {
+  const std::array<T, n> vs = values;
+  int orders[2][n + 1]{};
+  int* order = orders[0];
+  int* buffer = orders[1];
+  for (std::size_t i = 0; i < n; ++i) {
+    order[i] = int(i);
+  }
+  for (std::size_t width = 1; width < n; width *= 2) {
+    for (std::size_t begin = 0; begin < n; begin += 2 * width) {
+      const std::size_t middle = begin + width < n ? begin + width : n;
+      const std::size_t end = middle + width < n ? middle + width : n;
+      std::size_t left = begin;
+      std::size_t right = middle;
+      std::size_t k = begin;
+      while (left < middle && right < end) {
+        buffer[k++] = less(vs[std::size_t(order[right])],
+                           vs[std::size_t(order[left])])
+                          ? order[right++]
+                          : order[left++];
+      }
+      while (left < middle) {
+        buffer[k++] = order[left++];
+      }
+      while (right < end) {
+        buffer[k++] = order[right++];
+      }
+    }
+    int* const merged = buffer;
+    buffer = order;
+    order = merged;
+  }
+  std::array<int, n> result{};
+  for (std::size_t i = 0; i < n; ++i) {
+    result[i] = order[i];
+  }
+  return result;
+}
+
+// The orders are passed as the classes holding them, not as references to
+// them: the name of a reference argument contains the names of all the merges
+// below, and gcc builds such names for the debug information.
+
+// The number of the elements of Sorted::order in [lo, hi) that go before x.
+template<template<int, int> class Before, class Sorted, int x, int lo, int hi>
+struct CountBefore
+    : std::conditional_t<
+          bool(Before<Sorted::order[lo + (hi - lo) / 2], x>::value),
+          CountBefore<Before, Sorted, x, lo + (hi - lo) / 2 + 1, hi>,
+          CountBefore<Before, Sorted, x, lo, lo + (hi - lo) / 2>> {};
+
+template<template<int, int> class Before, class Sorted, int x, int lo>
+struct CountBefore<Before, Sorted, x, lo, lo> : Values::Int_t<lo> {};
+
+// The number of the elements of Sorted::order in [lo, hi) that do not go
+// after x.
+template<template<int, int> class Before, class Sorted, int x, int lo, int hi>
+struct CountNotAfter
+    : std::conditional_t<
+          !bool(Before<x, Sorted::order[lo + (hi - lo) / 2]>::value),
+          CountNotAfter<Before, Sorted, x, lo + (hi - lo) / 2 + 1, hi>,
+          CountNotAfter<Before, Sorted, x, lo, lo + (hi - lo) / 2>> {};
+
+template<template<int, int> class Before, class Sorted, int x, int lo>
+struct CountNotAfter<Before, Sorted, x, lo, lo> : Values::Int_t<lo> {};
+
+// An element of Left::order precedes the equal ones of Right::order.
+template<template<int, int> class Before, class Left, class Right,
+         class LeftKs = std::make_index_sequence<Left::order.size()>,
+         class RightKs = std::make_index_sequence<Right::order.size()>>
+struct MergedOrder;
+
+template<template<int, int> class Before, class Left, class Right,
+         std::size_t... ls, std::size_t... rs>
+struct MergedOrder<Before, Left, Right, std::index_sequence<ls...>,
+                   std::index_sequence<rs...>> {
+  static constexpr int leftSize = int(sizeof...(ls));
+  static constexpr int rightSize = int(sizeof...(rs));
+  static constexpr std::array<int, sizeof...(ls) + sizeof...(rs)> order = [] {
+    constexpr int leftPlaces[] = {
+        int(ls) + CountBefore<Before, Right, Left::order[ls], 0,
+                              rightSize>::value...,
+        0};
+    constexpr int rightPlaces[] = {
+        int(rs) + CountNotAfter<Before, Left, Right::order[rs], 0,
+                                leftSize>::value...,
+        0};
+    const std::array<int, sizeof...(ls)> lefts = Left::order;
+    const std::array<int, sizeof...(rs)> rights = Right::order;
+    std::array<int, sizeof...(ls) + sizeof...(rs)> result{};
+    for (int k = 0; k < leftSize; ++k) {
+      result[std::size_t(leftPlaces[k])] = lefts[std::size_t(k)];
+    }
+    for (int k = 0; k < rightSize; ++k) {
+      result[std::size_t(rightPlaces[k])] = rights[std::size_t(k)];
+    }
+    return result;
+  }();
+};
+
+// The order of the indices in [begin, end).
+template<template<int, int> class Before, int begin, int end,
+         bool isLeaf = (end - begin <= 1)>
+struct MergeSortedOrder
+    : MergedOrder<Before,
+                  MergeSortedOrder<Before, begin, begin + (end - begin) / 2>,
+                  MergeSortedOrder<Before, begin + (end - begin) / 2, end>> {};
+
+template<template<int, int> class Before, int begin, int end>
+struct MergeSortedOrder<Before, begin, end, true> {
+  static constexpr std::array<int, end - begin> order = [] {
+    std::array<int, end - begin> result{};
+    if constexpr (end > begin) {
+      result[0] = begin;
+    }
+    return result;
+  }();
+};
+
+template<auto& order, class Ks = std::make_index_sequence<order.size()>>
+struct Ordered;
+
+template<auto& order, std::size_t... ks>
+struct Ordered<order, std::index_sequence<ks...>> {
+  template<template<int...> class Make>
+  using Apply = Make<order[ks]...>;
+};
+} // namespace detail
+//--------------------------------------------------------------------------------
 // allOfCalls, anyOfCalls
 //--------------------------------------------------------------------------------
 // As allOf and anyOf, but the conditions are calls, made in order up to the

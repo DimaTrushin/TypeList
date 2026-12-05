@@ -1852,65 +1852,29 @@ struct SortImpl {
   using type = void;
 };
 
-template<template<class, class> class P, class TList, int j, int i>
-constexpr bool precedes =
-    P<fast::At<TList, j>, fast::At<TList, i>>::value ||
-    (j < i && !P<fast::At<TList, i>, fast::At<TList, j>>::value);
+template<auto& order, class TList>
+using InOrder = typename Logic::detail::Ordered<order>::template Apply<
+    PickerOf<TList>::template type>;
 
-template<template<class, class> class P, class TList, class IList>
-struct SortImplHelper {};
-
-template<template<class, class> class P, class TList,
-         template<class...> class IList, int... inds>
-struct SortImplHelper<P, TList, IList<Values::Value_t<int, inds>...>> {
-  template<int i>
-  static constexpr int rank =
-      (0 + ... + (precedes<P, TList, inds, i> ? 1 : 0));
-
-  // Two equal ranks come from P<T, T> being true for some T.
-  static constexpr bool areRanksDistinct = [] {
-    constexpr int ranks[] = {rank<inds>..., -1};
-    bool seen[sizeof...(inds) + 1] = {};
-    for (int k = 0; k < int(sizeof...(inds)); ++k) {
-      if (seen[ranks[k]]) {
-        return false;
-      }
-      seen[ranks[k]] = true;
-    }
-    return true;
-  }();
-  static_assert(areRanksDistinct, "The predicate of Sort MUST be a strict "
-                                  "order: P<T, T> MUST be false!");
-
-  // The pairs are made of List: the template of TList MAY be declared only,
-  // final or constrained.
-  using RList = List<Values::Int_t<rank<inds>>...>;
-  using RTList = fast::ZipSame<RList, fast::Convert<TList, List>>;
-
-  template<bool areDistinct, class = void>
-  struct Build {
-    using type = TList;
-  };
-
-  template<class Void>
-  struct Build<true, Void> {
-    using D = DerivedFrom<RTList>;
-    template<int ind, class T>
-    static Type_t<T> get(const List<Values::Int_t<ind>, T>&) noexcept;
-    template<int index>
-    using GetType = typename decltype(get<index>(std::declval<D>()))::type;
-    using type = fast::MakeLike<TList, GetType<inds>...>;
-  };
-
-  using type = typename Build<areRanksDistinct>::type;
+// An element is taken from a class instantiated once per index: clang
+// substitutes the whole pack in every use of the alias PackOf<TList>::at.
+template<template<class, class> class P, class TList>
+struct TypesBefore {
+  template<int i, int j>
+  using type = P<typename AtImpl<TList, i, true>::type,
+                 typename AtImpl<TList, j, true>::type>;
 };
 
 template<template<class, class> class P, template<class...> class L,
          class... Ts>
 struct SortImpl<P, L<Ts...>> {
-  using TList = L<Ts...>;
-  using IList = fast::MakeSeq0<int, fast::Size<TList>>;
-  using type = typename SortImplHelper<P, TList, IList>::type;
+  static_assert(Logic::And<!P<Ts, Ts>::value...>,
+                "The predicate of Sort MUST be a strict order: P<T, T> MUST "
+                "be false!");
+  using Order =
+      Logic::detail::MergeSortedOrder<TypesBefore<P, L<Ts...>>::template type,
+                                      0, int(sizeof...(Ts))>;
+  using type = InOrder<Order::order, L<Ts...>>;
 };
 } // namespace detail
 //--------------------------------------------------------------------------------
@@ -3975,75 +3939,14 @@ using SortC_u = typename SortC_w<WP, WList>::type;
 
 namespace detail {
 
-template<auto P, class TList, int j, int i>
-constexpr bool precedesF =
-    P(fast::At<TList, j>, fast::At<TList, i>) ||
-    (j < i && !P(fast::At<TList, i>, fast::At<TList, j>));
+template<auto& order, class TList>
+using InOrder = typename Logic::detail::Ordered<order>::template Apply<
+    PickerOf<TList>::template type>;
 
-template<template<auto, auto> class P, class TList, int j, int i>
-constexpr bool precedesT =
-    P<fast::At<TList, j>, fast::At<TList, i>>::value ||
-    (j < i && !P<fast::At<TList, i>, fast::At<TList, j>>::value);
-
-template<class P, class TList, int j, int i>
-constexpr bool precedesC =
-    P()(fast::At<TList, j>, fast::At<TList, i>) ||
-    (j < i && !P()(fast::At<TList, i>, fast::At<TList, j>));
-
-template<auto P, class TList, class IList>
-struct RankListF;
-
-template<auto P, class TList, template<class U, U...> class IL, int... js>
-struct RankListF<P, TList, IL<int, js...>> {
-  template<int i>
-  static constexpr int rank =
-      (0 + ... + (precedesF<P, TList, js, i> ? 1 : 0));
-  using type = fast::MakeLike<TList, int, rank<js>...>;
-};
-
-template<template<auto, auto> class P, class TList, class IList>
-struct RankListT;
-
-template<template<auto, auto> class P, class TList,
-         template<class U, U...> class IL, int... js>
-struct RankListT<P, TList, IL<int, js...>> {
-  template<int i>
-  static constexpr int rank =
-      (0 + ... + (precedesT<P, TList, js, i> ? 1 : 0));
-  using type = fast::MakeLike<TList, int, rank<js>...>;
-};
-
-template<class P, class TList, class IList>
-struct RankListC;
-
-template<class P, class TList, template<class U, U...> class IL, int... js>
-struct RankListC<P, TList, IL<int, js...>> {
-  template<int i>
-  static constexpr int rank =
-      (0 + ... + (precedesC<P, TList, js, i> ? 1 : 0));
-  using type = fast::MakeLike<TList, int, rank<js>...>;
-};
-
-template<class TList, class RList, class IList>
-struct SortImplHelper {};
-
-template<class TList, class RList, template<class U, U...> class IList,
-         int... inds>
-struct SortImplHelper<TList, RList, IList<int, inds...>> {
-  using RTList = fast::ZipSame<RList, TList>;
-  using D = DerivedFrom<RTList>;
-
-  template<int index>
-  struct GetValue {
-    template<int ind, auto v>
-    static constexpr auto get(Pair<ind, v>) noexcept {
-      return v;
-    }
-    static constexpr auto value = get<index>(D{});
-    using value_type = std::remove_cv_t<decltype(value)>;
-  };
-  using type =
-      fast::MakeLike<TList, fast::TypeOf<TList>, GetValue<inds>::value...>;
+template<template<auto, auto> class P, class TList>
+struct ValuesBefore {
+  template<int i, int j>
+  using type = P<ValuesOf<TList>::values[i], ValuesOf<TList>::values[j]>;
 };
 
 template<auto P, class TList>
@@ -4055,10 +3958,12 @@ struct SortFImpl {
 
 template<auto P, template<class U, U...> class L, class T, T... Es>
 struct SortFImpl<P, L<T, Es...>> {
-  using TList = L<T, Es...>;
-  using IList = fast::MakeList0<int, fast::Size<TList>>;
-  using RList = typename RankListF<P, TList, IList>::type;
-  using type = typename SortImplHelper<TList, RList, IList>::type;
+  static_assert(Logic::And<!P(Es, Es)...>,
+                "The predicate of Sort MUST be a strict order: P(e, e) MUST "
+                "be false!");
+  static constexpr std::array<int, sizeof...(Es)> order =
+      Logic::detail::stableOrder(ValuesOf<L<T, Es...>>::values, P);
+  using type = InOrder<order, L<T, Es...>>;
 };
 
 template<template<auto, auto> class P, class TList>
@@ -4071,10 +3976,12 @@ struct SortTImpl {
 template<template<auto, auto> class P, template<class U, U...> class L, class T,
          T... Es>
 struct SortTImpl<P, L<T, Es...>> {
-  using TList = L<T, Es...>;
-  using IList = fast::MakeList0<int, fast::Size<TList>>;
-  using RList = typename RankListT<P, TList, IList>::type;
-  using type = typename SortImplHelper<TList, RList, IList>::type;
+  static_assert(Logic::And<!P<Es, Es>::value...>,
+                "The predicate of Sort MUST be a strict order: P<e, e> MUST "
+                "be false!");
+  using Order = Logic::detail::MergeSortedOrder<
+      ValuesBefore<P, L<T, Es...>>::template type, 0, int(sizeof...(Es))>;
+  using type = InOrder<Order::order, L<T, Es...>>;
 };
 
 template<class P, class TList>
@@ -4086,10 +3993,12 @@ struct SortCImpl {
 
 template<class P, template<class U, U...> class L, class T, T... Es>
 struct SortCImpl<P, L<T, Es...>> {
-  using TList = L<T, Es...>;
-  using IList = fast::MakeList0<int, fast::Size<TList>>;
-  using RList = typename RankListC<P, TList, IList>::type;
-  using type = typename SortImplHelper<TList, RList, IList>::type;
+  static_assert(Logic::And<!P()(Es, Es)...>,
+                "The predicate of Sort MUST be a strict order: P()(e, e) MUST "
+                "be false!");
+  static constexpr std::array<int, sizeof...(Es)> order =
+      Logic::detail::stableOrder(ValuesOf<L<T, Es...>>::values, P());
+  using type = InOrder<order, L<T, Es...>>;
 };
 } // namespace detail
 //--------------------------------------------------------------------------------
@@ -6095,62 +6004,55 @@ using SortC_u = typename SortC_w<WP, WList>::type;
 
 namespace detail {
 
-template<auto P, class TList, int j, int i>
-constexpr bool precedesF =
-    P(fast::At<TList, j>, fast::At<TList, i>) ||
-    (j < i && !P(fast::At<TList, i>, fast::At<TList, j>));
+template<auto& order, class TList>
+using InOrder = typename Logic::detail::Ordered<order>::template Apply<
+    PickerOf<TList>::template type>;
 
-template<template<auto, auto> class P, class TList, int j, int i>
-constexpr bool precedesT =
-    P<fast::At<TList, j>, fast::At<TList, i>>::value ||
-    (j < i && !P<fast::At<TList, i>, fast::At<TList, j>>::value);
+// The values of one type are sorted by the constant evaluator.
+template<class TList>
+constexpr bool hasOneType = false;
 
-template<class P, class TList, int j, int i>
-constexpr bool precedesC =
-    P()(fast::At<TList, j>, fast::At<TList, i>) ||
-    (j < i && !P()(fast::At<TList, i>, fast::At<TList, j>));
+template<template<auto...> class L, auto E, auto... Es>
+constexpr bool hasOneType<L<E, Es...>> =
+    Logic::And<EXT_IS_SAME(decltype(E), decltype(Es))...>;
 
-template<auto P, class TList, class IList>
-struct RankListF;
-
-template<auto P, class TList, template<auto...> class IL, int... js>
-struct RankListF<P, TList, IL<js...>> {
-  template<int i>
-  static constexpr int rank =
-      (0 + ... + (precedesF<P, TList, js, i> ? 1 : 0));
-  using type = fast::MakeLike<TList, rank<js>...>;
+// The call of a function given as a value, so that a sort by a function and
+// a sort by a function object share the code.
+template<auto f>
+struct CallOf {
+  template<class T, class U>
+  constexpr bool operator()(const T& x, const U& y) const {
+    return bool(f(x, y));
+  }
 };
 
-template<template<auto, auto> class P, class TList, class IList>
-struct RankListT;
-
-template<template<auto, auto> class P, class TList, template<auto...> class IL,
-         int... js>
-struct RankListT<P, TList, IL<js...>> {
-  template<int i>
-  static constexpr int rank =
-      (0 + ... + (precedesT<P, TList, js, i> ? 1 : 0));
-  using type = fast::MakeLike<TList, rank<js>...>;
+template<class Less, class TList>
+struct CallsBefore {
+  template<int i, int j>
+  using type = Bool_t<bool(Less()(AtImpl<TList, i, true>::value,
+                                  AtImpl<TList, j, true>::value))>;
 };
 
-template<class P, class TList, class IList>
-struct RankListC;
-
-template<class P, class TList, template<auto...> class IL, int... js>
-struct RankListC<P, TList, IL<js...>> {
-  template<int i>
-  static constexpr int rank =
-      (0 + ... + (precedesC<P, TList, js, i> ? 1 : 0));
-  using type = fast::MakeLike<TList, rank<js>...>;
-};
-
-template<class TList, class RList, class IList>
-struct SortImplHelper {};
-
-template<class TList, class RList, template<auto...> class IList, int... inds>
-struct SortImplHelper<TList, RList, IList<inds...>> {
+template<template<auto, auto> class P, class TList>
+struct ValuesBefore {
+  template<int i, int j>
   using type =
-      fast::Slice<TList, IList<fast::IndexOfFirst<RList, inds>...>>;
+      P<AtImpl<TList, i, true>::value, AtImpl<TList, j, true>::value>;
+};
+
+template<class Less, class TList, bool isOfOneType = hasOneType<TList>>
+struct SortedByCalls {
+  static constexpr std::array<int, fast::Size<TList>> order =
+      Logic::detail::stableOrder(ValuesOf<TList>::values, Less());
+  using type = InOrder<order, TList>;
+};
+
+template<class Less, class TList>
+struct SortedByCalls<Less, TList, false> {
+  using Order =
+      Logic::detail::MergeSortedOrder<CallsBefore<Less, TList>::template type,
+                                      0, fast::Size<TList>>;
+  using type = InOrder<Order::order, TList>;
 };
 
 template<auto P, class TList>
@@ -6161,11 +6063,10 @@ struct SortFImpl {
 };
 
 template<auto P, template<auto...> class L, auto... Es>
-struct SortFImpl<P, L<Es...>> {
-  using TList = L<Es...>;
-  using IList = fast::MakeList0<int, fast::Size<TList>>;
-  using RList = typename RankListF<P, TList, IList>::type;
-  using type = typename SortImplHelper<TList, RList, IList>::type;
+struct SortFImpl<P, L<Es...>> : SortedByCalls<CallOf<P>, L<Es...>> {
+  static_assert(Logic::And<!P(Es, Es)...>,
+                "The predicate of Sort MUST be a strict order: P(e, e) MUST "
+                "be false!");
 };
 
 template<template<auto, auto> class P, class TList>
@@ -6177,10 +6078,12 @@ struct SortTImpl {
 
 template<template<auto, auto> class P, template<auto...> class L, auto... Es>
 struct SortTImpl<P, L<Es...>> {
-  using TList = L<Es...>;
-  using IList = fast::MakeList0<int, fast::Size<TList>>;
-  using RList = typename RankListT<P, TList, IList>::type;
-  using type = typename SortImplHelper<TList, RList, IList>::type;
+  static_assert(Logic::And<!P<Es, Es>::value...>,
+                "The predicate of Sort MUST be a strict order: P<e, e> MUST "
+                "be false!");
+  using Order = Logic::detail::MergeSortedOrder<
+      ValuesBefore<P, L<Es...>>::template type, 0, int(sizeof...(Es))>;
+  using type = InOrder<Order::order, L<Es...>>;
 };
 
 template<class P, class TList>
@@ -6191,11 +6094,10 @@ struct SortCImpl {
 };
 
 template<class P, template<auto...> class L, auto... Es>
-struct SortCImpl<P, L<Es...>> {
-  using TList = L<Es...>;
-  using IList = fast::MakeList0<int, fast::Size<TList>>;
-  using RList = typename RankListC<P, TList, IList>::type;
-  using type = typename SortImplHelper<TList, RList, IList>::type;
+struct SortCImpl<P, L<Es...>> : SortedByCalls<P, L<Es...>> {
+  static_assert(Logic::And<!P()(Es, Es)...>,
+                "The predicate of Sort MUST be a strict order: P()(e, e) MUST "
+                "be false!");
 };
 } // namespace detail
 //--------------------------------------------------------------------------------
