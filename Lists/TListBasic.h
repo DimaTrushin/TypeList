@@ -212,7 +212,7 @@ struct areSameListsImpl<TList1, TLists...> {
   using isAsFirstOne = fast::areSame2Lists_t<TList1, T>;
   using areAllSame = And_w<isAsFirstOne<TLists>...>;
   using value_type = bool;
-  static constexpr value_type value = areAllSame::value;
+  static constexpr bool value = areAllSame::value;
 };
 
 template<template<class...> class TList, class... Ts>
@@ -1105,7 +1105,7 @@ struct CountImpl {
 template<template<class...> class TList, class... Ts, class T>
 struct CountImpl<TList<Ts...>, T> {
   using value_type = int;
-  static constexpr value_type value =
+  static constexpr int value =
       Logic::detail::countOf({false, EXT_IS_SAME(T, Ts)...});
 };
 } // namespace detail
@@ -1149,7 +1149,7 @@ struct CountIfImpl {
 template<template<class> class P, template<class...> class TList, class... Ts>
 struct CountIfImpl<P, TList<Ts...>> {
   using value_type = int;
-  static constexpr value_type value =
+  static constexpr int value =
       Logic::detail::countOf({false, bool(P<Ts>::value)...});
 };
 } // namespace detail
@@ -1234,10 +1234,15 @@ struct hasNoDuplicatesImpl {
                 "The argument of hasNoDuplicates MUST be a type list!");
 };
 
+// The set is a parameter, so that an element of the expansion does not form
+// the list again.
+template<class Set, class... Ts>
+constexpr bool areBoxesUnique =
+    Logic::And<EXT_IS_CONVERTIBLE(Set*, Box<Ts>*)...>;
+
 template<template<class...> class TList, class... Ts>
 struct hasNoDuplicatesImpl<TList<Ts...>>
-    : Bool_t<Logic::And<EXT_IS_CONVERTIBLE(
-          typename BoxSetOf<TList<Ts...>>::type*, Box<Ts>*)...>> {};
+    : Bool_t<areBoxesUnique<typename BoxSetOf<TList<Ts...>>::type, Ts...>> {};
 } // namespace detail
 
 namespace fast {
@@ -2008,7 +2013,7 @@ template<class TList, class IList>
 struct CutCheckImpl {
 
   using value_type = bool;
-  static constexpr value_type value = And_u<
+  static constexpr bool value = And_u<
       fast::isList_t<TList>,
       Or_w<And_w<EL::fast::isList_t<IList>,
                  areSame2_w<Type_t<int>, EL::fast::TypeOf_t<IList>>>,
@@ -2454,7 +2459,7 @@ struct JoinCheck_t {
   using AreAllListsSame = fast::ifAll_t<isLikeMainList, TList>;
   using IsCorrect = And_w<IsList, AreElementsLists, AreAllListsSame>;
   using value_type = bool;
-  static constexpr value_type value = IsCorrect::value;
+  static constexpr bool value = IsCorrect::value;
 };
 
 template<class TList>

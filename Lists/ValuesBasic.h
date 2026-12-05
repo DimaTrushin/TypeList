@@ -9,7 +9,9 @@ namespace Values {
 template<class T, T x>
 struct Value_t {
   using value_type = T;
-  static constexpr value_type value = x;
+  // Not of type value_type: gcc instantiates a static data member of a member
+  // typedef type in time linear in the number of the specializations.
+  static constexpr T value = x;
 
   constexpr value_type operator()() const noexcept {
     return value;

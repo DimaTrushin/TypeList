@@ -215,7 +215,7 @@ private:
 
 public:
   using value_type = bool;
-  static constexpr value_type value = areAllSame::value;
+  static constexpr bool value = areAllSame::value;
 };
 
 template<class T, template<class U, U...> class TList, T... Es>
@@ -269,7 +269,7 @@ private:
 
 public:
   using value_type = bool;
-  static constexpr value_type value = areAllSame::value;
+  static constexpr bool value = areAllSame::value;
 };
 
 template<auto E>
@@ -1392,10 +1392,10 @@ using MakeList_u = typename MakeList_w<WT, WBegin, WEnd, WStep>::type;
 // ValuesOf, SortedOf, Occurrences
 //--------------------------------------------------------------------------------
 // Instantiated once per list, so that a query on the list is evaluated by the
-// constant evaluator. The elements are compared by ==, and the totally ordered
-// ones are found by a binary search in SortedOf. A query is not a member
-// template of a class specialized on the pack, so that it does not compare the
-// pack.
+// constant evaluator. The elements are compared by ==, and the sortable ones
+// are found by a binary search in SortedOf, the others by a loop over the
+// values. A query is not a member template of a class specialized on the
+// pack, so that it does not compare the pack.
 
 namespace detail {
 
@@ -1412,6 +1412,9 @@ constexpr bool isOrderedList =
     Logic::detail::isTotallyOrdered<fast::TypeOf<TList>>;
 
 template<class TList>
+constexpr bool isSortableList = Logic::detail::isSortable<fast::TypeOf<TList>>;
+
+template<class TList>
 struct SortedOf {
   static constexpr auto entries =
       Logic::detail::sortedEntries(ValuesOf<TList>::values);
@@ -1419,32 +1422,56 @@ struct SortedOf {
       Logic::detail::firstOccurrences(entries);
 };
 
-template<class TList, auto E, bool isOrdered = isOrderedList<TList>>
+template<class TList, auto E, bool isSortable = isSortableList<TList>>
 struct Occurrences {
-  static constexpr Logic::detail::Range range =
-      Logic::detail::equalRange(SortedOf<TList>::entries, E);
-  static constexpr int count = int(range.end - range.begin);
+  static constexpr Logic::detail::Occurrence occurrence =
+      Logic::detail::occurrenceOf(SortedOf<TList>::entries, E);
+  static constexpr int count = occurrence.count;
+  static constexpr int first = occurrence.first;
+  static constexpr int last = occurrence.last;
+};
+
+template<class TList, auto E>
+struct Occurrences<TList, E, false> {
   static constexpr int first =
-      count != 0 ? SortedOf<TList>::entries[range.begin].index : -1;
+      Logic::detail::indexOfFirstEqual(ValuesOf<TList>::values, E);
+  static constexpr int count =
+      first < 0 ? 0 : Logic::detail::countEqual(ValuesOf<TList>::values, E);
   static constexpr int last =
-      count != 0 ? SortedOf<TList>::entries[range.end - 1].index : -1;
+      first < 0 ? -1
+                : Logic::detail::indexOfLastEqual(ValuesOf<TList>::values, E);
 };
 
-template<class T, template<class U, U...> class TList, T... Es, auto E>
-struct Occurrences<TList<T, Es...>, E, false> {
-  static constexpr int count = Logic::detail::countOf({false, (Es == E)...});
-  static constexpr int first =
-      Logic::detail::indexOfFirst({(Es == E)..., false});
-  static constexpr int last = Logic::detail::indexOfLast({(Es == E)..., false});
+// The mask of the elements equal to no element before them. The list is a
+// parameter in the queries, not rebuilt from the pack or named by an alias:
+// gcc instantiates a template on a big list named by an alias in linear time.
+template<class TList, class Indices, auto... Es>
+struct FirstOccurrencesMask;
+
+template<class TList, std::size_t... inds, auto... Es>
+struct FirstOccurrencesMask<TList, std::index_sequence<inds...>, Es...> {
+  static constexpr std::array<bool, sizeof...(Es) + 1> value = {
+      !(0 <= Occurrences<TList, Es>::first &&
+        Occurrences<TList, Es>::first < int(inds))...,
+      false};
 };
 
-template<class TList, bool isOrdered = isOrderedList<TList>>
+template<class TList>
+struct FirstOccurrencesOf;
+
+template<class T, template<class U, U...> class TList, T... Es>
+struct FirstOccurrencesOf<TList<T, Es...>>
+    : FirstOccurrencesMask<TList<T, Es...>,
+                           std::make_index_sequence<sizeof...(Es)>, Es...> {};
+
+template<class TList, bool isSortable = isSortableList<TList>>
 constexpr bool areElementsUnique =
     Logic::detail::areUnique(SortedOf<TList>::entries);
 
-template<class T, template<class U, U...> class TList, T... Es>
-constexpr bool areElementsUnique<TList<T, Es...>, false> =
-    Logic::And<(Occurrences<TList<T, Es...>, Es, false>::count <= 1)...>;
+template<class TList>
+constexpr bool areElementsUnique<TList, false> =
+    int(Logic::detail::countKept(FirstOccurrencesOf<TList>::value)) ==
+    fast::Size<TList>;
 } // namespace detail
 //--------------------------------------------------------------------------------
 // Count
@@ -1466,7 +1493,7 @@ struct CountImpl {
 template<class TList, auto E>
 struct CountImpl<TList, E, true> {
   using value_type = int;
-  static constexpr value_type value = Occurrences<TList, E>::count;
+  static constexpr int value = Occurrences<TList, E>::count;
 };
 } // namespace detail
 
@@ -1509,7 +1536,7 @@ struct CountIfFImpl {
 template<auto P, class T, template<class U, U...> class TList, T... Es>
 struct CountIfFImpl<P, TList<T, Es...>> {
   using value_type = int;
-  static constexpr value_type value =
+  static constexpr int value =
       Logic::detail::countOf({false, bool(P(Es))...});
 };
 
@@ -1523,7 +1550,7 @@ template<template<auto> class P, class T, template<class U, U...> class TList,
          T... Es>
 struct CountIfTImpl<P, TList<T, Es...>> {
   using value_type = int;
-  static constexpr value_type value =
+  static constexpr int value =
       Logic::detail::countOf({false, bool(P<Es>::value)...});
 };
 
@@ -1536,7 +1563,7 @@ struct CountIfCImpl {
 template<class P, class T, template<class U, U...> class TList, T... Es>
 struct CountIfCImpl<P, TList<T, Es...>> {
   using value_type = int;
-  static constexpr value_type value =
+  static constexpr int value =
       Logic::detail::countOf({false, bool(P()(Es))...});
 };
 } // namespace detail
@@ -1633,7 +1660,7 @@ struct ContainsImpl {
 
 template<class TList, auto E>
 struct ContainsImpl<TList, E, true>
-    : Bool_t<Occurrences<TList, E>::count != 0> {};
+    : Bool_t<Occurrences<TList, E>::first >= 0> {};
 } // namespace detail
 
 namespace fast {
@@ -2496,7 +2523,7 @@ namespace detail {
 template<class TList, int index>
 struct AtCheckImpl {
   using value_type = bool;
-  static constexpr value_type value = [] {
+  static constexpr bool value = [] {
     if constexpr (!fast::isList<TList>)
       return false;
     else
@@ -2527,7 +2554,7 @@ struct DerivedFrom<TList<Ts...>> : Ts... {};
 template<class TList, int index>
 struct AtImpl<TList, index, true> {
   using value_type = fast::TypeOf<TList>;
-  static constexpr value_type value = ValuesOf<TList>::values[index];
+  static constexpr fast::TypeOf<TList> value = ValuesOf<TList>::values[index];
 };
 
 template<class TList>
@@ -3473,7 +3500,7 @@ private:
 
 public:
   using value_type = T;
-  static constexpr value_type value = fast::FoldL0T<max, TList<T, E1, Es...>>;
+  static constexpr T value = fast::FoldL0T<max, TList<T, E1, Es...>>;
 };
 
 template<class TList>
@@ -3492,7 +3519,7 @@ private:
 
 public:
   using value_type = T;
-  static constexpr value_type value = fast::FoldL0T<min, TList<T, E1, Es...>>;
+  static constexpr T value = fast::FoldL0T<min, TList<T, E1, Es...>>;
 };
 
 template<class TList>
@@ -3504,7 +3531,7 @@ struct SumImpl {
 template<class T, template<class U, U...> class TList, T... Es>
 struct SumImpl<TList<T, Es...>> {
   using value_type = T;
-  static constexpr value_type value = (T{0} + ... + Es);
+  static constexpr T value = (T{0} + ... + Es);
 };
 
 template<class TList>
@@ -3516,7 +3543,7 @@ struct ProdImpl {
 template<class T, template<class U, U...> class TList, T... Es>
 struct ProdImpl<TList<T, Es...>> {
   using value_type = T;
-  static constexpr value_type value = (T{1} * ... * Es);
+  static constexpr T value = (T{1} * ... * Es);
 };
 } // namespace detail
 

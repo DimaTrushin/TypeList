@@ -3,6 +3,7 @@
 #include "ValuesBasic.h"
 
 #include <array>
+#include <bit>
 #include <cstddef>
 #include <type_traits>
 #include <utility>
@@ -153,13 +154,18 @@ constexpr int indexOfLast(const bool (&cs)[n]) noexcept {
 // A mask is a constexpr std::array<bool, n> whose last element is false, so
 // that it is never empty. Kept<mask> gives the positions of its true elements,
 // found by a loop: a list picks its elements at them without recursion.
+//
+// gcc reads an element of a static constexpr array in time linear in the size
+// of the array: a loop over a whole array given by reference reads a local
+// copy of it instead.
 
 namespace detail {
 
 template<std::size_t n>
 constexpr std::size_t countKept(const std::array<bool, n>& mask) noexcept {
+  const std::array<bool, n> keeps = mask;
   std::size_t count = 0;
-  for (bool keep : mask) {
+  for (bool keep : keeps) {
     count += keep;
   }
   return count;
@@ -168,10 +174,11 @@ constexpr std::size_t countKept(const std::array<bool, n>& mask) noexcept {
 template<std::size_t count, std::size_t n>
 constexpr std::array<int, count> keptIndices(
     const std::array<bool, n>& mask) noexcept {
+  const std::array<bool, n> keeps = mask;
   std::array<int, count> indices{};
   std::size_t k = 0;
   for (std::size_t i = 0; i < n; ++i) {
-    if (mask[i]) {
+    if (keeps[i]) {
       indices[k++] = int(i);
     }
   }
@@ -193,26 +200,34 @@ constexpr std::array<bool, size + 1> cutMask() noexcept {
   return mask;
 }
 
-template<auto& mask, class Ks = std::make_index_sequence<countKept(mask)>>
+// Not a member of Kept, so that an element of the expansion over ks does not
+// look the specialization on the pack up again.
+template<auto& mask>
+struct KeptIndicesOf {
+  static constexpr std::size_t count = countKept(mask);
+  static constexpr std::array<int, count> indices = keptIndices<count>(mask);
+};
+
+template<auto& mask,
+         class Ks = std::make_index_sequence<KeptIndicesOf<mask>::count>>
 struct Kept;
 
 template<auto& mask, std::size_t... ks>
 struct Kept<mask, std::index_sequence<ks...>> {
-  static constexpr std::array<int, sizeof...(ks)> indices =
-      keptIndices<sizeof...(ks)>(mask);
-
   template<template<int...> class Make>
-  using Apply = Make<indices[ks]...>;
+  using Apply = Make<KeptIndicesOf<mask>::indices[ks]...>;
 };
 } // namespace detail
 //--------------------------------------------------------------------------------
-// isTotallyOrdered, Entry, sortedEntries, equalRange, areUnique,
+// isTotallyOrdered, isSortable, Entry, sortedEntries, equalRange, areUnique,
 // firstOccurrences, remainderMask
 //--------------------------------------------------------------------------------
 // The values of a totally ordered type, where < is a total order and == is
 // the identity, are sorted with their indices once per list, so that a query
 // on the list is a binary search made by the constant evaluator, not
-// instantiations over the elements.
+// instantiations over the elements. float and double are sorted too, for the
+// queries by ==: 0.0 and -0.0 are equal, and NaN, equal to nothing, is sorted
+// after the other values and never found. They are not totally ordered.
 
 namespace detail {
 
@@ -220,6 +235,10 @@ template<class T>
 constexpr bool isTotallyOrdered =
     (std::is_integral_v<T> || std::is_enum_v<T>) &&
     sizeof(T) <= sizeof(unsigned long long);
+
+template<class T>
+constexpr bool isSortable =
+    isTotallyOrdered<T> || EXT_IS_SAME(T, float) || EXT_IS_SAME(T, double);
 
 template<class T>
 struct Entry {
@@ -232,6 +251,15 @@ template<class T>
 constexpr unsigned long long orderKey(T x) noexcept {
   if constexpr (std::is_enum_v<T>) {
     return orderKey(static_cast<std::underlying_type_t<T>>(x));
+  } else if constexpr (std::is_floating_point_v<T>) {
+    if (x != x) {
+      return ~0ULL;
+    }
+    if (x == T{0}) {
+      return 1ULL << 63;
+    }
+    const auto bits = std::bit_cast<unsigned long long>(double(x));
+    return bits >> 63 ? ~bits : bits | (1ULL << 63);
   } else if constexpr (std::is_signed_v<T>) {
     return static_cast<unsigned long long>(static_cast<long long>(x)) ^
            (1ULL << 63);
@@ -244,33 +272,43 @@ constexpr unsigned long long orderKey(T x) noexcept {
 // bytes of the distance from the least key: the number of its steps is linear,
 // so that a long list stays within the limit of the steps of the constant
 // evaluator. Built-in arrays, since every call of std::array::operator[] is
-// counted as steps too.
+// counted as steps too. With selected, only the selected values are sorted,
+// into the first entries.
 template<class T, std::size_t n>
 constexpr std::array<Entry<T>, n> sortedEntries(
-    const std::array<T, n>& values) noexcept {
+    const std::array<T, n>& values,
+    const std::array<bool, n>* selected = nullptr) noexcept {
+  const std::array<T, n> vs = values;
+  std::array<bool, n> chosen{};
+  if (selected != nullptr) {
+    chosen = *selected;
+  }
   unsigned long long keys[n + 1]{};
   std::size_t orders[2][n + 1]{};
   std::size_t* order = orders[0];
   std::size_t* buffer = orders[1];
   unsigned long long least = ~0ULL;
   unsigned long long greatest = 0;
+  std::size_t size = 0;
   for (std::size_t i = 0; i < n; ++i) {
-    const unsigned long long key = orderKey(values[i]);
-    keys[i] = key;
-    order[i] = i;
-    least = key < least ? key : least;
-    greatest = key > greatest ? key : greatest;
+    if (selected == nullptr || chosen[i]) {
+      const unsigned long long key = orderKey(vs[i]);
+      keys[i] = key;
+      order[size++] = i;
+      least = key < least ? key : least;
+      greatest = key > greatest ? key : greatest;
+    }
   }
-  const unsigned long long span = n != 0 ? greatest - least : 0;
+  const unsigned long long span = size != 0 ? greatest - least : 0;
   for (int shift = 0; shift < 64 && (span >> shift) != 0; shift += 8) {
     std::size_t starts[257]{};
-    for (std::size_t i = 0; i < n; ++i) {
+    for (std::size_t i = 0; i < size; ++i) {
       ++starts[(((keys[order[i]] - least) >> shift) & 255) + 1];
     }
     for (std::size_t digit = 0; digit < 256; ++digit) {
       starts[digit + 1] += starts[digit];
     }
-    for (std::size_t i = 0; i < n; ++i) {
+    for (std::size_t i = 0; i < size; ++i) {
       buffer[starts[((keys[order[i]] - least) >> shift) & 255]++] = order[i];
     }
     std::size_t* const sorted = buffer;
@@ -278,8 +316,8 @@ constexpr std::array<Entry<T>, n> sortedEntries(
     order = sorted;
   }
   std::array<Entry<T>, n> entries{};
-  for (std::size_t i = 0; i < n; ++i) {
-    entries[i] = {values[order[i]], int(order[i])};
+  for (std::size_t i = 0; i < size; ++i) {
+    entries[i] = {vs[order[i]], int(order[i])};
   }
   return entries;
 }
@@ -289,13 +327,28 @@ struct Range {
   std::size_t end;
 };
 
-// The positions of the entries equal to x.
+// The positions of the entries equal to x among the first size ones.
 template<class T, std::size_t n, class U>
-constexpr Range equalRange(const std::array<Entry<T>, n>& entries,
-                           const U& x) noexcept {
+constexpr Range equalRange(const std::array<Entry<T>, n>& entries, const U& x,
+                           std::size_t size = n) noexcept {
   if constexpr (EXT_IS_SAME(T, U)) {
     std::size_t begin = 0;
-    std::size_t end = n;
+    std::size_t end = size;
+    if constexpr (std::is_floating_point_v<T>) {
+      if (x != x) {
+        return {0, 0};
+      }
+      while (begin < end) {
+        std::size_t middle = begin + (end - begin) / 2;
+        if (entries[middle].value == entries[middle].value) {
+          begin = middle + 1;
+        } else {
+          end = middle;
+        }
+      }
+      size = begin;
+      begin = 0;
+    }
     while (begin < end) {
       std::size_t middle = begin + (end - begin) / 2;
       if (entries[middle].value < x) {
@@ -305,7 +358,7 @@ constexpr Range equalRange(const std::array<Entry<T>, n>& entries,
       }
     }
     std::size_t last = begin;
-    end = n;
+    end = size;
     while (last < end) {
       std::size_t middle = last + (end - last) / 2;
       if (x < entries[middle].value) {
@@ -320,9 +373,30 @@ constexpr Range equalRange(const std::array<Entry<T>, n>& entries,
   }
 }
 
+struct Occurrence {
+  int count;
+  int first;
+  int last;
+};
+
+// The number of the entries equal to x among the first size ones, and the
+// least and the greatest index among them, or -1.
+template<class T, std::size_t n, class U>
+constexpr Occurrence occurrenceOf(const std::array<Entry<T>, n>& entries,
+                                  const U& x, std::size_t size = n) noexcept {
+  const Range range = equalRange(entries, x, size);
+  if (range.begin == range.end) {
+    return {0, -1, -1};
+  }
+  return {int(range.end - range.begin), entries[range.begin].index,
+          entries[range.end - 1].index};
+}
+
 template<class T, std::size_t n>
-constexpr bool areUnique(const std::array<Entry<T>, n>& entries) noexcept {
-  for (std::size_t k = 1; k < n; ++k) {
+constexpr bool areUnique(const std::array<Entry<T>, n>& sorted,
+                         std::size_t size = n) noexcept {
+  const std::array<Entry<T>, n> entries = sorted;
+  for (std::size_t k = 1; k < size; ++k) {
     if (entries[k - 1].value == entries[k].value) {
       return false;
     }
@@ -333,9 +407,10 @@ constexpr bool areUnique(const std::array<Entry<T>, n>& entries) noexcept {
 // The mask of the first occurrences of the values.
 template<class T, std::size_t n>
 constexpr std::array<bool, n + 1> firstOccurrences(
-    const std::array<Entry<T>, n>& entries) noexcept {
+    const std::array<Entry<T>, n>& sorted, std::size_t size = n) noexcept {
+  const std::array<Entry<T>, n> entries = sorted;
   std::array<bool, n + 1> mask{};
-  for (std::size_t k = 0; k < n; ++k) {
+  for (std::size_t k = 0; k < size; ++k) {
     if (k == 0 || entries[k - 1].value != entries[k].value) {
       mask[std::size_t(entries[k].index)] = true;
     }
@@ -347,8 +422,10 @@ constexpr std::array<bool, n + 1> firstOccurrences(
 // of every value, where k is the number of its occurrences in removed.
 template<class T, std::size_t n, std::size_t m>
 constexpr std::array<bool, n + 1> remainderMask(
-    const std::array<Entry<T>, n>& entries,
-    const std::array<Entry<T>, m>& removed) noexcept {
+    const std::array<Entry<T>, n>& sortedEntries,
+    const std::array<Entry<T>, m>& sortedRemoved) noexcept {
+  const std::array<Entry<T>, n> entries = sortedEntries;
+  const std::array<Entry<T>, m> removed = sortedRemoved;
   std::array<bool, n + 1> mask{};
   std::size_t j = 0;
   for (std::size_t k = 0; k < n; ++k) {
@@ -360,6 +437,62 @@ constexpr std::array<bool, n + 1> remainderMask(
     j += isRemoved;
   }
   return mask;
+}
+} // namespace detail
+//--------------------------------------------------------------------------------
+// indexOfFirstEqual, indexOfLastEqual, countEqual
+//--------------------------------------------------------------------------------
+// For the values that are not sorted: a query is a loop of the constant
+// evaluator over the values of the list, made once per list, not an
+// instantiation over the elements. Only the selected values are compared.
+
+namespace detail {
+
+template<class T, std::size_t n>
+constexpr int indexOfFirstEqual(const std::array<T, n>& values, const T& x,
+                                const std::array<bool, n>* selected = nullptr) {
+  const std::array<T, n> vs = values;
+  std::array<bool, n> chosen{};
+  if (selected != nullptr) {
+    chosen = *selected;
+  }
+  for (std::size_t i = 0; i < n; ++i) {
+    if ((selected == nullptr || chosen[i]) && vs[i] == x) {
+      return int(i);
+    }
+  }
+  return -1;
+}
+
+template<class T, std::size_t n>
+constexpr int indexOfLastEqual(const std::array<T, n>& values, const T& x,
+                               const std::array<bool, n>* selected = nullptr) {
+  const std::array<T, n> vs = values;
+  std::array<bool, n> chosen{};
+  if (selected != nullptr) {
+    chosen = *selected;
+  }
+  for (std::size_t i = n; i > 0; --i) {
+    if ((selected == nullptr || chosen[i - 1]) && vs[i - 1] == x) {
+      return int(i - 1);
+    }
+  }
+  return -1;
+}
+
+template<class T, std::size_t n>
+constexpr int countEqual(const std::array<T, n>& values, const T& x,
+                         const std::array<bool, n>* selected = nullptr) {
+  const std::array<T, n> vs = values;
+  std::array<bool, n> chosen{};
+  if (selected != nullptr) {
+    chosen = *selected;
+  }
+  int count = 0;
+  for (std::size_t i = 0; i < n; ++i) {
+    count += (selected == nullptr || chosen[i]) && vs[i] == x;
+  }
+  return count;
 }
 } // namespace detail
 //--------------------------------------------------------------------------------

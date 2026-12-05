@@ -19,7 +19,7 @@ namespace detail {
 template<int ind, class T>
 struct Node {
   using value_type = int;
-  static constexpr value_type value = ind;
+  static constexpr int value = ind;
   using type = T;
   type data;
 };
@@ -99,7 +99,7 @@ struct TypeAtCheck_t {
   using IsNonNegative = Bool_t<ind >= 0>;
   using IsBounded = Logic::isLess_w<Int_t<ind>, TL::fast::Size_t<T>>;
   using value_type = bool;
-  static constexpr value_type value =
+  static constexpr bool value =
       Logic::And_u<IsTuple, IsNonNegative, IsBounded>;
 };
 
@@ -336,7 +336,7 @@ namespace detail {
 template<auto x>
 struct Identity {
   using value_type = decltype(x);
-  static constexpr value_type value = x;
+  static constexpr decltype(x) value = x;
 };
 
 template<template<auto> class F, class Ind, template<class...> class Tuple,

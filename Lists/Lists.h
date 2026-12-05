@@ -33,12 +33,12 @@ private:
 
   public:
     using value_type = bool;
-    static constexpr value_type value = TL::fast::ifAll<isAsFirst, ListOfTypes_t>;
+    static constexpr bool value = TL::fast::ifAll<isAsFirst, ListOfTypes_t>;
   };
 
 public:
   using value_type = bool;
-  static constexpr value_type value =
+  static constexpr bool value =
       IfElse_v<TL::isEmpty<TList>, Bool_t<true>,
                HasSameTypeElemsNonEmpty_t<TList>>;
 };
@@ -117,7 +117,7 @@ struct HasElemTypeAs_t {
   template<class U>
   struct isAsT : areSame2_t<typename U::value_type, T> {};
   using value_type = bool;
-  static constexpr value_type value = TL::fast::ifAll<isAsT, TList>;
+  static constexpr bool value = TL::fast::ifAll<isAsT, TList>;
 };
 
 template<class TList, class T>
@@ -256,7 +256,7 @@ struct OfTypeAs_t {
   template<auto E>
   struct isAsT : areSame2_t<Values::TypeOf<E>, T> {};
   using value_type = bool;
-  static constexpr value_type value = AL::fast::ifAllT<isAsT, TList>;
+  static constexpr bool value = AL::fast::ifAllT<isAsT, TList>;
 };
 
 template<class TList, class T>
@@ -732,13 +732,13 @@ struct IndexOfFirstIfImpl {
       Imply_u<fast::isList_t<TList>, isPredicateOnList_t<P, TList>>,
       "The first argument of IndexOfFirstIf MUST be a Predicate on types!");
   using value_type = int;
-  static constexpr value_type value = -1;
+  static constexpr int value = -1;
 };
 
 template<template<class> class P, template<class...> class L, class... Ts>
 struct IndexOfFirstIfImpl<P, L<Ts...>, true> {
   using value_type = int;
-  static constexpr value_type value =
+  static constexpr int value =
       Logic::detail::indexOfFirst({bool(P<Ts>::value)..., false});
 };
 } // namespace detail
@@ -757,13 +757,13 @@ struct IndexOfLastIfImpl {
       Imply_u<fast::isList_t<TList>, isPredicateOnList_t<P, TList>>,
       "The first argument of IndexOfLastIf MUST be a Predicate on types!");
   using value_type = int;
-  static constexpr value_type value = -1;
+  static constexpr int value = -1;
 };
 
 template<template<class> class P, template<class...> class L, class... Ts>
 struct IndexOfLastIfImpl<P, L<Ts...>, true> {
   using value_type = int;
-  static constexpr value_type value =
+  static constexpr int value =
       Logic::detail::indexOfLast({bool(P<Ts>::value)..., false});
 };
 } // namespace detail
@@ -891,7 +891,7 @@ struct IndexOfFirstImpl {
 template<class T, template<class...> class L, class... Ts>
 struct IndexOfFirstImpl<L<Ts...>, T> {
   using value_type = int;
-  static constexpr value_type value =
+  static constexpr int value =
       Logic::detail::indexOfFirst({EXT_IS_SAME(T, Ts)..., false});
 };
 } // namespace detail
@@ -910,7 +910,7 @@ struct IndexOfLastImpl {
 template<class T, template<class...> class L, class... Ts>
 struct IndexOfLastImpl<L<Ts...>, T> {
   using value_type = int;
-  static constexpr value_type value =
+  static constexpr int value =
       Logic::detail::indexOfLast({EXT_IS_SAME(T, Ts)..., false});
 };
 } // namespace detail
@@ -990,20 +990,33 @@ struct NoDuplicatesImpl {
 template<class TList, class Indices>
 struct NoDuplicatesMask;
 
+template<class TList, std::size_t index, class T>
+struct IsFirstIn;
+
+template<template<class...> class L, class... Ts, std::size_t index, class T>
+struct IsFirstIn<L<Ts...>, index, T>
+    : Bool_t<Logic::detail::indexOfFirst({EXT_IS_SAME(T, Ts)..., false}) ==
+             int(index)> {};
+
+// The set and the list are parameters, not members of a class specialized on
+// the pack: an element of the expansion looks them up again.
+template<class Set, class TList, class Indices, class... Ts>
+struct NoDuplicatesMaskOf;
+
+template<class Set, class TList, std::size_t... inds, class... Ts>
+struct NoDuplicatesMaskOf<Set, TList, std::index_sequence<inds...>, Ts...> {
+  static constexpr std::array<bool, sizeof...(Ts) + 1> value = {
+      Logic::detail::Selected<EXT_IS_CONVERTIBLE(Set*, Box<Ts>*), Bool_t<true>,
+                              IsFirstIn<TList, inds, Ts>>::value...,
+      false};
+};
+
 // The first occurrence of every element is kept. The first occurrence is
 // searched only for elements that are not unique.
 template<template<class...> class L, class... Ts, std::size_t... inds>
-struct NoDuplicatesMask<L<Ts...>, std::index_sequence<inds...>> {
-  using Set = typename BoxSetOf<L<Ts...>>::type;
-  template<std::size_t index, class T>
-  struct IsFirst
-      : Bool_t<Logic::detail::indexOfFirst({EXT_IS_SAME(T, Ts)..., false}) ==
-               int(index)> {};
-  static constexpr std::array<bool, sizeof...(Ts) + 1> value = {
-      Logic::detail::Selected<EXT_IS_CONVERTIBLE(Set*, Box<Ts>*),
-                              Bool_t<true>, IsFirst<inds, Ts>>::value...,
-      false};
-};
+struct NoDuplicatesMask<L<Ts...>, std::index_sequence<inds...>>
+    : NoDuplicatesMaskOf<typename BoxSetOf<L<Ts...>>::type, L<Ts...>,
+                         std::index_sequence<inds...>, Ts...> {};
 
 template<template<class...> class L, class... Ts>
 struct NoDuplicatesImpl<L<Ts...>> {
@@ -1437,25 +1450,49 @@ struct DiffImpl {
 template<class TList, class RList, class Indices>
 struct DiffMask;
 
+// The number of the true conditions before the index.
+template<std::size_t n>
+constexpr int countBefore(const bool (&cs)[n], std::size_t index) noexcept {
+  int count = 0;
+  for (std::size_t i = 0; i < index; ++i) {
+    count += cs[i];
+  }
+  return count;
+}
+
+template<class TList, class RList, std::size_t index, class T>
+struct IsKeptIn;
+
+template<template<class...> class L, class... Ts,
+         template<class...> class R, class... Rs, std::size_t index, class T>
+struct IsKeptIn<L<Ts...>, R<Rs...>, index, T>
+    : Bool_t<(countBefore({EXT_IS_SAME(T, Ts)..., false}, index) >=
+              Logic::detail::countOf({false, EXT_IS_SAME(T, Rs)...}))> {};
+
+// As NoDuplicatesMaskOf.
+template<class Set, class TList, class RList, class Indices, class... Ts>
+struct DiffMaskOf;
+
+template<class Set, class TList, class RList, std::size_t... inds,
+         class... Ts>
+struct DiffMaskOf<Set, TList, RList, std::index_sequence<inds...>, Ts...> {
+  static constexpr std::array<bool, sizeof...(Ts) + 1> value = {
+      Logic::detail::Selected<
+          !fast::Contains<RList, Ts>, Bool_t<true>,
+          Logic::detail::Selected<
+              EXT_IS_CONVERTIBLE(Set*, Box<Ts>*), Bool_t<false>,
+              IsKeptIn<TList, RList, inds, Ts>>>::value...,
+      false};
+};
+
 // An element is removed if it is among the first k occurrences of its type,
 // where k is the number of occurrences of the type in RList. The occurrences
 // are counted only for elements that are in RList and not unique in TList.
 template<template<class...> class L, class... Ts,
          template<class...> class R, class... Rs, std::size_t... inds>
-struct DiffMask<L<Ts...>, R<Rs...>, std::index_sequence<inds...>> {
-  using Set = typename BoxSetOf<L<Ts...>>::type;
-  template<std::size_t index, class T>
-  struct IsKept
-      : Bool_t<(Logic::detail::countOf(
-                    {false, (inds < index && EXT_IS_SAME(T, Ts))...}) >=
-                Logic::detail::countOf({false, EXT_IS_SAME(T, Rs)...}))> {};
-  static constexpr std::array<bool, sizeof...(Ts) + 1> value = {
-      Logic::detail::Selected<
-          !fast::Contains<R<Rs...>, Ts>, Bool_t<true>,
-          Logic::detail::Selected<EXT_IS_CONVERTIBLE(Set*, Box<Ts>*),
-                                  Bool_t<false>, IsKept<inds, Ts>>>::value...,
-      false};
-};
+struct DiffMask<L<Ts...>, R<Rs...>, std::index_sequence<inds...>>
+    : DiffMaskOf<typename BoxSetOf<L<Ts...>>::type, L<Ts...>, R<Rs...>,
+                 std::index_sequence<inds...>, Ts...> {};
 
 template<template<class...> class L, class... Ts, class RList>
 struct DiffImpl<L<Ts...>, RList, true> {
@@ -2160,7 +2197,7 @@ template<class... TLists>
 struct CProdImplCheck {
   using AreLists = Values::Bool_t<Logic::And<fast::isList<TLists>...>>;
   using value_type = bool;
-  static constexpr value_type value =
+  static constexpr bool value =
       Logic::And_u<Values::Bool_t<(sizeof...(TLists) > 0)>, AreLists,
                    fast::areSameLists_t<TLists...>>;
 };
@@ -2560,13 +2597,13 @@ struct IndexOfFirstIfFImpl {
       Imply_u<fast::isList_t<TList>, isPredicateFOnList_t<f, TList>>,
       "The first argument of IndexOfFirstIf MUST be a Predicate on elements!");
   using value_type = int;
-  static constexpr value_type value = -1;
+  static constexpr int value = -1;
 };
 
 template<auto f, template<class U, U...> class L, class T, T... Es>
 struct IndexOfFirstIfFImpl<f, L<T, Es...>, true> {
   using value_type = int;
-  static constexpr value_type value =
+  static constexpr int value =
       Logic::detail::indexOfFirst({bool(f(Es))..., false});
 };
 
@@ -2579,14 +2616,14 @@ struct IndexOfFirstIfTImpl {
       Imply_u<fast::isList_t<TList>, isPredicateTOnList_t<F, TList>>,
       "The first argument of IndexOfFirstIf MUST be a Predicate on elements!");
   using value_type = int;
-  static constexpr value_type value = -1;
+  static constexpr int value = -1;
 };
 
 template<template<auto> class F, template<class U, U...> class L, class T,
          T... Es>
 struct IndexOfFirstIfTImpl<F, L<T, Es...>, true> {
   using value_type = int;
-  static constexpr value_type value =
+  static constexpr int value =
       Logic::detail::indexOfFirst({bool(F<Es>::value)..., false});
 };
 
@@ -2599,13 +2636,13 @@ struct IndexOfFirstIfCImpl {
       Imply_u<fast::isList_t<TList>, isPredicateCOnList_t<F, TList>>,
       "The first argument of IndexOfFirstIf MUST be a Predicate on elements!");
   using value_type = int;
-  static constexpr value_type value = -1;
+  static constexpr int value = -1;
 };
 
 template<class F, template<class U, U...> class L, class T, T... Es>
 struct IndexOfFirstIfCImpl<F, L<T, Es...>, true> {
   using value_type = int;
-  static constexpr value_type value =
+  static constexpr int value =
       Logic::detail::indexOfFirst({bool(F()(Es))..., false});
 };
 } // namespace detail
@@ -2623,13 +2660,13 @@ struct IndexOfLastIfFImpl {
       Imply_u<fast::isList_t<TList>, isPredicateFOnList_t<f, TList>>,
       "The first argument of IndexOfLastIf MUST be a Predicate on elements!");
   using value_type = int;
-  static constexpr value_type value = -1;
+  static constexpr int value = -1;
 };
 
 template<auto f, template<class U, U...> class L, class T, T... Es>
 struct IndexOfLastIfFImpl<f, L<T, Es...>, true> {
   using value_type = int;
-  static constexpr value_type value =
+  static constexpr int value =
       Logic::detail::indexOfLast({bool(f(Es))..., false});
 };
 
@@ -2643,14 +2680,14 @@ struct IndexOfLastIfTImpl {
       Imply_u<fast::isList_t<TList>, isPredicateTOnList_t<F, TList>>,
       "The first argument of IndexOfLastIf MUST be a Predicate on elements!");
   using value_type = int;
-  static constexpr value_type value = -1;
+  static constexpr int value = -1;
 };
 
 template<template<auto> class F, template<class U, U...> class L, class T,
          T... Es>
 struct IndexOfLastIfTImpl<F, L<T, Es...>, true> {
   using value_type = int;
-  static constexpr value_type value =
+  static constexpr int value =
       Logic::detail::indexOfLast({bool(F<Es>::value)..., false});
 };
 
@@ -2663,13 +2700,13 @@ struct IndexOfLastIfCImpl {
       Imply_u<fast::isList_t<TList>, isPredicateCOnList_t<F, TList>>,
       "The first argument of IndexOfLastIf MUST be a Predicate on elements!");
   using value_type = int;
-  static constexpr value_type value = -1;
+  static constexpr int value = -1;
 };
 
 template<class F, template<class U, U...> class L, class T, T... Es>
 struct IndexOfLastIfCImpl<F, L<T, Es...>, true> {
   using value_type = int;
-  static constexpr value_type value =
+  static constexpr int value =
       Logic::detail::indexOfLast({bool(F()(Es))..., false});
 };
 } // namespace detail
@@ -2857,7 +2894,7 @@ struct IndexOfFirstImpl {
 template<class TList, auto E>
 struct IndexOfFirstImpl<TList, E, true> {
   using value_type = int;
-  static constexpr value_type value = Occurrences<TList, E>::first;
+  static constexpr int value = Occurrences<TList, E>::first;
 };
 } // namespace detail
 //--------------------------------------------------------------------------------
@@ -2880,7 +2917,7 @@ struct IndexOfLastImpl {
 template<class TList, auto E>
 struct IndexOfLastImpl<TList, E, true> {
   using value_type = int;
-  static constexpr value_type value = Occurrences<TList, E>::last;
+  static constexpr int value = Occurrences<TList, E>::last;
 };
 } // namespace detail
 
@@ -3292,30 +3329,15 @@ struct NoDuplicatesImpl {
   using type = void;
 };
 
-template<class TList, class Indices>
-struct NoDuplicatesMask;
-
-// An element is kept if no element before it is equal to it.
-template<class T, template<class U, U...> class L, T... Es,
-         std::size_t... inds>
-struct NoDuplicatesMask<L<T, Es...>, std::index_sequence<inds...>> {
-  template<std::size_t index, T E>
-  static constexpr bool isFirst =
-      !Logic::detail::anyOf({false, (inds < index && Es == E)...});
-  static constexpr std::array<bool, sizeof...(Es) + 1> value = {
-      isFirst<inds, Es>..., false};
-};
-
-template<class TList, bool isOrdered = isOrderedList<TList>>
+template<class TList, bool isSortable = isSortableList<TList>>
 struct NoDuplicatesOf {
   using type = Pick<SortedOf<TList>::firstOccurrences, TList>;
 };
 
+// An element is kept if no element before it is equal to it.
 template<class TList>
 struct NoDuplicatesOf<TList, false> {
-  using Mask =
-      NoDuplicatesMask<TList, std::make_index_sequence<fast::Size<TList>>>;
-  using type = Pick<Mask::value, TList>;
+  using type = Pick<FirstOccurrencesOf<TList>::value, TList>;
 };
 
 template<template<class U, U...> class L, class T, T... Es>
@@ -3486,7 +3508,7 @@ template<class... TLists>
 struct IntersectCheckImpl {
   using AreLists = Values::Bool_t<Logic::And<fast::isList<TLists>...>>;
   using value_type = bool;
-  static constexpr value_type value =
+  static constexpr bool value =
       Logic::And_u<Values::Bool_t<(sizeof...(TLists) > 0)>, AreLists,
                    fast::areSameLists_t<TLists...>,
                    areSame_w<fast::TypeOf_t<TLists>...>>;
@@ -4096,7 +4118,7 @@ struct JoinCheck_t {
   using AreAllSameKind = JoinSameKind_t<TList>;
   using IsCorrect = And_w<IsList, AreElementsLists, AreAllSameKind>;
   using value_type = bool;
-  static constexpr value_type value = IsCorrect::value;
+  static constexpr bool value = IsCorrect::value;
 };
 
 template<class TList>
@@ -4446,7 +4468,7 @@ template<class... TLists>
 struct CProdImplCheck {
   using AreLists = Values::Bool_t<Logic::And<fast::isList<TLists>...>>;
   using value_type = bool;
-  static constexpr value_type value =
+  static constexpr bool value =
       Logic::And_u<Values::Bool_t<(sizeof...(TLists) > 0)>, AreLists,
                    fast::areSameLists_t<TLists...>,
                    areSame_w<fast::TypeOf_t<TLists>...>>;
@@ -4766,13 +4788,13 @@ struct IndexOfFirstIfFImpl {
       Imply_u<fast::isList_t<TList>, isPredicateFOnList_t<f, TList>>,
       "The first argument of IndexOfFirstIf MUST be a Predicate on elements!");
   using value_type = int;
-  static constexpr value_type value = -1;
+  static constexpr int value = -1;
 };
 
 template<auto f, template<auto...> class L, auto... Es>
 struct IndexOfFirstIfFImpl<f, L<Es...>, true> {
   using value_type = int;
-  static constexpr value_type value =
+  static constexpr int value =
       Logic::detail::indexOfFirst({bool(f(Es))..., false});
 };
 
@@ -4784,13 +4806,13 @@ struct IndexOfFirstIfTImpl {
       Imply_u<fast::isList_t<TList>, isPredicateTOnList_t<F, TList>>,
       "The first argument of IndexOfFirstIf MUST be a Predicate on elements!");
   using value_type = int;
-  static constexpr value_type value = -1;
+  static constexpr int value = -1;
 };
 
 template<template<auto> class F, template<auto...> class L, auto... Es>
 struct IndexOfFirstIfTImpl<F, L<Es...>, true> {
   using value_type = int;
-  static constexpr value_type value =
+  static constexpr int value =
       Logic::detail::indexOfFirst({bool(F<Es>::value)..., false});
 };
 
@@ -4802,13 +4824,13 @@ struct IndexOfFirstIfCImpl {
       Imply_u<fast::isList_t<TList>, isPredicateCOnList_t<F, TList>>,
       "The first argument of IndexOfFirstIf MUST be a Predicate on elements!");
   using value_type = int;
-  static constexpr value_type value = -1;
+  static constexpr int value = -1;
 };
 
 template<class F, template<auto...> class L, auto... Es>
 struct IndexOfFirstIfCImpl<F, L<Es...>, true> {
   using value_type = int;
-  static constexpr value_type value =
+  static constexpr int value =
       Logic::detail::indexOfFirst({bool(F()(Es))..., false});
 };
 } // namespace detail
@@ -4826,13 +4848,13 @@ struct IndexOfLastIfFImpl {
       Imply_u<fast::isList_t<TList>, isPredicateFOnList_t<f, TList>>,
       "The first argument of IndexOfLastIf MUST be a Predicate on elements!");
   using value_type = int;
-  static constexpr value_type value = -1;
+  static constexpr int value = -1;
 };
 
 template<auto f, template<auto...> class L, auto... Es>
 struct IndexOfLastIfFImpl<f, L<Es...>, true> {
   using value_type = int;
-  static constexpr value_type value =
+  static constexpr int value =
       Logic::detail::indexOfLast({bool(f(Es))..., false});
 };
 
@@ -4845,13 +4867,13 @@ struct IndexOfLastIfTImpl {
       Imply_u<fast::isList_t<TList>, isPredicateTOnList_t<F, TList>>,
       "The first argument of IndexOfLastIf MUST be a Predicate on elements!");
   using value_type = int;
-  static constexpr value_type value = -1;
+  static constexpr int value = -1;
 };
 
 template<template<auto> class F, template<auto...> class L, auto... Es>
 struct IndexOfLastIfTImpl<F, L<Es...>, true> {
   using value_type = int;
-  static constexpr value_type value =
+  static constexpr int value =
       Logic::detail::indexOfLast({bool(F<Es>::value)..., false});
 };
 
@@ -4863,13 +4885,13 @@ struct IndexOfLastIfCImpl {
       Imply_u<fast::isList_t<TList>, isPredicateCOnList_t<F, TList>>,
       "The first argument of IndexOfLastIf MUST be a Predicate on elements!");
   using value_type = int;
-  static constexpr value_type value = -1;
+  static constexpr int value = -1;
 };
 
 template<class F, template<auto...> class L, auto... Es>
 struct IndexOfLastIfCImpl<F, L<Es...>, true> {
   using value_type = int;
-  static constexpr value_type value =
+  static constexpr int value =
       Logic::detail::indexOfLast({bool(F()(Es))..., false});
 };
 } // namespace detail
@@ -5047,7 +5069,7 @@ struct IndexOfFirstImpl {
 template<class TList, auto E>
 struct IndexOfFirstImpl<TList, E, true> {
   using value_type = int;
-  static constexpr value_type value = Occurrences<TList, E>::first;
+  static constexpr int value = Occurrences<TList, E>::first;
 };
 } // namespace detail
 //--------------------------------------------------------------------------------
@@ -5065,7 +5087,7 @@ struct IndexOfLastImpl {
 template<class TList, auto E>
 struct IndexOfLastImpl<TList, E, true> {
   using value_type = int;
-  static constexpr value_type value = Occurrences<TList, E>::last;
+  static constexpr int value = Occurrences<TList, E>::last;
 };
 } // namespace detail
 
@@ -5458,29 +5480,15 @@ struct NoDuplicatesImpl {
   using type = void;
 };
 
-template<class TList, class Indices>
-struct NoDuplicatesMask;
-
-// An element is kept if no element before it is equal to it.
-template<template<auto...> class L, auto... Es, std::size_t... inds>
-struct NoDuplicatesMask<L<Es...>, std::index_sequence<inds...>> {
-  template<std::size_t index, auto E>
-  static constexpr bool isFirst =
-      !Logic::detail::anyOf({false, (inds < index && areEqual(Es, E))...});
-  static constexpr std::array<bool, sizeof...(Es) + 1> value = {
-      isFirst<inds, Es>..., false};
-};
-
 template<class TList, bool isOrdered = isOrderedList<TList>>
 struct NoDuplicatesOf {
   using type = Pick<SortedOf<TList>::firstOccurrences, TList>;
 };
 
+// An element is kept if no element before it is equal to it.
 template<class TList>
 struct NoDuplicatesOf<TList, false> {
-  using Mask =
-      NoDuplicatesMask<TList, std::make_index_sequence<fast::Size<TList>>>;
-  using type = Pick<Mask::value, TList>;
+  using type = Pick<FirstOccurrencesOf<TList>::value, TList>;
 };
 
 template<template<auto...> class L, auto... Es>
@@ -5649,7 +5657,7 @@ template<class... TLists>
 struct IntersectCheckImpl {
   using AreLists = Values::Bool_t<Logic::And<fast::isList<TLists>...>>;
   using value_type = bool;
-  static constexpr value_type value =
+  static constexpr bool value =
       Logic::And_u<Values::Bool_t<(sizeof...(TLists) > 0)>, AreLists,
                    fast::areSameLists_t<TLists...>>;
 };
@@ -6210,7 +6218,7 @@ struct JoinCheck_t {
   using AreAllSameKind = JoinSameKind_t<TList>;
   using IsCorrect = And_w<IsList, AreElementsLists, AreAllSameKind>;
   using value_type = bool;
-  static constexpr value_type value = IsCorrect::value;
+  static constexpr bool value = IsCorrect::value;
 };
 
 template<class TList>
@@ -6546,7 +6554,7 @@ template<class... TLists>
 struct CProdImplCheck {
   using AreLists = Values::Bool_t<Logic::And<fast::isList<TLists>...>>;
   using value_type = bool;
-  static constexpr value_type value =
+  static constexpr bool value =
       Logic::And_u<Values::Bool_t<(sizeof...(TLists) > 0)>, AreLists,
                    fast::areSameLists_t<TLists...>>;
 };
@@ -6619,7 +6627,7 @@ namespace detail {
 template<class TList1, class TList2>
 struct Intersect2Check_t {
   using value_type = bool;
-  static constexpr value_type value =
+  static constexpr bool value =
       And_u<fast::isList_t<TList1>, fast::isList_t<TList2>,
             fast::areSame2Lists_t<TList1, TList2>>;
 };
@@ -6702,7 +6710,7 @@ template<class... TLists>
 struct IntersectCheckImpl {
   using AreLists = Values::Bool_t<Logic::And<fast::isList<TLists>...>>;
   using value_type = bool;
-  static constexpr value_type value =
+  static constexpr bool value =
       Logic::And_u<Values::Bool_t<(sizeof...(TLists) > 0)>, AreLists,
                    fast::areSameLists_t<TLists...>>;
 };

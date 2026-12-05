@@ -91,7 +91,7 @@ constexpr bool areEqual(const T& x, const U& y) noexcept {
 template<auto x, auto y>
 struct EqualImpl {
   using value_type = bool;
-  static constexpr value_type value = areEqual(x, y);
+  static constexpr bool value = areEqual(x, y);
 };
 } // namespace detail
 
@@ -259,7 +259,7 @@ private:
 
 public:
   using value_type = bool;
-  static constexpr value_type value = areAllSame::value;
+  static constexpr bool value = areAllSame::value;
 };
 
 template<template<auto...> class TList, auto... Es>
@@ -1260,7 +1260,11 @@ using MakeList_u = typename MakeList_w<WT, WBegin, WEnd, WStep>::type;
 // ValuesOf, SortedOf, Occurrences
 //--------------------------------------------------------------------------------
 // As in EL. The elements are compared by Equal, and the ones of a list of a
-// single totally ordered type are found by a binary search in SortedOf.
+// single totally ordered type are found by a binary search in SortedOf. In
+// another list, the elements of the type of the query are found by a binary
+// search in TypedSortedOf if the type is sortable, else by a loop over
+// TypedValuesOf if it is a scalar type: both hold the elements of the type at
+// their indices, and the others replaced by the value initialized one.
 
 namespace detail {
 
@@ -1290,19 +1294,81 @@ struct SortedOf {
       Logic::detail::firstOccurrences(entries);
 };
 
-template<class TList, auto E, bool isOrdered = isOrderedList<TList>>
-struct Occurrences {
-  static constexpr Logic::detail::Range range =
-      Logic::detail::equalRange(SortedOf<TList>::entries, E);
-  static constexpr int count = int(range.end - range.begin);
-  static constexpr int first =
-      count != 0 ? SortedOf<TList>::entries[range.begin].index : -1;
-  static constexpr int last =
-      count != 0 ? SortedOf<TList>::entries[range.end - 1].index : -1;
+template<class U, class T>
+constexpr U valueAs(const T& x) noexcept {
+  if constexpr (EXT_IS_SAME(T, U)) {
+    return x;
+  } else {
+    return U{};
+  }
+}
+
+template<class TList, class U>
+struct TypedValuesOf;
+
+template<template<auto...> class TList, auto... Es, class U>
+struct TypedValuesOf<TList<Es...>, U> {
+  static constexpr std::array<U, sizeof...(Es)> values = {valueAs<U>(Es)...};
+  static constexpr std::array<bool, sizeof...(Es)> selected = {
+      EXT_IS_SAME(decltype(Es), U)...};
+  static constexpr std::size_t size = Logic::detail::countKept(selected);
 };
 
+template<class TList, class U>
+struct TypedSortedOf {
+  using Values = TypedValuesOf<TList, U>;
+  static constexpr auto entries =
+      Logic::detail::sortedEntries(Values::values, &Values::selected);
+};
+
+enum class Search { sorted, typedSorted, typedLoop, pack };
+
+template<class TList, auto E>
+constexpr Search searchOf =
+    isOrderedList<TList>                     ? Search::sorted
+    : Logic::detail::isSortable<decltype(E)> ? Search::typedSorted
+    : std::is_scalar_v<decltype(E)>          ? Search::typedLoop
+                                             : Search::pack;
+
+template<class TList, auto E, Search search = searchOf<TList, E>>
+struct Occurrences {
+  static constexpr Logic::detail::Occurrence occurrence =
+      Logic::detail::occurrenceOf(SortedOf<TList>::entries, E);
+  static constexpr int count = occurrence.count;
+  static constexpr int first = occurrence.first;
+  static constexpr int last = occurrence.last;
+};
+
+template<class TList, auto E>
+struct Occurrences<TList, E, Search::typedSorted> {
+  static constexpr Logic::detail::Occurrence occurrence =
+      Logic::detail::occurrenceOf(TypedSortedOf<TList, decltype(E)>::entries,
+                                  E, TypedValuesOf<TList, decltype(E)>::size);
+  static constexpr int count = occurrence.count;
+  static constexpr int first = occurrence.first;
+  static constexpr int last = occurrence.last;
+};
+
+template<class TList, auto E>
+struct Occurrences<TList, E, Search::typedLoop> {
+  using Values = TypedValuesOf<TList, decltype(E)>;
+  static constexpr int first = Logic::detail::indexOfFirstEqual(
+      Values::values, E, &Values::selected);
+  static constexpr int count =
+      first < 0 ? 0
+                : Logic::detail::countEqual(Values::values, E,
+                                            &Values::selected);
+  static constexpr int last =
+      first < 0 ? -1
+                : Logic::detail::indexOfLastEqual(Values::values, E,
+                                                  &Values::selected);
+};
+
+template<class TList, auto E>
+struct PackOccurrences;
+
 template<template<auto...> class TList, auto... Es, auto E>
-struct Occurrences<TList<Es...>, E, false> {
+struct PackOccurrences<TList<Es...>, E> {
   static constexpr int count =
       Logic::detail::countOf({false, areEqual(Es, E)...});
   static constexpr int first =
@@ -1311,13 +1377,38 @@ struct Occurrences<TList<Es...>, E, false> {
       Logic::detail::indexOfLast({areEqual(Es, E)..., false});
 };
 
+// Not specialized on the pack, so that a query does not deduce it.
+template<class TList, auto E>
+struct Occurrences<TList, E, Search::pack> : PackOccurrences<TList, E> {};
+
+// As in EL.
+template<class TList, class Indices, auto... Es>
+struct FirstOccurrencesMask;
+
+template<class TList, std::size_t... inds, auto... Es>
+struct FirstOccurrencesMask<TList, std::index_sequence<inds...>, Es...> {
+  static constexpr std::array<bool, sizeof...(Es) + 1> value = {
+      !(0 <= Occurrences<TList, Es>::first &&
+        Occurrences<TList, Es>::first < int(inds))...,
+      false};
+};
+
+template<class TList>
+struct FirstOccurrencesOf;
+
+template<template<auto...> class TList, auto... Es>
+struct FirstOccurrencesOf<TList<Es...>>
+    : FirstOccurrencesMask<TList<Es...>,
+                           std::make_index_sequence<sizeof...(Es)>, Es...> {};
+
 template<class TList, bool isOrdered = isOrderedList<TList>>
 constexpr bool areElementsUnique =
     Logic::detail::areUnique(SortedOf<TList>::entries);
 
-template<template<auto...> class TList, auto... Es>
-constexpr bool areElementsUnique<TList<Es...>, false> =
-    Logic::And<(Occurrences<TList<Es...>, Es, false>::count <= 1)...>;
+template<class TList>
+constexpr bool areElementsUnique<TList, false> =
+    int(Logic::detail::countKept(FirstOccurrencesOf<TList>::value)) ==
+    fast::Size<TList>;
 } // namespace detail
 //--------------------------------------------------------------------------------
 // Count
@@ -1334,7 +1425,7 @@ struct CountImpl {
 template<class TList, auto E>
 struct CountImpl<TList, E, true> {
   using value_type = int;
-  static constexpr value_type value = Occurrences<TList, E>::count;
+  static constexpr int value = Occurrences<TList, E>::count;
 };
 } // namespace detail
 
@@ -1377,7 +1468,7 @@ struct CountIfFImpl {
 template<auto P, template<auto...> class TList, auto... Es>
 struct CountIfFImpl<P, TList<Es...>> {
   using value_type = int;
-  static constexpr value_type value =
+  static constexpr int value =
       Logic::detail::countOf({false, bool(P(Es))...});
 };
 
@@ -1390,7 +1481,7 @@ struct CountIfTImpl {
 template<template<auto> class P, template<auto...> class TList, auto... Es>
 struct CountIfTImpl<P, TList<Es...>> {
   using value_type = int;
-  static constexpr value_type value =
+  static constexpr int value =
       Logic::detail::countOf({false, bool(P<Es>::value)...});
 };
 
@@ -1403,7 +1494,7 @@ struct CountIfCImpl {
 template<class P, template<auto...> class TList, auto... Es>
 struct CountIfCImpl<P, TList<Es...>> {
   using value_type = int;
-  static constexpr value_type value =
+  static constexpr int value =
       Logic::detail::countOf({false, bool(P()(Es))...});
 };
 } // namespace detail
@@ -1495,7 +1586,7 @@ struct ContainsImpl {
 
 template<class TList, auto E>
 struct ContainsImpl<TList, E, true>
-    : Bool_t<Occurrences<TList, E>::count != 0> {};
+    : Bool_t<Occurrences<TList, E>::first >= 0> {};
 } // namespace detail
 
 namespace fast {
