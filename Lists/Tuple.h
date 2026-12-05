@@ -266,8 +266,17 @@ struct ApplyImpl {
 template<template<auto> class F, class... Ts, template<class...> class Tuple,
          auto t>
 struct ApplyImpl<F, Tuple<Ts...>, t> {
-  using Indices = EL::fast::MakeList0<int, TL::fast::Size<Tuple<Ts...>>>;
-  static constexpr auto value = ApplyByIndices<F, Indices, Tuple, t>;
+  template<std::size_t... es>
+  static constexpr auto expand(std::index_sequence<es...>) {
+    return Tuple<std::remove_cv_t<decltype(
+        F<(static_cast<const Node<static_cast<int>(es), Ts>&>(t).data)>::
+            value)>...>(
+        F<(static_cast<const Node<static_cast<int>(es), Ts>&>(t).data)>::
+            value...);
+  }
+
+  static constexpr auto value =
+      expand(std::make_index_sequence<sizeof...(Ts)>{});
   using value_type = TypeOf<value>;
   using type = value_type;
 };
