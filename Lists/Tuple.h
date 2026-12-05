@@ -52,6 +52,7 @@ struct Tuple
   using Base =
       detail::TupleImpl<EL::fast::MakeList0<int, sizeof...(Ts)>, Ts...>;
   using Base::Base;
+  using TupleType = Tuple;
   static constexpr int size = sizeof...(Ts);
 };
 //--------------------------------------------------------------------------------
@@ -199,87 +200,38 @@ template<class T, int ind>
 constexpr const T&& Get_Impl(const Node<ind, T>&& t) noexcept {
   return Forward<const T>(t.data);
 }
+
+// A Tuple or a class derived from it, found through the inherited TupleType
+// and not by deducing the pack of the base: Get must not deduce it per call.
+template<class Tup>
+concept TupleOrDerived =
+    isTuple<typename std::remove_cvref_t<Tup>::TupleType> &&
+    EXT_IS_BASE_OF(typename std::remove_cvref_t<Tup>::TupleType,
+                   std::remove_cvref_t<Tup>);
 } // namespace detail
 
-template<int ind, class... Ts>
-constexpr TypeAt<Tuple<Ts...>, ind>& Get(Tuple<Ts...>& t) noexcept {
+template<int ind, class Tup>
+  requires detail::TupleOrDerived<Tup>
+constexpr decltype(auto) Get(Tup&& t) noexcept {
   static_assert(0 <= ind, "The index of Get MUST be non-negative!");
-  static_assert(ind < Tuple<Ts...>::size,
+  static_assert(ind < std::remove_cvref_t<Tup>::size,
                 "The index of Get MUST be in range of the Tuple!");
-  return detail::Get_Impl<ind>(t);
+  return detail::Get_Impl<ind>(std::forward<Tup>(t));
 }
 
-template<int ind, class... Ts>
-constexpr const TypeAt<Tuple<Ts...>, ind>& Get(const Tuple<Ts...>& t) noexcept {
-  static_assert(0 <= ind, "The index of Get MUST be non-negative!");
-  static_assert(ind < Tuple<Ts...>::size,
-                "The index of Get MUST be in range of the Tuple!");
-  return detail::Get_Impl<ind>(t);
-}
-
-template<int ind, class... Ts>
-constexpr TypeAt<Tuple<Ts...>, ind>&& Get(Tuple<Ts...>&& t) noexcept {
-  static_assert(0 <= ind, "The index of Get MUST be non-negative!");
-  static_assert(ind < Tuple<Ts...>::size,
-                "The index of Get MUST be in range of the Tuple!");
-  return detail::Get_Impl<ind>(std::move(t));
-}
-
-template<int ind, class... Ts>
-constexpr const TypeAt<Tuple<Ts...>, ind>&&
-Get(const Tuple<Ts...>&& t) noexcept {
-  static_assert(0 <= ind, "The index of Get MUST be non-negative!");
-  static_assert(ind < Tuple<Ts...>::size,
-                "The index of Get MUST be in range of the Tuple!");
-  return detail::Get_Impl<ind>(std::move(t));
-}
-
-template<class T, class... Ts>
-constexpr T& Get(Tuple<Ts...>& t) noexcept {
-  static_assert(TL::Contains<TL::List<Ts...>, T>,
+template<class T, class Tup>
+  requires detail::TupleOrDerived<Tup>
+constexpr decltype(auto) Get(Tup&& t) noexcept {
+  static_assert(
+      TL::fast::Contains<typename std::remove_cvref_t<Tup>::TupleType, T>,
                 "The type T MUST be in the tuple!");
-  return detail::Get_Impl<T>(t);
+  return detail::Get_Impl<T>(std::forward<Tup>(t));
 }
 
-template<class T, class... Ts>
-constexpr const T& Get(const Tuple<Ts...>& t) noexcept {
-  static_assert(TL::Contains<TL::List<Ts...>, T>,
-                "The type T MUST be in the tuple!");
-  return detail::Get_Impl<T>(t);
-}
-
-template<class T, class... Ts>
-constexpr T&& Get(Tuple<Ts...>&& t) noexcept {
-  static_assert(TL::Contains<TL::List<Ts...>, T>,
-                "The type T MUST be in the tuple!");
-  return detail::Get_Impl<T>(std::move(t));
-}
-
-template<class T, class... Ts>
-constexpr const T&& Get(const Tuple<Ts...>&& t) noexcept {
-  static_assert(TL::Contains<TL::List<Ts...>, T>,
-                "The type T MUST be in the tuple!");
-  return detail::Get_Impl<T>(std::move(t));
-}
-
-template<std::size_t ind, class... Ts>
-constexpr decltype(auto) get(Tuple<Ts...>& t) noexcept {
-  return Get<static_cast<int>(ind)>(t);
-}
-
-template<std::size_t ind, class... Ts>
-constexpr decltype(auto) get(const Tuple<Ts...>& t) noexcept {
-  return Get<static_cast<int>(ind)>(t);
-}
-
-template<std::size_t ind, class... Ts>
-constexpr decltype(auto) get(Tuple<Ts...>&& t) noexcept {
-  return Get<static_cast<int>(ind)>(std::move(t));
-}
-
-template<std::size_t ind, class... Ts>
-constexpr decltype(auto) get(const Tuple<Ts...>&& t) noexcept {
-  return Get<static_cast<int>(ind)>(std::move(t));
+template<std::size_t ind, class Tup>
+  requires detail::TupleOrDerived<Tup>
+constexpr decltype(auto) get(Tup&& t) noexcept {
+  return Get<static_cast<int>(ind)>(std::forward<Tup>(t));
 }
 //--------------------------------------------------------------------------------
 // Apply

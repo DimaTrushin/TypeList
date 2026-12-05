@@ -177,6 +177,15 @@ TEST(Tuple, TypeAtAndGet) {
 
   EXPECT_EQ(nttp_first<pair>, 7);
   EXPECT_EQ(Get<1>(pair), 'z');
+
+  struct Derived : Tuple<int, char> {
+    using Tuple::Tuple;
+  };
+  Derived d(6, 'd');
+  EXPECT_TRUE((std::is_same_v<decltype(Get<0>(d)), int&>));
+  EXPECT_EQ(Get<0>(d), 6);
+  EXPECT_EQ(Get<char>(std::as_const(d)), 'd');
+  EXPECT_TRUE((std::is_same_v<decltype(get<1>(std::move(d))), char&&>));
 }
 
 TEST(Tuple, AdlGet) {
