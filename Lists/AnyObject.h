@@ -5,7 +5,6 @@
 #include <cassert>
 #include <cstddef>
 #include <cstdint>
-#include <memory>
 #include <new>
 #include <type_traits>
 #include <utility>
@@ -85,14 +84,14 @@ union Storage {
 template<class T>
 struct InSitu {
   static void destroy(void* s) noexcept {
-    std::destroy_at(object(s));
+    object(s)->~T();
   }
 
   static void relocateTo(void* s, void* dst) noexcept {
     assert(s != dst && "relocation to the same storage");
     T* src = object(s);
     ::new (dst) T(std::move(*src));
-    std::destroy_at(src);
+    src->~T();
   }
 
   static void copyTo(const void* s, void* dst) {

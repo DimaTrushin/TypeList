@@ -3,7 +3,6 @@
 #include "Tuple.h"
 
 #include <cassert>
-#include <memory>
 #include <type_traits>
 #include <utility>
 
@@ -1182,7 +1181,7 @@ public:
             std::is_convertible_v<T*, typename Base::VPtr>
   AnyRef(T& object) noexcept
       : Base(impl::detail::checkedTable<Data, std::remove_const_t<T>>(),
-             std::addressof(object)) {
+             EXT_ADDRESSOF(object)) {
   }
 
   // A reference to a temporary would dangle at the end of the expression.

@@ -91,6 +91,19 @@
 #define EXT_CONSTEXPR_MEMCHR(...) __builtin_memchr(__VA_ARGS__)
 #endif
 
+//--------------------------------------------------------------------------------
+// EXT_ADDRESSOF(object)
+//--------------------------------------------------------------------------------
+// std::addressof without <memory>, which costs a quarter of a second in every
+// translation unit.
+
+#if EXT_HAS_BUILTIN(__builtin_addressof)
+#define EXT_ADDRESSOF(...) __builtin_addressof(__VA_ARGS__)
+#else
+#include <memory>
+#define EXT_ADDRESSOF(...) std::addressof(__VA_ARGS__)
+#endif
+
 namespace ext {
 namespace builtin {
 //--------------------------------------------------------------------------------
