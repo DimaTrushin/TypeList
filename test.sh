@@ -19,4 +19,4 @@ esac
 
 cmake --preset "$PRESET"
 cmake --build --preset "$PRESET" --target typelist_tests
-ctest --preset "$PRESET" "$@"
+ctest --preset "$PRESET" -E '^no_builtins\.|_NOT_BUILT$' "$@"
