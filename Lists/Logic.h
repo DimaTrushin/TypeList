@@ -2,7 +2,6 @@
 #include "Builtins.h"
 #include "ValuesBasic.h"
 
-#include <array>
 #include <bit>
 #include <cstddef>
 #include <type_traits>
@@ -10,6 +9,37 @@
 
 namespace ext {
 namespace Logic {
+namespace detail {
+// std::array without <array>: including it costs as much as all the other
+// standard headers of the list headers together.
+template<class T, std::size_t n>
+struct Array {
+  T elems[n];
+
+  constexpr T& operator[](std::size_t i) noexcept { return elems[i]; }
+  constexpr const T& operator[](std::size_t i) const noexcept {
+    return elems[i];
+  }
+  constexpr const T& front() const noexcept { return elems[0]; }
+  constexpr const T& back() const noexcept { return elems[n - 1]; }
+  static constexpr std::size_t size() noexcept { return n; }
+  constexpr T* begin() noexcept { return elems; }
+  constexpr const T* begin() const noexcept { return elems; }
+  constexpr T* end() noexcept { return elems + n; }
+  constexpr const T* end() const noexcept { return elems + n; }
+  constexpr T* data() noexcept { return elems; }
+  constexpr const T* data() const noexcept { return elems; }
+};
+
+template<class T>
+struct Array<T, 0> {
+  constexpr T& operator[](std::size_t i) const noexcept { return begin()[i]; }
+  static constexpr std::size_t size() noexcept { return 0; }
+  constexpr T* begin() const noexcept { return nullptr; }
+  constexpr T* end() const noexcept { return nullptr; }
+  constexpr T* data() const noexcept { return nullptr; }
+};
+} // namespace detail
 //--------------------------------------------------------------------------------
 // Bool_t, bool_v, Type_t, Value_t
 //--------------------------------------------------------------------------------
@@ -161,7 +191,7 @@ constexpr T foldLeft(Op op, const T (&xs)[n]) {
 //--------------------------------------------------------------------------------
 // countKept, keptIndices, cutMask, CutMaskOf, Kept
 //--------------------------------------------------------------------------------
-// A mask is a constexpr std::array<bool, n> whose last element is false, so
+// A mask is a constexpr Array<bool, n> whose last element is false, so
 // that it is never empty. Kept<mask> gives the positions of its true elements,
 // found by a loop: a list picks its elements at them without recursion.
 //
@@ -172,8 +202,8 @@ constexpr T foldLeft(Op op, const T (&xs)[n]) {
 namespace detail {
 
 template<std::size_t n>
-constexpr std::size_t countKept(const std::array<bool, n>& mask) noexcept {
-  const std::array<bool, n> keeps = mask;
+constexpr std::size_t countKept(const Array<bool, n>& mask) noexcept {
+  const Array<bool, n> keeps = mask;
   std::size_t count = 0;
   for (bool keep : keeps) {
     count += keep;
@@ -182,10 +212,9 @@ constexpr std::size_t countKept(const std::array<bool, n>& mask) noexcept {
 }
 
 template<std::size_t count, std::size_t n>
-constexpr std::array<int, count> keptIndices(
-    const std::array<bool, n>& mask) noexcept {
-  const std::array<bool, n> keeps = mask;
-  std::array<int, count> indices{};
+constexpr Array<int, count> keptIndices(const Array<bool, n>& mask) noexcept {
+  const Array<bool, n> keeps = mask;
+  Array<int, count> indices{};
   std::size_t k = 0;
   for (std::size_t i = 0; i < n; ++i) {
     if (keeps[i]) {
@@ -197,8 +226,8 @@ constexpr std::array<int, count> keptIndices(
 
 // Out of bounds indices are ignored.
 template<std::size_t size, int... inds>
-constexpr std::array<bool, size + 1> cutMask() noexcept {
-  std::array<bool, size + 1> mask{};
+constexpr Array<bool, size + 1> cutMask() noexcept {
+  Array<bool, size + 1> mask{};
   for (std::size_t i = 0; i < size; ++i) {
     mask[i] = true;
   }
@@ -219,8 +248,7 @@ struct CutMaskOf {
 // every mask, in time quadratic in the number of types it contains.
 template<bool... keeps>
 struct MaskOf {
-  static constexpr std::array<bool, sizeof...(keeps) + 1> value = {keeps...,
-                                                                   false};
+  static constexpr Array<bool, sizeof...(keeps) + 1> value = {keeps..., false};
 };
 
 // Not a member of Kept, so that an element of the expansion over ks does not
@@ -228,7 +256,7 @@ struct MaskOf {
 template<auto& mask>
 struct KeptIndicesOf {
   static constexpr std::size_t count = countKept(mask);
-  static constexpr std::array<int, count> indices = keptIndices<count>(mask);
+  static constexpr Array<int, count> indices = keptIndices<count>(mask);
 };
 
 // The indices are a template argument, not a static member read per index:
@@ -299,15 +327,15 @@ constexpr unsigned long long orderKey(T x) noexcept {
 // Sorted by value, and by index among equal values. A radix sort over the
 // bytes of the distance from the least key: the number of its steps is linear,
 // so that a long list stays within the limit of the steps of the constant
-// evaluator. Built-in arrays, since every call of std::array::operator[] is
+// evaluator. Built-in arrays, since every call of Array::operator[] is
 // counted as steps too. With selected, only the selected values are sorted,
 // into the first entries.
 template<class T, std::size_t n>
-constexpr std::array<Entry<T>, n> sortedEntries(
-    const std::array<T, n>& values,
-    const std::array<bool, n>* selected = nullptr) noexcept {
-  const std::array<T, n> vs = values;
-  std::array<bool, n> chosen{};
+constexpr Array<Entry<T>, n>
+sortedEntries(const Array<T, n>& values,
+              const Array<bool, n>* selected = nullptr) noexcept {
+  const Array<T, n> vs = values;
+  Array<bool, n> chosen{};
   if (selected != nullptr) {
     chosen = *selected;
   }
@@ -343,7 +371,7 @@ constexpr std::array<Entry<T>, n> sortedEntries(
     buffer = order;
     order = sorted;
   }
-  std::array<Entry<T>, n> entries{};
+  Array<Entry<T>, n> entries{};
   for (std::size_t i = 0; i < size; ++i) {
     entries[i] = {vs[order[i]], int(order[i])};
   }
@@ -357,7 +385,7 @@ struct Range {
 
 // The positions of the entries equal to x among the first size ones.
 template<class T, std::size_t n, class U>
-constexpr Range equalRange(const std::array<Entry<T>, n>& entries, const U& x,
+constexpr Range equalRange(const Array<Entry<T>, n>& entries, const U& x,
                            std::size_t size = n) noexcept {
   if constexpr (EXT_IS_SAME(T, U)) {
     std::size_t begin = 0;
@@ -410,8 +438,8 @@ struct Occurrence {
 // The number of the entries equal to x among the first size ones, and the
 // least and the greatest index among them, or -1.
 template<class T, std::size_t n, class U>
-constexpr Occurrence occurrenceOf(const std::array<Entry<T>, n>& entries,
-                                  const U& x, std::size_t size = n) noexcept {
+constexpr Occurrence occurrenceOf(const Array<Entry<T>, n>& entries, const U& x,
+                                  std::size_t size = n) noexcept {
   const Range range = equalRange(entries, x, size);
   if (range.begin == range.end) {
     return {0, -1, -1};
@@ -421,9 +449,9 @@ constexpr Occurrence occurrenceOf(const std::array<Entry<T>, n>& entries,
 }
 
 template<class T, std::size_t n>
-constexpr bool areUnique(const std::array<Entry<T>, n>& sorted,
+constexpr bool areUnique(const Array<Entry<T>, n>& sorted,
                          std::size_t size = n) noexcept {
-  const std::array<Entry<T>, n> entries = sorted;
+  const Array<Entry<T>, n> entries = sorted;
   for (std::size_t k = 1; k < size; ++k) {
     if (entries[k - 1].value == entries[k].value) {
       return false;
@@ -434,10 +462,10 @@ constexpr bool areUnique(const std::array<Entry<T>, n>& sorted,
 
 // The mask of the first occurrences of the values.
 template<class T, std::size_t n>
-constexpr std::array<bool, n + 1> firstOccurrences(
-    const std::array<Entry<T>, n>& sorted, std::size_t size = n) noexcept {
-  const std::array<Entry<T>, n> entries = sorted;
-  std::array<bool, n + 1> mask{};
+constexpr Array<bool, n + 1> firstOccurrences(const Array<Entry<T>, n>& sorted,
+                                              std::size_t size = n) noexcept {
+  const Array<Entry<T>, n> entries = sorted;
+  Array<bool, n + 1> mask{};
   for (std::size_t k = 0; k < size; ++k) {
     if (k == 0 || entries[k - 1].value != entries[k].value) {
       mask[std::size_t(entries[k].index)] = true;
@@ -449,12 +477,12 @@ constexpr std::array<bool, n + 1> firstOccurrences(
 // The mask of the elements left after the removal of the first k occurrences
 // of every value, where k is the number of its occurrences in removed.
 template<class T, std::size_t n, std::size_t m>
-constexpr std::array<bool, n + 1> remainderMask(
-    const std::array<Entry<T>, n>& sortedEntries,
-    const std::array<Entry<T>, m>& sortedRemoved) noexcept {
-  const std::array<Entry<T>, n> entries = sortedEntries;
-  const std::array<Entry<T>, m> removed = sortedRemoved;
-  std::array<bool, n + 1> mask{};
+constexpr Array<bool, n + 1>
+remainderMask(const Array<Entry<T>, n>& sortedEntries,
+              const Array<Entry<T>, m>& sortedRemoved) noexcept {
+  const Array<Entry<T>, n> entries = sortedEntries;
+  const Array<Entry<T>, m> removed = sortedRemoved;
+  Array<bool, n + 1> mask{};
   std::size_t j = 0;
   for (std::size_t k = 0; k < n; ++k) {
     while (j < m && removed[j].value < entries[k].value) {
@@ -469,10 +497,10 @@ constexpr std::array<bool, n + 1> remainderMask(
 
 // The index of the first occurrence of the value of every element.
 template<class T, std::size_t n>
-constexpr std::array<int, n> firstIndices(
-    const std::array<Entry<T>, n>& sorted) noexcept {
-  const std::array<Entry<T>, n> entries = sorted;
-  std::array<int, n> firsts{};
+constexpr Array<int, n>
+firstIndices(const Array<Entry<T>, n>& sorted) noexcept {
+  const Array<Entry<T>, n> entries = sorted;
+  Array<int, n> firsts{};
   int first = 0;
   for (std::size_t k = 0; k < n; ++k) {
     if (k == 0 || entries[k - 1].value != entries[k].value) {
@@ -486,11 +514,11 @@ constexpr std::array<int, n> firstIndices(
 // The positions of the elements removed by a remainder mask, ordered by the
 // first occurrences of their values, given by firsts, and then by position.
 template<std::size_t count, std::size_t n>
-constexpr std::array<int, count> groupedRemoved(
-    const std::array<int, n>& firstsOf,
-    const std::array<bool, n + 1>& remainder) noexcept {
-  const std::array<int, n> firsts = firstsOf;
-  const std::array<bool, n + 1> mask = remainder;
+constexpr Array<int, count>
+groupedRemoved(const Array<int, n>& firstsOf,
+               const Array<bool, n + 1>& remainder) noexcept {
+  const Array<int, n> firsts = firstsOf;
+  const Array<bool, n + 1> mask = remainder;
   int heads[n + 1]{};
   int tails[n + 1]{};
   int nexts[n + 1]{};
@@ -505,7 +533,7 @@ constexpr std::array<int, count> groupedRemoved(
       tails[first] = int(i) + 1;
     }
   }
-  std::array<int, count> result{};
+  Array<int, count> result{};
   std::size_t k = 0;
   for (std::size_t first = 0; first < n; ++first) {
     for (int i = heads[first]; i != 0; i = nexts[std::size_t(i) - 1]) {
@@ -525,10 +553,10 @@ constexpr std::array<int, count> groupedRemoved(
 namespace detail {
 
 template<class T, std::size_t n>
-constexpr int indexOfFirstEqual(const std::array<T, n>& values, const T& x,
-                                const std::array<bool, n>* selected = nullptr) {
-  const std::array<T, n> vs = values;
-  std::array<bool, n> chosen{};
+constexpr int indexOfFirstEqual(const Array<T, n>& values, const T& x,
+                                const Array<bool, n>* selected = nullptr) {
+  const Array<T, n> vs = values;
+  Array<bool, n> chosen{};
   if (selected != nullptr) {
     chosen = *selected;
   }
@@ -541,10 +569,10 @@ constexpr int indexOfFirstEqual(const std::array<T, n>& values, const T& x,
 }
 
 template<class T, std::size_t n>
-constexpr int indexOfLastEqual(const std::array<T, n>& values, const T& x,
-                               const std::array<bool, n>* selected = nullptr) {
-  const std::array<T, n> vs = values;
-  std::array<bool, n> chosen{};
+constexpr int indexOfLastEqual(const Array<T, n>& values, const T& x,
+                               const Array<bool, n>* selected = nullptr) {
+  const Array<T, n> vs = values;
+  Array<bool, n> chosen{};
   if (selected != nullptr) {
     chosen = *selected;
   }
@@ -557,10 +585,10 @@ constexpr int indexOfLastEqual(const std::array<T, n>& values, const T& x,
 }
 
 template<class T, std::size_t n>
-constexpr int countEqual(const std::array<T, n>& values, const T& x,
-                         const std::array<bool, n>* selected = nullptr) {
-  const std::array<T, n> vs = values;
-  std::array<bool, n> chosen{};
+constexpr int countEqual(const Array<T, n>& values, const T& x,
+                         const Array<bool, n>* selected = nullptr) {
+  const Array<T, n> vs = values;
+  Array<bool, n> chosen{};
   if (selected != nullptr) {
     chosen = *selected;
   }
@@ -594,14 +622,14 @@ constexpr std::size_t comparisonsPerEvaluation = std::size_t(1) << 16;
 // are sorted, or 0 before the first evaluation, which finds whether the values
 // are sorted or strictly reversed. The runs are merged up to the comparisons
 // of one evaluation. The loops index the arrays through pointers, as every
-// call of std::array::operator[] is counted as steps too.
+// call of Array::operator[] is counted as steps too.
 template<class T, std::size_t n, class Less>
-constexpr std::array<int, n + 1> mergedRuns(const std::array<T, n>& values,
-                                            const std::array<int, n + 1>& runs,
-                                            Less less) {
-  const std::array<T, n> vs = values;
+constexpr Array<int, n + 1> mergedRuns(const Array<T, n>& values,
+                                       const Array<int, n + 1>& runs,
+                                       Less less) {
+  const Array<T, n> vs = values;
   const T* const xs = vs.data();
-  std::array<int, n + 1> orders[2] = {runs, {}};
+  Array<int, n + 1> orders[2] = {runs, {}};
   int* order = orders[0].data();
   int* buffer = orders[1].data();
   std::size_t width = std::size_t(runs[n]);
@@ -649,8 +677,7 @@ constexpr std::array<int, n + 1> mergedRuns(const std::array<T, n>& values,
     order = merged;
     width *= 2;
   }
-  std::array<int, n + 1>& result =
-      order == orders[0].data() ? orders[0] : orders[1];
+  Array<int, n + 1>& result = order == orders[0].data() ? orders[0] : orders[1];
   result[n] = int(width < n ? width : n);
   return result;
 }
@@ -731,11 +758,11 @@ struct PlacesIn {
 // The elements of left precede the equal ones of right, which follow them in
 // the list.
 template<std::size_t m, std::size_t n>
-consteval std::array<int, m + n> mergedOrder(const std::array<int, m>& left,
-                                             const std::array<int, n>& right,
-                                             const std::array<int, m>& places) {
-  std::array<int, m + n> result{};
-  std::array<bool, m + n> isLeft{};
+consteval Array<int, m + n> mergedOrder(const Array<int, m>& left,
+                                        const Array<int, n>& right,
+                                        const Array<int, m>& places) {
+  Array<int, m + n> result{};
+  Array<bool, m + n> isLeft{};
   for (std::size_t k = 0; k < m; ++k) {
     result[std::size_t(places[k]) + k] = left[k];
     isLeft[std::size_t(places[k]) + k] = true;
@@ -750,9 +777,9 @@ consteval std::array<int, m + n> mergedOrder(const std::array<int, m>& left,
 }
 
 template<std::size_t m, std::size_t n>
-consteval std::array<int, m + n> joinedOrder(const std::array<int, m>& first,
-                                             const std::array<int, n>& second) {
-  std::array<int, m + n> result{};
+consteval Array<int, m + n> joinedOrder(const Array<int, m>& first,
+                                        const Array<int, n>& second) {
+  Array<int, m + n> result{};
   for (std::size_t k = 0; k < m; ++k) {
     result[k] = first[k];
   }
@@ -787,7 +814,7 @@ template<template<int, int> class Before, auto left, auto right,
 struct Interleaved<Before, left, right, std::index_sequence<ls...>> {
   using type = Order<mergedOrder(
       left, right,
-      std::array<int, sizeof...(ls)>{
+      Array<int, sizeof...(ls)>{
           PlacesIn<Before, left, right>::template Of<int(ls)>::value...})>;
 };
 
@@ -809,7 +836,7 @@ struct MergedOrder<Before, Order<left>, Order<right>>
                  : Joint::merge> {};
 
 // The pair k of a range compares a later element with an earlier one.
-consteval std::array<int, 2> pairAt(int k) {
+consteval Array<int, 2> pairAt(int k) {
   int later = 1;
   while (k >= later) {
     k -= later;
@@ -819,9 +846,9 @@ consteval std::array<int, 2> pairAt(int k) {
 }
 
 template<std::size_t n, std::size_t pairs>
-consteval std::array<int, n> pairwiseOrder(
-    int begin, const std::array<bool, pairs>& isLaterBefore) {
-  std::array<int, n> result{};
+consteval Array<int, n> pairwiseOrder(int begin,
+                                      const Array<bool, pairs>& isLaterBefore) {
+  Array<int, n> result{};
   for (int i = 0; i < int(n); ++i) {
     int place = 0;
     for (int j = 0; j < int(n); ++j) {
@@ -845,7 +872,7 @@ template<template<int, int> class Before, int begin, int n,
          std::size_t... ks>
 struct PairwiseOrder<Before, begin, n, std::index_sequence<ks...>> {
   using type = Order<pairwiseOrder<std::size_t(n)>(
-      begin, std::array<bool, sizeof...(ks)>{
+      begin, Array<bool, sizeof...(ks)>{
                  bool(Before<begin + pairAt(int(ks))[0],
                              begin + pairAt(int(ks))[1]>::value)...})>;
 };
@@ -885,10 +912,10 @@ using SortedBy = typename Ordered<
     typename SortedOrder<Before, 0, n>::type>::template Apply<Pick>;
 
 template<class T, std::size_t n, std::size_t... ks>
-constexpr std::array<T, n> valuesInOrder(const std::array<T, n>& values,
-                                         const std::array<int, n + 1>& runs,
-                                         std::index_sequence<ks...>) {
-  const std::array<T, n> vs = values;
+constexpr Array<T, n> valuesInOrder(const Array<T, n>& values,
+                                    const Array<int, n + 1>& runs,
+                                    std::index_sequence<ks...>) {
+  const Array<T, n> vs = values;
   const T* const xs = vs.data();
   const int* const order = runs.data();
   return {xs[order[ks]]...};
@@ -909,8 +936,7 @@ struct Listed<sorted, std::index_sequence<ks...>> {
 
 // type is Order<runs>, where the first values.size() elements of runs are
 // the indices of values in the order of Less::get().
-template<auto& values, class Less,
-         auto runs = std::array<int, values.size() + 1>{},
+template<auto& values, class Less, auto runs = Array<int, values.size() + 1>{},
          bool isSorted = (std::size_t(runs[values.size()]) >= values.size())>
 struct StableOrder
     : StableOrder<values, Less, mergedRuns(values, runs, Less::get())> {};

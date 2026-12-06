@@ -4,9 +4,7 @@
 #include "Logic.h"
 #include "Values.h"
 
-#include <array>
 #include <cstddef>
-#include <limits>
 #include <type_traits>
 #include <utility>
 
@@ -1266,7 +1264,7 @@ struct MakeSeqStepOkImpl : Bool_t<true> {};
 
 template<class T, T step>
 struct MakeSeqStepOkImpl<T, step, true>
-    : Bool_t<step != std::numeric_limits<T>::min()> {};
+    : Bool_t<step != T(~(std::make_unsigned_t<T>(-1) >> 1))> {};
 
 template<class T, T begin, T end, T step>
 constexpr bool CheckMakeSeq =
@@ -1405,7 +1403,7 @@ struct ValuesOf;
 
 template<class T, template<class U, U...> class TList, T... Es>
 struct ValuesOf<TList<T, Es...>> {
-  static constexpr std::array<T, sizeof...(Es)> values = {Es...};
+  static constexpr Logic::detail::Array<T, sizeof...(Es)> values = {Es...};
 };
 
 template<class TList>
@@ -1451,7 +1449,7 @@ struct FirstOccurrencesMask;
 
 template<class TList, std::size_t... inds, auto... Es>
 struct FirstOccurrencesMask<TList, std::index_sequence<inds...>, Es...> {
-  static constexpr std::array<bool, sizeof...(Es) + 1> value = {
+  static constexpr Logic::detail::Array<bool, sizeof...(Es) + 1> value = {
       !(0 <= Occurrences<TList, Es>::first &&
         Occurrences<TList, Es>::first < int(inds))...,
       false};
@@ -2935,8 +2933,8 @@ struct FilterFImpl {
 
 template<class T, auto P, template<class U, U...> class TList, T... Es>
 struct FilterFImpl<P, TList<T, Es...>, true> {
-  static constexpr std::array<bool, sizeof...(Es) + 1> mask = {bool(P(Es))...,
-                                                               false};
+  static constexpr Logic::detail::Array<bool, sizeof...(Es) + 1> mask = {
+      bool(P(Es))..., false};
   using type = Pick<mask, TList<T, Es...>>;
 };
 
@@ -2954,7 +2952,7 @@ struct FilterTImpl {
 template<template<auto> class P, class T, template<class U, U...> class TList,
          T... Es>
 struct FilterTImpl<P, TList<T, Es...>, true> {
-  static constexpr std::array<bool, sizeof...(Es) + 1> mask = {
+  static constexpr Logic::detail::Array<bool, sizeof...(Es) + 1> mask = {
       bool(P<Es>::value)..., false};
   using type = Pick<mask, TList<T, Es...>>;
 };
@@ -2971,8 +2969,8 @@ struct FilterCImpl {
 
 template<class T, class P, template<class U, U...> class TList, T... Es>
 struct FilterCImpl<P, TList<T, Es...>, true> {
-  static constexpr std::array<bool, sizeof...(Es) + 1> mask = {bool(P()(Es))...,
-                                                               false};
+  static constexpr Logic::detail::Array<bool, sizeof...(Es) + 1> mask = {
+      bool(P()(Es))..., false};
   using type = Pick<mask, TList<T, Es...>>;
 };
 } // namespace detail

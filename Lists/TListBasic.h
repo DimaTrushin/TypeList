@@ -5,9 +5,7 @@
 #include "EListBasic.h"
 #include "Values.h"
 
-#include <array>
 #include <bit>
-#include <limits>
 #include <type_traits>
 #include <utility>
 
@@ -983,7 +981,7 @@ struct MakeSeqStepOkImpl : Bool_t<true> {};
 
 template<class T, T step>
 struct MakeSeqStepOkImpl<T, step, true>
-    : Bool_t<step != std::numeric_limits<T>::min()> {};
+    : Bool_t<step != T(~(std::make_unsigned_t<T>(-1) >> 1))> {};
 
 template<class T, T begin, T end, T step>
 constexpr bool CheckMakeSeq =
@@ -1163,12 +1161,12 @@ enum class Grouping { resolved, unresolved };
 template<std::size_t n>
 struct TypeGroups {
   // The index of the first element of the type of every element.
-  std::array<int, n> firsts;
+  Logic::detail::Array<int, n> firsts;
   Grouping grouping;
 };
 
 // A linear probing table of the first elements of the types. Built-in arrays,
-// since every call of std::array::operator[] is counted as steps of the
+// since every call of Logic::detail::Array::operator[] is counted as steps of the
 // constant evaluator too.
 template<std::size_t n>
 constexpr TypeGroups<n> typeGroups(const TypeKey (&keys)[n]) noexcept {
@@ -1212,8 +1210,9 @@ template<template<class...> class L, class... Ts,
 struct TypeGroupsOf<L<Ts...>, R<Rs...>> : TypeGroupsOf<List<Ts..., Rs...>> {};
 
 template<std::size_t n>
-constexpr bool areFirsts(const std::array<int, n>& firstsOf) noexcept {
-  const std::array<int, n> firsts = firstsOf;
+constexpr bool
+areFirsts(const Logic::detail::Array<int, n>& firstsOf) noexcept {
+  const Logic::detail::Array<int, n> firsts = firstsOf;
   for (std::size_t i = 0; i < n; ++i) {
     if (firsts[i] != int(i)) {
       return false;
@@ -1224,10 +1223,10 @@ constexpr bool areFirsts(const std::array<int, n>& firstsOf) noexcept {
 
 // The mask of the first elements of their types.
 template<std::size_t n>
-constexpr std::array<bool, n + 1> firstsMask(
-    const std::array<int, n>& firstsOf) noexcept {
-  const std::array<int, n> firsts = firstsOf;
-  std::array<bool, n + 1> mask{};
+constexpr Logic::detail::Array<bool, n + 1>
+firstsMask(const Logic::detail::Array<int, n>& firstsOf) noexcept {
+  const Logic::detail::Array<int, n> firsts = firstsOf;
+  Logic::detail::Array<bool, n + 1> mask{};
   for (std::size_t i = 0; i < n; ++i) {
     mask[i] = firsts[i] == int(i);
   }
@@ -1238,16 +1237,16 @@ constexpr std::array<bool, n + 1> firstsMask(
 // elements of every type, where k is the number of the elements of the type
 // after them.
 template<std::size_t size, std::size_t n>
-constexpr std::array<bool, size + 1> typesRemainderMask(
-    const std::array<int, n>& firstsOf) noexcept {
-  const std::array<int, n> firsts = firstsOf;
+constexpr Logic::detail::Array<bool, size + 1>
+typesRemainderMask(const Logic::detail::Array<int, n>& firstsOf) noexcept {
+  const Logic::detail::Array<int, n> firsts = firstsOf;
   int removals[size + 1]{};
   for (std::size_t i = size; i < n; ++i) {
     if (std::size_t(firsts[i]) < size) {
       ++removals[firsts[i]];
     }
   }
-  std::array<bool, size + 1> mask{};
+  Logic::detail::Array<bool, size + 1> mask{};
   for (std::size_t i = 0; i < size; ++i) {
     const std::size_t first = std::size_t(firsts[i]);
     mask[i] = removals[first] == 0;
@@ -1265,8 +1264,7 @@ enum class Search { distinct, boxSet, typeGroups };
 // of a BoxSet costs gcc more than quadratic time in the number of the
 // occurrences of a type, so that gcc lays out sets below layoutSize only.
 #if defined(__clang__)
-inline constexpr std::size_t layoutSize =
-    std::numeric_limits<std::size_t>::max();
+inline constexpr std::size_t layoutSize = ~std::size_t(0);
 inline constexpr std::size_t uniqueGroupsSize = 32;
 inline constexpr std::size_t firstsGroupsSize = 16;
 inline constexpr std::size_t distinctDiffSize = 384;

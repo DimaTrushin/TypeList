@@ -2,8 +2,6 @@
 
 #include "Lists.h"
 
-#include <array>
-#include <tuple>
 #include <type_traits>
 #include <utility>
 
@@ -284,15 +282,15 @@ template<template<auto> class F, class... Ts, template<class...> class Tuple,
          auto t>
 struct FilterImpl<F, Tuple<Ts...>, t> {
   template<std::size_t... es>
-  static constexpr std::array<bool, sizeof...(Ts) + 1> maskOf(
-      std::index_sequence<es...>) {
+  static constexpr Logic::detail::Array<bool, sizeof...(Ts) + 1>
+  maskOf(std::index_sequence<es...>) {
     return {static_cast<bool>(
                 F<(static_cast<const Node<static_cast<int>(es), Ts>&>(t)
                        .data)>::value)...,
             false};
   }
 
-  static constexpr std::array<bool, sizeof...(Ts) + 1> mask =
+  static constexpr Logic::detail::Array<bool, sizeof...(Ts) + 1> mask =
       maskOf(std::make_index_sequence<sizeof...(Ts)>{});
 
   template<int... ks>

@@ -973,7 +973,7 @@ struct NoDuplicatesMaskOf;
 
 template<class Set, class TList, std::size_t... inds, class... Ts>
 struct NoDuplicatesMaskOf<Set, TList, std::index_sequence<inds...>, Ts...> {
-  static constexpr std::array<bool, sizeof...(Ts) + 1> value = {
+  static constexpr Logic::detail::Array<bool, sizeof...(Ts) + 1> value = {
       Logic::detail::Selected<EXT_IS_CONVERTIBLE(Set*, Box<Ts>*), Bool_t<true>,
                               IsFirstIn<TList, inds, Ts>>::value...,
       false};
@@ -989,7 +989,7 @@ struct NoDuplicatesMask<L<Ts...>, std::index_sequence<inds...>,
 
 template<template<class...> class L, class... Ts, class Indices>
 struct NoDuplicatesMask<L<Ts...>, Indices, Search::typeGroups> {
-  static constexpr std::array<bool, sizeof...(Ts) + 1> value =
+  static constexpr Logic::detail::Array<bool, sizeof...(Ts) + 1> value =
       firstsMask(TypeGroupsOf<L<Ts...>>::groups.firsts);
 };
 
@@ -1468,12 +1468,12 @@ struct DiffMaskOf<Set, TList, RList, std::index_sequence<inds...>, Ts...> {
   using RSet = typename BoxSetOf<RList>::type;
   // Not fast::Contains: gcc emits a symbol for every instantiation of a
   // variable template, and its name spells RList out.
-  static constexpr std::array<bool, sizeof...(Ts) + 1> value = {
+  static constexpr Logic::detail::Array<bool, sizeof...(Ts) + 1> value = {
       Logic::detail::Selected<
           !EXT_IS_BASE_OF(Box<Ts>, RSet), Bool_t<true>,
-          Logic::detail::Selected<
-              EXT_IS_CONVERTIBLE(Set*, Box<Ts>*), Bool_t<false>,
-              IsKeptIn<TList, RList, inds, Ts>>>::value...,
+          Logic::detail::Selected<EXT_IS_CONVERTIBLE(Set*, Box<Ts>*),
+                                  Bool_t<false>,
+                                  IsKeptIn<TList, RList, inds, Ts>>>::value...,
       false};
 };
 
@@ -1494,7 +1494,7 @@ struct DiffMaskBy<Search::boxSet, L<Ts...>, R<Rs...>,
 template<template<class...> class L, class... Ts,
          template<class...> class R, class... Rs, class Indices>
 struct DiffMaskBy<Search::typeGroups, L<Ts...>, R<Rs...>, Indices> {
-  static constexpr std::array<bool, sizeof...(Ts) + 1> value =
+  static constexpr Logic::detail::Array<bool, sizeof...(Ts) + 1> value =
       typesRemainderMask<sizeof...(Ts)>(
           TypeGroupsOf<L<Ts...>, R<Rs...>>::groups.firsts);
 };
@@ -2340,8 +2340,8 @@ struct IndicesOfIfFImpl {
 
 template<auto f, class T, template<class U, U...> class L, T... Es>
 struct IndicesOfIfFImpl<f, L<T, Es...>, true> {
-  static constexpr std::array<bool, sizeof...(Es) + 1> mask = {bool(f(Es))...,
-                                                               false};
+  static constexpr Logic::detail::Array<bool, sizeof...(Es) + 1> mask = {
+      bool(f(Es))..., false};
   using type = KeptIndices<mask, L<T, Es...>>;
 };
 
@@ -2359,7 +2359,7 @@ struct IndicesOfIfTImpl {
 template<template<auto> class F, class T, template<class U, U...> class L,
          T... Es>
 struct IndicesOfIfTImpl<F, L<T, Es...>, true> {
-  static constexpr std::array<bool, sizeof...(Es) + 1> mask = {
+  static constexpr Logic::detail::Array<bool, sizeof...(Es) + 1> mask = {
       bool(F<Es>::value)..., false};
   using type = KeptIndices<mask, L<T, Es...>>;
 };
@@ -2376,8 +2376,8 @@ struct IndicesOfIfCImpl {
 
 template<class F, class T, template<class U, U...> class L, T... Es>
 struct IndicesOfIfCImpl<F, L<T, Es...>, true> {
-  static constexpr std::array<bool, sizeof...(Es) + 1> mask = {bool(F()(Es))...,
-                                                               false};
+  static constexpr Logic::detail::Array<bool, sizeof...(Es) + 1> mask = {
+      bool(F()(Es))..., false};
   using type = KeptIndices<mask, L<T, Es...>>;
 };
 } // namespace detail
@@ -2784,8 +2784,8 @@ struct IndicesOfImpl {
 
 template<class T, template<class U, U...> class L, T... Es, auto E>
 struct IndicesOfImpl<L<T, Es...>, E, true> {
-  static constexpr std::array<bool, sizeof...(Es) + 1> mask = {(Es == E)...,
-                                                               false};
+  static constexpr Logic::detail::Array<bool, sizeof...(Es) + 1> mask = {
+      (Es == E)..., false};
   using type = KeptIndices<mask, L<T, Es...>>;
 };
 } // namespace detail
@@ -3440,7 +3440,7 @@ struct Intersect2Of {
       SortedOf<TList1>::entries, SortedOf<TList2>::entries);
   static constexpr std::size_t count =
       remainder.size() - 1 - Logic::detail::countKept(remainder);
-  static constexpr std::array<int, count> order =
+  static constexpr Logic::detail::Array<int, count> order =
       Logic::detail::groupedRemoved<count>(
           Logic::detail::firstIndices(SortedOf<TList1>::entries), remainder);
   using type = typename Logic::detail::Ordered<Logic::detail::Order<order>>::
@@ -4504,8 +4504,8 @@ struct IndicesOfIfFImpl {
 
 template<auto f, template<auto...> class L, auto... Es>
 struct IndicesOfIfFImpl<f, L<Es...>, true> {
-  static constexpr std::array<bool, sizeof...(Es) + 1> mask = {bool(f(Es))...,
-                                                               false};
+  static constexpr Logic::detail::Array<bool, sizeof...(Es) + 1> mask = {
+      bool(f(Es))..., false};
   using type = KeptIndices<mask, L<Es...>>;
 };
 
@@ -4522,7 +4522,7 @@ struct IndicesOfIfTImpl {
 
 template<template<auto> class F, template<auto...> class L, auto... Es>
 struct IndicesOfIfTImpl<F, L<Es...>, true> {
-  static constexpr std::array<bool, sizeof...(Es) + 1> mask = {
+  static constexpr Logic::detail::Array<bool, sizeof...(Es) + 1> mask = {
       bool(F<Es>::value)..., false};
   using type = KeptIndices<mask, L<Es...>>;
 };
@@ -4539,8 +4539,8 @@ struct IndicesOfIfCImpl {
 
 template<class F, template<auto...> class L, auto... Es>
 struct IndicesOfIfCImpl<F, L<Es...>, true> {
-  static constexpr std::array<bool, sizeof...(Es) + 1> mask = {bool(F()(Es))...,
-                                                               false};
+  static constexpr Logic::detail::Array<bool, sizeof...(Es) + 1> mask = {
+      bool(F()(Es))..., false};
   using type = KeptIndices<mask, L<Es...>>;
 };
 } // namespace detail
@@ -4935,7 +4935,7 @@ struct IndicesOfImpl {
 
 template<auto E, template<auto...> class L, auto... Es>
 struct IndicesOfImpl<L<Es...>, E> {
-  static constexpr std::array<bool, sizeof...(Es) + 1> mask = {
+  static constexpr Logic::detail::Array<bool, sizeof...(Es) + 1> mask = {
       areEqual(Es, E)..., false};
   using type = KeptIndices<mask, L<Es...>>;
 };
@@ -5589,7 +5589,7 @@ struct Intersect2Of {
       SortedOf<TList1>::entries, SortedOf<TList2>::entries);
   static constexpr std::size_t count =
       remainder.size() - 1 - Logic::detail::countKept(remainder);
-  static constexpr std::array<int, count> order =
+  static constexpr Logic::detail::Array<int, count> order =
       Logic::detail::groupedRemoved<count>(
           Logic::detail::firstIndices(SortedOf<TList1>::entries), remainder);
   using type = typename Logic::detail::Ordered<Logic::detail::Order<order>>::
@@ -5604,7 +5604,7 @@ struct Intersect2Of<TList1, TList2, Keying::erased> {
       Logic::detail::remainderMask(Sorted::first, Sorted::second);
   static constexpr std::size_t count =
       remainder.size() - 1 - Logic::detail::countKept(remainder);
-  static constexpr std::array<int, count> order =
+  static constexpr Logic::detail::Array<int, count> order =
       Logic::detail::groupedRemoved<count>(
           Logic::detail::firstIndices(Sorted::first), remainder);
   using type = typename Logic::detail::Ordered<Logic::detail::Order<order>>::
@@ -6713,7 +6713,8 @@ struct FirstIndicesOf;
 
 template<int... indices>
 struct IndexArrayOf {
-  static constexpr std::array<int, sizeof...(indices)> value = {indices...};
+  static constexpr Logic::detail::Array<int, sizeof...(indices)> value = {
+      indices...};
 };
 
 template<class Set, class TList, std::size_t... inds, class... Ts>
@@ -6744,7 +6745,8 @@ struct FirstIndicesOfDistinct;
 
 template<std::size_t... inds>
 struct FirstIndicesOfDistinct<std::index_sequence<inds...>> {
-  static constexpr std::array<int, sizeof...(inds)> value = {int(inds)...};
+  static constexpr Logic::detail::Array<int, sizeof...(inds)> value = {
+      int(inds)...};
 };
 
 template<Search search, class TList>
@@ -6756,7 +6758,7 @@ struct FirstIndicesBy<Search::distinct, L<Ts...>>
 
 template<template<class...> class L, class... Ts>
 struct FirstIndicesBy<Search::typeGroups, L<Ts...>> {
-  static constexpr std::array<int, sizeof...(Ts)> value =
+  static constexpr Logic::detail::Array<int, sizeof...(Ts)> value =
       TypeGroupsOf<L<Ts...>>::groups.firsts;
 };
 

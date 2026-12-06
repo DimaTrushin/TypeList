@@ -4,9 +4,7 @@
 #include "Logic.h"
 #include "Values.h"
 
-#include <array>
 #include <cstddef>
-#include <limits>
 #include <utility>
 
 namespace ext {
@@ -1141,7 +1139,7 @@ struct MakeSeqStepOkImpl : Bool_t<true> {};
 
 template<class T, T step>
 struct MakeSeqStepOkImpl<T, step, true>
-    : Bool_t<step != std::numeric_limits<T>::min()> {};
+    : Bool_t<step != T(~(std::make_unsigned_t<T>(-1) >> 1))> {};
 
 template<class T, T begin, T end, T step>
 constexpr bool CheckMakeSeq =
@@ -1300,8 +1298,8 @@ struct ValuesOf;
 template<template<auto...> class TList, auto E, auto... Es>
 struct ValuesOf<TList<E, Es...>> {
   using value_type = decltype(E);
-  static constexpr std::array<value_type, sizeof...(Es) + 1> values = {E,
-                                                                       Es...};
+  static constexpr Logic::detail::Array<value_type, sizeof...(Es) + 1> values =
+      {E, Es...};
 };
 
 template<class TList>
@@ -1326,8 +1324,9 @@ struct TypedValuesOf;
 
 template<template<auto...> class TList, auto... Es, class U>
 struct TypedValuesOf<TList<Es...>, U> {
-  static constexpr std::array<U, sizeof...(Es)> values = {valueAs<U>(Es)...};
-  static constexpr std::array<bool, sizeof...(Es)> selected = {
+  static constexpr Logic::detail::Array<U, sizeof...(Es)> values = {
+      valueAs<U>(Es)...};
+  static constexpr Logic::detail::Array<bool, sizeof...(Es)> selected = {
       EXT_IS_SAME(decltype(Es), U)...};
   static constexpr std::size_t size = Logic::detail::countKept(selected);
 };
@@ -1386,17 +1385,17 @@ constexpr std::size_t typeLimit = n <= 4096 ? 64 : 262144 / n;
 
 template<std::size_t n>
 struct ErasedTypes {
-  std::array<int, n> types;
+  Logic::detail::Array<int, n> types;
   // The index of the first element of every type.
-  std::array<int, n> firsts;
+  Logic::detail::Array<int, n> firsts;
   // Greater than typeLimit<n> if the search stopped.
   std::size_t count;
 };
 
 template<std::size_t n>
-constexpr ErasedTypes<n> erasedTypes(
-    const std::array<const char*, n>& tagsOf) noexcept {
-  const std::array<const char*, n> tags = tagsOf;
+constexpr ErasedTypes<n>
+erasedTypes(const Logic::detail::Array<const char*, n>& tagsOf) noexcept {
+  const Logic::detail::Array<const char*, n> tags = tagsOf;
   ErasedTypes<n> result{};
   const char* found[typeLimit<n> + 1]{};
   std::size_t last = 0;
@@ -1422,12 +1421,12 @@ constexpr ErasedTypes<n> erasedTypes(
 }
 
 template<std::size_t n>
-constexpr std::array<ErasedKey, n> erasedKeys(
-    const std::array<int, n>& typesOf,
-    const std::array<unsigned long long, n>& valuesOf) noexcept {
-  const std::array<int, n> types = typesOf;
-  const std::array<unsigned long long, n> values = valuesOf;
-  std::array<ErasedKey, n> keys{};
+constexpr Logic::detail::Array<ErasedKey, n> erasedKeys(
+    const Logic::detail::Array<int, n>& typesOf,
+    const Logic::detail::Array<unsigned long long, n>& valuesOf) noexcept {
+  const Logic::detail::Array<int, n> types = typesOf;
+  const Logic::detail::Array<unsigned long long, n> values = valuesOf;
+  Logic::detail::Array<ErasedKey, n> keys{};
   for (std::size_t i = 0; i < n; ++i) {
     keys[i] = {types[i], values[i]};
   }
@@ -1439,10 +1438,10 @@ constexpr std::array<ErasedKey, n> erasedKeys(
 // of type first, and the ones of every type are sorted as in
 // Logic::detail::sortedEntries, over the span of the values of the type.
 template<std::size_t m, std::size_t n>
-constexpr std::array<Logic::detail::Entry<ErasedKey>, m> erasedEntries(
-    const std::array<ErasedKey, n>& keysOf, std::size_t begin,
-    std::size_t typeCount) noexcept {
-  const std::array<ErasedKey, n> allKeys = keysOf;
+constexpr Logic::detail::Array<Logic::detail::Entry<ErasedKey>, m>
+erasedEntries(const Logic::detail::Array<ErasedKey, n>& keysOf,
+              std::size_t begin, std::size_t typeCount) noexcept {
+  const Logic::detail::Array<ErasedKey, n> allKeys = keysOf;
   const ErasedKey* const keys = allKeys.data() + begin;
   std::size_t orders[2][m + 1]{};
   std::size_t* order = orders[0];
@@ -1490,7 +1489,7 @@ constexpr std::array<Logic::detail::Entry<ErasedKey>, m> erasedEntries(
       }
     }
   }
-  std::array<Logic::detail::Entry<ErasedKey>, m> entries{};
+  Logic::detail::Array<Logic::detail::Entry<ErasedKey>, m> entries{};
   for (std::size_t k = 0; k < m; ++k) {
     entries[k] = {keys[order[k]], int(order[k])};
   }
@@ -1526,9 +1525,9 @@ struct ErasedKeysOf;
 
 template<template<auto...> class TList, auto... Es>
 struct ErasedKeysOf<TList<Es...>> {
-  static constexpr std::array<ErasedKey, sizeof...(Es)> value = erasedKeys(
-      ErasedTypesOf<TList<Es...>>::value.types,
-      {Logic::detail::orderKey(Es)...});
+  static constexpr Logic::detail::Array<ErasedKey, sizeof...(Es)> value =
+      erasedKeys(ErasedTypesOf<TList<Es...>>::value.types,
+                 {Logic::detail::orderKey(Es)...});
 };
 
 // Make<the types of an erased list in the order of their numbers...>.
@@ -1646,7 +1645,7 @@ struct FirstOccurrencesMask;
 
 template<class TList, std::size_t... inds, auto... Es>
 struct FirstOccurrencesMask<TList, std::index_sequence<inds...>, Es...> {
-  static constexpr std::array<bool, sizeof...(Es) + 1> value = {
+  static constexpr Logic::detail::Array<bool, sizeof...(Es) + 1> value = {
       !(0 <= Occurrences<TList, Es>::first &&
         Occurrences<TList, Es>::first < int(inds))...,
       false};
@@ -2740,7 +2739,7 @@ struct AtImpl<TList, index, true> {
 #if defined(__clang__) && defined(EXT_HAS_PACK_INDEXING)
 constexpr int erasedPickSize = 4096;
 #else
-constexpr int erasedPickSize = std::numeric_limits<int>::max();
+constexpr int erasedPickSize = int(~0u >> 1);
 #endif
 
 template<class TList, bool isOrdered = isOrderedList<TList>,
@@ -3135,8 +3134,8 @@ struct FilterFImpl {
 
 template<auto P, template<auto...> class TList, auto... Es>
 struct FilterFImpl<P, TList<Es...>, true> {
-  static constexpr std::array<bool, sizeof...(Es) + 1> mask = {bool(P(Es))...,
-                                                               false};
+  static constexpr Logic::detail::Array<bool, sizeof...(Es) + 1> mask = {
+      bool(P(Es))..., false};
   using type = Pick<mask, TList<Es...>>;
 };
 
@@ -3153,7 +3152,7 @@ struct FilterTImpl {
 
 template<template<auto> class P, template<auto...> class TList, auto... Es>
 struct FilterTImpl<P, TList<Es...>, true> {
-  static constexpr std::array<bool, sizeof...(Es) + 1> mask = {
+  static constexpr Logic::detail::Array<bool, sizeof...(Es) + 1> mask = {
       bool(P<Es>::value)..., false};
   using type = Pick<mask, TList<Es...>>;
 };
@@ -3170,8 +3169,8 @@ struct FilterCImpl {
 
 template<class P, template<auto...> class TList, auto... Es>
 struct FilterCImpl<P, TList<Es...>, true> {
-  static constexpr std::array<bool, sizeof...(Es) + 1> mask = {bool(P()(Es))...,
-                                                               false};
+  static constexpr Logic::detail::Array<bool, sizeof...(Es) + 1> mask = {
+      bool(P()(Es))..., false};
   using type = Pick<mask, TList<Es...>>;
 };
 } // namespace detail
