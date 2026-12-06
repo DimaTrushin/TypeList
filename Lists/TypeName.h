@@ -49,11 +49,8 @@ extract_pretty_type(std::string_view pretty) noexcept {
 
 template<std::size_t N>
 constexpr StringLiteral<N> to_string_literal(std::string_view sv) noexcept {
-  char buf[N]{};
   const std::size_t n = sv.size() < N - 1 ? sv.size() : N - 1;
-  for (std::size_t i = 0; i < n; ++i)
-    buf[i] = sv[i];
-  return buf;
+  return {Values::detail::FromBuffer{}, sv.data(), n};
 }
 } // namespace detail
 
@@ -64,9 +61,10 @@ constexpr StringLiteral<N> to_string_literal(std::string_view sv) noexcept {
 template<class T>
 constexpr auto full() noexcept {
 #if defined(_MSC_VER) && !defined(__clang__)
-  constexpr std::string_view pretty = __FUNCSIG__;
+  constexpr std::string_view pretty(__FUNCSIG__, sizeof(__FUNCSIG__) - 1);
 #elif defined(__clang__) || defined(__GNUC__) || defined(__ICCARM__)
-  constexpr std::string_view pretty = __PRETTY_FUNCTION__;
+  constexpr std::string_view pretty(__PRETTY_FUNCTION__,
+                                    sizeof(__PRETTY_FUNCTION__) - 1);
 #else
   constexpr std::string_view pretty{};
 #endif
@@ -172,38 +170,25 @@ constexpr int parseNextNumber(std::string_view& sv) noexcept {
 }
 #endif
 
+// Depth never exceeds the length, so token_start_at_depth needs no bound
+// checks.
 template<std::size_t M>
 constexpr auto stripNS(StringLiteral<M> str) noexcept {
   FixedString<M> result{};
-  constexpr int kMaxDepth = 64;
-  std::size_t token_start_at_depth[kMaxDepth] = {};
+  std::size_t token_start_at_depth[M] = {};
 
-  int bracket_depth = 0;
-  int paren_depth = 0;
-  bool in_string = false;
-  bool escaped = false;
-
+  std::size_t bracket_depth = 0;
+  std::size_t paren_depth = 0;
+  std::size_t size = 0;
+  char* const out = result.data.data();
+  const char* const text = str.data;
+  constexpr std::size_t n = M - 1;
+#if defined(_MSC_VER) && !defined(__clang__)
   const auto view = str.view();
-  for (std::size_t i = 0; i < view.size(); ++i) {
-    const char c = view[i];
+#endif
 
-    if (in_string) {
-      result.append(c);
-      if (escaped)
-        escaped = false;
-      else if (c == '\\')
-        escaped = true;
-      else if (c == '"')
-        in_string = false;
-      continue;
-    }
-
-    if (c == '"') {
-      in_string = true;
-      result.append(c);
-      continue;
-    }
-
+  for (std::size_t i = 0; i < n; ++i) {
+    const char c = text[i];
 #if defined(_MSC_VER) && !defined(__clang__)
     std::size_t skip = 0;
     if (skipMsvcKeyword(view, i, skip)) {
@@ -211,40 +196,50 @@ constexpr auto stripNS(StringLiteral<M> str) noexcept {
       continue;
     }
 #endif
+    // Letters, '_', '[', '{', ... : none of the characters handled below.
+    if (c > '>') {
+      out[size++] = c;
+      continue;
+    }
 
-    if (c == ':' && i + 1 < view.size() && view[i + 1] == ':') {
-      const int depth = bracket_depth + paren_depth;
-      if (depth >= 0 && depth < kMaxDepth)
-        result.size = token_start_at_depth[depth];
+    if (c == '"') {
+      out[size++] = c;
+      for (++i; i < n; ++i) {
+        out[size++] = text[i];
+        if (text[i] == '\\' && i + 1 < n)
+          out[size++] = text[++i];
+        else if (text[i] == '"')
+          break;
+      }
+      continue;
+    }
+
+    if (c == ':' && i + 1 < n && text[i + 1] == ':') {
+      size = token_start_at_depth[bracket_depth + paren_depth];
       ++i;
       continue;
     }
 
-    result.append(c);
+    out[size++] = c;
 
-    const int depth = bracket_depth + paren_depth;
     if (c == '<') {
       ++bracket_depth;
-      const int d = bracket_depth + paren_depth;
-      if (d >= 0 && d < kMaxDepth)
-        token_start_at_depth[d] = result.size;
+      token_start_at_depth[bracket_depth + paren_depth] = size;
     } else if (c == '>') {
       if (bracket_depth > 0)
         --bracket_depth;
     } else if (c == '(') {
       ++paren_depth;
-      const int d = bracket_depth + paren_depth;
-      if (d >= 0 && d < kMaxDepth)
-        token_start_at_depth[d] = result.size;
+      token_start_at_depth[bracket_depth + paren_depth] = size;
     } else if (c == ')') {
       if (paren_depth > 0)
         --paren_depth;
     } else if (c == ',' || c == ' ') {
-      if (depth >= 0 && depth < kMaxDepth)
-        token_start_at_depth[depth] = result.size;
+      token_start_at_depth[bracket_depth + paren_depth] = size;
     }
   }
 
+  result.size = size;
   return result;
 }
 
@@ -318,12 +313,23 @@ constexpr bool consumeStringLiteralDump(std::string_view& in,
 template<std::size_t M>
 constexpr auto replace_string_literals(StringLiteral<M> input) noexcept {
   FixedString<M> result{};
-  std::string_view current = input.view();
-  while (!current.empty()) {
-    if (consumeStringLiteralDump(current, result))
-      continue;
-    result.append(current.front());
-    current.remove_prefix(1);
+  const char* const text = input.data;
+  constexpr std::size_t n = M - 1;
+  std::size_t i = 0;
+  while (i < n) {
+    std::size_t dump = i;
+    while (dump < n && text[dump] != 'S')
+      ++dump;
+    result.append(std::string_view(text + i, dump - i));
+    if (dump == n)
+      break;
+    std::string_view current(text + dump, n - dump);
+    if (consumeStringLiteralDump(current, result)) {
+      i = n - current.size();
+    } else {
+      result.append('S');
+      i = dump + 1;
+    }
   }
   return result;
 }

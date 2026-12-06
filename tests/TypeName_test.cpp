@@ -24,6 +24,16 @@ struct Wrap {};
 template<int N>
 struct MyStringLiteral {};
 
+template<int depth>
+struct Nested {
+  using type = Wrap<typename Nested<depth - 1>::type>;
+};
+
+template<>
+struct Nested<0> {
+  using type = int;
+};
+
 namespace ns {
 struct Bar {};
 template<class T>
@@ -110,6 +120,17 @@ TEST(TypeName, BriefStripsNamespaces) {
   EXPECT_EQ(brief<ns::Outer<ns::Bar>>().view(), "Outer<Bar>");
   EXPECT_EQ(brief<ext::Values::StringLiteral<4>>().view(), "StringLiteral<4>");
   EXPECT_EQ(brief<int>().view().size(), 3u) << "must not drop the last char";
+}
+
+TEST(TypeName, BriefStripsDeeplyNestedNamespaces) {
+  using Deep = type_name_tests::Nested<100>::type;
+  constexpr auto name = brief<Deep>();
+  static_assert(name.view().find("type_name_tests") ==
+                std::string_view::npos);
+  static_assert(name.view().starts_with("Wrap<Wrap<"));
+  static_assert(name.view().find("Wrap<int>") != std::string_view::npos);
+  EXPECT_EQ(name.view().find("type_name_tests"), std::string_view::npos)
+      << name.view();
 }
 
 TEST(TypeName, BriefStdString) {
