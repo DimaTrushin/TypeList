@@ -58,20 +58,36 @@
 
 //--------------------------------------------------------------------------------
 // EXT_CONSTEXPR_MEMCPY EXT_CONSTEXPR_MEMCMP EXT_CONSTEXPR_MEMCHR
+// EXT_CONSTEXPR_FOLDS(call)
 //--------------------------------------------------------------------------------
-// Defined only where constant evaluation accepts the builtin: gcc evaluates
-// __builtin_memcmp and __builtin_memchr, but not __builtin_memcpy.
+// Defined only where constant evaluation MAY accept the builtin. clang
+// evaluates all three. gcc does not evaluate __builtin_memcpy, and evaluates
+// __builtin_memcmp and __builtin_memchr only on string literals and on
+// objects with static storage (constexpr variables, template parameter
+// objects): not on temporaries, locals or function parameters.
+// So every EXT_CONSTEXPR_MEMCMP or EXT_CONSTEXPR_MEMCHR call MUST be guarded
+// by EXT_CONSTEXPR_FOLDS(the same call) and have a fallback.
+// EXT_CONSTEXPR_FOLDS(call) is true at run time and where constant
+// evaluation accepts the call.
 // The result of EXT_CONSTEXPR_MEMCHR is void*: compare it with nullptr only.
 
 #if defined(__clang__) && EXT_HAS_BUILTIN(__builtin_memcpy)
 #define EXT_CONSTEXPR_MEMCPY(...) __builtin_memcpy(__VA_ARGS__)
 #endif
 
-#if EXT_HAS_BUILTIN(__builtin_memcmp)
+#if defined(__clang__)
+#define EXT_CONSTEXPR_FOLDS(...) true
+#elif EXT_HAS_BUILTIN(__builtin_constant_p) && \
+    EXT_HAS_BUILTIN(__builtin_is_constant_evaluated)
+#define EXT_CONSTEXPR_FOLDS(...) \
+  (!__builtin_is_constant_evaluated() || __builtin_constant_p(__VA_ARGS__))
+#endif
+
+#if defined(EXT_CONSTEXPR_FOLDS) && EXT_HAS_BUILTIN(__builtin_memcmp)
 #define EXT_CONSTEXPR_MEMCMP(...) __builtin_memcmp(__VA_ARGS__)
 #endif
 
-#if EXT_HAS_BUILTIN(__builtin_memchr)
+#if defined(EXT_CONSTEXPR_FOLDS) && EXT_HAS_BUILTIN(__builtin_memchr)
 #define EXT_CONSTEXPR_MEMCHR(...) __builtin_memchr(__VA_ARGS__)
 #endif
 

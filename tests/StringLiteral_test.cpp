@@ -95,6 +95,75 @@ TEST(StringLiteral, ConcatAndCompare) {
   EXPECT_TRUE(empty != a);
 }
 
+namespace {
+struct TwoStrings {
+  StringLiteral<3> first{"xy"};
+  StringLiteral<3> second{"ab"};
+};
+
+template<StringLiteral str>
+struct ComparedInClass {
+  static constexpr bool value = str == "ab" && "ab" == str && str == str &&
+                                str != "ac" && str.isCorrect();
+};
+
+template<StringLiteral str>
+constexpr bool comparedWithTemporary() {
+  return str == StringLiteral{"ab"} && StringLiteral{"ab"} == str;
+}
+
+template<StringLiteral left, StringLiteral right>
+constexpr bool sameStrings = left == right;
+
+consteval bool constevalParam(StringLiteral<3> str) {
+  return str == "ab" && "ab" == str && str.isCorrect();
+}
+
+constexpr bool constexprParam(StringLiteral<3> str) {
+  return str == "ab" && str != "ac" && str.isCorrect();
+}
+
+constexpr bool modifiedLocal() {
+  StringLiteral<3> str{"zz"};
+  str.data[0] = 'a';
+  str.data[1] = 'b';
+  return str == "ab" && str.isCorrect();
+}
+} // namespace
+
+TEST(StringLiteral, CompareTemporariesAtCompileTime) {
+  static_assert(StringLiteral{"ab"} == "ab");
+  static_assert("ab" == StringLiteral{"ab"});
+  static_assert(StringLiteral{"ab"} == StringLiteral{"ab"});
+  static_assert(StringLiteral{"ab"} != "ac");
+  static_assert("ac" != StringLiteral{"ab"});
+  static_assert(StringLiteral{"ab"} != StringLiteral{"abc"});
+  static_assert(StringLiteral{""} == "");
+  static_assert(StringLiteral{"ab"}.isCorrect());
+  static_assert(!StringLiteral{"a\0b"}.isCorrect());
+  static_assert(TwoStrings{}.second == "ab");
+  static_assert(TwoStrings{}.second.isCorrect());
+  static_assert((StringLiteral{"a"} + "b") == "ab");
+  static_assert(toStringLiteral<42>() == "42");
+  static_assert(ToStringLiteral<-7> == "-7");
+
+  constexpr StringLiteral ab = "ab";
+  static_assert(ab == StringLiteral{"ab"});
+  static_assert(StringLiteral{"ab"} == ab);
+  static_assert(ab.pop_front() == "b");
+  static_assert(ab.map([](char c) { return c; }) == "ab");
+
+  static_assert(ComparedInClass<"ab">::value);
+  static_assert(comparedWithTemporary<"ab">());
+  static_assert(sameStrings<"ab", "ab">);
+  static_assert(!sameStrings<"ab", "ac">);
+  static_assert(constevalParam("ab"));
+  static_assert(constexprParam("ab"));
+  static_assert(constexprParam(ab));
+  static_assert(modifiedLocal());
+  static_assert(std::bool_constant<StringLiteral{"ab"} == "ab">::value);
+}
+
 TEST(StringLiteral, Map) {
   constexpr auto up = StringLiteral{"abc"}.map([](char c) { return c + 1; });
   EXPECT_EQ(up.view(), std::string_view{"bcd"});

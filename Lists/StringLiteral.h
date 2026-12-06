@@ -60,28 +60,31 @@ template<std::size_t N>
 constexpr bool equalChars(const char (&left)[N],
                           const char (&right)[N]) noexcept {
 #ifdef EXT_CONSTEXPR_MEMCMP
-  return EXT_CONSTEXPR_MEMCMP(left, right, N) == 0;
-#else
+  if (EXT_CONSTEXPR_FOLDS(EXT_CONSTEXPR_MEMCMP(left, right, N)))
+    return EXT_CONSTEXPR_MEMCMP(left, right, N) == 0;
+#endif
   for (std::size_t i = 0; i < N; ++i) {
     if (left[i] != right[i])
       return false;
   }
   return true;
-#endif
 }
 
 template<std::size_t N>
 constexpr bool hasNullChar(const char (&str)[N],
                            std::size_t count) noexcept {
 #ifdef EXT_CONSTEXPR_MEMCHR
-  return count != 0 && EXT_CONSTEXPR_MEMCHR(str, '\0', count) != nullptr;
-#else
+  if (count == 0)
+    return false;
+  if (EXT_CONSTEXPR_FOLDS(EXT_CONSTEXPR_MEMCHR(str, '\0', count) !=
+                          nullptr))
+    return EXT_CONSTEXPR_MEMCHR(str, '\0', count) != nullptr;
+#endif
   for (std::size_t i = 0; i < count; ++i) {
     if (str[i] == '\0')
       return true;
   }
   return false;
-#endif
 }
 
 // Tags of the constructors that build a result in place: a returned prvalue

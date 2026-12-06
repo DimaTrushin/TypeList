@@ -167,6 +167,17 @@ TEST(TypeName, BriefDoesNotRewriteMyStringLiteral) {
   EXPECT_EQ(brief<MyStringLiteral<4>>().view(), "MyStringLiteral<4>");
 }
 
+TEST(TypeName, ResultsCompareAsStringLiterals) {
+  static_assert(full<int>() == "int");
+  static_assert("int" == full<int>());
+  static_assert(full<int>().isCorrect());
+  static_assert(brief<Vec<int>>() == "Vec<int>");
+  static_assert(brief<Vec<int>>() != "Vec<long>");
+  static_assert(brief<Vec<int>>().isCorrect());
+  static_assert(brief<Holder<"abc">>() == brief<Holder<"abc">>());
+  static_assert(full<Foo>() == StringLiteral{"type_name_tests::Foo"});
+}
+
 TEST(TypeName, ExtractPrettyType) {
   using ext::TypeName::detail::extract_pretty_type;
 
