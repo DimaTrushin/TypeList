@@ -2,7 +2,6 @@
 
 #include "AnyPtr.h"
 
-#include <functional>
 #include <type_traits>
 #include <utility>
 
@@ -10,6 +9,76 @@ namespace ext {
 namespace poly {
 namespace impl {
 namespace detail {
+//--------------------------------------------------------------------------------
+// invoke, invokeR
+//--------------------------------------------------------------------------------
+// std::invoke and std::invoke_r without <functional>, which costs a fifth of a
+// second in every translation unit.
+
+template<class M>
+struct MemberPointerClass;
+
+template<class M, class C>
+struct MemberPointerClass<M C::*> {
+  using type = C;
+};
+
+enum class ObjectAccess { Direct, Unwrapped, Dereferenced };
+
+// The object argument of a pointer to a member of C is a C, a
+// std::reference_wrapper (recognized by type and get()) or a pointer.
+template<class C, class T1, class Arg = std::remove_cvref_t<T1>>
+constexpr ObjectAccess objectAccessOf =
+    EXT_IS_SAME(C, Arg) || EXT_IS_BASE_OF(C, Arg) ? ObjectAccess::Direct
+    : requires(T1&& t1) {
+        typename Arg::type;
+        requires EXT_IS_SAME(decltype(t1.get()), typename Arg::type&);
+      }
+        ? ObjectAccess::Unwrapped
+        : ObjectAccess::Dereferenced;
+
+template<class F, class T1, class... Args>
+constexpr decltype(auto) invokeMember(F f, T1&& t1, Args&&... args) noexcept(
+    std::is_nothrow_invocable_v<F, T1, Args...>) {
+  using C = typename MemberPointerClass<F>::type;
+  constexpr ObjectAccess access = objectAccessOf<C, T1>;
+  if constexpr (std::is_member_function_pointer_v<F>) {
+    if constexpr (access == ObjectAccess::Direct) {
+      return (static_cast<T1&&>(t1).*f)(static_cast<Args&&>(args)...);
+    } else if constexpr (access == ObjectAccess::Unwrapped) {
+      return (t1.get().*f)(static_cast<Args&&>(args)...);
+    } else {
+      return ((*static_cast<T1&&>(t1)).*f)(static_cast<Args&&>(args)...);
+    }
+  } else if constexpr (access == ObjectAccess::Direct) {
+    return static_cast<T1&&>(t1).*f;
+  } else if constexpr (access == ObjectAccess::Unwrapped) {
+    return t1.get().*f;
+  } else {
+    return (*static_cast<T1&&>(t1)).*f;
+  }
+}
+
+template<class F, class... Args>
+constexpr decltype(auto) invoke(F&& f, Args&&... args) noexcept(
+    std::is_nothrow_invocable_v<F, Args...>) {
+  if constexpr (std::is_member_pointer_v<std::remove_cvref_t<F>>) {
+    return detail::invokeMember(f, static_cast<Args&&>(args)...);
+  } else {
+    return static_cast<F&&>(f)(static_cast<Args&&>(args)...);
+  }
+}
+
+template<class R, class F, class... Args>
+constexpr R invokeR(F&& f, Args&&... args) noexcept(
+    std::is_nothrow_invocable_r_v<R, F, Args...>) {
+  if constexpr (std::is_void_v<R>) {
+    detail::invoke(static_cast<F&&>(f), static_cast<Args&&>(args)...);
+  } else {
+    return detail::invoke(static_cast<F&&>(f), static_cast<Args&&>(args)...);
+  }
+}
+
 // The return types of the members of a type that cannot be called with the
 // signature of Callable, so that the mismatch names the reason.
 struct NotInvocableWithTheSignatureOfCallable {};
@@ -22,7 +91,7 @@ enum class Except { Throw, NoThrow };
 template<class Self, Except except, class R, class... Args>
 struct Invoker {
   static R invoke(Self self, Args... args) noexcept(except == Except::NoThrow) {
-    return std::invoke_r<R>(self, std::forward<Args>(args)...);
+    return detail::invokeR<R>(self, std::forward<Args>(args)...);
   }
 };
 
@@ -190,7 +259,7 @@ struct FnConstant {
   template<class... Args>
   constexpr decltype(auto) operator()(Args&&... args) const
       noexcept(std::is_nothrow_invocable_v<decltype(f), Args...>) {
-    return std::invoke(f, std::forward<Args>(args)...);
+    return detail::invoke(f, std::forward<Args>(args)...);
   }
 };
 
