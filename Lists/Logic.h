@@ -220,7 +220,7 @@ struct Kept<mask, std::index_sequence<ks...>> {
 } // namespace detail
 //--------------------------------------------------------------------------------
 // isTotallyOrdered, isSortable, Entry, sortedEntries, equalRange, areUnique,
-// firstOccurrences, remainderMask
+// firstOccurrences, remainderMask, firstIndices, groupedRemoved
 //--------------------------------------------------------------------------------
 // The values of a totally ordered type, where < is a total order and == is
 // the identity, are sorted with their indices once per list, so that a query
@@ -437,6 +437,54 @@ constexpr std::array<bool, n + 1> remainderMask(
     j += isRemoved;
   }
   return mask;
+}
+
+// The index of the first occurrence of the value of every element.
+template<class T, std::size_t n>
+constexpr std::array<int, n> firstIndices(
+    const std::array<Entry<T>, n>& sorted) noexcept {
+  const std::array<Entry<T>, n> entries = sorted;
+  std::array<int, n> firsts{};
+  int first = 0;
+  for (std::size_t k = 0; k < n; ++k) {
+    if (k == 0 || entries[k - 1].value != entries[k].value) {
+      first = entries[k].index;
+    }
+    firsts[std::size_t(entries[k].index)] = first;
+  }
+  return firsts;
+}
+
+// The positions of the elements removed by a remainder mask, ordered by the
+// first occurrences of their values, given by firsts, and then by position.
+template<std::size_t count, std::size_t n>
+constexpr std::array<int, count> groupedRemoved(
+    const std::array<int, n>& firstsOf,
+    const std::array<bool, n + 1>& remainder) noexcept {
+  const std::array<int, n> firsts = firstsOf;
+  const std::array<bool, n + 1> mask = remainder;
+  int heads[n + 1]{};
+  int tails[n + 1]{};
+  int nexts[n + 1]{};
+  for (std::size_t i = 0; i < n; ++i) {
+    if (!mask[i]) {
+      const std::size_t first = std::size_t(firsts[i]);
+      if (heads[first] == 0) {
+        heads[first] = int(i) + 1;
+      } else {
+        nexts[std::size_t(tails[first]) - 1] = int(i) + 1;
+      }
+      tails[first] = int(i) + 1;
+    }
+  }
+  std::array<int, count> result{};
+  std::size_t k = 0;
+  for (std::size_t first = 0; first < n; ++first) {
+    for (int i = heads[first]; i != 0; i = nexts[std::size_t(i) - 1]) {
+      result[k++] = i - 1;
+    }
+  }
+  return result;
 }
 } // namespace detail
 //--------------------------------------------------------------------------------

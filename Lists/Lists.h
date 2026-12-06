@@ -1476,9 +1476,12 @@ struct DiffMaskOf;
 template<class Set, class TList, class RList, std::size_t... inds,
          class... Ts>
 struct DiffMaskOf<Set, TList, RList, std::index_sequence<inds...>, Ts...> {
+  using RSet = typename BoxSetOf<RList>::type;
+  // Not fast::Contains: gcc emits a symbol for every instantiation of a
+  // variable template, and its name spells RList out.
   static constexpr std::array<bool, sizeof...(Ts) + 1> value = {
       Logic::detail::Selected<
-          !fast::Contains<RList, Ts>, Bool_t<true>,
+          !EXT_IS_BASE_OF(Box<Ts>, RSet), Bool_t<true>,
           Logic::detail::Selected<
               EXT_IS_CONVERTIBLE(Set*, Box<Ts>*), Bool_t<false>,
               IsKeptIn<TList, RList, inds, Ts>>>::value...,
@@ -3442,8 +3445,23 @@ struct Intersect2Impl {
   using type = void;
 };
 
+// The elements removed by Diff<TList1, TList2>, grouped by value in the order
+// of the first occurrences of the values.
+template<class TList1, class TList2, bool isOrdered = isOrderedList<TList1>>
+struct Intersect2Of {
+  static constexpr auto remainder = Logic::detail::remainderMask(
+      SortedOf<TList1>::entries, SortedOf<TList2>::entries);
+  static constexpr std::size_t count =
+      remainder.size() - 1 - Logic::detail::countKept(remainder);
+  static constexpr std::array<int, count> order =
+      Logic::detail::groupedRemoved<count>(
+          Logic::detail::firstIndices(SortedOf<TList1>::entries), remainder);
+  using type = typename Logic::detail::Ordered<Logic::detail::Order<order>>::
+      template Apply<PickerOf<TList1>::template type>;
+};
+
 template<class TList1, class TList2>
-struct Intersect2Impl<TList1, TList2, true> {
+struct Intersect2Of<TList1, TList2, false> {
   using ListT = TL::fast::FromEList<TList1, TL::List>;
   using ListR = TL::fast::FromEList<TList2, TL::List>;
   using ListI = TL::fast::Intersect2<ListT, ListR>;
@@ -3451,6 +3469,10 @@ struct Intersect2Impl<TList1, TList2, true> {
       fast::ConvertLike<fast::FromTList<ListI, List, fast::TypeOf<TList1>>,
                         TList1>;
 };
+
+template<class TList1, class TList2>
+struct Intersect2Impl<TList1, TList2, true>
+    : Intersect2Of<TList1, TList2> {};
 } // namespace detail
 
 namespace fast {
@@ -5538,13 +5560,32 @@ struct Intersect2Impl {
   using type = void;
 };
 
+// As for an element list.
+template<class TList1, class TList2,
+         bool isOrdered = areOrderedAlike<TList1, TList2>>
+struct Intersect2Of {
+  static constexpr auto remainder = Logic::detail::remainderMask(
+      SortedOf<TList1>::entries, SortedOf<TList2>::entries);
+  static constexpr std::size_t count =
+      remainder.size() - 1 - Logic::detail::countKept(remainder);
+  static constexpr std::array<int, count> order =
+      Logic::detail::groupedRemoved<count>(
+          Logic::detail::firstIndices(SortedOf<TList1>::entries), remainder);
+  using type = typename Logic::detail::Ordered<Logic::detail::Order<order>>::
+      template Apply<PickerOf<TList1>::template type>;
+};
+
 template<class TList1, class TList2>
-struct Intersect2Impl<TList1, TList2, true> {
+struct Intersect2Of<TList1, TList2, false> {
   using ListT = TL::fast::FromAList<TList1, TL::List>;
   using ListR = TL::fast::FromAList<TList2, TL::List>;
   using ListI = TL::fast::Intersect2<ListT, ListR>;
   using type = fast::ConvertLike<fast::FromTList<ListI, List>, TList1>;
 };
+
+template<class TList1, class TList2>
+struct Intersect2Impl<TList1, TList2, true>
+    : Intersect2Of<TList1, TList2> {};
 } // namespace detail
 
 namespace fast {
@@ -6613,32 +6654,36 @@ struct Intersect2Impl {
   using type = void;
 };
 
-template<class TList1, class TList2>
-struct Intersect2Impl<TList1, TList2, true> {
-  template<class T>
-  using IndsOf = fast::IndicesOf<TList1, T>;
-  using IndPacks = TL::fast::Map<IndsOf, TList1>;
-  template<class T>
-  using MultOf = EL::fast::Size_t<fast::IndicesOf<TList2, T>>;
-  using MultPacks = TL::fast::Map<MultOf, TList1>;
-  using MultIndPack = fast::ZipSame<MultPacks, IndPacks>;
-  template<class Pair>
-  struct GetInd_t {
-    using MultVal_t = fast::First<Pair>;
-    using IndList = fast::Second<Pair>;
-    static constexpr int mult = MultVal_t::value;
-    using type = EL::fast::Head<IndList, mult>;
-  };
-  template<class Pair>
-  using GetInd = typename GetInd_t<Pair>::type;
-  using MIndPacks = TL::fast::Map<GetInd, MultIndPack>;
-  using Inds =
-      EL::fast::NoDuplicates<fast::FoldL0<EL::fast::Merge2, MIndPacks>>;
-  using type = fast::Slice<TList1, Inds>;
+// The index of the first occurrence of the type of every element, found by a
+// search only for a type that is not unique in the list.
+template<class Set, class TList, class Indices, class... Ts>
+struct FirstIndicesOf;
+
+template<class Set, class TList, std::size_t... inds, class... Ts>
+struct FirstIndicesOf<Set, TList, std::index_sequence<inds...>, Ts...> {
+  static constexpr std::array<int, sizeof...(Ts)> value = {
+      Logic::detail::Selected<EXT_IS_CONVERTIBLE(Set*, Box<Ts>*),
+                              Int_t<int(inds)>,
+                              fast::IndexOfFirst_t<TList, Ts>>::value...};
 };
-template<template<class...> class TList1, class TList2>
-struct Intersect2Impl<TList1<>, TList2, true> {
-  using type = TList1<>;
+
+// The elements removed by Diff<TList1, TList2>, grouped by type in the order
+// of the first occurrences of the types.
+template<template<class...> class L, class... Ts, class TList2>
+struct Intersect2Impl<L<Ts...>, TList2, true> {
+  using Indices = std::index_sequence_for<Ts...>;
+  static constexpr auto& remainder =
+      DiffMask<L<Ts...>, TList2, Indices>::value;
+  static constexpr std::array<int, sizeof...(Ts)> firsts =
+      FirstIndicesOf<typename BoxSetOf<L<Ts...>>::type, L<Ts...>, Indices,
+                     Ts...>::value;
+  static constexpr std::array<
+      int, sizeof...(Ts) - Logic::detail::countKept(remainder)>
+      order = Logic::detail::groupedRemoved<
+          sizeof...(Ts) - Logic::detail::countKept(remainder)>(firsts,
+                                                                remainder);
+  using type = typename Logic::detail::Ordered<Logic::detail::Order<order>>::
+      template Apply<PickerOf<L<Ts...>>::template type>;
 };
 } // namespace detail
 

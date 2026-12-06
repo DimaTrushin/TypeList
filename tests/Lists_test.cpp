@@ -702,6 +702,10 @@ TEST(ListsTL, DeepList) {
                               TL::PopFront1<DeepList>>));
   EXPECT_TRUE((std::is_same_v<TL::FoldL<SecondOf, int, DeepList>, X<1199>>));
   EXPECT_TRUE((std::is_same_v<TL::FoldR<FirstOf, DeepList, int>, X<0>>));
+  EXPECT_TRUE((std::is_same_v<TL::Intersect2<DeepList, DeepList>, DeepList>));
+  EXPECT_TRUE(
+      (std::is_same_v<TL::Intersect<DeepList, TL::List<X<5>, int, X<0>>>,
+                      TL::List<X<0>, X<5>>>));
 }
 
 namespace {
@@ -842,7 +846,10 @@ TEST(ListsEL, LongList) {
   EXPECT_EQ((ext::EL::Size<Once>), 1250);
   EXPECT_TRUE((ext::EL::hasNoDuplicates<Once>));
   EXPECT_TRUE((std::is_same_v<ext::EL::Diff<Halves, Once>, Once>));
-
+  EXPECT_TRUE((std::is_same_v<ext::EL::Intersect2<Halves, Once>, Once>));
+  EXPECT_TRUE((std::is_same_v<ext::EL::Intersect2<Halves, Halves>, Halves>));
+  EXPECT_TRUE(
+      (std::is_same_v<ext::EL::Intersect2<Down, Halves>, EVec<int, 0>>));
   EXPECT_TRUE(
       (std::is_same_v<ext::EL::Tail<Down, 2>, EVec<int, -2498, -2499>>));
   EXPECT_TRUE((std::is_same_v<ext::EL::PopFront<Down, 2499>, EVec<int, -2499>>));
@@ -955,7 +962,9 @@ TEST(ListsAL, LongList) {
   using Once = ext::AL::NoDuplicates<Halves>;
   EXPECT_EQ((ext::AL::Size<Once>), 1250);
   EXPECT_TRUE((std::is_same_v<ext::AL::Diff<Halves, Once>, Once>));
-
+  EXPECT_TRUE((std::is_same_v<ext::AL::Intersect2<Halves, Once>, Once>));
+  EXPECT_TRUE((std::is_same_v<ext::AL::Intersect2<Halves, Halves>, Halves>));
+  EXPECT_TRUE((std::is_same_v<ext::AL::Intersect2<Down, Halves>, AVec<0>>));
   EXPECT_TRUE((std::is_same_v<ext::AL::Tail<Down, 2>, AVec<-2498, -2499>>));
   EXPECT_TRUE((std::is_same_v<ext::AL::PopFront<Down, 2499>, AVec<-2499>>));
   EXPECT_TRUE((std::is_same_v<ext::AL::Join<ext::AL::Split<Down>>, Down>));
