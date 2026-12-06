@@ -88,10 +88,17 @@ enum class Except { Throw, NoThrow };
 
 // Self is T& or const T&: the constness of the signature, not of the
 // call operator of T, decides how the object is called.
+// Not invokeR for an object: two calls fewer in debug builds.
 template<class Self, Except except, class R, class... Args>
 struct Invoker {
   static R invoke(Self self, Args... args) noexcept(except == Except::NoThrow) {
-    return detail::invokeR<R>(self, std::forward<Args>(args)...);
+    if constexpr (std::is_member_pointer_v<std::remove_cvref_t<Self>>) {
+      return detail::invokeR<R>(self, std::forward<Args>(args)...);
+    } else if constexpr (std::is_void_v<R>) {
+      self(std::forward<Args>(args)...);
+    } else {
+      return self(std::forward<Args>(args)...);
+    }
   }
 };
 
