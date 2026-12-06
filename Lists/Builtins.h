@@ -18,6 +18,10 @@
 //--------------------------------------------------------------------------------
 // Macros, not templates: a template costs one more instantiation per query.
 // Variadic, so that the arguments MAY contain commas.
+// The fallbacks of the base and convertibility tests are traits, not their _v
+// variables: gcc with -g spends milliseconds on every instance of a variable
+// template whose arguments contain a long list. A trait costs more than a
+// variable for the pairs of short types compared by EXT_IS_SAME.
 
 #if EXT_HAS_BUILTIN(__is_same)
 #define EXT_IS_SAME(...) __is_same(__VA_ARGS__)
@@ -28,13 +32,13 @@
 #if EXT_HAS_BUILTIN(__is_base_of)
 #define EXT_IS_BASE_OF(...) __is_base_of(__VA_ARGS__)
 #else
-#define EXT_IS_BASE_OF(...) (std::is_base_of_v<__VA_ARGS__>)
+#define EXT_IS_BASE_OF(...) (std::is_base_of<__VA_ARGS__>::value)
 #endif
 
 #if EXT_HAS_BUILTIN(__is_convertible)
 #define EXT_IS_CONVERTIBLE(...) __is_convertible(__VA_ARGS__)
 #else
-#define EXT_IS_CONVERTIBLE(...) (std::is_convertible_v<__VA_ARGS__>)
+#define EXT_IS_CONVERTIBLE(...) (std::is_convertible<__VA_ARGS__>::value)
 #endif
 
 //--------------------------------------------------------------------------------
