@@ -545,8 +545,10 @@ public:
       : vtable_(narrowTable<OtherP>(other.vtable_)), object_(other.object_) {
   }
 
+  // Not reset(): the storage resets itself, and a second check of the storage
+  // after the opaque destroy call would cost a frame and a non-tail call.
   ~AnyObject() noexcept {
-    reset();
+    vtable_ = nullptr;
   }
 
   explicit operator bool() const noexcept {
@@ -640,7 +642,7 @@ public:
   template<class U, class... Args>
     requires std::is_constructible_v<U, Args...>
   U& emplace(Args&&... args) {
-    reset();
+    vtable_ = nullptr;
     U& object = object_.template emplace<U>(std::forward<Args>(args)...);
     vtable_ = tableOf<U>();
     return object;
