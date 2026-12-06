@@ -109,19 +109,14 @@ struct CascadeImpl {
 };
 
 template<CascadeKind kind, class FList>
-struct CascadeImpl<kind, FList, true> {
-  template<class... Args>
-  constexpr static int call(Args&&... args) {
-    return CascadeUnpack<kind, FList>::exec(std::forward<Args>(args)...);
-  }
-};
+struct CascadeImpl<kind, FList, true> : CascadeUnpack<kind, FList> {};
 } // namespace detail
 
 template<class FList, class... Args>
 constexpr int cascade_call(Args&&... args) {
   return detail::
-      CascadeImpl<detail::CascadeKind::Call, std::remove_cvref_t<FList>>::call(
-          std::forward<Args>(args)...);
+      CascadeImpl<detail::CascadeKind::Call, std::remove_cvref_t<FList>>::exec(
+          static_cast<Args&&>(args)...);
 }
 //--------------------------------------------------------------------------------
 // cascade_auto_call
@@ -152,7 +147,7 @@ template<class FList, class... Args>
 constexpr int cascade_auto_call(Args&&... args) {
   return detail::CascadeImpl<
       detail::CascadeKind::AutoCall,
-      std::remove_cvref_t<FList>>::call(std::forward<Args>(args)...);
+      std::remove_cvref_t<FList>>::exec(static_cast<Args&&>(args)...);
 }
 } // namespace Fun
 } // namespace ext

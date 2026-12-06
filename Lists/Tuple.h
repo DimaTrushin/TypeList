@@ -20,7 +20,7 @@ struct Node {
   using value_type = int;
   static constexpr int value = ind;
   using type = T;
-  type data;
+  [[no_unique_address]] type data;
 };
 
 template<class List, class... Ts>
@@ -37,7 +37,7 @@ struct TupleImpl<List<int, inds...>, Ts...> : Node<inds, Ts>... {
             (std::is_constructible_v<Ts, Args &&> && ...)
   explicit constexpr TupleImpl(Args&&... args) noexcept(
       (std::is_nothrow_constructible_v<Ts, Args&&> && ...))
-      : Node<inds, Ts>{std::forward<Args>(args)}... {
+      : Node<inds, Ts>{static_cast<Args&&>(args)}... {
   }
 };
 
@@ -63,7 +63,7 @@ constexpr Tuple<std::unwrap_ref_decay_t<Ts>...>
 MakeTuple(Ts&&... args) noexcept(
     std::is_nothrow_constructible_v<Tuple<std::unwrap_ref_decay_t<Ts>...>,
                                     Ts&&...>) {
-  return Tuple<std::unwrap_ref_decay_t<Ts>...>(std::forward<Ts>(args)...);
+  return Tuple<std::unwrap_ref_decay_t<Ts>...>(static_cast<Ts&&>(args)...);
 }
 //--------------------------------------------------------------------------------
 // isTuple
@@ -145,7 +145,7 @@ constexpr T&& Forward(std::remove_reference_t<T>&& t) noexcept {
 template<class... Args>
 constexpr Tuple<Args&&...> ForwardAsTuple(Args&&... args) noexcept {
   using T = Tuple<Args&&...>;
-  return T(Forward<Args>(args)...);
+  return T(static_cast<Args&&>(args)...);
 }
 //--------------------------------------------------------------------------------
 // Get
@@ -164,12 +164,12 @@ constexpr const T& Get_Impl(const Node<ind, T>& t) noexcept {
 
 template<int ind, class T>
 constexpr T&& Get_Impl(Node<ind, T>&& t) noexcept {
-  return Forward<T>(t.data);
+  return static_cast<T&&>(t.data);
 }
 
 template<int ind, class T>
 constexpr const T&& Get_Impl(const Node<ind, T>&& t) noexcept {
-  return Forward<const T>(t.data);
+  return static_cast<const T&&>(t.data);
 }
 
 template<class T, int ind>
@@ -184,12 +184,12 @@ constexpr const T& Get_Impl(const Node<ind, T>& t) noexcept {
 
 template<class T, int ind>
 constexpr T&& Get_Impl(Node<ind, T>&& t) noexcept {
-  return Forward<T>(t.data);
+  return static_cast<T&&>(t.data);
 }
 
 template<class T, int ind>
 constexpr const T&& Get_Impl(const Node<ind, T>&& t) noexcept {
-  return Forward<const T>(t.data);
+  return static_cast<const T&&>(t.data);
 }
 
 // A Tuple or a class derived from it, found through the inherited TupleType
@@ -207,7 +207,7 @@ constexpr decltype(auto) Get(Tup&& t) noexcept {
   static_assert(0 <= ind, "The index of Get MUST be non-negative!");
   static_assert(ind < std::remove_cvref_t<Tup>::size,
                 "The index of Get MUST be in range of the Tuple!");
-  return detail::Get_Impl<ind>(std::forward<Tup>(t));
+  return detail::Get_Impl<ind>(static_cast<Tup&&>(t));
 }
 
 template<class T, class Tup>
@@ -216,13 +216,15 @@ constexpr decltype(auto) Get(Tup&& t) noexcept {
   static_assert(
       TL::fast::Contains<typename std::remove_cvref_t<Tup>::TupleType, T>,
                 "The type T MUST be in the tuple!");
-  return detail::Get_Impl<T>(std::forward<Tup>(t));
+  return detail::Get_Impl<T>(static_cast<Tup&&>(t));
 }
 
 template<std::size_t ind, class Tup>
   requires detail::TupleOrDerived<Tup>
 constexpr decltype(auto) get(Tup&& t) noexcept {
-  return Get<static_cast<int>(ind)>(std::forward<Tup>(t));
+  static_assert(ind < std::remove_cvref_t<Tup>::size,
+                "The index of get MUST be in range of the Tuple!");
+  return detail::Get_Impl<static_cast<int>(ind)>(static_cast<Tup&&>(t));
 }
 //--------------------------------------------------------------------------------
 // Apply

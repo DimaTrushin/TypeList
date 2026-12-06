@@ -21,37 +21,39 @@ struct ApplyInds<L<int, Es...>> {
   EXT_PACK_INDEXING_BEGIN
   template<class F, class... Args>
   constexpr static decltype(auto) from_pack(F&& f, Args&&... args) {
-    return std::forward<F>(f)(
-        std::forward<builtin::PackAt<Es, Args...>>(args...[Es])...);
+    return static_cast<F&&>(f)(static_cast<Args...[Es]&&>(args...[Es])...);
   }
 
   template<auto f, class... Args>
   constexpr static decltype(auto) from_pack(Args&&... args) {
-    return f(std::forward<builtin::PackAt<Es, Args...>>(args...[Es])...);
+    return f(static_cast<Args...[Es]&&>(args...[Es])...);
   }
   EXT_PACK_INDEXING_END
 #else
   template<class F, class... Args>
   constexpr static decltype(auto) from_pack(F&& f, Args&&... args) {
-    return from_tuple(std::forward<F>(f),
-                      Values::ForwardAsTuple(std::forward<Args>(args)...));
+    using Refs = typename Values::Tuple<Args&&...>::Base;
+    [[maybe_unused]] Refs refs{static_cast<Args&&>(args)...};
+    return static_cast<F&&>(f)(
+        Values::detail::Get_Impl<Es>(static_cast<Refs&&>(refs))...);
   }
 
   template<auto f, class... Args>
   constexpr static decltype(auto) from_pack(Args&&... args) {
-    return ApplyInds::template from_tuple<f>(
-        Values::ForwardAsTuple(std::forward<Args>(args)...));
+    using Refs = typename Values::Tuple<Args&&...>::Base;
+    [[maybe_unused]] Refs refs{static_cast<Args&&>(args)...};
+    return f(Values::detail::Get_Impl<Es>(static_cast<Refs&&>(refs))...);
   }
 #endif
 
   template<class F, class Tuple>
-  constexpr static decltype(auto) from_tuple(F&& f, Tuple&& data) {
-    return std::forward<F>(f)(Values::Get<Es>(std::forward<Tuple>(data))...);
+  constexpr static decltype(auto) from_tuple(F&& f, Tuple& data) {
+    return static_cast<F&&>(f)(Values::detail::Get_Impl<Es>(data)...);
   }
 
   template<auto f, class Tuple>
-  constexpr static decltype(auto) from_tuple(Tuple&& data) {
-    return f(Values::Get<Es>(std::forward<Tuple>(data))...);
+  constexpr static decltype(auto) from_tuple(Tuple& data) {
+    return f(Values::detail::Get_Impl<Es>(data)...);
   }
 };
 
@@ -145,7 +147,7 @@ struct AutoCallInvoke<std::integer_sequence<int, inds...>, Args...> {
   EXT_PACK_INDEXING_BEGIN
   template<class F>
   constexpr static decltype(auto) apply(F&& f, Args&&... args) {
-    return std::forward<F>(f)(static_cast<Args...[inds]&&>(args...[inds])...);
+    return static_cast<F&&>(f)(static_cast<Args...[inds]&&>(args...[inds])...);
   }
 
   template<auto f>
@@ -154,16 +156,19 @@ struct AutoCallInvoke<std::integer_sequence<int, inds...>, Args...> {
   }
   EXT_PACK_INDEXING_END
 #else
+  using Refs = typename Values::Tuple<Args&&...>::Base;
+
   template<class F>
   constexpr static decltype(auto) apply(F&& f, Args&&... args) {
-    Values::Tuple<Args&&...> refs{static_cast<Args&&>(args)...};
-    return std::forward<F>(f)(Values::Get<inds>(std::move(refs))...);
+    [[maybe_unused]] Refs refs{static_cast<Args&&>(args)...};
+    return static_cast<F&&>(f)(
+        Values::detail::Get_Impl<inds>(static_cast<Refs&&>(refs))...);
   }
 
   template<auto f>
   constexpr static decltype(auto) call(Args&&... args) {
-    Values::Tuple<Args&&...> refs{static_cast<Args&&>(args)...};
-    return f(Values::Get<inds>(std::move(refs))...);
+    [[maybe_unused]] Refs refs{static_cast<Args&&>(args)...};
+    return f(Values::detail::Get_Impl<inds>(static_cast<Refs&&>(refs))...);
   }
 #endif
 };
@@ -219,7 +224,7 @@ struct AutoCallImpl<AutoCallValues<Args...>, TL::List<Ps...>> {
 template<class F, class... Args>
 constexpr decltype(auto) auto_call(F&& f, Args&&... args) {
   using Impl = detail::AutoCallImpl<detail::AutoCallValues<Args...>, ArgsOf<F>>;
-  return Impl::Invoke::apply(std::forward<F>(f), std::forward<Args>(args)...);
+  return Impl::Invoke::apply(static_cast<F&&>(f), static_cast<Args&&>(args)...);
 }
 //--------------------------------------------------------------------------------
 // auto_call<>
@@ -229,7 +234,7 @@ template<auto f, class... Args>
 constexpr decltype(auto) auto_call(Args&&... args) {
   using Impl = detail::AutoCallImpl<detail::AutoCallValues<Args...>,
                                     ArgsOf<decltype(f)>>;
-  return Impl::Invoke::template call<f>(std::forward<Args>(args)...);
+  return Impl::Invoke::template call<f>(static_cast<Args&&>(args)...);
 }
 //--------------------------------------------------------------------------------
 // auto_call_first_unused
@@ -283,8 +288,8 @@ constexpr decltype(auto) auto_call_first_unused(F&& f, Args&&... args) {
       detail::canBindAll<FnArgs, Vals, EIndList>::value,
       "The selected values of auto_call_first_unused MUST be initializable as "
       "the function parameters!");
-  return detail::ApplyInds<EIndList>::from_pack(std::forward<F>(f),
-                                                std::forward<Args>(args)...);
+  return detail::ApplyInds<EIndList>::from_pack(static_cast<F&&>(f),
+                                                static_cast<Args&&>(args)...);
 }
 //--------------------------------------------------------------------------------
 // auto_call_first_unused<>
@@ -315,7 +320,7 @@ constexpr decltype(auto) auto_call_first_unused(Args&&... args) {
       "The selected values of auto_call_first_unused MUST be initializable as "
       "the function parameters!");
   return detail::ApplyInds<EIndList>::template from_pack<f>(
-      std::forward<Args>(args)...);
+      static_cast<Args&&>(args)...);
 }
 //--------------------------------------------------------------------------------
 // auto_call_since
@@ -361,8 +366,8 @@ constexpr decltype(auto) auto_call_since(F&& f, Args&&... args) {
   static_assert(detail::canBindAll<FnArgs, Vals, FullInds>::value,
                 "The selected values of auto_call_since MUST be initializable "
                 "as the function parameters!");
-  return detail::ApplyInds<FullInds>::from_pack(std::forward<F>(f),
-                                                std::forward<Args>(args)...);
+  return detail::ApplyInds<FullInds>::from_pack(static_cast<F&&>(f),
+                                                static_cast<Args&&>(args)...);
 }
 //--------------------------------------------------------------------------------
 // auto_call_since<>
@@ -409,7 +414,7 @@ constexpr decltype(auto) auto_call_since(Args&&... args) {
                 "The selected values of auto_call_since MUST be initializable "
                 "as the function parameters!");
   return detail::ApplyInds<FullInds>::template from_pack<f>(
-      std::forward<Args>(args)...);
+      static_cast<Args&&>(args)...);
 }
 //--------------------------------------------------------------------------------
 // Dispatcher
@@ -425,19 +430,19 @@ struct Dispatcher {
   static_assert(TL::fast::hasNoDuplicates<CleanVals>,
                 "The data in Dispatcher MUST be of different type!");
 
-  constexpr Dispatcher(Ts&&... args) : data(std::move(args)...) {
+  constexpr Dispatcher(Ts&&... args) : data(static_cast<Ts&&>(args)...) {
   }
 
   template<class F>
   constexpr decltype(auto) call(F&& f) {
     using Inds = typename CallCheck<F, StoredRefs>::EIndList;
-    return detail::ApplyInds<Inds>::from_tuple(std::forward<F>(f), data);
+    return detail::ApplyInds<Inds>::from_tuple(static_cast<F&&>(f), data);
   }
 
   template<class F>
   constexpr decltype(auto) call(F&& f) const {
     using Inds = typename CallCheck<F, StoredConstRefs>::EIndList;
-    return detail::ApplyInds<Inds>::from_tuple(std::forward<F>(f), data);
+    return detail::ApplyInds<Inds>::from_tuple(static_cast<F&&>(f), data);
   }
 
   template<auto f>
