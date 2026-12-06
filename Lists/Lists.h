@@ -1251,15 +1251,16 @@ struct EraseAllImpl {
   using type = void;
 };
 
+template<class T>
+struct DiffersFrom {
+  template<class U>
+  using type = Bool_t<!EXT_IS_SAME(U, T)>;
+};
+
 template<class T, template<class...> class L, class... Ts>
 struct EraseAllImpl<L<Ts...>, T> {
   using TList = L<Ts...>;
-private:
-  template<class U>
-  using IsNotT_t = Not_w<areSame_t<U, T>>;
-
-public:
-  using type = fast::Filter<IsNotT_t, TList>;
+  using type = fast::Filter<DiffersFrom<T>::template type, TList>;
 };
 } // namespace detail
 
@@ -1636,8 +1637,7 @@ struct ReplaceFirstImpl {
 template<class T, class U, template<class...> class L, class... Ts>
 struct ReplaceFirstImpl<L<Ts...>, T, U> {
   using TList = L<Ts...>;
-  static constexpr int ind = fast::IndexOfFirst<TList, T>;
-  using IList = EL::List<int, ind>;
+  using IList = EL::List<int, fast::IndexOfFirst_t<TList, T>::value>;
   using type = fast::ReplaceAt<TList, IList, U>;
 };
 } // namespace detail
@@ -1657,8 +1657,7 @@ struct ReplaceLastImpl {
 template<class T, class U, template<class...> class L, class... Ts>
 struct ReplaceLastImpl<L<Ts...>, T, U> {
   using TList = L<Ts...>;
-  static constexpr int ind = fast::IndexOfLast<TList, T>;
-  using IList = EL::List<int, ind>;
+  using IList = EL::List<int, fast::IndexOfLast_t<TList, T>::value>;
   using type = fast::ReplaceAt<TList, IList, U>;
 };
 } // namespace detail
@@ -1765,12 +1764,7 @@ struct ReplaceAllImpl {
 template<class T, class U, template<class...> class L, class... Ts>
 struct ReplaceAllImpl<L<Ts...>, T, U> {
   using TList = L<Ts...>;
-private:
-  template<class Y>
-  using ReplaceEToN = IfElse<areSame2<Y, T>, U, Y>;
-
-public:
-  using type = fast::Map<ReplaceEToN, TList>;
+  using type = L<IfElse<EXT_IS_SAME(Ts, T), U, Ts>...>;
 };
 } // namespace detail
 
@@ -3697,8 +3691,8 @@ struct ReplaceFirstImpl {
 
 template<class TList, auto E, auto N>
 struct ReplaceFirstImpl<TList, E, N, true> {
-  static constexpr int ind = fast::IndexOfFirst<TList, E>;
-  using IList = fast::MakeLike<TList, int, ind>;
+  using IList =
+      fast::MakeLike<TList, int, fast::IndexOfFirst_t<TList, E>::value>;
   using type = fast::ReplaceAt<TList, IList, N>;
 };
 } // namespace detail
@@ -3726,8 +3720,8 @@ struct ReplaceLastImpl {
 
 template<class TList, auto E, auto N>
 struct ReplaceLastImpl<TList, E, N, true> {
-  static constexpr int ind = fast::IndexOfLast<TList, E>;
-  using IList = fast::MakeLike<TList, int, ind>;
+  using IList =
+      fast::MakeLike<TList, int, fast::IndexOfLast_t<TList, E>::value>;
   using type = fast::ReplaceAt<TList, IList, N>;
 };
 } // namespace detail
@@ -3840,15 +3834,9 @@ struct ReplaceAllImpl {
   using type = void;
 };
 
-template<class TList, auto E, auto N>
-struct ReplaceAllImpl<TList, E, N, true> {
-private:
-  using T = fast::TypeOf<TList>;
-  template<T x>
-  struct ReplaceEToN : Value_t<T, (x == E ? N : x)> {};
-
-public:
-  using type = fast::MapT<ReplaceEToN, TList>;
+template<class T, template<class U, U...> class L, T... Es, auto E, auto N>
+struct ReplaceAllImpl<L<T, Es...>, E, N, true> {
+  using type = L<T, (Es == E ? N : Es)...>;
 };
 } // namespace detail
 
@@ -5809,8 +5797,7 @@ struct ReplaceFirstImpl {
 template<auto E, auto N, template<auto...> class L, auto... Es>
 struct ReplaceFirstImpl<L<Es...>, E, N> {
   using TList = L<Es...>;
-  static constexpr int ind = fast::IndexOfFirst<TList, E>;
-  using IList = fast::MakeLike<TList, ind>;
+  using IList = fast::MakeLike<TList, fast::IndexOfFirst_t<TList, E>::value>;
   using type = fast::ReplaceAt<TList, IList, N>;
 };
 } // namespace detail
@@ -5830,8 +5817,7 @@ struct ReplaceLastImpl {
 template<auto E, auto N, template<auto...> class L, auto... Es>
 struct ReplaceLastImpl<L<Es...>, E, N> {
   using TList = L<Es...>;
-  static constexpr int ind = fast::IndexOfLast<TList, E>;
-  using IList = fast::MakeLike<TList, ind>;
+  using IList = fast::MakeLike<TList, fast::IndexOfLast_t<TList, E>::value>;
   using type = fast::ReplaceAt<TList, IList, N>;
 };
 
@@ -5939,15 +5925,7 @@ struct ReplaceAllImpl {
 template<auto E, auto N, template<auto...> class L, auto... Es>
 struct ReplaceAllImpl<L<Es...>, E, N> {
   using TList = L<Es...>;
-private:
-  template<auto x>
-  struct ReplaceEToN {
-    static constexpr auto value = (Equal<x, E> ? N : x);
-    using value_type = Values::TypeOf<value>;
-  };
-
-public:
-  using type = fast::MapT<ReplaceEToN, TList>;
+  using type = L<(detail::areEqual(Es, E) ? N : Es)...>;
 };
 } // namespace detail
 

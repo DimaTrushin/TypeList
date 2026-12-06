@@ -695,6 +695,8 @@ TEST(ListsTL, DeepList) {
   EXPECT_TRUE((std::is_same_v<TL::NoDuplicates<DeepList>, DeepList>));
   EXPECT_TRUE((std::is_same_v<TL::Diff<DeepList, TL::List<X<0>, int>>,
                               TL::PopFront1<DeepList>>));
+  EXPECT_TRUE(
+      (std::is_same_v<TL::EraseAll<DeepList, X<0>>, TL::PopFront1<DeepList>>));
   EXPECT_EQ((ext::EL::Size<TL::IndicesOfIf<std::is_class, DeepList>>), 1200);
   EXPECT_TRUE((std::is_same_v<TL::IndicesOf<DeepList, X<1199>>,
                               ext::EL::List<int, 1199>>));
@@ -724,6 +726,7 @@ struct LongValueListsImpl<std::integer_sequence<int, is...>> {
   using EDown = EVec<int, -is...>;
   using EHalves = EVec<int, (is / 2)...>;
   using ADown = AVec<-is...>;
+  using ADownLong = AVec<-long(is)...>;
   using AHalves = AVec<(is / 2)...>;
 };
 
@@ -1022,4 +1025,33 @@ TEST(Lists, LongReplaceAt) {
       ext::AL::ReplaceAt<LongValueLists::ADown, AVec<1, 2499, 2500>, 7>;
   EXPECT_TRUE(
       (std::is_same_v<ext::AL::IndicesOf<AReplaced, 7>, AVec<1, 2499>>));
+}
+
+TEST(Lists, LongReplaceAll) {
+  namespace TL = ext::TL;
+  EXPECT_TRUE(
+      (std::is_same_v<TL::IndicesOf<TL::ReplaceAll<DeepList, X<5>, int>, int>,
+                      ext::EL::List<int, 5>>));
+  EXPECT_TRUE((std::is_same_v<TL::ReplaceAll<DeepList, int, X<0>>, DeepList>));
+  using TTwice =
+      TL::ReplaceAll<TL::ReplaceAll<DeepList, X<0>, X<1>>, X<1>, int>;
+  EXPECT_TRUE((std::is_same_v<TL::IndicesOf<TTwice, int>,
+                              ext::EL::List<int, 0, 1>>));
+
+  using EReplaced = ext::EL::ReplaceAll<LongValueLists::EHalves, 3, -1>;
+  EXPECT_TRUE((std::is_same_v<ext::EL::IndicesOf<EReplaced, -1>,
+                              EVec<int, 6, 7>>));
+  EXPECT_EQ((ext::EL::Size<EReplaced>), 2500);
+  EXPECT_TRUE(
+      (std::is_same_v<ext::EL::ReplaceAll<LongValueLists::EDown, 1, 7>,
+                      LongValueLists::EDown>));
+
+  using AReplaced = ext::AL::ReplaceAll<LongValueLists::AHalves, 3, -1>;
+  EXPECT_TRUE(
+      (std::is_same_v<ext::AL::IndicesOf<AReplaced, -1>, AVec<6, 7>>));
+  // The elements that are kept get the common type of them and the new one.
+  EXPECT_TRUE(
+      (std::is_same_v<ext::AL::ReplaceAll<LongValueLists::ADown, -1, 7L>,
+                      ext::AL::ReplaceAt<LongValueLists::ADownLong, AVec<1>,
+                                         7L>>));
 }
