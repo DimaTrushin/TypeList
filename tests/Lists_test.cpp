@@ -995,3 +995,25 @@ TEST(ListsAL, LongList) {
   EXPECT_TRUE((std::is_same_v<ext::AL::SortT<HalfLessT, Mixed>, MixedStable>));
   EXPECT_TRUE((std::is_same_v<ext::AL::SortC<HalfLessC, Mixed>, MixedStable>));
 }
+
+TEST(Lists, LongReplaceAt) {
+  namespace TL = ext::TL;
+  using TReplaced =
+      TL::ReplaceAt<DeepList, ext::AL::List<3, 1199, 3, 1200>, int>;
+  EXPECT_TRUE((std::is_same_v<TL::IndicesOf<TReplaced, int>,
+                              ext::EL::List<int, 3, 1199>>));
+  EXPECT_TRUE(
+      (std::is_same_v<TL::ReplaceAt<DeepList, ext::EL::List<int, 0>, X<0>>,
+                      DeepList>));
+
+  using EReplaced = ext::EL::ReplaceAt<LongValueLists::EDown,
+                                       EVec<int, 1, 2499, 2500>, 7>;
+  EXPECT_TRUE((std::is_same_v<ext::EL::IndicesOf<EReplaced, 7>,
+                              EVec<int, 1, 2499>>));
+  EXPECT_EQ((ext::EL::Size<EReplaced>), 2500);
+
+  using AReplaced =
+      ext::AL::ReplaceAt<LongValueLists::ADown, AVec<1, 2499, 2500>, 7>;
+  EXPECT_TRUE(
+      (std::is_same_v<ext::AL::IndicesOf<AReplaced, 7>, AVec<1, 2499>>));
+}

@@ -1563,34 +1563,27 @@ struct ReplaceAtImpl {
   using type = void;
 };
 
-template<class TList, class IList, class U>
-struct ReplaceAtImpl<TList, IList, U, true, true> {
-  using EList = fast::Enum<fast::Convert<TList, List>>;
-  template<class Pair>
-  struct Replacer_t {
-    using Ind_t = fast::First<Pair>;
-    static constexpr int ind = Ind_t::value;
-    using T = fast::Second<Pair>;
-    using type = IfElse<EL::fast::Contains<IList, ind>, U, T>;
-  };
-  template<class Pair>
-  using Replacer = typename Replacer_t<Pair>::type;
-  using type = fast::ConvertLike<TL::fast::Map<Replacer, EList>, TList>;
+template<class TList, auto& mask, class U, class Indices>
+struct ReplacedAt;
+
+template<template<class...> class L, class... Ts, auto& mask, class U,
+         std::size_t... ks>
+struct ReplacedAt<L<Ts...>, mask, U, std::index_sequence<ks...>> {
+  using type = L<IfElse<mask[ks], Ts, U>...>;
 };
 
-template<class TList, class IList, class U>
-struct ReplaceAtImpl<TList, IList, U, false, true> {
-  using EList = fast::Enum<fast::Convert<TList, List>>;
-  template<class Pair>
-  struct Replacer_t {
-    using Ind_t = fast::First<Pair>;
-    static constexpr int ind = Ind_t::value;
-    using T = fast::Second<Pair>;
-    using type = IfElse<AL::fast::Contains<IList, ind>, U, T>;
-  };
-  template<class Pair>
-  using Replacer = typename Replacer_t<Pair>::type;
-  using type = fast::ConvertLike<TL::fast::Map<Replacer, EList>, TList>;
+template<class TList, template<class T, T...> class IL, int... inds, class U>
+struct ReplaceAtImpl<TList, IL<int, inds...>, U, true, true> {
+  using type = typename ReplacedAt<
+      TList, Logic::detail::CutMaskOf<fast::Size<TList>, inds...>::value, U,
+      std::make_index_sequence<fast::Size<TList>>>::type;
+};
+
+template<class TList, template<auto...> class IL, int... inds, class U>
+struct ReplaceAtImpl<TList, IL<inds...>, U, false, true> {
+  using type = typename ReplacedAt<
+      TList, Logic::detail::CutMaskOf<fast::Size<TList>, inds...>::value, U,
+      std::make_index_sequence<fast::Size<TList>>>::type;
 };
 } // namespace detail
 //--------------------------------------------------------------------------------
@@ -3626,24 +3619,22 @@ struct ReplaceAtImpl {
   using type = void;
 };
 
+template<class TList, auto& mask, auto E, class Indices>
+struct ReplacedAt;
+
+template<class T, template<class U, U...> class L, T... Es, auto& mask, T E,
+         std::size_t... ks>
+struct ReplacedAt<L<T, Es...>, mask, E, std::index_sequence<ks...>> {
+  using type = L<T, (mask[ks] ? Es : E)...>;
+};
+
 template<class T, template<class U, U...> class L, T... Es,
          template<class U, U...> class IL, int... inds, T E>
 struct ReplaceAtImpl<L<T, Es...>, IL<int, inds...>, E> {
-  using TList = L<T, Es...>;
-  using IList = IL<int, inds...>;
-  using EList = fast::Enum<TList>;
-  template<class Pair>
-  struct Replacer_t {
-    static constexpr int ind = Pair::first;
-    static constexpr auto X = Pair::second;
-    static constexpr auto value = (fast::Contains<IList, ind> ? E : X);
-    using value_type = fast::TypeOf<TList>;
-  };
-  template<class Pair>
-  using Replacer = Values::MakeValue<Replacer_t<Pair>::value>;
-  using type = fast::ConvertLike<fast::FromTList<TL::fast::Map<Replacer, EList>,
-                                                 List, fast::TypeOf<TList>>,
-                                 TList>;
+  using type = typename ReplacedAt<
+      L<T, Es...>,
+      Logic::detail::CutMaskOf<sizeof...(Es), inds...>::value, E,
+      std::make_index_sequence<sizeof...(Es)>>::type;
 };
 } // namespace detail
 //--------------------------------------------------------------------------------
@@ -5732,24 +5723,21 @@ struct ReplaceAtImpl {
   using type = void;
 };
 
+template<class TList, auto& mask, auto E, class Indices>
+struct ReplacedAt;
+
+template<template<auto...> class L, auto... Es, auto& mask, auto E,
+         std::size_t... ks>
+struct ReplacedAt<L<Es...>, mask, E, std::index_sequence<ks...>> {
+  using type = L<(mask[ks] ? Es : E)...>;
+};
+
 template<template<auto...> class L, auto... Es, template<auto...> class IL,
          int... inds, auto E>
 struct ReplaceAtImpl<L<Es...>, IL<inds...>, E> {
-  using TList = L<Es...>;
-  using IList = IL<inds...>;
-  using EList = fast::Enum<TList>;
-  template<class Pair>
-  struct Replacer_t {
-    static constexpr int ind = Pair::first;
-    static constexpr auto X = Pair::second;
-    static constexpr auto value = (fast::Contains<IList, ind> ? E : X);
-    using value_type = std::remove_cv_t<decltype(value)>;
-  };
-  template<class Pair>
-  using Replacer = Values::MakeValue<Replacer_t<Pair>::value>;
-  using type =
-      fast::ConvertLike<fast::FromTList<TL::fast::Map<Replacer, EList>, List>,
-                        TList>;
+  using type = typename ReplacedAt<
+      L<Es...>, Logic::detail::CutMaskOf<sizeof...(Es), inds...>::value, E,
+      std::make_index_sequence<sizeof...(Es)>>::type;
 };
 } // namespace detail
 //--------------------------------------------------------------------------------

@@ -149,7 +149,7 @@ constexpr int indexOfLast(const bool (&cs)[n]) noexcept {
 }
 } // namespace detail
 //--------------------------------------------------------------------------------
-// countKept, keptIndices, cutMask, Kept
+// countKept, keptIndices, cutMask, CutMaskOf, Kept
 //--------------------------------------------------------------------------------
 // A mask is a constexpr std::array<bool, n> whose last element is false, so
 // that it is never empty. Kept<mask> gives the positions of its true elements,
@@ -199,6 +199,11 @@ constexpr std::array<bool, size + 1> cutMask() noexcept {
   }
   return mask;
 }
+
+template<std::size_t size, int... inds>
+struct CutMaskOf {
+  static constexpr auto value = cutMask<size, inds...>();
+};
 
 // Not a member of Kept, so that an element of the expansion over ks does not
 // look the specialization on the pack up again.
