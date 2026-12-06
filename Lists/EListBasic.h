@@ -2630,11 +2630,23 @@ struct AtImpl<TList, index, true> {
   static constexpr fast::TypeOf<TList> value = ValuesOf<TList>::values[index];
 };
 
+// The values are a template argument, not a static member read per element:
+// gcc reads an element of a static array in time linear in its size, clang
+// emits the member again for every read when generating code, and clang
+// names an alias in debug info by its arguments as written, which would
+// spell the whole list once per element.
+template<class TList, auto values>
+struct PickerFrom {
+  template<int... inds>
+  using type = typename fast::MakeLike_t<TList, fast::TypeOf<TList>,
+                                         values[inds]...>::type;
+};
+
 template<class TList>
 struct PickerOf {
   template<int... inds>
-  using type = fast::MakeLike<TList, fast::TypeOf<TList>,
-                              ValuesOf<TList>::values[inds]...>;
+  using type = typename PickerFrom<TList, ValuesOf<TList>::values>::template
+      type<inds...>;
 };
 
 template<class TList>

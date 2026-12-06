@@ -231,15 +231,20 @@ struct KeptIndicesOf {
   static constexpr std::array<int, count> indices = keptIndices<count>(mask);
 };
 
-template<auto& mask,
-         class Ks = std::make_index_sequence<KeptIndicesOf<mask>::count>>
-struct Kept;
+// The indices are a template argument, not a static member read per index:
+// gcc reads an element of a static array in time linear in its size, and
+// clang emits the member again for every read when generating code.
+template<auto indices, class Ks = std::make_index_sequence<indices.size()>>
+struct KeptAt;
 
-template<auto& mask, std::size_t... ks>
-struct Kept<mask, std::index_sequence<ks...>> {
+template<auto indices, std::size_t... ks>
+struct KeptAt<indices, std::index_sequence<ks...>> {
   template<template<int...> class Make>
-  using Apply = Make<KeptIndicesOf<mask>::indices[ks]...>;
+  using Apply = Make<indices[ks]...>;
 };
+
+template<auto& mask>
+struct Kept : KeptAt<KeptIndicesOf<mask>::indices> {};
 } // namespace detail
 //--------------------------------------------------------------------------------
 // isTotallyOrdered, isSortable, Entry, sortedEntries, equalRange, areUnique,
