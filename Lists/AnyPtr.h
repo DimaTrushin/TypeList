@@ -506,6 +506,24 @@ struct LinearImpl<P, TL::List<Bs...>> {
       TL::fast::Join<TL::List<TL::List<P>, typename LinearImpl<Bs>::type...>>>;
 };
 
+template<class P, class Rest>
+struct PrependProtocol;
+
+template<class P, class... Qs>
+struct PrependProtocol<P, TL::List<Qs...>> {
+  using type = TL::List<P, Qs...>;
+};
+
+// A protocol is never among its own bases, so one base adds no repeats.
+template<class P, class B>
+struct LinearImpl<P, TL::List<B>>
+    : PrependProtocol<P, typename LinearImpl<B>::type> {};
+
+template<class P>
+struct LinearImpl<P, TL::List<>> {
+  using type = TL::List<P>;
+};
+
 template<class P>
 using Linear = typename LinearImpl<RawProtocol<P>>::type;
 
@@ -562,14 +580,43 @@ public:
 template<class P>
 using HiddenBy = typename HiddenByImpl<P>::type;
 
+template<class HiddenLists, bool hidesNone>
+struct HiddenInImpl {
+  using type = TL::fast::NoDuplicates<TL::fast::Join<HiddenLists>>;
+};
+
+template<class HiddenLists>
+struct HiddenInImpl<HiddenLists, true> {
+  using type = TL::List<>;
+};
+
+template<class Protocols>
+struct HiddenInOf;
+
+template<class... Qs>
+struct HiddenInOf<TL::List<Qs...>> {
+  using type = typename HiddenInImpl<
+      TL::List<HiddenBy<Qs>...>,
+      (EXT_IS_SAME(HiddenBy<Qs>, TL::List<>) && ...)>::type;
+};
+
 // The protocols hidden by any protocol of Linear<P>.
 template<class P>
-using HiddenIn =
-    TL::fast::NoDuplicates<TL::fast::Join<TL::fast::Map<HiddenBy, Linear<P>>>>;
+using HiddenIn = typename HiddenInOf<Linear<P>>::type;
+
+template<class Protocols, class Hidden>
+struct VisibleImpl {
+  using type = TL::fast::Diff<Protocols, Hidden>;
+};
+
+template<class Protocols>
+struct VisibleImpl<Protocols, TL::List<>> {
+  using type = Protocols;
+};
 
 // Both lists have no duplicates, and the hidden ones are in Linear<P>.
 template<class P>
-using VisibleProtocols = TL::fast::Diff<Linear<P>, HiddenIn<P>>;
+using VisibleProtocols = typename VisibleImpl<Linear<P>, HiddenIn<P>>::type;
 
 template<class Protocols, class T>
 struct AllVTablesMatchImpl;
@@ -808,7 +855,7 @@ struct Convertible {
   }
 };
 
-template<class T, bool isCapture = std::is_base_of_v<SignatureCapture, T>>
+template<class T>
 class ProxyPtr {
   using Traits = LayerTraits<LayerOf<T>>;
   using Holder = typename Traits::Holder;
@@ -870,25 +917,20 @@ private:
 };
 
 template<class T>
-class ProxyPtr<T, true> {
-public:
-  ProxyPtr(T* ptr) noexcept : ptr_(ptr) {
-  }
-
-  template<int ind, class... Args>
-  auto call(Args&&...) const noexcept {
-    return Convertible{};
-  }
-
-  template<class Q, int ind, class... Args>
-  auto call(Args&&...) const noexcept {
-    return Convertible{};
-  }
-
-private:
-  T* ptr_;
-};
+concept CapturesSignatures = EXT_IS_BASE_OF(SignatureCapture, T);
 } // namespace detail
+
+template<int ind, class T, class... Args>
+  requires detail::CapturesSignatures<T>
+detail::Convertible call(T*, Args&&...) noexcept {
+  return {};
+}
+
+template<class Q, int ind, class T, class... Args>
+  requires detail::CapturesSignatures<T>
+detail::Convertible call(T*, Args&&...) noexcept {
+  return {};
+}
 
 template<int ind, class T, class... Args>
 decltype(auto) call(T* This, Args&&... args) noexcept(
@@ -946,7 +988,7 @@ protected:
   template<class D>
     requires Protocol<D>
   friend class ::ext::poly::AnyPtr;
-  template<class T, bool>
+  template<class T>
   friend class detail::ProxyPtr;
   friend View<Data>;
   PtrBase(const TableType* vtable, VPtr ptr) noexcept
@@ -1016,7 +1058,7 @@ private:
   using TableType = typename Base::TableType;
   using Root = detail::RawProtocol<Data>;
 
-  template<class T, bool>
+  template<class T>
   friend class detail::ProxyPtr;
 
 public:
