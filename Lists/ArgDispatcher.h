@@ -4,6 +4,8 @@
 #include "Signature.h"
 #include "Tuple.h"
 
+#include <cstddef>
+
 namespace ext {
 namespace Fun {
 //--------------------------------------------------------------------------------
@@ -83,6 +85,132 @@ template<int v>
 constexpr int add(int x) noexcept {
   return x + v;
 }
+//--------------------------------------------------------------------------------
+// AutoCallValues, AutoCallImpl
+//--------------------------------------------------------------------------------
+// AutoCallValues is instantiated once per call site and AutoCallImpl once per
+// call site and signature: a parameter type is searched among the values once
+// per call site, however many functions take it.
+
+template<class... CleanVals>
+struct IndexOfValue {
+  template<class T>
+  static constexpr int of =
+      Logic::detail::indexOfFirst({EXT_IS_SAME(T, CleanVals)..., false});
+};
+
+template<class... Args>
+struct AutoCallValues {
+  using Index = IndexOfValue<std::remove_cvref_t<Args>...>;
+  static constexpr bool areDistinct =
+      TL::fast::hasNoDuplicates<TL::List<std::remove_cvref_t<Args>...>>;
+  template<int ind, class P>
+  static constexpr bool canBind =
+      EXT_IS_CONVERTIBLE(builtin::PackAt<ind, Args...>, P);
+};
+
+enum class AutoCallMatch { Found, Missing, Repeated };
+
+template<std::size_t nVals, int... inds>
+constexpr AutoCallMatch matchOf(std::integer_sequence<int, inds...>) noexcept {
+  const int indices[] = {inds..., 0};
+  bool isTaken[nVals + 1] = {};
+  AutoCallMatch match = AutoCallMatch::Found;
+  for (std::size_t i = 0; i < sizeof...(inds); ++i) {
+    if (indices[i] < 0) {
+      return AutoCallMatch::Missing;
+    }
+    if (isTaken[indices[i]]) {
+      match = AutoCallMatch::Repeated;
+    }
+    isTaken[indices[i]] = true;
+  }
+  return match;
+}
+
+template<class ValueSet, class Indices, class FnArgs>
+struct canBindFound;
+
+template<class ValueSet, int... inds, class... Ps>
+struct canBindFound<ValueSet, std::integer_sequence<int, inds...>,
+                    TL::List<Ps...>>
+    : Bool_t<Logic::And<ValueSet::template canBind<inds, Ps>...>> {};
+
+template<class Indices, class... Args>
+struct AutoCallInvoke;
+
+template<int... inds, class... Args>
+struct AutoCallInvoke<std::integer_sequence<int, inds...>, Args...> {
+#ifdef EXT_HAS_PACK_INDEXING
+  EXT_PACK_INDEXING_BEGIN
+  template<class F>
+  constexpr static decltype(auto) apply(F&& f, Args&&... args) {
+    return std::forward<F>(f)(static_cast<Args...[inds]&&>(args...[inds])...);
+  }
+
+  template<auto f>
+  constexpr static decltype(auto) call(Args&&... args) {
+    return f(static_cast<Args...[inds]&&>(args...[inds])...);
+  }
+  EXT_PACK_INDEXING_END
+#else
+  template<class F>
+  constexpr static decltype(auto) apply(F&& f, Args&&... args) {
+    Values::Tuple<Args&&...> refs{static_cast<Args&&>(args)...};
+    return std::forward<F>(f)(Values::Get<inds>(std::move(refs))...);
+  }
+
+  template<auto f>
+  constexpr static decltype(auto) call(Args&&... args) {
+    Values::Tuple<Args&&...> refs{static_cast<Args&&>(args)...};
+    return f(Values::Get<inds>(std::move(refs))...);
+  }
+#endif
+};
+
+// Selected when a static assertion has failed: declared only, so that the call
+// adds no errors of its own.
+template<class... Args>
+struct AutoCallNoInvoke {
+  template<class F>
+  constexpr static ReturnOf<F> apply(F&& f, Args&&... args);
+
+  template<auto f>
+  constexpr static ReturnOf<decltype(f)> call(Args&&... args);
+};
+
+template<class ValueSet, class FnArgs>
+struct AutoCallImpl;
+
+template<class... Args, class... Ps>
+struct AutoCallImpl<AutoCallValues<Args...>, TL::List<Ps...>> {
+  using ValueSet = AutoCallValues<Args...>;
+  using Index = typename ValueSet::Index;
+  using Indices =
+      std::integer_sequence<int,
+                            Index::template of<std::remove_cvref_t<Ps>>...>;
+  static constexpr AutoCallMatch match = matchOf<sizeof...(Args)>(Indices{});
+  static_assert(ValueSet::areDistinct,
+                "The supplied values of auto_call MUST be of different type!");
+  static_assert(
+      Logic::IfElse<
+          match == AutoCallMatch::Missing,
+          TL::fast::hasNoDuplicates_t<TL::List<std::remove_cvref_t<Ps>...>>,
+          Bool_t<match != AutoCallMatch::Repeated>>::value,
+      "The parameters of the function of auto_call MUST be of different type!");
+  static_assert(match != AutoCallMatch::Missing,
+                "The types of the parameters of the function of auto_call "
+                "MUST be among the types of the supplied values!");
+  static constexpr bool canBind =
+      Logic::IfElse<match == AutoCallMatch::Missing, Bool_t<true>,
+                    canBindFound<ValueSet, Indices, TL::List<Ps...>>>::value;
+  static_assert(canBind, "The selected values of auto_call MUST be "
+                         "initializable as the function parameters!");
+  static constexpr bool isCallable = match != AutoCallMatch::Missing && canBind;
+
+  using Invoke = Logic::IfElse<isCallable, AutoCallInvoke<Indices, Args...>,
+                               AutoCallNoInvoke<Args...>>;
+};
 } // namespace detail
 //--------------------------------------------------------------------------------
 // auto_call
@@ -90,27 +218,8 @@ constexpr int add(int x) noexcept {
 
 template<class F, class... Args>
 constexpr decltype(auto) auto_call(F&& f, Args&&... args) {
-  using FnArgs = ArgsOf<F>;
-  using CleanFnArgs = detail::RemoveRefCV<FnArgs>;
-  using Vals = TL::List<Args...>;
-  using CleanVals = detail::RemoveRefCV<Vals>;
-  using IndList =
-      TL::fast::Map<detail::CallImplBind<CleanVals>::template IndexOf,
-                    CleanFnArgs>;
-  using EIndList = EL::fast::FromTList<IndList, EL::List, int>;
-  static_assert(TL::fast::hasNoDuplicates<CleanVals>,
-                "The supplied values of auto_call MUST be of different type!");
-  static_assert(
-      TL::fast::hasNoDuplicates<CleanFnArgs>,
-      "The parameters of the function of auto_call MUST be of different type!");
-  static_assert(!EL::fast::Contains<EIndList, -1>,
-                "The types of the parameters of the function of auto_call "
-                "MUST be among the types of the supplied values!");
-  static_assert(detail::canBindAll<FnArgs, Vals, EIndList>::value,
-                "The selected values of auto_call MUST be initializable as "
-                "the function parameters!");
-  return detail::ApplyInds<EIndList>::from_pack(std::forward<F>(f),
-                                                std::forward<Args>(args)...);
+  using Impl = detail::AutoCallImpl<detail::AutoCallValues<Args...>, ArgsOf<F>>;
+  return Impl::Invoke::apply(std::forward<F>(f), std::forward<Args>(args)...);
 }
 //--------------------------------------------------------------------------------
 // auto_call<>
@@ -118,27 +227,9 @@ constexpr decltype(auto) auto_call(F&& f, Args&&... args) {
 
 template<auto f, class... Args>
 constexpr decltype(auto) auto_call(Args&&... args) {
-  using FnArgs = ArgsOf<decltype(f)>;
-  using CleanFnArgs = detail::RemoveRefCV<FnArgs>;
-  using Vals = TL::List<Args...>;
-  using CleanVals = detail::RemoveRefCV<Vals>;
-  using IndList =
-      TL::fast::Map<detail::CallImplBind<CleanVals>::template IndexOf,
-                    CleanFnArgs>;
-  using EIndList = EL::fast::FromTList<IndList, EL::List, int>;
-  static_assert(TL::fast::hasNoDuplicates<CleanVals>,
-                "The supplied values of auto_call MUST be of different type!");
-  static_assert(
-      TL::fast::hasNoDuplicates<CleanFnArgs>,
-      "The parameters of the function of auto_call MUST be of different type!");
-  static_assert(!EL::fast::Contains<EIndList, -1>,
-                "The types of the parameters of the function of auto_call "
-                "MUST be among the types of the supplied values!");
-  static_assert(detail::canBindAll<FnArgs, Vals, EIndList>::value,
-                "The selected values of auto_call MUST be initializable as "
-                "the function parameters!");
-  return detail::ApplyInds<EIndList>::template from_pack<f>(
-      std::forward<Args>(args)...);
+  using Impl = detail::AutoCallImpl<detail::AutoCallValues<Args...>,
+                                    ArgsOf<decltype(f)>>;
+  return Impl::Invoke::template call<f>(std::forward<Args>(args)...);
 }
 //--------------------------------------------------------------------------------
 // auto_call_first_unused
