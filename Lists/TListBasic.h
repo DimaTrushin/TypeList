@@ -1660,10 +1660,7 @@ template<class TList>
 struct PackOf;
 
 template<template<class...> class TList, class... Ts>
-struct PackOf<TList<Ts...>> {
-  template<int index>
-  using at = builtin::PackAt<index, Ts...>;
-};
+struct PackOf<TList<Ts...>> : builtin::PackIndexer<Ts...> {};
 
 template<class TList, int index>
 struct AtImpl<TList, index, true> {

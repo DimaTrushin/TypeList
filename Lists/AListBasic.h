@@ -2442,9 +2442,7 @@ template<class TList>
 struct PackOf;
 
 template<template<auto...> class TList, auto... Es>
-struct PackOf<TList<Es...>> {
-  template<int index>
-  using at = builtin::PackAt<index, Values::MakeValue<Es>...>;
+struct PackOf<TList<Es...>> : builtin::PackIndexer<Values::MakeValue<Es>...> {
 };
 
 template<class TList, int index>

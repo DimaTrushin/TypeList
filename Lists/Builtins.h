@@ -78,15 +78,23 @@
 namespace ext {
 namespace builtin {
 //--------------------------------------------------------------------------------
-// PackAt<index, Ts...>
+// PackAt<index, Ts...> PackIndexer<Ts...>::at<index>
 //--------------------------------------------------------------------------------
-// The fallback is linear in the size of the pack per use: an algorithm that
-// indexes one pack many times SHOULD do it through a class instantiated once
-// per pack.
+// An algorithm that indexes one pack many times SHOULD do it through
+// PackIndexer: clang copies the whole pack in every use of PackAt.
+// The fallback splits the pack once into chunks of chunkSize types, so that a
+// lookup searches two tables of at most chunkSize and size / chunkSize bases:
+// a search is linear in the number of bases.
 
 #if EXT_HAS_BUILTIN(__type_pack_element)
 template<std::size_t index, class... Ts>
 using PackAt = __type_pack_element<index, Ts...>;
+
+template<class... Ts>
+struct PackIndexer {
+  template<std::size_t index>
+  using at = __type_pack_element<index, Ts...>;
+};
 #else
 namespace detail {
 template<std::size_t index, class T>
@@ -104,16 +112,77 @@ struct IndexedTypes<std::index_sequence<inds...>, Ts...>
 template<std::size_t index, class T>
 IndexedType<index, T> indexedAt(const IndexedType<index, T>&) noexcept;
 
-template<std::size_t index, class... Ts>
-struct PackAtImpl {
-  using Indexed = IndexedTypes<std::index_sequence_for<Ts...>, Ts...>;
+// Not specialized on a pack, so that a lookup does not copy one.
+template<class Indexed, std::size_t index>
+struct IndexedAt {
   using type =
       typename decltype(indexedAt<index>(std::declval<const Indexed&>()))::type;
 };
+
+template<class... Ts>
+struct Chunk {
+  using Indexed = IndexedTypes<std::index_sequence_for<Ts...>, Ts...>;
+};
+
+// Every step of the split copies the rest of the pack: a larger chunk makes
+// fewer steps.
+inline constexpr std::size_t chunkSize = 64;
+
+enum class Peel { chunk, last };
+
+template<std::size_t size>
+constexpr Peel peelOf = size <= chunkSize ? Peel::last : Peel::chunk;
+
+// Chunks is a Chunk of the chunks split off so far.
+template<Peel peel, class Chunks, class... Ts>
+struct ChunksOf;
+
+template<class... Cs, class... Ts>
+struct ChunksOf<Peel::last, Chunk<Cs...>, Ts...> {
+  using type = Chunk<Cs..., Chunk<Ts...>>;
+};
+
+template<class... Cs, class T0, class T1, class T2, class T3, class T4,
+         class T5, class T6, class T7, class T8, class T9, class T10,
+         class T11, class T12, class T13, class T14, class T15, class T16,
+         class T17, class T18, class T19, class T20, class T21, class T22,
+         class T23, class T24, class T25, class T26, class T27, class T28,
+         class T29, class T30, class T31, class T32, class T33, class T34,
+         class T35, class T36, class T37, class T38, class T39, class T40,
+         class T41, class T42, class T43, class T44, class T45, class T46,
+         class T47, class T48, class T49, class T50, class T51, class T52,
+         class T53, class T54, class T55, class T56, class T57, class T58,
+         class T59, class T60, class T61, class T62, class T63, class... Ts>
+struct ChunksOf<Peel::chunk, Chunk<Cs...>, T0, T1, T2, T3, T4, T5, T6, T7, T8,
+                T9, T10, T11, T12, T13, T14, T15, T16, T17, T18, T19, T20, T21,
+                T22, T23, T24, T25, T26, T27, T28, T29, T30, T31, T32, T33,
+                T34, T35, T36, T37, T38, T39, T40, T41, T42, T43, T44, T45,
+                T46, T47, T48, T49, T50, T51, T52, T53, T54, T55, T56, T57,
+                T58, T59, T60, T61, T62, T63, Ts...>
+    : ChunksOf<peelOf<sizeof...(Ts)>,
+               Chunk<Cs..., Chunk<T0, T1, T2, T3, T4, T5, T6, T7, T8, T9, T10,
+                                  T11, T12, T13, T14, T15, T16, T17, T18, T19,
+                                  T20, T21, T22, T23, T24, T25, T26, T27, T28,
+                                  T29, T30, T31, T32, T33, T34, T35, T36, T37,
+                                  T38, T39, T40, T41, T42, T43, T44, T45, T46,
+                                  T47, T48, T49, T50, T51, T52, T53, T54, T55,
+                                  T56, T57, T58, T59, T60, T61, T62, T63>>,
+               Ts...> {};
 } // namespace detail
 
+template<class... Ts>
+struct PackIndexer {
+  using Chunks = typename detail::ChunksOf<detail::peelOf<sizeof...(Ts)>,
+                                           detail::Chunk<>, Ts...>::type;
+  template<std::size_t index>
+  using at = typename detail::IndexedAt<
+      typename detail::IndexedAt<typename Chunks::Indexed,
+                                 index / detail::chunkSize>::type::Indexed,
+      index % detail::chunkSize>::type;
+};
+
 template<std::size_t index, class... Ts>
-using PackAt = typename detail::PackAtImpl<index, Ts...>::type;
+using PackAt = typename PackIndexer<Ts...>::template at<index>;
 #endif
 } // namespace builtin
 } // namespace ext
