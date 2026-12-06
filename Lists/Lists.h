@@ -1852,18 +1852,38 @@ struct SortImpl {
   using type = void;
 };
 
-template<auto& order, class TList>
-using InOrder = typename Logic::detail::Ordered<order>::template Apply<
-    PickerOf<TList>::template type>;
-
-// An element is taken from a class instantiated once per index: clang
-// substitutes the whole pack in every use of the alias PackOf<TList>::at.
+// Before<i, j> compares the elements i and j, Picked<inds...> picks the
+// elements at inds. An element is compared through a class instantiated once
+// per index: clang substitutes the whole pack in every use of PackAt or of an
+// indexed pack, except in an expansion.
 template<template<class, class> class P, class TList>
 struct TypesBefore {
   template<int i, int j>
-  using type = P<typename AtImpl<TList, i, true>::type,
-                 typename AtImpl<TList, j, true>::type>;
+  using Before = P<typename AtImpl<TList, i, true>::type,
+                   typename AtImpl<TList, j, true>::type>;
+
+  template<int... inds>
+  using Picked = typename PickerOf<TList>::template type<inds...>;
 };
+
+#ifdef EXT_HAS_PACK_INDEXING
+template<template<class, class> class P, template<class...> class L,
+         class... Ts>
+struct TypesBefore<P, L<Ts...>> {
+  EXT_PACK_INDEXING_BEGIN
+  template<int i>
+  struct At {
+    using type = Ts...[i];
+  };
+
+  template<int i, int j>
+  using Before = P<typename At<i>::type, typename At<j>::type>;
+
+  template<int... inds>
+  using Picked = fast::MakeLike<L<Ts...>, Ts...[inds]...>;
+  EXT_PACK_INDEXING_END
+};
+#endif
 
 template<template<class, class> class P, template<class...> class L,
          class... Ts>
@@ -1871,10 +1891,9 @@ struct SortImpl<P, L<Ts...>> {
   static_assert(Logic::And<!P<Ts, Ts>::value...>,
                 "The predicate of Sort MUST be a strict order: P<T, T> MUST "
                 "be false!");
-  using Order =
-      Logic::detail::MergeSortedOrder<TypesBefore<P, L<Ts...>>::template type,
-                                      0, int(sizeof...(Ts))>;
-  using type = InOrder<Order::order, L<Ts...>>;
+  using type = Logic::detail::SortedBy<
+      TypesBefore<P, L<Ts...>>::template Before, int(sizeof...(Ts)),
+      TypesBefore<P, L<Ts...>>::template Picked>;
 };
 } // namespace detail
 //--------------------------------------------------------------------------------
@@ -3939,8 +3958,8 @@ using SortC_u = typename SortC_w<WP, WList>::type;
 
 namespace detail {
 
-template<auto& order, class TList>
-using InOrder = typename Logic::detail::Ordered<order>::template Apply<
+template<class Order, class TList>
+using InOrder = typename Logic::detail::Ordered<Order>::template Apply<
     PickerOf<TList>::template type>;
 
 template<template<auto, auto> class P, class TList>
@@ -3961,9 +3980,9 @@ struct SortFImpl<P, L<T, Es...>> {
   static_assert(Logic::And<!P(Es, Es)...>,
                 "The predicate of Sort MUST be a strict order: P(e, e) MUST "
                 "be false!");
-  static constexpr std::array<int, sizeof...(Es)> order =
-      Logic::detail::stableOrder(ValuesOf<L<T, Es...>>::values, P);
-  using type = InOrder<order, L<T, Es...>>;
+  using type = InOrder<Logic::detail::Order<Logic::detail::stableOrder(
+                           ValuesOf<L<T, Es...>>::values, P)>,
+                       L<T, Es...>>;
 };
 
 template<template<auto, auto> class P, class TList>
@@ -3979,9 +3998,9 @@ struct SortTImpl<P, L<T, Es...>> {
   static_assert(Logic::And<!P<Es, Es>::value...>,
                 "The predicate of Sort MUST be a strict order: P<e, e> MUST "
                 "be false!");
-  using Order = Logic::detail::MergeSortedOrder<
-      ValuesBefore<P, L<T, Es...>>::template type, 0, int(sizeof...(Es))>;
-  using type = InOrder<Order::order, L<T, Es...>>;
+  using type = Logic::detail::SortedBy<
+      ValuesBefore<P, L<T, Es...>>::template type, int(sizeof...(Es)),
+      PickerOf<L<T, Es...>>::template type>;
 };
 
 template<class P, class TList>
@@ -3996,9 +4015,9 @@ struct SortCImpl<P, L<T, Es...>> {
   static_assert(Logic::And<!P()(Es, Es)...>,
                 "The predicate of Sort MUST be a strict order: P()(e, e) MUST "
                 "be false!");
-  static constexpr std::array<int, sizeof...(Es)> order =
-      Logic::detail::stableOrder(ValuesOf<L<T, Es...>>::values, P());
-  using type = InOrder<order, L<T, Es...>>;
+  using type = InOrder<Logic::detail::Order<Logic::detail::stableOrder(
+                           ValuesOf<L<T, Es...>>::values, P())>,
+                       L<T, Es...>>;
 };
 } // namespace detail
 //--------------------------------------------------------------------------------
@@ -6004,8 +6023,8 @@ using SortC_u = typename SortC_w<WP, WList>::type;
 
 namespace detail {
 
-template<auto& order, class TList>
-using InOrder = typename Logic::detail::Ordered<order>::template Apply<
+template<class Order, class TList>
+using InOrder = typename Logic::detail::Ordered<Order>::template Apply<
     PickerOf<TList>::template type>;
 
 // The values of one type are sorted by the constant evaluator.
@@ -6026,33 +6045,76 @@ struct CallOf {
   }
 };
 
+// At<i>::type::value is the element i of values of several types and
+// Picked<inds...> picks the elements at inds. An element is taken from a class
+// instantiated once per index: gcc emits a static member of a class named
+// after the list, such as AtImpl::value, with that name.
+template<class TList, bool isOfOneType = hasOneType<TList>>
+struct ElementsOf {
+  template<int... inds>
+  using Picked = typename PickerOf<TList>::template type<inds...>;
+};
+
+template<class TList>
+struct ElementsOf<TList, false> {
+  template<int i>
+  struct At {
+    using type = typename PackOf<TList>::template at<i>;
+  };
+
+  template<int... inds>
+  using Picked = typename PickerOf<TList>::template type<inds...>;
+};
+
+#ifdef EXT_HAS_PACK_INDEXING
+template<template<auto...> class L, auto... Es>
+struct ElementsOf<L<Es...>, false> {
+  EXT_PACK_INDEXING_BEGIN
+  template<int i>
+  struct At {
+    using type = Values::MakeValue<Es...[i]>;
+  };
+
+  template<int... inds>
+  using Picked = fast::MakeLike<L<Es...>, Es...[inds]...>;
+  EXT_PACK_INDEXING_END
+};
+#endif
+
 template<class Less, class TList>
 struct CallsBefore {
   template<int i, int j>
-  using type = Bool_t<bool(Less()(AtImpl<TList, i, true>::value,
-                                  AtImpl<TList, j, true>::value))>;
+  using type =
+      Bool_t<bool(Less()(ElementsOf<TList>::template At<i>::type::value,
+                         ElementsOf<TList>::template At<j>::type::value))>;
+};
+
+template<template<auto, auto> class P, class TList,
+         bool isOfOneType = hasOneType<TList>>
+struct ValuesBefore {
+  template<int i, int j>
+  using type = P<ValuesOf<TList>::values[i], ValuesOf<TList>::values[j]>;
 };
 
 template<template<auto, auto> class P, class TList>
-struct ValuesBefore {
+struct ValuesBefore<P, TList, false> {
   template<int i, int j>
-  using type =
-      P<AtImpl<TList, i, true>::value, AtImpl<TList, j, true>::value>;
+  using type = P<ElementsOf<TList>::template At<i>::type::value,
+                 ElementsOf<TList>::template At<j>::type::value>;
 };
 
 template<class Less, class TList, bool isOfOneType = hasOneType<TList>>
 struct SortedByCalls {
-  static constexpr std::array<int, fast::Size<TList>> order =
-      Logic::detail::stableOrder(ValuesOf<TList>::values, Less());
-  using type = InOrder<order, TList>;
+  using type = InOrder<Logic::detail::Order<Logic::detail::stableOrder(
+                           ValuesOf<TList>::values, Less())>,
+                       TList>;
 };
 
 template<class Less, class TList>
 struct SortedByCalls<Less, TList, false> {
-  using Order =
-      Logic::detail::MergeSortedOrder<CallsBefore<Less, TList>::template type,
-                                      0, fast::Size<TList>>;
-  using type = InOrder<Order::order, TList>;
+  using type = Logic::detail::SortedBy<CallsBefore<Less, TList>::template type,
+                                       fast::Size<TList>,
+                                       ElementsOf<TList>::template Picked>;
 };
 
 template<auto P, class TList>
@@ -6081,9 +6143,9 @@ struct SortTImpl<P, L<Es...>> {
   static_assert(Logic::And<!P<Es, Es>::value...>,
                 "The predicate of Sort MUST be a strict order: P<e, e> MUST "
                 "be false!");
-  using Order = Logic::detail::MergeSortedOrder<
-      ValuesBefore<P, L<Es...>>::template type, 0, int(sizeof...(Es))>;
-  using type = InOrder<Order::order, L<Es...>>;
+  using type = Logic::detail::SortedBy<
+      ValuesBefore<P, L<Es...>>::template type, int(sizeof...(Es)),
+      ElementsOf<L<Es...>>::template Picked>;
 };
 
 template<class P, class TList>

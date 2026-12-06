@@ -496,14 +496,16 @@ constexpr int countEqual(const std::array<T, n>& values, const T& x,
 }
 } // namespace detail
 //--------------------------------------------------------------------------------
-// stableOrder, MergeSortedOrder, Ordered
+// stableOrder, SortedBy, Order, Ordered
 //--------------------------------------------------------------------------------
 // A sort finds the order of the indices of the elements, and a list picks its
 // elements in it. The values of one type compared by a call are sorted by the
-// constant evaluator. Otherwise, the halves are sorted and merged, where
-// Before<i, j>::value tells whether the element i goes before the element j,
-// and the place of an element in the merge is found by a binary search in the
-// other half: O(N log^2 N) instantiations of Before, not N^2. Both are stable.
+// constant evaluator. Otherwise, Before<i, j>::value tells whether the
+// element i goes before the element j: short ranges compare all their pairs,
+// longer ones merge their sorted halves, and the place of an element of the
+// left half is searched in the right half from the place of the previous one:
+// O(N log N) instantiations of Before for most lists, O(N log^2 N) at worst,
+// not N^2. Both are stable.
 
 namespace detail {
 
@@ -548,94 +550,219 @@ constexpr std::array<int, n> stableOrder(const std::array<T, n>& values,
   return result;
 }
 
-// The orders are passed as the classes holding them, not as references to
-// them: the name of a reference argument contains the names of all the merges
-// below, and gcc builds such names for the debug information.
+// An order is the template argument of Order, never a member of a class nor
+// a template argument of a function: gcc emits such members and functions with
+// names containing the whole list. The functions take the orders as values.
+template<auto order>
+struct Order {};
 
-// The number of the elements of Sorted::order in [lo, hi) that go before x.
-template<template<int, int> class Before, class Sorted, int x, int lo, int hi>
-struct CountBefore
-    : std::conditional_t<
-          bool(Before<Sorted::order[lo + (hi - lo) / 2], x>::value),
-          CountBefore<Before, Sorted, x, lo + (hi - lo) / 2 + 1, hi>,
-          CountBefore<Before, Sorted, x, lo, lo + (hi - lo) / 2>> {};
+// The places of the elements of left among the elements of right: the
+// numbers of the elements of right that go before them. As left is sorted, a
+// place is searched from the previous one with steps 1, 2, 4...: about two
+// comparisons per element of a random list, one of a sorted one. Each 64th
+// place is searched in all of right, which bounds the depth of instantiation.
+template<template<int, int> class Before, auto left, auto right>
+struct PlacesIn {
+  template<int x, int lo, int middle, int hi, bool isBefore>
+  struct Halved;
 
-template<template<int, int> class Before, class Sorted, int x, int lo>
-struct CountBefore<Before, Sorted, x, lo, lo> : Values::Int_t<lo> {};
+  // The number of the elements of right in [0, hi) that go before x, which
+  // the first lo do.
+  template<int x, int lo, int hi, bool isFound = (lo == hi)>
+  struct Search : Values::Int_t<lo> {};
 
-// The number of the elements of Sorted::order in [lo, hi) that do not go
-// after x.
-template<template<int, int> class Before, class Sorted, int x, int lo, int hi>
-struct CountNotAfter
-    : std::conditional_t<
-          !bool(Before<x, Sorted::order[lo + (hi - lo) / 2]>::value),
-          CountNotAfter<Before, Sorted, x, lo + (hi - lo) / 2 + 1, hi>,
-          CountNotAfter<Before, Sorted, x, lo, lo + (hi - lo) / 2>> {};
+  template<int x, int lo, int hi>
+  struct Search<x, lo, hi, false>
+      : Halved<x, lo, lo + (hi - lo) / 2, hi,
+               bool(Before<right[std::size_t(lo + (hi - lo) / 2)],
+                           x>::value)> {};
 
-template<template<int, int> class Before, class Sorted, int x, int lo>
-struct CountNotAfter<Before, Sorted, x, lo, lo> : Values::Int_t<lo> {};
+  template<int x, int lo, int middle, int hi>
+  struct Halved<x, lo, middle, hi, true> : Search<x, middle + 1, hi> {};
 
-// An element of Left::order precedes the equal ones of Right::order.
+  template<int x, int lo, int middle, int hi>
+  struct Halved<x, lo, middle, hi, false> : Search<x, lo, middle> {};
+
+  // The number of the elements of right that go before x, which the first
+  // from do. Past the end, the last element is compared again.
+  template<int x, int from, int step = 1,
+           bool isBefore =
+               from + step <= int(right.size()) &&
+               bool(Before<right[std::size_t(
+                               from + step <= int(right.size())
+                                   ? from + step - 1
+                                   : int(right.size()) - 1)],
+                           x>::value)>
+  struct Gallop
+      : Search<x, from,
+               from + step <= int(right.size()) ? from + step - 1
+                                                : int(right.size())> {};
+
+  template<int x, int from, int step>
+  struct Gallop<x, from, step, true> : Gallop<x, from + step, 2 * step> {};
+
+  template<int k, bool isFirstOfBlock = (k % 64 == 0)>
+  struct Of : Gallop<left[std::size_t(k)], Of<k - 1>::value> {};
+
+  template<int k>
+  struct Of<k, true> : Search<left[std::size_t(k)], 0, int(right.size())> {};
+};
+
+// The elements of left precede the equal ones of right, which follow them in
+// the list.
+template<std::size_t m, std::size_t n>
+consteval std::array<int, m + n> mergedOrder(const std::array<int, m>& left,
+                                             const std::array<int, n>& right,
+                                             const std::array<int, m>& places) {
+  std::array<int, m + n> result{};
+  std::array<bool, m + n> isLeft{};
+  for (std::size_t k = 0; k < m; ++k) {
+    result[std::size_t(places[k]) + k] = left[k];
+    isLeft[std::size_t(places[k]) + k] = true;
+  }
+  std::size_t next = 0;
+  for (std::size_t k = 0; k < m + n; ++k) {
+    if (!isLeft[k]) {
+      result[k] = right[next++];
+    }
+  }
+  return result;
+}
+
+template<std::size_t m, std::size_t n>
+consteval std::array<int, m + n> joinedOrder(const std::array<int, m>& first,
+                                             const std::array<int, n>& second) {
+  std::array<int, m + n> result{};
+  for (std::size_t k = 0; k < m; ++k) {
+    result[k] = first[k];
+  }
+  for (std::size_t k = 0; k < n; ++k) {
+    result[m + k] = second[k];
+  }
+  return result;
+}
+
+enum class Joint { leftRight, rightLeft, merge };
+
 template<template<int, int> class Before, class Left, class Right,
-         class LeftKs = std::make_index_sequence<Left::order.size()>,
-         class RightKs = std::make_index_sequence<Right::order.size()>>
+         Joint joint>
+struct Merged;
+
+template<template<int, int> class Before, auto left, auto right>
+struct Merged<Before, Order<left>, Order<right>, Joint::leftRight> {
+  using type = Order<joinedOrder(left, right)>;
+};
+
+template<template<int, int> class Before, auto left, auto right>
+struct Merged<Before, Order<left>, Order<right>, Joint::rightLeft> {
+  using type = Order<joinedOrder(right, left)>;
+};
+
+template<template<int, int> class Before, auto left, auto right,
+         class Ls = std::make_index_sequence<left.size()>>
+struct Interleaved;
+
+template<template<int, int> class Before, auto left, auto right,
+         std::size_t... ls>
+struct Interleaved<Before, left, right, std::index_sequence<ls...>> {
+  using type = Order<mergedOrder(
+      left, right,
+      std::array<int, sizeof...(ls)>{
+          PlacesIn<Before, left, right>::template Of<int(ls)>::value...})>;
+};
+
+template<template<int, int> class Before, auto left, auto right>
+struct Merged<Before, Order<left>, Order<right>, Joint::merge>
+    : Interleaved<Before, left, right> {};
+
+// Sorted and reversed halves are joined after one or two comparisons.
+template<template<int, int> class Before, class Left, class Right>
 struct MergedOrder;
 
-template<template<int, int> class Before, class Left, class Right,
-         std::size_t... ls, std::size_t... rs>
-struct MergedOrder<Before, Left, Right, std::index_sequence<ls...>,
-                   std::index_sequence<rs...>> {
-  static constexpr int leftSize = int(sizeof...(ls));
-  static constexpr int rightSize = int(sizeof...(rs));
-  static constexpr std::array<int, sizeof...(ls) + sizeof...(rs)> order = [] {
-    constexpr int leftPlaces[] = {
-        int(ls) + CountBefore<Before, Right, Left::order[ls], 0,
-                              rightSize>::value...,
-        0};
-    constexpr int rightPlaces[] = {
-        int(rs) + CountNotAfter<Before, Left, Right::order[rs], 0,
-                                leftSize>::value...,
-        0};
-    const std::array<int, sizeof...(ls)> lefts = Left::order;
-    const std::array<int, sizeof...(rs)> rights = Right::order;
-    std::array<int, sizeof...(ls) + sizeof...(rs)> result{};
-    for (int k = 0; k < leftSize; ++k) {
-      result[std::size_t(leftPlaces[k])] = lefts[std::size_t(k)];
+template<template<int, int> class Before, auto left, auto right>
+struct MergedOrder<Before, Order<left>, Order<right>>
+    : Merged<Before, Order<left>, Order<right>,
+             !bool(Before<right.front(), left.back()>::value)
+                 ? Joint::leftRight
+             : bool(Before<right.back(), left.front()>::value)
+                 ? Joint::rightLeft
+                 : Joint::merge> {};
+
+// The pair k of a range compares a later element with an earlier one.
+consteval std::array<int, 2> pairAt(int k) {
+  int later = 1;
+  while (k >= later) {
+    k -= later;
+    ++later;
+  }
+  return {later, k};
+}
+
+template<std::size_t n, std::size_t pairs>
+consteval std::array<int, n> pairwiseOrder(
+    int begin, const std::array<bool, pairs>& isLaterBefore) {
+  std::array<int, n> result{};
+  for (int i = 0; i < int(n); ++i) {
+    int place = 0;
+    for (int j = 0; j < int(n); ++j) {
+      if (j < i) {
+        place += !isLaterBefore[std::size_t(i * (i - 1) / 2 + j)];
+      } else if (j > i) {
+        place += isLaterBefore[std::size_t(j * (j - 1) / 2 + i)];
+      }
     }
-    for (int k = 0; k < rightSize; ++k) {
-      result[std::size_t(rightPlaces[k])] = rights[std::size_t(k)];
-    }
-    return result;
-  }();
+    result[std::size_t(place)] = begin + i;
+  }
+  return result;
+}
+
+// The order of the indices in [begin, begin + n) by comparing all the pairs.
+template<template<int, int> class Before, int begin, int n,
+         class Ks = std::make_index_sequence<std::size_t(n * (n - 1) / 2)>>
+struct PairwiseOrder;
+
+template<template<int, int> class Before, int begin, int n,
+         std::size_t... ks>
+struct PairwiseOrder<Before, begin, n, std::index_sequence<ks...>> {
+  using type = Order<pairwiseOrder<std::size_t(n)>(
+      begin, std::array<bool, sizeof...(ks)>{
+                 bool(Before<begin + pairAt(int(ks))[0],
+                             begin + pairAt(int(ks))[1]>::value)...})>;
 };
 
 // The order of the indices in [begin, end).
 template<template<int, int> class Before, int begin, int end,
-         bool isLeaf = (end - begin <= 1)>
-struct MergeSortedOrder
-    : MergedOrder<Before,
-                  MergeSortedOrder<Before, begin, begin + (end - begin) / 2>,
-                  MergeSortedOrder<Before, begin + (end - begin) / 2, end>> {};
+         bool isShort = (end - begin <= 8)>
+struct SortedOrder
+    : MergedOrder<
+          Before,
+          typename SortedOrder<Before, begin, begin + (end - begin) / 2>::type,
+          typename SortedOrder<Before, begin + (end - begin) / 2,
+                               end>::type> {};
 
 template<template<int, int> class Before, int begin, int end>
-struct MergeSortedOrder<Before, begin, end, true> {
-  static constexpr std::array<int, end - begin> order = [] {
-    std::array<int, end - begin> result{};
-    if constexpr (end > begin) {
-      result[0] = begin;
-    }
-    return result;
-  }();
-};
+struct SortedOrder<Before, begin, end, true>
+    : PairwiseOrder<Before, begin, end - begin> {};
 
-template<auto& order, class Ks = std::make_index_sequence<order.size()>>
+template<class OrderT, class Ks = void>
 struct Ordered;
 
-template<auto& order, std::size_t... ks>
-struct Ordered<order, std::index_sequence<ks...>> {
+template<auto order>
+struct Ordered<Order<order>, void>
+    : Ordered<Order<order>, std::make_index_sequence<order.size()>> {};
+
+template<auto order, std::size_t... ks>
+struct Ordered<Order<order>, std::index_sequence<ks...>> {
   template<template<int...> class Make>
   using Apply = Make<order[ks]...>;
 };
+
+// The elements of a list of n elements in the order of Before, where
+// Pick<inds...> is the list of its elements at the indices inds.
+template<template<int, int> class Before, int n,
+         template<int...> class Pick>
+using SortedBy = typename Ordered<
+    typename SortedOrder<Before, 0, n>::type>::template Apply<Pick>;
 } // namespace detail
 //--------------------------------------------------------------------------------
 // allOfCalls, anyOfCalls
