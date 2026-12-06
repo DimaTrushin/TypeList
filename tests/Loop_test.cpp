@@ -73,6 +73,62 @@ constexpr void add_i(int i, int& s) {
   s += i;
 }
 
+// Called as f.template operator()<E>() for the even elements and as f(E) for
+// the odd ones.
+struct EvenByTemplate {
+  int* p;
+  template<auto E>
+    requires(E % 2 == 0)
+  constexpr void operator()() const {
+    *p += 10 * static_cast<int>(E);
+  }
+  constexpr void operator()(int i) const {
+    *p += i;
+  }
+};
+
+template<auto E>
+struct StaticIfEven {
+  constexpr void operator()(int& s) const {
+    s += static_cast<int>(E);
+  }
+};
+
+template<auto E>
+  requires(E % 2 == 0)
+struct StaticIfEven<E> {
+  StaticIfEven() = delete;
+  static constexpr void operator()(int& s) {
+    s += 10 * static_cast<int>(E);
+  }
+};
+
+template<class Seq>
+struct LongTypeListImpl;
+
+template<int... is>
+struct LongTypeListImpl<std::integer_sequence<int, is...>> {
+  using type = Vec<std::integral_constant<int, is>...>;
+};
+
+// Longer than clang's limit of 2048 operands of a fold expression.
+constexpr int longSize = 2500;
+
+using LongTypeList =
+    typename LongTypeListImpl<std::make_integer_sequence<int, longSize>>::type;
+
+constexpr long long sum_long_for() {
+  long long s = 0;
+  For<FromI{0}, ToI{longSize}>::Do([&](int i) { s += i; });
+  return s;
+}
+
+constexpr long long sum_long_tl() {
+  long long s = 0;
+  ForEach<LongTypeList>::Do([&]<class T>() { s += T::value; });
+  return s;
+}
+
 constexpr int sum_for() {
   int s = 0;
   For<FromI{0}, ToI{4}>::Do([&](int i) { s += i; });
@@ -142,6 +198,8 @@ static_assert(sum_for_fn() == 6);
 static_assert(sum_for_step2() == 6);
 static_assert(sum_el() == 6);
 static_assert(sum_al() == 6);
+static_assert(sum_long_for() == 2499LL * 2500 / 2);
+static_assert(sum_long_tl() == 2499LL * 2500 / 2);
 
 } // namespace
 
@@ -372,4 +430,36 @@ TEST(LoopForEach, ExtraArgsAreNotMoved) {
       },
       label);
   EXPECT_EQ(label, "abxx");
+}
+
+TEST(LoopFor, CallFormChosenPerElement) {
+  int s = 0;
+  For<FromI{0}, ToI{4}>::Do(EvenByTemplate{&s});
+  EXPECT_EQ(s, 0 + 1 + 20 + 3);
+
+  s = 0;
+  ForEach<AVec<0, 1, 2, 3>>::Do(EvenByTemplate{&s});
+  EXPECT_EQ(s, 0 + 1 + 20 + 3);
+
+  s = 0;
+  For<FromI{0}, ToI{4}>::Do<StaticIfEven>(s);
+  EXPECT_EQ(s, 0 + 1 + 20 + 3);
+}
+
+TEST(LoopFor, LongLoops) {
+  EXPECT_EQ(sum_long_for(), 2499LL * 2500 / 2);
+  EXPECT_EQ(sum_long_tl(), 2499LL * 2500 / 2);
+
+  int k = 0;
+  bool inOrder = true;
+  ext::Loop::fast::For<FromI{0}, ToI{longSize}>::Do([&](int i) {
+    inOrder = inOrder && i == k;
+    ++k;
+  });
+  EXPECT_TRUE(inOrder);
+  EXPECT_EQ(k, longSize);
+
+  long long s = 0;
+  ForEach<ext::EL::MakeList0<int, longSize>>::Do([&]<auto e>() { s += e; });
+  EXPECT_EQ(s, 2499LL * 2500 / 2);
 }

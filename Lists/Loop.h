@@ -92,17 +92,46 @@ constexpr void invoke_f(Args&&... args) {
   }
 }
 
+// A braced list, not a fold expression: clang rejects a fold of more than
+// 2048 operands, and gcc compiles a long fold in quadratic time.
+using Sequenced = int[];
+
 template<auto... Es>
 struct ValueDo {
   template<template<auto> class F, class... Args>
   static constexpr void Do([[maybe_unused]] Args&&... args) {
-    (invoke_f<F, Es>(args...), ...);
+    constexpr int staticCount = Logic::detail::countOf(
+        {false, requires { F<Es>::operator()(args...); }...});
+    if constexpr (staticCount == int(sizeof...(Es))) {
+      static_cast<void>(Sequenced{
+          0, (static_cast<void>(F<Es>::operator()(args...)), 0)...});
+    } else if constexpr (staticCount == 0) {
+      static_cast<void>(
+          Sequenced{0, (static_cast<void>(F<Es>()(args...)), 0)...});
+    } else {
+      static_cast<void>(Sequenced{0, (invoke_f<F, Es>(args...), 0)...});
+    }
   }
 
   template<class F, class... Args>
   static constexpr void Do([[maybe_unused]] F&& f,
                            [[maybe_unused]] Args&&... args) {
-    (invoke_elem<Es>(f, args...), ...);
+    constexpr int templateCount = Logic::detail::countOf(
+        {false, requires { f.template operator()<Es>(args...); }...});
+    if constexpr (templateCount == int(sizeof...(Es))) {
+      static_cast<void>(Sequenced{
+          0,
+          (static_cast<void>(f.template operator()<Es>(args...)), 0)...});
+    } else if constexpr (templateCount == 0 &&
+                         requires {
+                           Sequenced{
+                               0, (static_cast<void>(f(Es, args...)), 0)...};
+                         }) {
+      static_cast<void>(
+          Sequenced{0, (static_cast<void>(f(Es, args...)), 0)...});
+    } else {
+      static_cast<void>(Sequenced{0, (invoke_elem<Es>(f, args...), 0)...});
+    }
   }
 };
 
@@ -110,13 +139,33 @@ template<class... Ts>
 struct TypeDo {
   template<template<class> class F, class... Args>
   static constexpr void Do([[maybe_unused]] Args&&... args) {
-    (invoke_f<F, Ts>(args...), ...);
+    constexpr int staticCount = Logic::detail::countOf(
+        {false, requires { F<Ts>::operator()(args...); }...});
+    if constexpr (staticCount == int(sizeof...(Ts))) {
+      static_cast<void>(Sequenced{
+          0, (static_cast<void>(F<Ts>::operator()(args...)), 0)...});
+    } else if constexpr (staticCount == 0) {
+      static_cast<void>(
+          Sequenced{0, (static_cast<void>(F<Ts>()(args...)), 0)...});
+    } else {
+      static_cast<void>(Sequenced{0, (invoke_f<F, Ts>(args...), 0)...});
+    }
   }
 
   template<class F, class... Args>
   static constexpr void Do([[maybe_unused]] F&& f,
                            [[maybe_unused]] Args&&... args) {
-    (invoke_type<Ts>(f, args...), ...);
+    if constexpr (requires {
+                    Sequenced{0, (static_cast<void>(
+                                      f.template operator()<Ts>(args...)),
+                                  0)...};
+                  }) {
+      static_cast<void>(Sequenced{
+          0,
+          (static_cast<void>(f.template operator()<Ts>(args...)), 0)...});
+    } else {
+      static_cast<void>(Sequenced{0, (invoke_type<Ts>(f, args...), 0)...});
+    }
   }
 };
 
