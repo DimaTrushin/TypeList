@@ -3468,9 +3468,21 @@ struct MinOf {
   }
 };
 
+// Arithmetic and enumeration values of one type are folded by a loop of the
+// constant evaluator, not by instantiations over the elements.
+template<class Op, class TList>
+struct ExtremeOf : fast::FoldL0C_t<Op, TList> {};
+
+template<class Op, template<auto...> class TList, auto E1, auto... Es>
+  requires(std::is_arithmetic_v<decltype(E1)> ||
+           std::is_enum_v<decltype(E1)>) &&
+          Logic::And<EXT_IS_SAME(decltype(E1), decltype(Es))...>
+struct ExtremeOf<Op, TList<E1, Es...>>
+    : Values::MakeValue<Logic::detail::foldLeft(Op(), {E1, Es...})> {};
+
 template<template<auto...> class TList, auto E1, auto... Es>
 struct MaxImpl<TList<E1, Es...>> {
-  static constexpr auto value = fast::FoldL0C<MaxOf, TList<E1, Es...>>;
+  static constexpr auto value = ExtremeOf<MaxOf, TList<E1, Es...>>::value;
   using value_type = std::remove_cv_t<decltype(value)>;
 };
 
@@ -3484,7 +3496,7 @@ struct MinImpl {
 
 template<template<auto...> class TList, auto E1, auto... Es>
 struct MinImpl<TList<E1, Es...>> {
-  static constexpr auto value = fast::FoldL0C<MinOf, TList<E1, Es...>>;
+  static constexpr auto value = ExtremeOf<MinOf, TList<E1, Es...>>::value;
   using value_type = std::remove_cv_t<decltype(value)>;
 };
 

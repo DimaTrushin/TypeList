@@ -3955,9 +3955,16 @@ using SortC_u = typename SortC_w<WP, WList>::type;
 
 namespace detail {
 
-template<class Order, class TList>
-using InOrder = typename Logic::detail::Ordered<Order>::template Apply<
-    PickerOf<TList>::template type>;
+template<class TList>
+struct LikeOf {
+  template<auto... vs>
+  struct Make : fast::MakeLike_t<TList, fast::TypeOf<TList>, vs...> {};
+};
+
+template<class Less, class TList>
+using SortedByValues =
+    Logic::detail::SortedByValues<ValuesOf<TList>::values, Less,
+                                  LikeOf<TList>::template Make>;
 
 template<template<auto, auto> class P, class TList>
 struct ValuesBefore {
@@ -3977,9 +3984,7 @@ struct SortFImpl<P, L<T, Es...>> {
   static_assert(Logic::And<!P(Es, Es)...>,
                 "The predicate of Sort MUST be a strict order: P(e, e) MUST "
                 "be false!");
-  using type = InOrder<Logic::detail::Order<Logic::detail::stableOrder(
-                           ValuesOf<L<T, Es...>>::values, P)>,
-                       L<T, Es...>>;
+  using type = SortedByValues<Logic::detail::LessF<P>, L<T, Es...>>;
 };
 
 template<template<auto, auto> class P, class TList>
@@ -4012,9 +4017,7 @@ struct SortCImpl<P, L<T, Es...>> {
   static_assert(Logic::And<!P()(Es, Es)...>,
                 "The predicate of Sort MUST be a strict order: P()(e, e) MUST "
                 "be false!");
-  using type = InOrder<Logic::detail::Order<Logic::detail::stableOrder(
-                           ValuesOf<L<T, Es...>>::values, P())>,
-                       L<T, Es...>>;
+  using type = SortedByValues<Logic::detail::LessC<P>, L<T, Es...>>;
 };
 } // namespace detail
 //--------------------------------------------------------------------------------
@@ -6044,10 +6047,6 @@ using SortC_u = typename SortC_w<WP, WList>::type;
 
 namespace detail {
 
-template<class Order, class TList>
-using InOrder = typename Logic::detail::Ordered<Order>::template Apply<
-    PickerOf<TList>::template type>;
-
 // The values of one type are sorted by the constant evaluator.
 template<class TList>
 constexpr bool hasOneType = false;
@@ -6124,15 +6123,22 @@ struct ValuesBefore<P, TList, false> {
                  ElementsOf<TList>::template At<j>::type::value>;
 };
 
-template<class Less, class TList, bool isOfOneType = hasOneType<TList>>
-struct SortedByCalls {
-  using type = InOrder<Logic::detail::Order<Logic::detail::stableOrder(
-                           ValuesOf<TList>::values, Less())>,
-                       TList>;
+template<class TList>
+struct LikeOf {
+  template<auto... vs>
+  struct Make : fast::MakeLike_t<TList, vs...> {};
 };
 
-template<class Less, class TList>
-struct SortedByCalls<Less, TList, false> {
+// Less()(x, y) compares values of several types, LessOf::get() of one type.
+template<class Less, class LessOf, class TList,
+         bool isOfOneType = hasOneType<TList>>
+struct SortedByCalls {
+  using type = Logic::detail::SortedByValues<ValuesOf<TList>::values, LessOf,
+                                             LikeOf<TList>::template Make>;
+};
+
+template<class Less, class LessOf, class TList>
+struct SortedByCalls<Less, LessOf, TList, false> {
   using type = Logic::detail::SortedBy<CallsBefore<Less, TList>::template type,
                                        fast::Size<TList>,
                                        ElementsOf<TList>::template Picked>;
@@ -6146,7 +6152,8 @@ struct SortFImpl {
 };
 
 template<auto P, template<auto...> class L, auto... Es>
-struct SortFImpl<P, L<Es...>> : SortedByCalls<CallOf<P>, L<Es...>> {
+struct SortFImpl<P, L<Es...>>
+    : SortedByCalls<CallOf<P>, Logic::detail::LessF<P>, L<Es...>> {
   static_assert(Logic::And<!P(Es, Es)...>,
                 "The predicate of Sort MUST be a strict order: P(e, e) MUST "
                 "be false!");
@@ -6177,7 +6184,8 @@ struct SortCImpl {
 };
 
 template<class P, template<auto...> class L, auto... Es>
-struct SortCImpl<P, L<Es...>> : SortedByCalls<P, L<Es...>> {
+struct SortCImpl<P, L<Es...>>
+    : SortedByCalls<P, Logic::detail::LessC<P>, L<Es...>> {
   static_assert(Logic::And<!P()(Es, Es)...>,
                 "The predicate of Sort MUST be a strict order: P()(e, e) MUST "
                 "be false!");

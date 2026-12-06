@@ -88,7 +88,7 @@ struct IfElse_t : detail::Selected<condition, Type_t<T1>, Type_t<T2>> {};
 template<bool condition, class T1, class T2>
 using IfElse = detail::Selected<condition, T1, T2>;
 //--------------------------------------------------------------------------------
-// allOf, anyOf, countOf, indexOfFirst, indexOfLast
+// allOf, anyOf, countOf, indexOfFirst, indexOfLast, foldLeft
 //--------------------------------------------------------------------------------
 // Over an array, not a fold expression: clang rejects a fold of more than
 // 2048 operands and builds || and && folds in quadratic time. The callers
@@ -146,6 +146,16 @@ constexpr int indexOfLast(const bool (&cs)[n]) noexcept {
     }
   }
   return -1;
+}
+
+// op(...op(op(xs[0], xs[1]), xs[2])..., xs[n - 1]), where op returns T.
+template<class Op, class T, std::size_t n>
+constexpr T foldLeft(Op op, const T (&xs)[n]) {
+  T folded = xs[0];
+  for (std::size_t i = 1; i < n; ++i) {
+    folded = op(folded, xs[i]);
+  }
+  return folded;
 }
 } // namespace detail
 //--------------------------------------------------------------------------------
@@ -549,11 +559,14 @@ constexpr int countEqual(const std::array<T, n>& values, const T& x,
 }
 } // namespace detail
 //--------------------------------------------------------------------------------
-// stableOrder, SortedBy, Order, Ordered
+// mergedRuns, LessF, LessC, StableOrder, SortedByValues, SortedBy, Order,
+// Ordered
 //--------------------------------------------------------------------------------
 // A sort finds the order of the indices of the elements, and a list picks its
 // elements in it. The values of one type compared by a call are sorted by the
-// constant evaluator. Otherwise, Before<i, j>::value tells whether the
+// constant evaluator, by a merge sort in several evaluations: each one merges
+// for about 2^16 comparisons, as clang allows 1048576 steps to an evaluation
+// and gcc 33554432 operations. Otherwise, Before<i, j>::value tells whether the
 // element i goes before the element j: short ranges compare all their pairs,
 // longer ones merge their sorted halves, and the place of an element of the
 // left half is searched in the right half from the place of the previous one:
@@ -562,17 +575,45 @@ constexpr int countEqual(const std::array<T, n>& values, const T& x,
 
 namespace detail {
 
+constexpr std::size_t comparisonsPerEvaluation = std::size_t(1) << 16;
+
+// The element n of runs is the width of the runs of the order in runs that
+// are sorted, or 0 before the first evaluation, which finds whether the values
+// are sorted or strictly reversed. The runs are merged up to the comparisons
+// of one evaluation. The loops index the arrays through pointers, as every
+// call of std::array::operator[] is counted as steps too.
 template<class T, std::size_t n, class Less>
-constexpr std::array<int, n> stableOrder(const std::array<T, n>& values,
-                                         Less less) {
+constexpr std::array<int, n + 1> mergedRuns(const std::array<T, n>& values,
+                                            const std::array<int, n + 1>& runs,
+                                            Less less) {
   const std::array<T, n> vs = values;
-  int orders[2][n + 1]{};
-  int* order = orders[0];
-  int* buffer = orders[1];
-  for (std::size_t i = 0; i < n; ++i) {
-    order[i] = int(i);
+  const T* const xs = vs.data();
+  std::array<int, n + 1> orders[2] = {runs, {}};
+  int* order = orders[0].data();
+  int* buffer = orders[1].data();
+  std::size_t width = std::size_t(runs[n]);
+  if (width == 0) {
+    for (int i = 0; i < int(n); ++i) {
+      order[i] = i;
+    }
+    std::size_t sorted = 1;
+    while (sorted < n && !less(xs[sorted], xs[sorted - 1])) {
+      ++sorted;
+    }
+    std::size_t reversed = 1;
+    while (sorted == 1 && reversed < n &&
+           less(xs[reversed], xs[reversed - 1])) {
+      ++reversed;
+    }
+    if (reversed >= n) {
+      for (int i = 0; i < int(n); ++i) {
+        order[i] = int(n) - 1 - i;
+      }
+    }
+    width = sorted >= n || reversed >= n ? n : 1;
   }
-  for (std::size_t width = 1; width < n; width *= 2) {
+  for (std::size_t levels = 0;
+       width < n && levels * n < comparisonsPerEvaluation; ++levels) {
     for (std::size_t begin = 0; begin < n; begin += 2 * width) {
       const std::size_t middle = begin + width < n ? begin + width : n;
       const std::size_t end = middle + width < n ? middle + width : n;
@@ -580,10 +621,8 @@ constexpr std::array<int, n> stableOrder(const std::array<T, n>& values,
       std::size_t right = middle;
       std::size_t k = begin;
       while (left < middle && right < end) {
-        buffer[k++] = less(vs[std::size_t(order[right])],
-                           vs[std::size_t(order[left])])
-                          ? order[right++]
-                          : order[left++];
+        buffer[k++] = less(xs[order[right]], xs[order[left]]) ? order[right++]
+                                                               : order[left++];
       }
       while (left < middle) {
         buffer[k++] = order[left++];
@@ -595,13 +634,28 @@ constexpr std::array<int, n> stableOrder(const std::array<T, n>& values,
     int* const merged = buffer;
     buffer = order;
     order = merged;
+    width *= 2;
   }
-  std::array<int, n> result{};
-  for (std::size_t i = 0; i < n; ++i) {
-    result[i] = order[i];
-  }
+  std::array<int, n + 1>& result =
+      order == orders[0].data() ? orders[0] : orders[1];
+  result[n] = int(width < n ? width : n);
   return result;
 }
+
+// get() is the comparison of a sort given as a value or as a class.
+template<auto P>
+struct LessF {
+  static constexpr auto get() {
+    return P;
+  }
+};
+
+template<class P>
+struct LessC {
+  static constexpr P get() {
+    return P();
+  }
+};
 
 // An order is the template argument of Order, never a member of a class nor
 // a template argument of a function: gcc emits such members and functions with
@@ -816,6 +870,56 @@ template<template<int, int> class Before, int n,
          template<int...> class Pick>
 using SortedBy = typename Ordered<
     typename SortedOrder<Before, 0, n>::type>::template Apply<Pick>;
+
+template<class T, std::size_t n, std::size_t... ks>
+constexpr std::array<T, n> valuesInOrder(const std::array<T, n>& values,
+                                         const std::array<int, n + 1>& runs,
+                                         std::index_sequence<ks...>) {
+  const std::array<T, n> vs = values;
+  const T* const xs = vs.data();
+  const int* const order = runs.data();
+  return {xs[order[ks]]...};
+}
+
+// The list is made of a template argument, not of the elements of the static
+// member values: gcc reads each of them in time linear in the size of values.
+// Make is a class template, as an alias template is named in the debug
+// information by its arguments as written.
+template<auto sorted, class Ks = std::make_index_sequence<sorted.size()>>
+struct Listed;
+
+template<auto sorted, std::size_t... ks>
+struct Listed<sorted, std::index_sequence<ks...>> {
+  template<template<auto...> class Make>
+  using Apply = typename Make<sorted[ks]...>::type;
+};
+
+// type is Order<runs>, where the first values.size() elements of runs are
+// the indices of values in the order of Less::get().
+template<auto& values, class Less,
+         auto runs = std::array<int, values.size() + 1>{},
+         bool isSorted = (std::size_t(runs[values.size()]) >= values.size())>
+struct StableOrder
+    : StableOrder<values, Less, mergedRuns(values, runs, Less::get())> {};
+
+template<auto& values, class Less, auto runs>
+struct StableOrder<values, Less, runs, true> {
+  using type = Order<runs>;
+};
+
+template<auto& values, class Less,
+         class OrderT = typename StableOrder<values, Less>::type>
+struct SortedValues;
+
+template<auto& values, class Less, auto runs>
+struct SortedValues<values, Less, Order<runs>>
+    : Listed<valuesInOrder(values, runs,
+                           std::make_index_sequence<values.size()>())> {};
+
+// The list Make<vs...>::type of values in the order of Less::get().
+template<auto& values, class Less, template<auto...> class Make>
+using SortedByValues =
+    typename SortedValues<values, Less>::template Apply<Make>;
 } // namespace detail
 //--------------------------------------------------------------------------------
 // allOfCalls, anyOfCalls

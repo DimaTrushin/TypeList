@@ -262,6 +262,10 @@ TEST(EListBasic_Query, CountContainsFoldReduce) {
 
   EXPECT_EQ((Max<EVec<int, 3, 1, 4, 2>>), 4);
   EXPECT_EQ((Min<EVec<int, 3, 1, 4, 2>>), 1);
+  EXPECT_EQ((Max<EVec<double, 0.5, -2.0, 1.5>>), 1.5);
+  EXPECT_EQ((Min<EVec<char, 'b', 'a', 'c'>>), 'a');
+  EXPECT_EQ((Max<EVec<bool, false, true>>), true);
+  EXPECT_EQ((Max<EVec<int, 7>>), 7);
   EXPECT_EQ((Sum<EVec<int, 1, 2, 3>>), 6);
   EXPECT_EQ((Sum<EVec<int>>), 0);
   EXPECT_EQ((Prod<EVec<int, 2, 3, 4>>), 24);

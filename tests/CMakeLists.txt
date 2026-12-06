@@ -20,6 +20,7 @@ set(TYPELIST_TEST_SOURCES
     EListBasic_test.cpp
     AListBasic_test.cpp
     Lists_test.cpp
+    LongSort_test.cpp
     Loop_test.cpp
     Tuple_test.cpp
     StringLiteral_test.cpp

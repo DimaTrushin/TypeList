@@ -264,6 +264,11 @@ TEST(AListBasic_Query, CountContainsFoldReduce) {
 
   EXPECT_EQ((Max<AVec<3, 1, 4, 2>>), 4);
   EXPECT_EQ((Min<AVec<3, 1, 4, 2>>), 1);
+  EXPECT_EQ((Max<AVec<0.5, -2.0, 1.5>>), 1.5);
+  EXPECT_EQ((Min<AVec<'b', 'a', 'c'>>), 'a');
+  EXPECT_EQ((Max<AVec<7>>), 7);
+  EXPECT_EQ((Max<AVec<1, 3L, 2>>), 3L);
+  EXPECT_TRUE((std::is_same_v<Max_t<AVec<1, 3L, 2>>::value_type, long>));
   EXPECT_EQ((Sum<AVec<1, 2, 3>>), 6);
   EXPECT_EQ((Prod<AVec<2, 3, 4>>), 24);
 }
