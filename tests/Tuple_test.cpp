@@ -255,6 +255,32 @@ TEST(Tuple, ApplyAndFilter) {
   EXPECT_EQ(none.size, 0);
 }
 
+namespace {
+constexpr Tuple<long, const char, short, int> mixed(1L, 'b', short{3}, 4);
+
+template<int... is>
+constexpr Tuple<decltype(is)...> tupleOf(std::integer_sequence<int, is...>) {
+  return Tuple<decltype(is)...>(is...);
+}
+
+constexpr auto longTuple = tupleOf(std::make_integer_sequence<int, 300>{});
+} // namespace
+
+TEST(Tuple, FilterKeepsOrderAndDecaysTypes) {
+  EXPECT_TRUE((std::is_same_v<Filter_t<IsOdd, mixed>, Tuple<long, short>>));
+  constexpr auto odds = Filter<IsOdd, mixed>;
+  EXPECT_EQ(Get<0>(odds), 1);
+  EXPECT_EQ(Get<1>(odds), 3);
+  EXPECT_TRUE((std::is_same_v<Filter_t<Always, mixed>,
+                              Tuple<long, char, short, int>>));
+
+  constexpr auto longOdds = Filter<IsOdd, longTuple>;
+  EXPECT_EQ(longOdds.size, 150);
+  EXPECT_EQ(Get<0>(longOdds), 1);
+  EXPECT_EQ(Get<149>(longOdds), 299);
+  EXPECT_EQ((Filter<Always, longTuple>.size), 300);
+}
+
 TEST(Tuple, Forward) {
   int x = 4;
   int& r = Forward<int&>(x);

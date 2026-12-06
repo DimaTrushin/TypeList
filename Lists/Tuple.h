@@ -2,6 +2,7 @@
 
 #include "Lists.h"
 
+#include <array>
 #include <tuple>
 #include <type_traits>
 #include <utility>
@@ -238,25 +239,6 @@ constexpr decltype(auto) get(Tup&& t) noexcept {
 //--------------------------------------------------------------------------------
 
 namespace detail {
-template<template<auto> class F, class Ind, template<class...> class Tuple,
-         auto t>
-struct ApplyByIndicesImpl {
-  static_assert(EL::fast::isList<Ind>, "Internal error of Apply!");
-};
-
-template<template<auto> class F, template<class...> class Tuple, auto t,
-         int... es>
-struct ApplyByIndicesImpl<F, EL::List<int, es...>, Tuple, t> {
-  static constexpr auto value =
-      Tuple<std::remove_cv_t<decltype(F<Get<es>(t)>::value)>...>(
-          F<Get<es>(t)>::value...);
-  using value_type = std::remove_cv_t<decltype(value)>;
-};
-
-template<template<auto> class F, class Ind, template<class...> class Tuple,
-         auto t>
-constexpr auto ApplyByIndices = ApplyByIndicesImpl<F, Ind, Tuple, t>::value;
-
 template<template<auto> class F, class T, auto t>
 struct ApplyImpl {
   static_assert(TL::fast::isList<T>,
@@ -294,31 +276,11 @@ constexpr auto Apply =
 //--------------------------------------------------------------------------------
 
 namespace detail {
-template<auto x>
-struct Identity {
-  using value_type = decltype(x);
-  static constexpr decltype(x) value = x;
-};
-
-template<template<auto> class F, class Ind, template<class...> class Tuple,
-         auto t>
-struct FilterByIndicesImpl {
-  static_assert(EL::fast::isList<Ind>, "Internal error of Filter!");
-};
-
-template<template<auto> class F, template<class...> class Tuple, auto t,
-         int... es>
-struct FilterByIndicesImpl<F, EL::List<int, es...>, Tuple, t> {
-  using DIList = EL::List<int, (F<Get<es>(t)>::value ? es : -1)...>;
-  using IList = EL::fast::EraseAll<DIList, -1>;
-  using FT = ApplyByIndicesImpl<Identity, IList, Tuple, t>;
-  static constexpr auto value = FT::value;
-  using value_type = FT::value_type;
-};
-
-template<template<auto> class F, class Ind, template<class...> class Tuple,
-         auto t>
-constexpr auto FilterByIndices = FilterByIndicesImpl<F, Ind, Tuple, t>::value;
+// Declared only. The Node of an index is deduced from the Tuple at once: the
+// type at the index is not looked up in the pack, which costs the whole pack
+// per index without builtins.
+template<int ind, class T>
+const Node<ind, T>& nodeOf(const Node<ind, T>& node) noexcept;
 
 template<template<auto> class F, class T, auto t>
 struct FilterImpl {
@@ -329,8 +291,34 @@ struct FilterImpl {
 template<template<auto> class F, class... Ts, template<class...> class Tuple,
          auto t>
 struct FilterImpl<F, Tuple<Ts...>, t> {
-  using Indices = EL::fast::MakeList0<int, TL::fast::Size<Tuple<Ts...>>>;
-  static constexpr auto value = FilterByIndices<F, Indices, Tuple, t>;
+  template<std::size_t... es>
+  static constexpr std::array<bool, sizeof...(Ts) + 1> maskOf(
+      std::index_sequence<es...>) {
+    return {static_cast<bool>(
+                F<(static_cast<const Node<static_cast<int>(es), Ts>&>(t)
+                       .data)>::value)...,
+            false};
+  }
+
+  static constexpr std::array<bool, sizeof...(Ts) + 1> mask =
+      maskOf(std::make_index_sequence<sizeof...(Ts)>{});
+
+  template<int... ks>
+  using KeptIndices = std::integer_sequence<int, ks...>;
+
+  template<class... KeptNodes>
+  static constexpr auto make() {
+    return Tuple<std::decay_t<typename KeptNodes::type>...>(
+        static_cast<const KeptNodes&>(t).data...);
+  }
+
+  template<int... ks>
+  static constexpr auto expand(std::integer_sequence<int, ks...>) {
+    return make<std::remove_cvref_t<decltype(nodeOf<ks>(t))>...>();
+  }
+
+  static constexpr auto value = expand(
+      typename Logic::detail::Kept<mask>::template Apply<KeptIndices>{});
   using value_type = TypeOf<value>;
   using type = value_type;
 };
