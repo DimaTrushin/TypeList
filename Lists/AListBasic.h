@@ -247,18 +247,35 @@ constexpr bool areSame2Lists_u = areSame2Lists_w<WList1, WList2>::value;
 
 namespace detail {
 
-template<class... Ts>
-struct areSameListsImpl : Bool_t<false> {};
+template<template<auto...> class TList>
+struct ListKind;
 
-template<class TList, class... TLists>
-struct areSameListsImpl<TList, TLists...>
-    : Bool_t<And<fast::areSame2Lists<TList, TLists>...>> {};
+struct NoListKind;
+
+template<class T>
+struct ListKindOf {
+  using type = NoListKind;
+};
 
 template<template<auto...> class TList, auto... Es>
-struct areSameListsImpl<TList<Es...>> : Bool_t<true> {};
+struct ListKindOf<TList<Es...>> {
+  using type = ListKind<TList>;
+};
 
-template<>
-struct areSameListsImpl<> : Bool_t<true> {};
+template<class... Kinds>
+struct areSameListKinds : Bool_t<true> {};
+
+template<class Kind, class... Kinds>
+struct areSameListKinds<Kind, Kinds...>
+    : Bool_t<!EXT_IS_SAME(Kind, NoListKind) &&
+             And<EXT_IS_SAME(Kind, Kinds)...>> {};
+
+template<class Kind>
+struct areSameListKinds<Kind> : Bool_t<true> {};
+
+template<class... TLists>
+struct areSameListsImpl
+    : areSameListKinds<typename ListKindOf<TLists>::type...> {};
 } // namespace detail
 
 namespace fast {
@@ -2702,9 +2719,6 @@ namespace detail {
 template<class... TLists>
 struct MergeCheck_t : fast::areSameLists_t<TLists...> {};
 
-template<class... TLists>
-constexpr bool MergeCheck = MergeCheck_t<std::remove_cv_t<TLists>...>::value;
-
 template<bool isCorrect, class... TLists>
 struct MergeImpl;
 } // namespace detail
@@ -2724,8 +2738,10 @@ using Merge_u = typename Merge_w<WLists...>::type;
 } // namespace fast
 
 template<class... TLists>
-struct Merge_t : detail::MergeImpl<detail::MergeCheck<TLists...>,
-                                   std::remove_cv_t<TLists>...> {};
+struct Merge_t
+    : detail::MergeImpl<
+          detail::MergeCheck_t<std::remove_cv_t<TLists>...>::value,
+          std::remove_cv_t<TLists>...> {};
 
 template<class... TLists>
 using Merge = typename Merge_t<TLists...>::type;

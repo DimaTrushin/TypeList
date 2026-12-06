@@ -97,6 +97,10 @@ TEST(EListBasic_Identity, isListTypeOfKind) {
   EXPECT_FALSE((areSame2Lists<EVec<int>, List<int>>));
   EXPECT_TRUE((areSameLists<EVec<int>, EVec<int, 1>, EVec<int, 2, 3>>));
   EXPECT_FALSE((areSameLists<EVec<int>, ESeq<int>>));
+  EXPECT_TRUE((areSameLists<>));
+  EXPECT_TRUE((areSameLists<EVec<int>, EVec<char, 'a'>>));
+  EXPECT_FALSE((areSameLists<EVec<int>, int>));
+  EXPECT_FALSE((areSameLists<int, EVec<int>>));
 
   EXPECT_TRUE((areSameType<1, 2, 3>));
   EXPECT_FALSE((areSameType<1, 2L>));
@@ -343,6 +347,9 @@ struct OneElementLists<std::integer_sequence<int, is...>> {
   static constexpr bool areOfSameList = areSameLists<EVec<int, is>...>;
   static constexpr bool areOfOneType = areSameType<is...>;
   using Appended = Append<EVec<int>, is...>;
+  using MergedAfterLong = Merge<LongList, EVec<int, is>...>;
+  static constexpr bool areAfterLongOfSameList =
+      areSameLists<LongList, EVec<int, is>...>;
 };
 
 using DeepLists = OneElementLists<std::make_integer_sequence<int, 1200>>;
@@ -392,6 +399,9 @@ TEST(EListBasic, DeepList) {
   EXPECT_TRUE(DeepLists::areOfSameList);
   EXPECT_TRUE(DeepLists::areOfOneType);
   EXPECT_TRUE((std::is_same_v<DeepLists::Appended, DeepList>));
+  EXPECT_TRUE((std::is_same_v<DeepLists::MergedAfterLong,
+                              Merge2<LongList, DeepList>>));
+  EXPECT_TRUE(DeepLists::areAfterLongOfSameList);
 }
 
 // As with || and &&, the predicate is not called after the decisive element.

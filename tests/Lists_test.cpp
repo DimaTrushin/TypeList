@@ -855,6 +855,9 @@ TEST(ListsEL, LongList) {
   EXPECT_TRUE((std::is_same_v<ext::EL::PopFront<Down, 2499>, EVec<int, -2499>>));
   EXPECT_TRUE((std::is_same_v<ext::EL::Join<ext::EL::Split<Down>>, Down>));
   EXPECT_TRUE((std::is_same_v<
+               ext::EL::Join<ext::TL::Prepend<Down, ext::EL::Split<Halves>>>,
+               ext::EL::Merge2<Down, Halves>>));
+  EXPECT_TRUE((std::is_same_v<
                ext::EL::Merge<EVec<int, 1>, EVec<int>, EVec<int, 2, 3>,
                               EVec<int, 4>, EVec<int>, EVec<int, 5>,
                               EVec<int, 6>, EVec<int, 7>, EVec<int, 8>>,
@@ -968,6 +971,9 @@ TEST(ListsAL, LongList) {
   EXPECT_TRUE((std::is_same_v<ext::AL::Tail<Down, 2>, AVec<-2498, -2499>>));
   EXPECT_TRUE((std::is_same_v<ext::AL::PopFront<Down, 2499>, AVec<-2499>>));
   EXPECT_TRUE((std::is_same_v<ext::AL::Join<ext::AL::Split<Down>>, Down>));
+  EXPECT_TRUE((std::is_same_v<
+               ext::AL::Join<ext::TL::Prepend<Down, ext::AL::Split<Halves>>>,
+               ext::AL::Merge2<Down, Halves>>));
   EXPECT_TRUE((std::is_same_v<ext::AL::Tail<AVec<1, 'a', 2L, true>, 3>,
                               AVec<'a', 2L, true>>));
   EXPECT_TRUE(

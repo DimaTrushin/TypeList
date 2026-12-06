@@ -4039,18 +4039,36 @@ struct SortCImpl<P, L<T, Es...>> {
 
 namespace detail {
 
-template<class A, class B>
-struct areSameJoinKind : Bool_t<false> {};
+template<template<class U, U...> class L, class T>
+struct JoinKind;
 
-template<template<class U, U...> class L, class T, T... Xs, T... Ys>
-struct areSameJoinKind<L<T, Xs...>, L<T, Ys...>> : Bool_t<true> {};
+struct NoJoinKind;
+
+template<class TList>
+struct JoinKindOf {
+  using type = NoJoinKind;
+};
+
+template<template<class U, U...> class L, class T, T... Es>
+struct JoinKindOf<L<T, Es...>> {
+  using type = JoinKind<L, T>;
+};
+
+template<class Kind, class... Kinds>
+struct areSameJoinKinds
+    : Bool_t<!EXT_IS_SAME(Kind, NoJoinKind) &&
+             Logic::And<EXT_IS_SAME(Kind, Kinds)...>> {};
+
+template<class Kind>
+struct areSameJoinKinds<Kind> : Bool_t<true> {};
 
 template<class TList>
 struct JoinSameKind_t : Bool_t<false> {};
 
 template<template<class...> class L, class First, class... Rest>
 struct JoinSameKind_t<L<First, Rest...>>
-    : Bool_t<Logic::And<areSameJoinKind<First, Rest>::value...>> {};
+    : areSameJoinKinds<typename JoinKindOf<First>::type,
+                       typename JoinKindOf<Rest>::type...> {};
 
 template<class TList>
 struct JoinCheck_t {
@@ -6202,7 +6220,7 @@ struct JoinSameKind_t : Bool_t<false> {};
 
 template<template<class...> class L, class First, class... Rest>
 struct JoinSameKind_t<L<First, Rest...>>
-    : Bool_t<Logic::And<fast::areSame2Lists<First, Rest>...>> {};
+    : fast::areSameLists_t<First, Rest...> {};
 
 template<class TList>
 struct JoinCheck_t {

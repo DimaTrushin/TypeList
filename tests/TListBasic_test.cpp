@@ -61,6 +61,10 @@ TEST(TListBasic_Identity, isListAndKind) {
   EXPECT_FALSE((areSame2Lists<Vec<int>, List<int>>));
   EXPECT_TRUE((areSameLists<Vec<>, Vec<int>, Vec<char, int>>));
   EXPECT_FALSE((areSameLists<Vec<int>, Seq<int>>));
+  EXPECT_TRUE((areSameLists<>));
+  EXPECT_FALSE((areSameLists<Vec<int>, int>));
+  EXPECT_FALSE((areSameLists<int, Vec<int>>));
+  EXPECT_FALSE((areSameLists<Vec<int>, Vec<>, Seq<>, Vec<char>>));
 }
 
 TEST(TListBasic_Identity, EmptyLikeConvertMakeLike) {
@@ -125,6 +129,8 @@ TEST(TListBasic_Build, AppendPrependMerge) {
                             Vec<void>, Vec<>, Vec<double>, Vec<NoCopy>,
                             Vec<int()>>,
                       Vec<int, char, bool, int&, void, double, NoCopy, int()>>));
+  EXPECT_TRUE(
+      (std::is_same_v<Merge<const Vec<int>, Vec<char>>, Vec<int, char>>));
 }
 
 TEST(TListBasic_Build, PopReverseHeadTail) {
@@ -354,7 +360,27 @@ struct LongLists<std::integer_sequence<int, is...>> {
 
 // More elements than clang allows in a fold expression: 2048.
 using LongList = LongLists<std::make_integer_sequence<int, 2500>>::type;
+
+template<class Seq>
+struct AfterLongList;
+
+template<int... is>
+struct AfterLongList<std::integer_sequence<int, is...>> {
+  using Merged = Merge<LongList, Vec<Int_t<is>>...>;
+  using Expected = Merge2<LongList, Vec<Int_t<is>...>>;
+  static constexpr bool areOfSameList =
+      areSameLists<LongList, Vec<Int_t<is>>...>;
+};
+
+// Many short lists after a long one: the kind of each list is checked once.
+using ShortAfterLong = AfterLongList<std::make_integer_sequence<int, 1200>>;
 } // namespace
+
+TEST(TListBasic_Build, MergeOfShortListsAfterLongList) {
+  EXPECT_TRUE(
+      (std::is_same_v<ShortAfterLong::Merged, ShortAfterLong::Expected>));
+  EXPECT_TRUE(ShortAfterLong::areOfSameList);
+}
 
 TEST(TListBasic_Fold, LongList) {
   // 0 + 1 + ... + 2499 and 0 - (1 - (2 - ... - (2499 - 0))).

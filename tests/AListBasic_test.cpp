@@ -114,6 +114,9 @@ TEST(AListBasic_Identity, isListEqualKind) {
   EXPECT_FALSE((areSame2Lists<AVec<1>, List<1>>));
   EXPECT_TRUE((areSameLists<AVec<>, AVec<1>, AVec<2, 3>>));
   EXPECT_FALSE((areSameLists<AVec<1>, ASeq<1>>));
+  EXPECT_TRUE((areSameLists<>));
+  EXPECT_FALSE((areSameLists<AVec<1>, int>));
+  EXPECT_FALSE((areSameLists<int, AVec<1>>));
 }
 
 TEST(AListBasic_Identity, EmptyConvertMakeLike) {
@@ -341,6 +344,9 @@ template<int... is>
 struct OneElementLists<std::integer_sequence<int, is...>> {
   using Merged = Merge<AVec<is>...>;
   static constexpr bool areOfSameList = areSameLists<AVec<is>...>;
+  using MergedAfterLong = Merge<LongList, AVec<is>...>;
+  static constexpr bool areAfterLongOfSameList =
+      areSameLists<LongList, AVec<is>...>;
 };
 
 using DeepLists = OneElementLists<std::make_integer_sequence<int, 1200>>;
@@ -428,6 +434,9 @@ TEST(AListBasic, DeepList) {
   EXPECT_TRUE((std::is_same_v<FilterC<IsNotNegativeC, DeepList>, DeepList>));
   EXPECT_TRUE((std::is_same_v<DeepLists::Merged, DeepList>));
   EXPECT_TRUE(DeepLists::areOfSameList);
+  EXPECT_TRUE((std::is_same_v<DeepLists::MergedAfterLong,
+                              Merge2<LongList, DeepList>>));
+  EXPECT_TRUE(DeepLists::areAfterLongOfSameList);
 }
 
 // As with || and &&, the predicate is not called after the decisive element.
