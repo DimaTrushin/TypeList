@@ -949,5 +949,145 @@ struct areEqualValues_t : Bool_t<(A == B)> {};
 
 template<auto A, auto B>
 constexpr bool areEqualValues = (A == B);
+//--------------------------------------------------------------------------------
+// JoinLists: the join of a pack of lists for TL, EL and AL
+//--------------------------------------------------------------------------------
+
+namespace detail {
+// No list is picked from the pack by an index: an index costs the whole pack,
+// so picking every list costs the square of the count.
+template<class... Ls>
+struct ListPack {};
+
+template<template<class, class> class Merge2, class... Ls>
+struct JoinFew;
+
+template<template<class, class> class Merge2, class L1>
+struct JoinFew<Merge2, L1> {
+  using type = L1;
+};
+
+template<template<class, class> class Merge2, class L1, class L2>
+struct JoinFew<Merge2, L1, L2> {
+  using type = Merge2<L1, L2>;
+};
+
+template<template<class, class> class Merge2, class L1, class L2, class L3>
+struct JoinFew<Merge2, L1, L2, L3> {
+  using type = Merge2<Merge2<L1, L2>, L3>;
+};
+
+template<template<class, class> class Merge2, class L1, class L2, class L3,
+         class L4>
+struct JoinFew<Merge2, L1, L2, L3, L4> {
+  using type = Merge2<Merge2<L1, L2>, Merge2<L3, L4>>;
+};
+
+// Every four lists are merged into one of Done, and then Done is joined, so
+// that an element is copied about log2(count) times.
+template<template<class, class> class Merge2, class Done, class... Ls>
+struct JoinByFours;
+
+template<template<class, class> class Merge2, class... Ds, class L1, class L2,
+         class L3, class L4, class L5, class... Ls>
+struct JoinByFours<Merge2, ListPack<Ds...>, L1, L2, L3, L4, L5, Ls...>
+    : JoinByFours<Merge2,
+                  ListPack<Ds..., Merge2<Merge2<L1, L2>, Merge2<L3, L4>>>,
+                  L5, Ls...> {};
+
+template<template<class, class> class Merge2, class... Ds, class... Ls>
+  requires(sizeof...(Ls) <= 4)
+struct JoinByFours<Merge2, ListPack<Ds...>, Ls...>
+    : JoinFew<Merge2, Ds..., typename JoinFew<Merge2, Ls...>::type> {};
+
+template<template<class, class> class Merge2, class L1, class L2, class L3,
+         class L4, class L5, class... Ls>
+struct JoinFew<Merge2, L1, L2, L3, L4, L5, Ls...>
+    : JoinByFours<Merge2, ListPack<>, L1, L2, L3, L4, L5, Ls...> {};
+
+// JoinByFours passes the rest of the pack at every step, so many lists are
+// joined by levels instead, each one pass over the pack: at the level of a
+// step, the list at every multiple of 2 * step absorbs the list at the step
+// after it, and the other lists are left as they are.
+constexpr std::size_t joinByFoursCount = 256;
+
+template<std::size_t>
+using SkippedPtr = const void*;
+
+template<std::size_t, class T>
+using Repeat = T;
+
+template<class T>
+struct PackBox {};
+
+template<class Indices>
+struct SkipLists;
+
+template<std::size_t... skipped>
+struct SkipLists<std::index_sequence<skipped...>> {
+  template<class... Rest>
+  static ListPack<Rest...> rest(SkippedPtr<skipped>..., PackBox<Rest>*...);
+};
+
+template<bool isAbsorbing, template<class, class> class Merge2>
+struct Absorb {
+  template<class Kept, class Absorbed>
+  using type = Kept;
+};
+
+template<template<class, class> class Merge2>
+struct Absorb<true, Merge2> {
+  template<class Kept, class Absorbed>
+  using type = Merge2<Kept, Absorbed>;
+};
+
+// count is a parameter: sizeof...(Ls) inside the expansion costs clang the
+// whole pack per list, and a static member of JoinLevel costs gcc as much.
+template<std::size_t step, std::size_t count,
+         template<class, class> class Merge2, class Lists, class Shifted,
+         class Indices>
+struct JoinLevel;
+
+template<std::size_t step, std::size_t count,
+         template<class, class> class Merge2, class... Ls, class... Ss,
+         std::size_t... is>
+struct JoinLevel<step, count, Merge2, ListPack<Ls...>, ListPack<Ss...>,
+                 std::index_sequence<is...>> {
+  using type = ListPack<typename Absorb<
+      is % (2 * step) == 0 && is + step < count,
+      Merge2>::template type<Ls, Ss>...>;
+};
+
+template<std::size_t step, template<class, class> class Merge2, class Lists,
+         class Steps = std::make_index_sequence<step>>
+struct JoinByLevels;
+
+template<std::size_t step, template<class, class> class Merge2, class... Ls,
+         std::size_t... steps>
+  requires(step < sizeof...(Ls))
+struct JoinByLevels<step, Merge2, ListPack<Ls...>,
+                    std::index_sequence<steps...>> {
+  using Shifted = decltype(SkipLists<std::index_sequence<steps...>>::rest(
+      static_cast<PackBox<Ls>*>(nullptr)...,
+      static_cast<PackBox<Repeat<steps, void>>*>(nullptr)...));
+  using Level =
+      typename JoinLevel<step, sizeof...(Ls), Merge2, ListPack<Ls...>,
+                         Shifted, std::index_sequence_for<Ls...>>::type;
+  using type = typename JoinByLevels<2 * step, Merge2, Level>::type;
+};
+
+template<std::size_t step, template<class, class> class Merge2, class L,
+         class... Ls, std::size_t... steps>
+  requires(step > sizeof...(Ls))
+struct JoinByLevels<step, Merge2, ListPack<L, Ls...>,
+                    std::index_sequence<steps...>> {
+  using type = L;
+};
+
+template<template<class, class> class Merge2, class... Ls>
+using JoinLists = typename std::conditional_t<
+    (sizeof...(Ls) <= joinByFoursCount), JoinFew<Merge2, Ls...>,
+    JoinByLevels<1, Merge2, ListPack<Ls...>>>::type;
+} // namespace detail
 } // namespace Logic
 } // namespace ext

@@ -4051,7 +4051,7 @@ struct JoinImpl {
 
 template<class TList>
 struct JoinImpl<TList, true> {
-  using type = typename MergeRange<TList, 0, TL::fast::Size<TList>>::type;
+  using type = typename JoinOf<TList>::type;
 };
 } // namespace detail
 
@@ -6143,7 +6143,7 @@ struct JoinImpl {
 
 template<class TList>
 struct JoinImpl<TList, true> {
-  using type = typename MergeRange<TList, 0, TL::fast::Size<TList>>::type;
+  using type = typename JoinOf<TList>::type;
 };
 } // namespace detail
 

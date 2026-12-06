@@ -2733,25 +2733,18 @@ struct MergeImpl {
   using type = void;
 };
 
-// The lists at [begin, end) of the type list of lists, merged by a balanced
-// tree, so that an element is copied log2(count) times, not count times.
-template<class Lists, int begin, int end, bool isLeaf = (end - begin == 1)>
-struct MergeRange {
-  static constexpr int middle = begin + (end - begin) / 2;
-  using type = fast::Merge2<typename MergeRange<Lists, begin, middle>::type,
-                            typename MergeRange<Lists, middle, end>::type>;
-};
+// The join of the lists of a list of lists.
+template<class Lists>
+struct JoinOf;
 
-template<template<class...> class Lists, class... Ls, int begin, int end>
-struct MergeRange<Lists<Ls...>, begin, end, true> {
-  using type = builtin::PackAt<begin, Ls...>;
+template<template<class...> class Lists, class... Ls>
+struct JoinOf<Lists<Ls...>> {
+  using type = Logic::detail::JoinLists<fast::Merge2, Ls...>;
 };
 
 template<class TList, class... TLists>
 struct MergeImpl<true, TList, TLists...> {
-  using type =
-      typename MergeRange<TL::List<TList, TLists...>, 0,
-                          int(sizeof...(TLists)) + 1>::type;
+  using type = Logic::detail::JoinLists<fast::Merge2, TList, TLists...>;
 };
 
 template<>
