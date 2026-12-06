@@ -47,10 +47,16 @@ extract_pretty_type(std::string_view pretty) noexcept {
 #endif
 }
 
-template<std::size_t N>
-constexpr StringLiteral<N> to_string_literal(std::string_view sv) noexcept {
-  const std::size_t n = sv.size() < N - 1 ? sv.size() : N - 1;
-  return {Values::detail::FromBuffer{}, sv.data(), n};
+struct NameSpan {
+  std::size_t from;
+  std::size_t size;
+};
+
+template<std::size_t M>
+constexpr NameSpan typeSpanOf(const char (&pretty)[M]) noexcept {
+  const std::string_view all(pretty, M - 1);
+  const auto name = extract_pretty_type(all);
+  return {static_cast<std::size_t>(name.data() - all.data()), name.size()};
 }
 } // namespace detail
 
@@ -58,18 +64,23 @@ constexpr StringLiteral<N> to_string_literal(std::string_view sv) noexcept {
 // full
 //--------------------------------------------------------------------------------
 
+// The name is a static copy of a slice: run-time code that refers to the
+// pretty function string, or to a view of it, keeps the whole string in the
+// binary (also at -O0, where constexpr locals are materialized).
 template<class T>
 constexpr auto full() noexcept {
 #if defined(_MSC_VER) && !defined(__clang__)
-  constexpr std::string_view pretty(__FUNCSIG__, sizeof(__FUNCSIG__) - 1);
+  constexpr auto span = detail::typeSpanOf(__FUNCSIG__);
+  static constexpr StringLiteral<span.size + 1> name{
+      Values::detail::FromSlice{}, __FUNCSIG__, span.from};
 #elif defined(__clang__) || defined(__GNUC__) || defined(__ICCARM__)
-  constexpr std::string_view pretty(__PRETTY_FUNCTION__,
-                                    sizeof(__PRETTY_FUNCTION__) - 1);
+  constexpr auto span = detail::typeSpanOf(__PRETTY_FUNCTION__);
+  static constexpr StringLiteral<span.size + 1> name{
+      Values::detail::FromSlice{}, __PRETTY_FUNCTION__, span.from};
 #else
-  constexpr std::string_view pretty{};
+  static constexpr StringLiteral<1> name{""};
 #endif
-  constexpr auto name = detail::extract_pretty_type(pretty);
-  return detail::to_string_literal<name.size() + 1>(name);
+  return name;
 }
 //--------------------------------------------------------------------------------
 // brief

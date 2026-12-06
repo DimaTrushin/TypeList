@@ -32,6 +32,10 @@ constexpr int checkStringIndex(int ind, int n) noexcept {
 
 // gcc evaluates indexing of an array cheaper than indexing through a
 // pointer: the fallbacks take arrays where they can.
+// Char loops only in constant evaluation: at run time without builtins, and
+// at -O0, a loop costs several instructions per char.
+using CharTraits = std::string_view::traits_type;
+
 template<std::size_t N, std::size_t M>
 constexpr void copyChars(char (&to)[N], std::size_t to_at,
                          const char (&from)[M], std::size_t from_at,
@@ -40,6 +44,10 @@ constexpr void copyChars(char (&to)[N], std::size_t to_at,
   if (count != 0)
     EXT_CONSTEXPR_MEMCPY(to + to_at, from + from_at, count);
 #else
+  if !consteval {
+    CharTraits::copy(to + to_at, from + from_at, count);
+    return;
+  }
   for (std::size_t i = 0; i < count; ++i)
     to[to_at + i] = from[from_at + i];
 #endif
@@ -51,6 +59,10 @@ constexpr void copyChars(char* to, const char* from,
   if (count != 0)
     EXT_CONSTEXPR_MEMCPY(to, from, count);
 #else
+  if !consteval {
+    CharTraits::copy(to, from, count);
+    return;
+  }
   for (std::size_t i = 0; i < count; ++i)
     to[i] = from[i];
 #endif
@@ -63,6 +75,9 @@ constexpr bool equalChars(const char (&left)[N],
   if (EXT_CONSTEXPR_FOLDS(EXT_CONSTEXPR_MEMCMP(left, right, N)))
     return EXT_CONSTEXPR_MEMCMP(left, right, N) == 0;
 #endif
+  if !consteval {
+    return CharTraits::compare(left, right, N) == 0;
+  }
   for (std::size_t i = 0; i < N; ++i) {
     if (left[i] != right[i])
       return false;
@@ -80,6 +95,9 @@ constexpr bool hasNullChar(const char (&str)[N],
                           nullptr))
     return EXT_CONSTEXPR_MEMCHR(str, '\0', count) != nullptr;
 #endif
+  if !consteval {
+    return CharTraits::find(str, count, '\0') != nullptr;
+  }
   for (std::size_t i = 0; i < count; ++i) {
     if (str[i] == '\0')
       return true;
@@ -658,7 +676,7 @@ constexpr auto ToStringLiteral_u = ToStringLiteral_w<W>::value;
 // A template on the stream, so that only the callers need <ostream>.
 template<class Traits, std::size_t N>
 std::basic_ostream<char, Traits>& operator<<(
-    std::basic_ostream<char, Traits>& out, StringLiteral<N> str) {
+    std::basic_ostream<char, Traits>& out, const StringLiteral<N>& str) {
   out << str.data;
   return out;
 }

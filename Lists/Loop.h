@@ -94,7 +94,14 @@ constexpr void invoke_f(Args&&... args) {
 
 // A braced list, not a fold expression: clang rejects a fold of more than
 // 2048 operands, and gcc compiles a long fold in quadratic time.
-using Sequenced = int[];
+// A debug build keeps the array. gcc stores no elements of an empty class,
+// and drops the whole array at -Og; clang compiles them slower than bools.
+#if defined(__clang__)
+using Unit = bool;
+#else
+struct Unit {};
+#endif
+using Sequenced = Unit[];
 
 template<auto... Es>
 struct ValueDo {
@@ -104,12 +111,13 @@ struct ValueDo {
         {false, requires { F<Es>::operator()(args...); }...});
     if constexpr (staticCount == int(sizeof...(Es))) {
       static_cast<void>(Sequenced{
-          0, (static_cast<void>(F<Es>::operator()(args...)), 0)...});
+          Unit(), (static_cast<void>(F<Es>::operator()(args...)), Unit())...});
     } else if constexpr (staticCount == 0) {
       static_cast<void>(
-          Sequenced{0, (static_cast<void>(F<Es>()(args...)), 0)...});
+          Sequenced{Unit(), (static_cast<void>(F<Es>()(args...)), Unit())...});
     } else {
-      static_cast<void>(Sequenced{0, (invoke_f<F, Es>(args...), 0)...});
+      static_cast<void>(
+          Sequenced{Unit(), (invoke_f<F, Es>(args...), Unit())...});
     }
   }
 
@@ -120,17 +128,19 @@ struct ValueDo {
         {false, requires { f.template operator()<Es>(args...); }...});
     if constexpr (templateCount == int(sizeof...(Es))) {
       static_cast<void>(Sequenced{
-          0,
-          (static_cast<void>(f.template operator()<Es>(args...)), 0)...});
+          Unit(),
+          (static_cast<void>(f.template operator()<Es>(args...)), Unit())...});
     } else if constexpr (templateCount == 0 &&
                          requires {
-                           Sequenced{
-                               0, (static_cast<void>(f(Es, args...)), 0)...};
+                           Sequenced{Unit(),
+                                     (static_cast<void>(f(Es, args...)),
+                                      Unit())...};
                          }) {
       static_cast<void>(
-          Sequenced{0, (static_cast<void>(f(Es, args...)), 0)...});
+          Sequenced{Unit(), (static_cast<void>(f(Es, args...)), Unit())...});
     } else {
-      static_cast<void>(Sequenced{0, (invoke_elem<Es>(f, args...), 0)...});
+      static_cast<void>(
+          Sequenced{Unit(), (invoke_elem<Es>(f, args...), Unit())...});
     }
   }
 };
@@ -143,12 +153,13 @@ struct TypeDo {
         {false, requires { F<Ts>::operator()(args...); }...});
     if constexpr (staticCount == int(sizeof...(Ts))) {
       static_cast<void>(Sequenced{
-          0, (static_cast<void>(F<Ts>::operator()(args...)), 0)...});
+          Unit(), (static_cast<void>(F<Ts>::operator()(args...)), Unit())...});
     } else if constexpr (staticCount == 0) {
       static_cast<void>(
-          Sequenced{0, (static_cast<void>(F<Ts>()(args...)), 0)...});
+          Sequenced{Unit(), (static_cast<void>(F<Ts>()(args...)), Unit())...});
     } else {
-      static_cast<void>(Sequenced{0, (invoke_f<F, Ts>(args...), 0)...});
+      static_cast<void>(
+          Sequenced{Unit(), (invoke_f<F, Ts>(args...), Unit())...});
     }
   }
 
@@ -156,15 +167,16 @@ struct TypeDo {
   static constexpr void Do([[maybe_unused]] F&& f,
                            [[maybe_unused]] Args&&... args) {
     if constexpr (requires {
-                    Sequenced{0, (static_cast<void>(
-                                      f.template operator()<Ts>(args...)),
-                                  0)...};
+                    Sequenced{Unit(), (static_cast<void>(
+                                           f.template operator()<Ts>(args...)),
+                                       Unit())...};
                   }) {
       static_cast<void>(Sequenced{
-          0,
-          (static_cast<void>(f.template operator()<Ts>(args...)), 0)...});
+          Unit(),
+          (static_cast<void>(f.template operator()<Ts>(args...)), Unit())...});
     } else {
-      static_cast<void>(Sequenced{0, (invoke_type<Ts>(f, args...), 0)...});
+      static_cast<void>(
+          Sequenced{Unit(), (invoke_type<Ts>(f, args...), Unit())...});
     }
   }
 };
