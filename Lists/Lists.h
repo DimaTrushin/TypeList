@@ -5426,14 +5426,21 @@ struct NoDuplicatesImpl {
   using type = void;
 };
 
-template<class TList, bool isOrdered = isOrderedList<TList>>
+template<class TList, Keying keying = keyingOf<TList>>
 struct NoDuplicatesOf {
   using type = Pick<SortedOf<TList>::firstOccurrences, TList>;
 };
 
+template<class TList>
+struct NoDuplicatesOf<TList, Keying::erased> {
+  static constexpr auto mask =
+      Logic::detail::firstOccurrences(ErasedSortedOf<TList>::first);
+  using type = Pick<mask, TList>;
+};
+
 // An element is kept if no element before it is equal to it.
 template<class TList>
-struct NoDuplicatesOf<TList, false> {
+struct NoDuplicatesOf<TList, Keying::none> {
   using type = Pick<FirstOccurrencesOf<TList>::value, TList>;
 };
 
@@ -5509,8 +5516,19 @@ constexpr bool areOrderedAlike<TList, RList, true> =
     EXT_IS_SAME(typename ValuesOf<TList>::value_type,
                 typename ValuesOf<RList>::value_type);
 
+// The elements of both lists are erased together, so that their types are
+// numbered alike.
 template<class TList, class RList,
-         bool isOrdered = areOrderedAlike<TList, RList>>
+         bool areAlike = areOrderedAlike<TList, RList>>
+constexpr Keying keyingOf2 = Keying::ofOneType;
+
+template<class TList, class RList>
+constexpr Keying keyingOf2<TList, RList, false> =
+    isErasedList<fast::Merge2<TList, RList>> ? Keying::erased
+                                              : Keying::none;
+
+template<class TList, class RList,
+         Keying keying = keyingOf2<TList, RList>>
 struct DiffOf {
   static constexpr auto mask = Logic::detail::remainderMask(
       SortedOf<TList>::entries, SortedOf<RList>::entries);
@@ -5518,7 +5536,16 @@ struct DiffOf {
 };
 
 template<class TList, class RList>
-struct DiffOf<TList, RList, false> {
+struct DiffOf<TList, RList, Keying::erased> {
+  using Sorted = ErasedSortedOf<fast::Merge2<TList, RList>,
+                                std::size_t(fast::Size<TList>)>;
+  static constexpr auto mask =
+      Logic::detail::remainderMask(Sorted::first, Sorted::second);
+  using type = Pick<mask, TList>;
+};
+
+template<class TList, class RList>
+struct DiffOf<TList, RList, Keying::none> {
   using ListT = TL::fast::FromAList<TList, TL::List>;
   using ListR = TL::fast::FromAList<RList, TL::List>;
   using ListD = TL::fast::Diff<ListT, ListR>;
@@ -5558,7 +5585,7 @@ struct Intersect2Impl {
 
 // As for an element list.
 template<class TList1, class TList2,
-         bool isOrdered = areOrderedAlike<TList1, TList2>>
+         Keying keying = keyingOf2<TList1, TList2>>
 struct Intersect2Of {
   static constexpr auto remainder = Logic::detail::remainderMask(
       SortedOf<TList1>::entries, SortedOf<TList2>::entries);
@@ -5572,7 +5599,22 @@ struct Intersect2Of {
 };
 
 template<class TList1, class TList2>
-struct Intersect2Of<TList1, TList2, false> {
+struct Intersect2Of<TList1, TList2, Keying::erased> {
+  using Sorted = ErasedSortedOf<fast::Merge2<TList1, TList2>,
+                                std::size_t(fast::Size<TList1>)>;
+  static constexpr auto remainder =
+      Logic::detail::remainderMask(Sorted::first, Sorted::second);
+  static constexpr std::size_t count =
+      remainder.size() - 1 - Logic::detail::countKept(remainder);
+  static constexpr std::array<int, count> order =
+      Logic::detail::groupedRemoved<count>(
+          Logic::detail::firstIndices(Sorted::first), remainder);
+  using type = typename Logic::detail::Ordered<Logic::detail::Order<order>>::
+      template Apply<PickerOf<TList1>::template type>;
+};
+
+template<class TList1, class TList2>
+struct Intersect2Of<TList1, TList2, Keying::none> {
   using ListT = TL::fast::FromAList<TList1, TL::List>;
   using ListR = TL::fast::FromAList<TList2, TL::List>;
   using ListI = TL::fast::Intersect2<ListT, ListR>;
@@ -6109,6 +6151,52 @@ struct CallsBefore {
                          ElementsOf<TList>::template At<j>::type::value))>;
 };
 
+// Less on the erased keys of elements of the types Ts..., which restores the
+// elements for its call.
+template<class Less>
+struct ErasedCalls {
+  template<class... Ts>
+  struct type {
+    using Call = bool (*)(unsigned long long, unsigned long long);
+
+    // The elements are passed as const lvalues, as by the other sorts.
+    template<class T, class U>
+    static constexpr bool call(unsigned long long x, unsigned long long y) {
+      return bool(Less()(static_cast<const T&>(valueOfKey<T>(x)),
+                         static_cast<const U&>(valueOfKey<U>(y))));
+    }
+
+    template<class T>
+    struct Row {
+      static constexpr Call calls[sizeof...(Ts)] = {&call<T, Ts>...};
+    };
+
+    static constexpr const Call* rows[sizeof...(Ts)] = {Row<Ts>::calls...};
+
+    constexpr bool operator()(const ErasedKey& x, const ErasedKey& y) const {
+      return rows[x.type][y.type](x.value, y.value);
+    }
+  };
+};
+
+template<class Less, class TList, bool isErased = isErasedList<TList>>
+struct MixedSorted {
+  using type = Logic::detail::SortedBy<CallsBefore<Less, TList>::template type,
+                                       fast::Size<TList>,
+                                       ElementsOf<TList>::template Picked>;
+};
+
+template<class Less, class TList>
+struct MixedSorted<Less, TList, true> {
+  using Calls =
+      typename ErasedTypesIn<TList, ErasedCalls<Less>::template type>::type;
+  using Runs = typename Logic::detail::StableOrder<
+      ErasedKeysOf<TList>::value, Logic::detail::LessC<Calls>>::type;
+  using type = typename Logic::detail::Ordered<
+      Runs, std::make_index_sequence<std::size_t(fast::Size<TList>)>>::
+      template Apply<PickerOf<TList>::template type>;
+};
+
 template<template<auto, auto> class P, class TList,
          bool isOfOneType = hasOneType<TList>>
 struct ValuesBefore {
@@ -6139,9 +6227,7 @@ struct SortedByCalls {
 
 template<class Less, class LessOf, class TList>
 struct SortedByCalls<Less, LessOf, TList, false> {
-  using type = Logic::detail::SortedBy<CallsBefore<Less, TList>::template type,
-                                       fast::Size<TList>,
-                                       ElementsOf<TList>::template Picked>;
+  using type = typename MixedSorted<Less, TList>::type;
 };
 
 template<auto P, class TList>

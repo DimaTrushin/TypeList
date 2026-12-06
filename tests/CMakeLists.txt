@@ -31,6 +31,7 @@ set(TYPELIST_TEST_SOURCES
     AnyPtr_test.cpp
     AnyObject_test.cpp
     Callable_test.cpp
+    LongMixed_test.cpp
 )
 
 include(GoogleTest)

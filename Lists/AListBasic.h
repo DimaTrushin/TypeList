@@ -1329,6 +1329,235 @@ struct TypedSortedOf {
   static constexpr auto entries =
       Logic::detail::sortedEntries(Values::values, &Values::selected);
 };
+//--------------------------------------------------------------------------------
+// ErasedKey, ErasedTypesOf, ErasedKeysOf, ErasedSortedOf, Keying
+//--------------------------------------------------------------------------------
+// The elements of a list of several totally ordered types are erased to keys
+// {type, orderKey(value)} of one type, where type numbers the types of the
+// list in the order of their first occurrences: equal keys are equal
+// elements, and a key restores its element. The sorted keys then find the
+// equal elements as SortedOf finds those of one type. The types are found by
+// a search among the ones found before, so that a list of more than
+// typeLimit<n> types is not erased: the search stays linear for the
+// constant evaluator.
+
+template<class T>
+constexpr char typeTag = 0;
+
+struct ErasedKey {
+  int type;
+  unsigned long long value;
+
+  friend constexpr bool operator==(const ErasedKey&,
+                                   const ErasedKey&) = default;
+
+  friend constexpr bool operator<(const ErasedKey& x,
+                                  const ErasedKey& y) noexcept {
+    return x.type != y.type ? x.type < y.type : x.value < y.value;
+  }
+};
+
+template<class T>
+using IntegerOf = typename std::conditional_t<std::is_enum_v<T>,
+                                              std::underlying_type<T>,
+                                              std::type_identity<T>>::type;
+
+// The inverse of Logic::detail::orderKey, in one statement: a sort restores
+// two elements in every comparison, and clang limits the statements of an
+// evaluation.
+template<class T>
+constexpr T valueOfKey(unsigned long long key) noexcept {
+  return std::is_signed_v<IntegerOf<T>>
+             ? static_cast<T>(static_cast<long long>(key ^ (1ULL << 63)))
+             : static_cast<T>(key);
+}
+
+template<std::size_t n>
+constexpr std::size_t typeLimit = n <= 4096 ? 64 : 262144 / n;
+
+template<std::size_t n>
+struct ErasedTypes {
+  std::array<int, n> types;
+  // The index of the first element of every type.
+  std::array<int, n> firsts;
+  // Greater than typeLimit<n> if the search stopped.
+  std::size_t count;
+};
+
+template<std::size_t n>
+constexpr ErasedTypes<n> erasedTypes(
+    const std::array<const char*, n>& tagsOf) noexcept {
+  const std::array<const char*, n> tags = tagsOf;
+  ErasedTypes<n> result{};
+  const char* found[typeLimit<n> + 1]{};
+  std::size_t last = 0;
+  for (std::size_t i = 0; i < n; ++i) {
+    if (result.count == 0 || found[last] != tags[i]) {
+      last = 0;
+      while (last < result.count && found[last] != tags[i]) {
+        ++last;
+      }
+      if (last == result.count) {
+        if (last == typeLimit<n>) {
+          result.count = last + 1;
+          return result;
+        }
+        found[last] = tags[i];
+        result.firsts[last] = int(i);
+        ++result.count;
+      }
+    }
+    result.types[i] = int(last);
+  }
+  return result;
+}
+
+template<std::size_t n>
+constexpr std::array<ErasedKey, n> erasedKeys(
+    const std::array<int, n>& typesOf,
+    const std::array<unsigned long long, n>& valuesOf) noexcept {
+  const std::array<int, n> types = typesOf;
+  const std::array<unsigned long long, n> values = valuesOf;
+  std::array<ErasedKey, n> keys{};
+  for (std::size_t i = 0; i < n; ++i) {
+    keys[i] = {types[i], values[i]};
+  }
+  return keys;
+}
+
+// The entries of the keys [begin, begin + m), sorted by type, then by value
+// and index, with the indices counted from begin. The keys are put in order
+// of type first, and the ones of every type are sorted as in
+// Logic::detail::sortedEntries, over the span of the values of the type.
+template<std::size_t m, std::size_t n>
+constexpr std::array<Logic::detail::Entry<ErasedKey>, m> erasedEntries(
+    const std::array<ErasedKey, n>& keysOf, std::size_t begin,
+    std::size_t typeCount) noexcept {
+  const std::array<ErasedKey, n> allKeys = keysOf;
+  const ErasedKey* const keys = allKeys.data() + begin;
+  std::size_t orders[2][m + 1]{};
+  std::size_t* order = orders[0];
+  std::size_t* buffer = orders[1];
+  std::size_t starts[typeLimit<n> + 2]{};
+  for (std::size_t i = 0; i < m; ++i) {
+    ++starts[std::size_t(keys[i].type) + 1];
+  }
+  for (std::size_t type = 0; type < typeCount; ++type) {
+    starts[type + 1] += starts[type];
+  }
+  std::size_t ends[typeLimit<n> + 2]{};
+  for (std::size_t type = 0; type <= typeCount; ++type) {
+    ends[type] = starts[type];
+  }
+  for (std::size_t i = 0; i < m; ++i) {
+    order[ends[keys[i].type]++] = i;
+  }
+  for (std::size_t type = 0; type < typeCount; ++type) {
+    const std::size_t first = starts[type];
+    const std::size_t last = starts[type + 1];
+    unsigned long long least = ~0ULL;
+    unsigned long long greatest = 0;
+    for (std::size_t k = first; k < last; ++k) {
+      const unsigned long long value = keys[order[k]].value;
+      least = value < least ? value : least;
+      greatest = value > greatest ? value : greatest;
+    }
+    const unsigned long long span = first < last ? greatest - least : 0;
+    for (int shift = 0; shift < 64 && (span >> shift) != 0; shift += 8) {
+      std::size_t digits[257]{};
+      digits[0] = first;
+      for (std::size_t k = first; k < last; ++k) {
+        ++digits[(((keys[order[k]].value - least) >> shift) & 255) + 1];
+      }
+      for (std::size_t digit = 0; digit < 256; ++digit) {
+        digits[digit + 1] += digits[digit];
+      }
+      for (std::size_t k = first; k < last; ++k) {
+        buffer[digits[((keys[order[k]].value - least) >> shift) & 255]++] =
+            order[k];
+      }
+      for (std::size_t k = first; k < last; ++k) {
+        order[k] = buffer[k];
+      }
+    }
+  }
+  std::array<Logic::detail::Entry<ErasedKey>, m> entries{};
+  for (std::size_t k = 0; k < m; ++k) {
+    entries[k] = {keys[order[k]], int(order[k])};
+  }
+  return entries;
+}
+
+template<class TList>
+struct ErasedTypesOf;
+
+template<template<auto...> class TList, auto... Es>
+struct ErasedTypesOf<TList<Es...>> {
+  static constexpr ErasedTypes<sizeof...(Es)> value =
+      erasedTypes<sizeof...(Es)>({&typeTag<decltype(Es)>...});
+};
+
+template<class TList>
+constexpr bool areTotallyOrdered = false;
+
+template<template<auto...> class TList, auto... Es>
+constexpr bool areTotallyOrdered<TList<Es...>> =
+    Logic::And<Logic::detail::isTotallyOrdered<decltype(Es)>...>;
+
+template<class TList, bool areOrdered = areTotallyOrdered<TList>>
+constexpr bool isErasedList = false;
+
+template<class TList>
+constexpr bool isErasedList<TList, true> =
+    ErasedTypesOf<TList>::value.count <=
+    typeLimit<ErasedTypesOf<TList>::value.types.size()>;
+
+template<class TList>
+struct ErasedKeysOf;
+
+template<template<auto...> class TList, auto... Es>
+struct ErasedKeysOf<TList<Es...>> {
+  static constexpr std::array<ErasedKey, sizeof...(Es)> value = erasedKeys(
+      ErasedTypesOf<TList<Es...>>::value.types,
+      {Logic::detail::orderKey(Es)...});
+};
+
+// Make<the types of an erased list in the order of their numbers...>.
+template<class TList, template<class...> class Make,
+         class Indices =
+             std::make_index_sequence<ErasedTypesOf<TList>::value.count>>
+struct ErasedTypesIn;
+
+template<template<auto...> class TList, auto... Es,
+         template<class...> class Make, std::size_t... types>
+struct ErasedTypesIn<TList<Es...>, Make, std::index_sequence<types...>> {
+  using type = typename builtin::PackIndexer<decltype(Es)...>::template pick<
+      Make,
+      std::size_t(ErasedTypesOf<TList<Es...>>::value.firsts[types])...>;
+};
+
+// The sorted entries of the first size elements of TList and of the rest.
+template<class TList,
+         std::size_t size = ErasedKeysOf<TList>::value.size()>
+struct ErasedSortedOf {
+  using Keys = ErasedKeysOf<TList>;
+  static constexpr std::size_t typeCount = ErasedTypesOf<TList>::value.count;
+  static constexpr auto first =
+      erasedEntries<size>(Keys::value, 0, typeCount);
+  static constexpr auto second = erasedEntries<Keys::value.size() - size>(
+      Keys::value, size, typeCount);
+};
+
+// How the elements of a list are compared: as values of its one totally
+// ordered type, as erased keys, or one by one.
+enum class Keying { ofOneType, erased, none };
+
+template<class TList, bool isOrdered = isOrderedList<TList>>
+constexpr Keying keyingOf = Keying::ofOneType;
+
+template<class TList>
+constexpr Keying keyingOf<TList, false> =
+    isErasedList<TList> ? Keying::erased : Keying::none;
 
 enum class Search { sorted, typedSorted, typedLoop, pack };
 
@@ -2485,14 +2714,51 @@ struct AtImpl<TList, index, true> {
   using value_type = std::remove_cv_t<decltype(value)>;
 };
 
-template<class TList, bool isOrdered = isOrderedList<TList>>
+// clang spends the size of the pack on every pack index of a pick, and gcc
+// the size of the keys on every key read: only a list longer than
+// erasedPickSize is picked from its keys, and only on clang.
+#if defined(__clang__) && defined(EXT_HAS_PACK_INDEXING)
+constexpr int erasedPickSize = 4096;
+#else
+constexpr int erasedPickSize = std::numeric_limits<int>::max();
+#endif
+
+template<class TList, bool isOrdered = isOrderedList<TList>,
+         bool isLong = (fast::Size<TList> > erasedPickSize)>
+constexpr Keying pickKeyingOf = Keying::ofOneType;
+
+template<class TList>
+constexpr Keying pickKeyingOf<TList, false, false> = Keying::none;
+
+template<class TList>
+constexpr Keying pickKeyingOf<TList, false, true> = keyingOf<TList>;
+
+template<class TList, Keying keying = pickKeyingOf<TList>>
 struct PickerOf {
   template<int... inds>
   using type = fast::MakeLike<TList, ValuesOf<TList>::values[inds]...>;
 };
 
+// The elements of an erased list restored from its keys.
+template<class TList, auto& keys>
+struct ErasedPicker {
+  template<class... Ts>
+  struct Of {
+    template<int... inds>
+    using type = typename fast::MakeLike_t<
+        TList,
+        valueOfKey<builtin::PackAt<std::size_t(keys[inds].type), Ts...>>(
+            keys[inds].value)...>::type;
+  };
+};
+
 template<class TList>
-struct PickerOf<TList, false> {
+struct PickerOf<TList, Keying::erased>
+    : ErasedTypesIn<TList, ErasedPicker<TList, ErasedKeysOf<TList>::value>::
+                               template Of>::type {};
+
+template<class TList>
+struct PickerOf<TList, Keying::none> {
   template<class... Values>
   using Make = fast::MakeLike<TList, Values::value...>;
 
@@ -3753,10 +4019,21 @@ namespace detail {
 // gcc spends memory quadratic in the length of a fold of Comb_t.
 constexpr int foldChunk = 128;
 
-template<class TList>
-struct Halves {
+// The first half is not picked from keys, as the keys of every part would
+// be found again.
+template<class TList, Keying keying = pickKeyingOf<TList>>
+constexpr Keying halfKeyingOf =
+    keying == Keying::erased ? Keying::none : keying;
+
+template<class TList,
+         class Indices = std::make_integer_sequence<int, fast::Size<TList> / 2>>
+struct Halves;
+
+template<class TList, int... inds>
+struct Halves<TList, std::integer_sequence<int, inds...>> {
   static constexpr int size = fast::Size<TList>;
-  using First = fast::Head<TList, size / 2>;
+  using First = typename PickerOf<TList, halfKeyingOf<TList>>::template type<
+      inds...>;
   using Second = fast::Tail<TList, size - size / 2>;
 };
 
