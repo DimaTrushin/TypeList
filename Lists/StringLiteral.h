@@ -1,16 +1,15 @@
 #pragma once
 
+#include "Builtins.h"
 #include "ValuesBasic.h"
 
-#include <algorithm>
 #include <array>
-#include <charconv>
-#include <cmath>
+#include <bit>
 #include <cstddef>
 #include <cstdint>
 #include <cstdlib>
+#include <iosfwd>
 #include <limits>
-#include <ostream>
 #include <string_view>
 #include <type_traits>
 
@@ -30,6 +29,67 @@ constexpr int checkStringIndex(int ind, int n) noexcept {
     stringLiteralIndexError();
   return ind;
 }
+
+// gcc evaluates indexing of an array cheaper than indexing through a
+// pointer: the fallbacks take arrays where they can.
+template<std::size_t N, std::size_t M>
+constexpr void copyChars(char (&to)[N], std::size_t to_at,
+                         const char (&from)[M], std::size_t from_at,
+                         std::size_t count) noexcept {
+#ifdef EXT_CONSTEXPR_MEMCPY
+  if (count != 0)
+    EXT_CONSTEXPR_MEMCPY(to + to_at, from + from_at, count);
+#else
+  for (std::size_t i = 0; i < count; ++i)
+    to[to_at + i] = from[from_at + i];
+#endif
+}
+
+constexpr void copyChars(char* to, const char* from,
+                         std::size_t count) noexcept {
+#ifdef EXT_CONSTEXPR_MEMCPY
+  if (count != 0)
+    EXT_CONSTEXPR_MEMCPY(to, from, count);
+#else
+  for (std::size_t i = 0; i < count; ++i)
+    to[i] = from[i];
+#endif
+}
+
+template<std::size_t N>
+constexpr bool equalChars(const char (&left)[N],
+                          const char (&right)[N]) noexcept {
+#ifdef EXT_CONSTEXPR_MEMCMP
+  return EXT_CONSTEXPR_MEMCMP(left, right, N) == 0;
+#else
+  for (std::size_t i = 0; i < N; ++i) {
+    if (left[i] != right[i])
+      return false;
+  }
+  return true;
+#endif
+}
+
+template<std::size_t N>
+constexpr bool hasNullChar(const char (&str)[N],
+                           std::size_t count) noexcept {
+#ifdef EXT_CONSTEXPR_MEMCHR
+  return count != 0 && EXT_CONSTEXPR_MEMCHR(str, '\0', count) != nullptr;
+#else
+  for (std::size_t i = 0; i < count; ++i) {
+    if (str[i] == '\0')
+      return true;
+  }
+  return false;
+#endif
+}
+
+// Tags of the constructors that build a result in place: a returned prvalue
+// is not copied, a returned local is copied char by char.
+struct FromSlice {};
+struct FromBuffer {};
+struct FromConcat {};
+struct FromMap {};
 } // namespace detail
 
 template<std::size_t N>
@@ -37,7 +97,32 @@ struct StringLiteral {
   static_assert(N > 0, "StringLiteral capacity MUST be at least 1!");
 
   constexpr StringLiteral(const char (&str)[N]) {
-    std::copy_n(str, N, data);
+    detail::copyChars(data, 0, str, 0, N);
+  }
+
+  template<std::size_t M>
+  constexpr StringLiteral(detail::FromSlice, const char (&str)[M],
+                          std::size_t from) noexcept {
+    detail::copyChars(data, 0, str, from, N - 1);
+  }
+
+  constexpr StringLiteral(detail::FromBuffer, const char* str,
+                          std::size_t count) noexcept {
+    detail::copyChars(data, str, count);
+  }
+
+  template<std::size_t M>
+  constexpr StringLiteral(detail::FromConcat, const char (&left)[M],
+                          const char (&right)[N - M + 1]) noexcept {
+    detail::copyChars(data, 0, left, 0, M - 1);
+    detail::copyChars(data, M - 1, right, 0, N - M + 1);
+  }
+
+  template<class F>
+  constexpr StringLiteral(detail::FromMap, const char (&str)[N],
+                          F f) noexcept {
+    for (std::size_t i = 0; i + 1 < N; ++i)
+      data[i] = static_cast<char>(f(str[i]));
   }
 
   static constexpr std::size_t capacity() noexcept {
@@ -49,11 +134,7 @@ struct StringLiteral {
   }
 
   constexpr bool isCorrect() const {
-    for (std::size_t i = 0; i < size(); ++i) {
-      if (data[i] == '\0')
-        return false;
-    }
-    return data[N - 1] == '\0';
+    return !detail::hasNullChar(data, N - 1) && data[N - 1] == '\0';
   }
 
   constexpr std::string_view view() const {
@@ -61,11 +142,7 @@ struct StringLiteral {
   }
 
   constexpr StringLiteral map(auto f) const noexcept {
-    char tmp[N];
-    if constexpr (N > 1)
-      std::transform(data, data + N - 1, tmp, f);
-    tmp[N - 1] = '\0';
-    return tmp;
+    return StringLiteral(detail::FromMap{}, data, f);
   }
 
   constexpr char operator[](int ind) const noexcept {
@@ -83,38 +160,22 @@ struct StringLiteral {
 
   template<std::size_t K>
   constexpr StringLiteral<(K < N ? K : N - 1) + 1> front() const noexcept {
-    static constexpr std::size_t K0 = (K < N ? K : N - 1);
-    char tmp[K0 + 1];
-    std::copy_n(data, K0, tmp);
-    tmp[K0] = '\0';
-    return tmp;
+    return {detail::FromSlice{}, data, 0};
   }
 
   template<std::size_t K>
   constexpr StringLiteral<(K < N ? K : N - 1) + 1> back() const noexcept {
-    static constexpr std::size_t K0 = (K < N ? K : N - 1);
-    char tmp[K0 + 1];
-    std::copy_n(data + (N - K0 - 1), K0, tmp);
-    tmp[K0] = '\0';
-    return tmp;
+    return {detail::FromSlice{}, data, N - (K < N ? K : N - 1) - 1};
   }
 
   template<std::size_t K>
   constexpr StringLiteral<(K < N ? N - K : 1)> pop_front() const noexcept {
-    static constexpr std::size_t K0 = (K < N ? K : N - 1);
-    char tmp[N - K0];
-    std::copy_n(data + K0, N - K0, tmp);
-    return tmp;
+    return {detail::FromSlice{}, data, K < N ? K : N - 1};
   }
 
   template<std::size_t K>
   constexpr StringLiteral<(K < N ? N - K : 1)> pop_back() const noexcept {
-    static constexpr std::size_t K0 = (K < N ? K : N - 1);
-    char tmp[N - K0];
-    if constexpr (N - K0 > 1)
-      std::copy_n(data, N - K0 - 1, tmp);
-    tmp[N - K0 - 1] = '\0';
-    return tmp;
+    return {detail::FromSlice{}, data, 0};
   }
 
   constexpr StringLiteral<N - 1> pop_front() const noexcept {
@@ -136,47 +197,40 @@ struct StringLiteral {
 template<std::size_t N, std::size_t M>
 constexpr StringLiteral<N + M - 1> operator+(const StringLiteral<N>& left,
                                              const StringLiteral<M>& right) {
-  char buffer[N + M - 1]{};
-  std::copy_n(left.data, N - 1, buffer);
-  std::copy_n(right.data, M, buffer + (N - 1));
-  return buffer;
+  return {detail::FromConcat{}, left.data, right.data};
 }
 
 template<std::size_t N, std::size_t M>
 constexpr StringLiteral<N + M - 1> operator+(const StringLiteral<N>& left,
                                              const char (&right)[M]) {
-  return left + StringLiteral(right);
+  return {detail::FromConcat{}, left.data, right};
 }
 
 template<std::size_t N, std::size_t M>
 constexpr StringLiteral<N + M - 1> operator+(const char (&left)[N],
                                              const StringLiteral<M>& right) {
-  return StringLiteral(left) + right;
+  return {detail::FromConcat{}, left, right.data};
 }
 //--------------------------------------------------------------------------------
 // operator==, operator!=
 //--------------------------------------------------------------------------------
 
 template<std::size_t N, std::size_t M>
-constexpr bool operator==(const StringLiteral<N>&,
-                          const StringLiteral<M>&) noexcept {
-  return false;
-}
-
-template<std::size_t N>
 constexpr bool operator==(const StringLiteral<N>& left,
-                          const StringLiteral<N>& right) noexcept {
-  for (std::size_t i = 0; i < N; ++i) {
-    if (left.data[i] != right.data[i])
-      return false;
-  }
-  return true;
+                          const StringLiteral<M>& right) noexcept {
+  if constexpr (N == M)
+    return detail::equalChars(left.data, right.data);
+  else
+    return false;
 }
 
 template<std::size_t N, std::size_t M>
 constexpr bool operator==(const StringLiteral<N>& left,
                           const char (&right)[M]) noexcept {
-  return left == StringLiteral(right);
+  if constexpr (N == M)
+    return detail::equalChars(left.data, right);
+  else
+    return false;
 }
 
 template<std::size_t N, std::size_t M>
@@ -194,13 +248,13 @@ constexpr bool operator!=(const StringLiteral<N>& left,
 template<std::size_t N, std::size_t M>
 constexpr bool operator!=(const StringLiteral<N>& left,
                           const char (&right)[M]) noexcept {
-  return left != StringLiteral(right);
+  return !(left == right);
 }
 
 template<std::size_t N, std::size_t M>
 constexpr bool operator!=(const char (&left)[N],
                           const StringLiteral<M>& right) noexcept {
-  return right != left;
+  return !(right == left);
 }
 //--------------------------------------------------------------------------------
 // isStringLiteral
@@ -254,24 +308,21 @@ struct FixedString {
     if (M == 0)
       return;
     // Not null terminated
-    std::copy_n(buffer, M - 1, data.data());
+    copyChars(data.data(), buffer, M - 1);
     size = M - 1;
   }
 
   template<std::size_t M>
     requires(M <= N)
   constexpr FixedString(char (&buffer)[M]) {
-    std::copy_n(buffer, M, data.data());
+    copyChars(data.data(), buffer, M);
     size = M;
   }
 
   template<std::size_t M>
     requires(M <= N + 1)
   constexpr operator StringLiteral<M>() const noexcept {
-    char tmp[M]{};
-    std::copy_n(data.data(), M - 1, tmp);
-    tmp[M - 1] = '\0';
-    return tmp;
+    return {FromBuffer{}, data.data(), M - 1};
   }
 
   constexpr bool isCorrect() const {
@@ -309,31 +360,20 @@ struct FixedString {
   constexpr bool append(const char (&buffer)[M]) {
     if (M == 0)
       return true;
-    for (std::size_t i = 0; i < M - 1; ++i) {
-      bool result = append(buffer[i]);
-      if (!result)
-        return false;
-    }
-    return true;
+    return append(std::string_view(buffer, M - 1));
   }
 
   template<std::size_t M>
   constexpr bool append(const FixedString<M>& str) {
-    for (std::size_t i = 0; i < str.size; ++i) {
-      bool result = append(str.data[i]);
-      if (!result)
-        return false;
-    }
-    return true;
+    return append(str.view());
   }
 
   constexpr bool append(std::string_view str) {
-    for (std::size_t i = 0; i < str.size(); ++i) {
-      bool result = append(str[i]);
-      if (!result)
-        return false;
-    }
-    return true;
+    const std::size_t room = N - size;
+    const std::size_t count = str.size() < room ? str.size() : room;
+    copyChars(data.data() + size, str.data(), count);
+    size += count;
+    return count == str.size();
   }
 };
 } // namespace detail
@@ -348,11 +388,23 @@ template<class T>
            !std::is_same_v<std::remove_cv_t<T>, bool> &&
            !std::is_same_v<std::remove_cv_t<T>, char>)
 constexpr FixedString<sizeof(T) * 8> to_string(T val) {
+  using U = std::make_unsigned_t<std::remove_cv_t<T>>;
   FixedString<sizeof(T) * 8> str{};
-  auto result =
-      std::to_chars(str.data.data(), str.data.data() + str.data.size(), val);
-  if (result.ec == std::errc{})
-    str.size = static_cast<std::size_t>(result.ptr - str.data.data());
+  U magnitude = static_cast<U>(val);
+  if constexpr (std::is_signed_v<T>) {
+    if (val < 0) {
+      str.append('-');
+      magnitude = static_cast<U>(U(0) - magnitude);
+    }
+  }
+  char digits[std::numeric_limits<U>::digits10 + 1]{};
+  std::size_t count = 0;
+  do {
+    digits[count++] = static_cast<char>('0' + magnitude % 10);
+    magnitude = static_cast<U>(magnitude / 10);
+  } while (magnitude != 0);
+  while (count > 0)
+    str.append(digits[--count]);
   return str;
 }
 
@@ -381,7 +433,8 @@ struct UIntOfImpl<4> {
   static constexpr std::size_t value = 32;
   static constexpr std::size_t value1 = value / 4;
   static constexpr std::size_t value2 = value1 / 2;
-  static constexpr std::size_t value3 = std::max(value2, value1 - 3);
+  static constexpr std::size_t value3 =
+      value2 > value1 - 3 ? value2 : value1 - 3;
 };
 
 template<>
@@ -390,7 +443,8 @@ struct UIntOfImpl<8> {
   static constexpr std::size_t value = 64;
   static constexpr std::size_t value1 = value / 4;
   static constexpr std::size_t value2 = value1 / 2;
-  static constexpr std::size_t value3 = std::max(value2, value1 - 2);
+  static constexpr std::size_t value3 =
+      value2 > value1 - 2 ? value2 : value1 - 2;
 };
 
 template<class T>
@@ -427,6 +481,11 @@ constexpr bool is_infinity(T value) noexcept {
 }
 
 template<class T>
+constexpr bool sign_bit(T value) noexcept {
+  return (std::bit_cast<UIntOf<T>>(value) >> (UIntOfSize<T> - 1)) != 0;
+}
+
+template<class T>
   requires std::is_floating_point_v<T>
 constexpr bool uint_fits(T val) noexcept {
   using U = UIntOf<T>;
@@ -447,8 +506,7 @@ constexpr void append_decimal(FixedString<N>& res, U ipart, U frac,
     digits[i] = static_cast<char>('0' + (frac % 10));
     frac /= 10;
   }
-  for (int i = 0; i < precision; ++i)
-    res.append(digits[i]);
+  res.append(std::string_view(digits, static_cast<std::size_t>(precision)));
 }
 
 template<class T>
@@ -502,12 +560,13 @@ constexpr auto to_string(T Value, int precision = PrecisionLimit<T>) {
     return FixedString<str_size>("inf");
   }
 
-  precision = std::min<int>(precision, PrecisionLimit<T>);
+  if (precision > static_cast<int>(PrecisionLimit<T>))
+    precision = static_cast<int>(PrecisionLimit<T>);
   if (precision < 0)
     precision = 0;
 
   FixedString<str_size> res;
-  const bool neg = std::signbit(Value);
+  const bool neg = sign_bit(Value);
   T val = neg ? -Value : Value;
   if (neg)
     res.append('-');
@@ -557,10 +616,7 @@ constexpr auto to_string(T Value, int precision = PrecisionLimit<T>) {
 template<FixedString str>
 struct Context {
   static constexpr StringLiteral<str.size + 1> make() {
-    char tmp[str.size + 1]{};
-    std::copy_n(&*str.data.begin(), str.size, tmp);
-    tmp[str.size] = '\0';
-    return tmp;
+    return {FromBuffer{}, str.data.data(), str.size};
   }
 };
 
@@ -596,8 +652,10 @@ constexpr auto ToStringLiteral_u = ToStringLiteral_w<W>::value;
 // operator<<
 //--------------------------------------------------------------------------------
 
-template<std::size_t N>
-std::ostream& operator<<(std::ostream& out, StringLiteral<N> str) {
+// A template on the stream, so that only the callers need <ostream>.
+template<class Traits, std::size_t N>
+std::basic_ostream<char, Traits>& operator<<(
+    std::basic_ostream<char, Traits>& out, StringLiteral<N> str) {
   out << str.data;
   return out;
 }

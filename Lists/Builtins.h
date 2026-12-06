@@ -52,6 +52,25 @@
 #define EXT_PACK_INDEXING_END _Pragma("GCC diagnostic pop")
 #endif
 
+//--------------------------------------------------------------------------------
+// EXT_CONSTEXPR_MEMCPY EXT_CONSTEXPR_MEMCMP EXT_CONSTEXPR_MEMCHR
+//--------------------------------------------------------------------------------
+// Defined only where constant evaluation accepts the builtin: gcc evaluates
+// __builtin_memcmp and __builtin_memchr, but not __builtin_memcpy.
+// The result of EXT_CONSTEXPR_MEMCHR is void*: compare it with nullptr only.
+
+#if defined(__clang__) && EXT_HAS_BUILTIN(__builtin_memcpy)
+#define EXT_CONSTEXPR_MEMCPY(...) __builtin_memcpy(__VA_ARGS__)
+#endif
+
+#if EXT_HAS_BUILTIN(__builtin_memcmp)
+#define EXT_CONSTEXPR_MEMCMP(...) __builtin_memcmp(__VA_ARGS__)
+#endif
+
+#if EXT_HAS_BUILTIN(__builtin_memchr)
+#define EXT_CONSTEXPR_MEMCHR(...) __builtin_memchr(__VA_ARGS__)
+#endif
+
 namespace ext {
 namespace builtin {
 //--------------------------------------------------------------------------------
