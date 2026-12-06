@@ -3962,7 +3962,7 @@ namespace detail {
 template<class TList>
 struct LikeOf {
   template<auto... vs>
-  struct Make : fast::MakeLike_t<TList, fast::TypeOf<TList>, vs...> {};
+  struct Make : MakeLikeImpl<TList, fast::TypeOf<TList>, vs...> {};
 };
 
 template<class Less, class TList>
@@ -6204,7 +6204,7 @@ struct ValuesBefore<P, TList, false> {
 template<class TList>
 struct LikeOf {
   template<auto... vs>
-  struct Make : fast::MakeLike_t<TList, vs...> {};
+  struct Make : MakeLikeImpl<TList, vs...> {};
 };
 
 // Less()(x, y) compares values of several types, LessOf::get() of one type.

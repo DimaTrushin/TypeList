@@ -438,7 +438,7 @@ template<class TList, class... Ts>
 struct MakeLike_t : detail::MakeLikeImpl<true, TList, Ts...> {};
 
 template<class TList, class... Ts>
-using MakeLike = typename MakeLike_t<TList, Ts...>::type;
+using MakeLike = typename detail::MakeLikeImpl<true, TList, Ts...>::type;
 
 template<class WList, class... WTs>
 struct MakeLike_w : MakeLike_t<typename WList::type, typename WTs::type...> {};

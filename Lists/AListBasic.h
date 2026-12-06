@@ -480,7 +480,7 @@ template<class TList, auto... Es>
 struct MakeLike_t : detail::MakeLikeImpl<TList, Es...> {};
 
 template<class TList, auto... Es>
-using MakeLike = typename MakeLike_t<TList, Es...>::type;
+using MakeLike = typename detail::MakeLikeImpl<TList, Es...>::type;
 
 template<class WList, class... WEs>
 struct MakeLike_w : MakeLike_t<typename WList::type, WEs::value...> {};
@@ -2760,7 +2760,7 @@ constexpr Keying pickKeyingOf<TList, false, true> = keyingOf<TList>;
 template<class TList, auto values>
 struct PickerFrom {
   template<int... inds>
-  using type = typename fast::MakeLike_t<TList, values[inds]...>::type;
+  using type = typename MakeLikeImpl<TList, values[inds]...>::type;
 };
 
 template<class TList, Keying keying = pickKeyingOf<TList>>
@@ -2776,7 +2776,7 @@ struct ErasedPicker {
   template<class... Ts>
   struct Of {
     template<int... inds>
-    using type = typename fast::MakeLike_t<
+    using type = typename MakeLikeImpl<
         TList,
         valueOfKey<builtin::PackAt<std::size_t(keys[inds].type), Ts...>>(
             keys[inds].value)...>::type;

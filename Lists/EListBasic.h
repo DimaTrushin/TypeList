@@ -527,7 +527,7 @@ template<class TList, class T, T... Es>
 struct MakeLike_t : detail::MakeLikeImpl<TList, T, Es...> {};
 
 template<class TList, class T, T... Es>
-using MakeLike = typename MakeLike_t<TList, T, Es...>::type;
+using MakeLike = typename detail::MakeLikeImpl<TList, T, Es...>::type;
 
 template<class WList, class WT, class... WEs>
 struct MakeLike_w
@@ -2636,8 +2636,8 @@ struct AtImpl<TList, index, true> {
 template<class TList, auto values>
 struct PickerFrom {
   template<int... inds>
-  using type = typename fast::MakeLike_t<TList, fast::TypeOf<TList>,
-                                         values[inds]...>::type;
+  using type =
+      typename MakeLikeImpl<TList, fast::TypeOf<TList>, values[inds]...>::type;
 };
 
 template<class TList>
