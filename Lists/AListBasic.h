@@ -2305,10 +2305,9 @@ template<template<auto, auto> class Op, auto E0, template<auto...> class TList,
          auto... Es>
 struct FoldLTImpl<Op, E0, TList<Es...>> {
   using Bind = BindBinOpT<Op>;
-  template<auto E>
-  static constexpr auto comb_t = Bind::template comb_t<E>;
-  static constexpr auto res = (comb_t<E0> + ... + comb_t<Es>);
-  static constexpr auto value = decltype(res)::value;
+  static constexpr auto value =
+      decltype((typename Bind::template Comb_t<E0>() + ... +
+                typename Bind::template Comb_t<Es>()))::value;
   using value_type = std::remove_cv_t<decltype(value)>;
 };
 
@@ -3662,10 +3661,9 @@ template<template<auto, auto> class Op, auto En, template<auto...> class TList,
          auto... Es>
 struct FoldRTImpl<Op, TList<Es...>, En> {
   using Bind = BindBinOpT<Op>;
-  template<auto E>
-  static constexpr auto comb_t = Bind::template comb_t<E>;
-  static constexpr auto res = (comb_t<Es> + ... + comb_t<En>);
-  static constexpr auto value = decltype(res)::value;
+  static constexpr auto value =
+      decltype((typename Bind::template Comb_t<Es>() + ... +
+                typename Bind::template Comb_t<En>()))::value;
   using value_type = std::remove_cv_t<decltype(value)>;
 };
 

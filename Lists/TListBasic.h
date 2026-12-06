@@ -451,7 +451,8 @@ using MakeLike_u = typename MakeLike_w<WList, WTs...>::type;
 
 template<class TList, class... Ts>
 struct MakeLike_t
-    : detail::MakeLikeImpl<isList<TList>, std::remove_cv_t<TList>, Ts...> {};
+    : detail::MakeLikeImpl<isList_t<TList>::value, std::remove_cv_t<TList>,
+                           Ts...> {};
 
 template<class TList, class... Ts>
 using MakeLike = typename MakeLike_t<TList, Ts...>::type;
@@ -1350,11 +1351,8 @@ struct CountImpl {
 };
 
 template<template<class...> class TList, class... Ts, class T>
-struct CountImpl<TList<Ts...>, T> {
-  using value_type = int;
-  static constexpr int value =
-      Logic::detail::countOf({false, EXT_IS_SAME(T, Ts)...});
-};
+struct CountImpl<TList<Ts...>, T>
+    : Int_t<Logic::detail::countOf({false, EXT_IS_SAME(T, Ts)...})> {};
 } // namespace detail
 
 namespace fast {
@@ -1432,7 +1430,7 @@ constexpr int CountIf_u = CountIf_w<WP, WList>::value;
 
 namespace detail {
 
-template<class TList, class T, bool isCorrect = fast::isList<TList>>
+template<class TList, class T, bool isCorrect = fast::isList_t<TList>::value>
 struct ContainsImpl {
   static_assert(fast::isList<TList>,
                 "The first argument of Contains MUST be a type list!");
@@ -1548,11 +1546,8 @@ struct ZipSameCheck_t
                 areEqualValues_w<fast::Size_t<TList1>, fast::Size_t<TList2>>>> {
 };
 
-template<class TList1, class TList2>
-constexpr bool ZipSameCheck = ZipSameCheck_t<TList1, TList2>::value;
-
 template<class TList1, class TList2,
-         bool isCorrect = ZipSameCheck<TList1, TList2>>
+         bool isCorrect = ZipSameCheck_t<TList1, TList2>::value>
 struct ZipSameImpl {
   static_assert(fast::isList<TList1>,
                 "The first argument of ZipSame MUST be a type list!");
@@ -1618,7 +1613,8 @@ template<template<class...> class TList, class... Ts>
 struct EnumImpl<TList<Ts...>> {
 private:
   using List = TList<Ts...>;
-  using Indices = fast::Convert<fast::MakeSeq0<int, fast::Size<List>>, TList>;
+  using Indices =
+      fast::Convert<fast::MakeSeq0<int, int(sizeof...(Ts))>, TList>;
 
 public:
   using type = fast::ZipSame<Indices, List>;
@@ -1740,16 +1736,17 @@ struct BindBinOp {
   static constexpr Comb_t<T> comb_t = {};
 };
 
+// The folds add prvalues, not variables: gcc emits every instantiated
+// variable under a name that spells its template arguments, and a member of
+// the class of a fold spells the whole list.
+template<template<class, class> class Op, class T>
+using CombOf = typename BindBinOp<Op>::template Comb_t<T>;
+
 template<template<class, class> class Op, class T0,
          template<class...> class TList, class... Ts>
 struct FoldLImpl<Op, T0, TList<Ts...>> {
-  using Bind = BindBinOp<Op>;
-  template<class T>
-  static constexpr auto comb_t = Bind::template comb_t<T>;
-  static constexpr auto res = (comb_t<T0> + ... + comb_t<Ts>);
-  using WR = std::remove_cv_t<decltype(res)>;
-  using R = typename WR::type;
-  using type = R;
+  using type =
+      typename decltype((CombOf<Op, T0>() + ... + CombOf<Op, Ts>()))::type;
 };
 
 template<template<class, class> class Op, class TList>
@@ -1900,10 +1897,8 @@ template<class TList, int index>
 struct AtCheckImpl : And_w<fast::isList_t<TList>, Bool_t<index >= 0>,
                            isLess_w<Int_t<index>, fast::Size_t<TList>>> {};
 
-template<class TList, int index>
-constexpr bool AtCheck = AtCheckImpl<TList, index>::value;
-
-template<class TList, int index, bool isCorrect = AtCheck<TList, index>>
+template<class TList, int index,
+         bool isCorrect = AtCheckImpl<TList, index>::value>
 struct AtImpl {
   static_assert(fast::isList<TList>,
                 "The first argument of At MUST be a type list!");
@@ -2055,10 +2050,8 @@ struct SliceCheckImpl<TList<Ts...>, IList<inds...>>
 template<class TList, class IList>
 struct SliceCheck_t : SliceCheckImpl<TList, IList> {};
 
-template<class TList, class IList>
-constexpr bool SliceCheck = SliceCheck_t<TList, IList>::value;
-
-template<class TList, class IList, bool isCorrect = SliceCheck<TList, IList>>
+template<class TList, class IList,
+         bool isCorrect = SliceCheck_t<TList, IList>::value>
 struct SliceImpl {
   static_assert(fast::isList<TList>,
                 "The first argument of Slice MUST be a type list!");
@@ -2204,7 +2197,7 @@ namespace detail {
 
 template<template<class> class P, class... Ts>
 struct isPredicate_t
-    : Bool_t<Logic::And<Values::hasValueOfType<P<Ts>, bool>...>> {};
+    : Bool_t<Logic::And<Values::hasValueOfType_t<P<Ts>, bool>::value...>> {};
 
 template<template<class> class P, class TList>
 struct isPredicateOnList_t : Bool_t<false> {};
@@ -2212,11 +2205,8 @@ struct isPredicateOnList_t : Bool_t<false> {};
 template<template<class> class P, template<class...> class TList, class... Ts>
 struct isPredicateOnList_t<P, TList<Ts...>> : isPredicate_t<P, Ts...> {};
 
-template<template<class> class P, class TList>
-constexpr bool isPredicateOnList = isPredicateOnList_t<P, TList>::value;
-
 template<template<class> class P, class TList,
-         bool isCorrect = isPredicateOnList<P, TList>>
+         bool isCorrect = isPredicateOnList_t<P, TList>::value>
 struct FilterImpl {
   static_assert(fast::isList<TList>,
                 "The second argument of Filter MUST be a type list!");
@@ -2227,9 +2217,8 @@ struct FilterImpl {
 
 template<template<class> class P, template<class...> class TList, class... Ts>
 struct FilterImpl<P, TList<Ts...>, true> {
-  static constexpr std::array<bool, sizeof...(Ts) + 1> mask = {
-      bool(P<Ts>::value)..., false};
-  using type = Pick<mask, TList<Ts...>>;
+  using type =
+      Pick<Logic::detail::MaskOf<bool(P<Ts>::value)...>::value, TList<Ts...>>;
 };
 } // namespace detail
 
@@ -2265,21 +2254,16 @@ using Filter_u = typename Filter_w<WP, WList>::type;
 namespace detail {
 
 template<class TList, class IList>
-struct CutCheckImpl {
+struct CutCheckImpl
+    : And_w<fast::isList_t<TList>,
+            Or_w<And_w<EL::fast::isList_t<IList>,
+                       areSame2_w<Type_t<int>, EL::fast::TypeOf_t<IList>>>,
+                 And_w<AL::fast::isList_t<IList>,
+                       AL::fast::ifAllT_t<IsInt, IList>>>> {};
 
-  using value_type = bool;
-  static constexpr bool value = And_u<
-      fast::isList_t<TList>,
-      Or_w<And_w<EL::fast::isList_t<IList>,
-                 areSame2_w<Type_t<int>, EL::fast::TypeOf_t<IList>>>,
-           And_w<AL::fast::isList_t<IList>, AL::fast::ifAllT_t<IsInt, IList>>>>;
-};
-
-template<class TList, class IList>
-constexpr bool CutCheck = CutCheckImpl<TList, IList>::value;
-
-template<class TList, class IList, bool isEList = EL::fast::isList<IList>,
-         bool isCorrect = CutCheck<TList, IList>>
+template<class TList, class IList,
+         bool isEList = EL::fast::isList_t<IList>::value,
+         bool isCorrect = CutCheckImpl<TList, IList>::value>
 struct CutImpl {
   static_assert(fast::isList<TList>,
                 "The first argument of Cut MUST be a type list!");
@@ -2298,22 +2282,23 @@ struct CutImpl {
 // Out of bounds indices are ignored.
 template<class TList, template<class U, U...> class EList, int... inds>
 struct CutImpl<TList, EList<int, inds...>, true, true> {
-  static constexpr auto mask =
-      Logic::detail::cutMask<fast::Size<TList>, inds...>();
-  using type = Pick<mask, TList>;
+  using type = Pick<
+      Logic::detail::CutMaskOf<fast::Size_t<TList>::value, inds...>::value,
+      TList>;
 };
 
 template<class TList, template<auto...> class AList, auto... inds>
 struct CutImpl<TList, AList<inds...>, false, true> {
-  static constexpr auto mask =
-      Logic::detail::cutMask<fast::Size<TList>, int(inds)...>();
-  using type = Pick<mask, TList>;
+  using type = Pick<Logic::detail::CutMaskOf<fast::Size_t<TList>::value,
+                                             int(inds)...>::value,
+                    TList>;
 };
 } // namespace detail
 
 namespace fast {
 template<class TList, class IList>
-struct Cut_t : detail::CutImpl<TList, IList, EL::fast::isList<IList>, true> {};
+struct Cut_t
+    : detail::CutImpl<TList, IList, EL::fast::isList_t<IList>::value, true> {};
 
 template<class TList, class IList>
 using Cut = typename Cut_t<TList, IList>::type;
@@ -2515,8 +2500,8 @@ using PopBack1_u = typename PopBack1_w<WList>::type;
 
 namespace detail {
 
-template<class TList, bool isCorrect = And_u<isNonEmptyList_t<TList>,
-                                             isList_w<Back_t<TList>>>>
+template<class TList, bool isCorrect = And_w<isNonEmptyList_t<TList>,
+                                             isList_w<Back_t<TList>>>::value>
 struct PrependImpl;
 }
 
@@ -2675,13 +2660,8 @@ struct FoldRImpl {
 template<template<class, class> class Op, class Tn,
          template<class...> class TList, class... Ts>
 struct FoldRImpl<Op, TList<Ts...>, Tn> {
-  using Bind = BindBinOp<Op>;
-  template<class T>
-  static constexpr auto comb_t = Bind::template comb_t<T>;
-  static constexpr auto res = (comb_t<Ts> + ... + comb_t<Tn>);
-  using WR = std::remove_cv_t<decltype(res)>;
-  using R = typename WR::type;
-  using type = R;
+  using type =
+      typename decltype((CombOf<Op, Ts>() + ... + CombOf<Op, Tn>()))::type;
 };
 
 template<template<class, class> class Op, class TList>
@@ -2773,12 +2753,10 @@ using Join_u = typename Join_w<WList>::type;
 namespace detail {
 
 template<class TList, int size>
-struct HeadCheckImpl : Bool_t<(fast::isList<TList> && size >= 0)> {};
+struct HeadCheckImpl : Bool_t<(fast::isList_t<TList>::value && size >= 0)> {};
 
-template<class TList, int size>
-constexpr bool HeadCheck = HeadCheckImpl<TList, size>::value;
-
-template<class TList, int size, bool isCorrect = HeadCheck<TList, size>>
+template<class TList, int size,
+         bool isCorrect = HeadCheckImpl<TList, size>::value>
 struct HeadImpl {
   static_assert(fast::isList<TList>,
                 "The first argument of Head MUST be a type list!");
@@ -2788,9 +2766,9 @@ struct HeadImpl {
 
 template<class TList, int size>
 struct HeadImpl<TList, size, true> {
-  static constexpr int cut =
-      (size <= fast::Size<TList> ? size : fast::Size<TList>);
-  using IList = EL::fast::MakeList0<int, cut>;
+  using IList = EL::fast::MakeList0<
+      int, (size <= fast::Size_t<TList>::value ? size
+                                               : fast::Size_t<TList>::value)>;
   using type = fast::Slice<TList, IList>;
 };
 } // namespace detail
@@ -2826,7 +2804,8 @@ using Head_u = typename Head_w<WList, WSize>::type;
 
 namespace detail {
 
-template<class TList, int size, bool isCorrect = HeadCheck<TList, size>>
+template<class TList, int size,
+         bool isCorrect = HeadCheckImpl<TList, size>::value>
 struct TailImpl {
   static_assert(fast::isList<TList>,
                 "The first argument of Tail MUST be a type list!");
@@ -2851,8 +2830,8 @@ struct Skip<std::index_sequence<skipped...>> {
 
 template<template<class...> class TList, class... Ts, int size>
 struct TailImpl<TList<Ts...>, size, true> {
-  static constexpr int count = int(sizeof...(Ts));
-  using Skipped = std::make_index_sequence<size <= count ? count - size : 0>;
+  using Skipped = std::make_index_sequence<
+      size <= int(sizeof...(Ts)) ? int(sizeof...(Ts)) - size : 0>;
   using type = typename decltype(Skip<Skipped>::template rest<TList>(
       static_cast<Box<Ts>*>(nullptr)...))::type;
 };
@@ -2936,10 +2915,8 @@ struct PopCheckImpl
             And_w<Bool_t<(size >= 0)>,
                   isNotGreater_w<Int_t<size>, fast::Size_t<TList>>>> {};
 
-template<class TList, int size>
-constexpr bool PopCheck = PopCheckImpl<TList, size>::value;
-
-template<class TList, int size, bool isCorrect = PopCheck<TList, size>>
+template<class TList, int size,
+         bool isCorrect = PopCheckImpl<TList, size>::value>
 struct PopFrontImpl;
 } // namespace detail
 
@@ -2986,7 +2963,7 @@ struct PopFrontImpl {
 
 template<class TList, int size>
 struct PopFrontImpl<TList, size, true> {
-  using type = fast::Tail<TList, fast::Size<TList> - size>;
+  using type = fast::Tail<TList, fast::Size_t<TList>::value - size>;
 };
 
 template<class TList>
@@ -3000,7 +2977,8 @@ struct PopFrontImpl<TList, 0, true> {
 
 namespace detail {
 
-template<class TList, int size, bool isCorrect = PopCheck<TList, size>>
+template<class TList, int size,
+         bool isCorrect = PopCheckImpl<TList, size>::value>
 struct PopBackImpl {
   static_assert(fast::isList<TList>,
                 "The first argument of PopBack MUST be a type list!");
@@ -3015,7 +2993,7 @@ struct PopBackImpl {
 
 template<class TList, int size>
 struct PopBackImpl<TList, size, true> {
-  using type = fast::Head<TList, fast::Size<TList> - size>;
+  using type = fast::Head<TList, fast::Size_t<TList>::value - size>;
 };
 } // namespace detail
 
@@ -3066,13 +3044,16 @@ struct ZipImpl {
 template<template<class...> class TList, class... T1s, class... T2s>
 struct ZipImpl<TList<T1s...>, TList<T2s...>> {
 private:
-  static constexpr int min =
-      (sizeof...(T1s) < sizeof...(T2s) ? int(sizeof...(T1s))
-                                       : int(sizeof...(T2s)));
   using List1 = TList<T1s...>;
   using List2 = TList<T2s...>;
-  using List1Cut = fast::PopBack<List1, int(sizeof...(T1s)) - min>;
-  using List2Cut = fast::PopBack<List2, int(sizeof...(T2s)) - min>;
+  using List1Cut = fast::PopBack<
+      List1, (sizeof...(T1s) > sizeof...(T2s)
+                  ? int(sizeof...(T1s)) - int(sizeof...(T2s))
+                  : 0)>;
+  using List2Cut = fast::PopBack<
+      List2, (sizeof...(T2s) > sizeof...(T1s)
+                  ? int(sizeof...(T2s)) - int(sizeof...(T1s))
+                  : 0)>;
 
 public:
   using type = fast::ZipSame<List1Cut, List2Cut>;

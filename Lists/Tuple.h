@@ -96,19 +96,11 @@ constexpr bool isTuple_u = isTuple_w<WT>::value;
 
 namespace detail {
 template<class T, int ind>
-struct TypeAtCheck_t {
-  using IsTuple = isTuple_t<T>;
-  using IsNonNegative = Bool_t<ind >= 0>;
-  using IsBounded = Logic::isLess_w<Int_t<ind>, TL::fast::Size_t<T>>;
-  using value_type = bool;
-  static constexpr bool value =
-      Logic::And_u<IsTuple, IsNonNegative, IsBounded>;
-};
+struct TypeAtCheck_t
+    : Logic::And_w<isTuple_t<T>, Bool_t<ind >= 0>,
+                   Logic::isLess_w<Int_t<ind>, TL::fast::Size_t<T>>> {};
 
-template<class T, int ind>
-constexpr bool TypeAtCheck = TypeAtCheck_t<T, ind>::value;
-
-template<class T, int ind, bool isCorrect = TypeAtCheck<T, ind>>
+template<class T, int ind, bool isCorrect = TypeAtCheck_t<T, ind>::value>
 struct TypeAtImpl {
   static_assert(isTuple<T>, "The first argument of TypeAt MUST be a Tuple!");
   static_assert(ind >= 0,

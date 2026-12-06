@@ -215,6 +215,14 @@ struct CutMaskOf {
   static constexpr auto value = cutMask<size, inds...>();
 };
 
+// Named after its elements, not after a type list: gcc mangles the name of
+// every mask, in time quadratic in the number of types it contains.
+template<bool... keeps>
+struct MaskOf {
+  static constexpr std::array<bool, sizeof...(keeps) + 1> value = {keeps...,
+                                                                   false};
+};
+
 // Not a member of Kept, so that an element of the expansion over ks does not
 // look the specialization on the pack up again.
 template<auto& mask>
