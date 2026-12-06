@@ -181,14 +181,17 @@ template<auto f, class Concrete, class Info, class... Args>
 struct Wrap<f, Concrete, Info, TL::List<Args...>> {
   using R = typename Info::Return;
   using ErasedThis = typename Info::ErasedThis;
-  static constexpr auto value =
-      [](ErasedThis This, Args... args) noexcept(Info::is_noexcept) -> R {
+  static R invoke(ErasedThis This, Args... args) noexcept(Info::is_noexcept) {
     if constexpr (Info::is_member) {
-      return (cast_this<f, Concrete>(This)->*f)(std::forward<Args>(args)...);
+      return (cast_this<decltype(f), Concrete>(This)->*f)(
+          std::forward<Args>(args)...);
     } else {
-      return f(cast_this<f, Concrete>(This), std::forward<Args>(args)...);
+      return f(cast_this<decltype(f), Concrete>(This),
+               std::forward<Args>(args)...);
     }
-  };
+  }
+
+  static constexpr auto value = &invoke;
 };
 
 template<auto f, class Concrete = typename ThisInfo<Values::TypeOf<f>>::Class>
@@ -748,19 +751,17 @@ private:
   template<class Q>
   using BaseTo = TL::fast::At<TL::List<Bs...>, baseIndex<Q>>;
 
-  template<class T, std::size_t... is>
-  static constexpr Table make(std::index_sequence<is...>) noexcept {
-    constexpr const auto& own = vTable<MembersOf<P, T>, T>;
-    return Table(*Layout<Bs>::template table<T>..., Values::Get<is>(own)...);
+  // The own slots are the values of vTable<MembersOf<P, T>, T>.
+  template<class T, template<auto...> class TList, auto... fs>
+  static constexpr Table make(const TList<fs...>*) noexcept {
+    return Table(*Layout<Bs>::template table<T>...,
+                 MethodWrapperImpl<fs, T>::value...);
   }
-
-  template<class T>
-  using OwnTable = std::remove_cvref_t<decltype(vTable<MembersOf<P, T>, T>)>;
 
 public:
   template<class T>
-  static constexpr Table value =
-      make<T>(std::make_index_sequence<OwnTable<T>::size>{});
+  static constexpr Table value = make<T>(
+      static_cast<const std::remove_cv_t<MembersOf<P, T>>*>(nullptr));
 
   template<class T>
   static constexpr const Table* table = &value<T>;
