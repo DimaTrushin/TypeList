@@ -2493,9 +2493,12 @@ struct PickerOf {
 
 template<class TList>
 struct PickerOf<TList, false> {
+  template<class... Values>
+  using Make = fast::MakeLike<TList, Values::value...>;
+
   template<int... inds>
-  using type =
-      fast::MakeLike<TList, PackOf<TList>::template at<inds>::value...>;
+  using type = typename PackOf<TList>::template pick<Make,
+                                                    std::size_t(inds)...>;
 };
 
 template<class TList>

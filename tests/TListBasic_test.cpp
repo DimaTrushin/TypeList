@@ -389,3 +389,32 @@ TEST(TListBasic_Fold, LongList) {
   EXPECT_EQ((FoldL0<AddInts, LongList>::value), 2499 * 2500 / 2);
   EXPECT_EQ((FoldR0<SubInts, LongList>::value), -1250);
 }
+
+namespace {
+template<class Seq>
+struct PickedLists;
+
+template<int... is>
+struct PickedLists<std::integer_sequence<int, is...>> {
+  using Reversed = Vec<Int_t<int(sizeof...(is)) - 1 - is>...>;
+  using Evens = Vec<Int_t<2 * is>...>;
+};
+
+template<class T>
+struct IsEven : std::bool_constant<T::value % 2 == 0> {};
+
+using LongPicks = PickedLists<std::make_integer_sequence<int, 2500>>;
+using HalfPicks = PickedLists<std::make_integer_sequence<int, 1250>>;
+} // namespace
+
+TEST(TListBasic_Slice, LongList) {
+  EXPECT_TRUE((std::is_same_v<Reverse<LongList>, LongPicks::Reversed>));
+  EXPECT_TRUE(
+      (std::is_same_v<PopBack1<LongList>,
+                      LongLists<std::make_integer_sequence<int, 2499>>::type>));
+  EXPECT_TRUE((std::is_same_v<Filter<IsEven, LongList>, HalfPicks::Evens>));
+  EXPECT_TRUE((std::is_same_v<Slice<LongList, EL::MakeList<int, 0, 2500, 2>>,
+                              HalfPicks::Evens>));
+  EXPECT_TRUE((std::is_same_v<Cut<LongList, EL::MakeList<int, 1, 2500, 2>>,
+                              HalfPicks::Evens>));
+}

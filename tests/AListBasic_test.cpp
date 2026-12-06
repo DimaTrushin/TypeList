@@ -403,11 +403,14 @@ struct MixedListImpl;
 template<int... is>
 struct MixedListImpl<std::integer_sequence<int, is...>> {
   using type = AVec<intOrLong<is>()...>;
+  using Reversed = AVec<intOrLong<int(sizeof...(is)) - 1 - is>()...>;
 };
 
 // Longer than foldChunk, of elements of different types: 0, 1L, 2, 3L, ...
 using MixedList =
     typename MixedListImpl<std::make_integer_sequence<int, 300>>::type;
+using MixedReversed =
+    typename MixedListImpl<std::make_integer_sequence<int, 300>>::Reversed;
 
 constexpr auto subAny = [](auto a, auto b) { return a - b; };
 
@@ -426,6 +429,7 @@ TEST(AListBasic, MixedList) {
   EXPECT_TRUE((std::is_same_v<decltype(FoldR0F<subAny, MixedList>),
                               const long>));
   EXPECT_EQ((FoldL0F<subAny, MixedList>), -(299 * 300 / 2));
+  EXPECT_TRUE((std::is_same_v<Reverse<MixedList>, MixedReversed>));
 }
 
 TEST(AListBasic, DeepList) {

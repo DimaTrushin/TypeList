@@ -1685,10 +1685,13 @@ struct AtImpl<TList, index, true> {
 };
 
 template<class TList>
-struct PickerOf {
+struct PickerOf;
+
+template<template<class...> class TList, class... Ts>
+struct PickerOf<TList<Ts...>> {
   template<int... inds>
-  using type =
-      fast::MakeLike<TList, typename PackOf<TList>::template at<inds>...>;
+  using type = typename PackOf<TList<Ts...>>::template pick<
+      TList, std::size_t(inds)...>;
 };
 
 template<int... inds>
@@ -2225,7 +2228,8 @@ struct PopBack1Impl {
 
 template<template<class...> class TList, class T1, class... Ts>
 struct PopBack1Impl<TList<T1, Ts...>> {
-  using type = fast::Reverse<fast::PopFront1<fast::Reverse<TList<T1, Ts...>>>>;
+  using IList = EL::fast::MakeList0<int, int(sizeof...(Ts))>;
+  using type = fast::Slice<TList<T1, Ts...>, IList>;
 };
 } // namespace detail
 

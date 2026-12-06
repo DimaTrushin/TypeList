@@ -79,9 +79,12 @@ namespace ext {
 namespace builtin {
 //--------------------------------------------------------------------------------
 // PackAt<index, Ts...> PackIndexer<Ts...>::at<index>
+// PackIndexer<Ts...>::pick<List, inds...>
 //--------------------------------------------------------------------------------
 // An algorithm that indexes one pack many times SHOULD do it through
 // PackIndexer: clang copies the whole pack in every use of PackAt.
+// pick gives List<Ts at inds...>. It MUST be used instead of at for many
+// indices: gcc spends the size of the pack on every use of at.
 // The fallback splits the pack once into chunks of chunkSize types, so that a
 // lookup searches two tables of at most chunkSize and size / chunkSize bases:
 // a search is linear in the number of bases.
@@ -94,6 +97,16 @@ template<class... Ts>
 struct PackIndexer {
   template<std::size_t index>
   using at = __type_pack_element<index, Ts...>;
+
+#ifdef EXT_HAS_PACK_INDEXING
+  EXT_PACK_INDEXING_BEGIN
+  template<template<class...> class List, std::size_t... inds>
+  using pick = List<Ts...[inds]...>;
+  EXT_PACK_INDEXING_END
+#else
+  template<template<class...> class List, std::size_t... inds>
+  using pick = List<__type_pack_element<inds, Ts...>...>;
+#endif
 };
 #else
 namespace detail {
@@ -168,6 +181,16 @@ struct ChunksOf<Peel::chunk, Chunk<Cs...>, T0, T1, T2, T3, T4, T5, T6, T7, T8,
                                   T47, T48, T49, T50, T51, T52, T53, T54, T55,
                                   T56, T57, T58, T59, T60, T61, T62, T63>>,
                Ts...> {};
+
+template<class Indexed, std::size_t index>
+using ChunkedAt = typename IndexedAt<
+    typename IndexedAt<Indexed, index / chunkSize>::type::Indexed,
+    index % chunkSize>::type;
+
+// Not a member of PackIndexer, so that an element of the expansion does not
+// look the indexer of the whole pack up again.
+template<class Indexed, template<class...> class List, std::size_t... inds>
+using ChunkedPick = List<ChunkedAt<Indexed, inds>...>;
 } // namespace detail
 
 template<class... Ts>
@@ -175,10 +198,10 @@ struct PackIndexer {
   using Chunks = typename detail::ChunksOf<detail::peelOf<sizeof...(Ts)>,
                                            detail::Chunk<>, Ts...>::type;
   template<std::size_t index>
-  using at = typename detail::IndexedAt<
-      typename detail::IndexedAt<typename Chunks::Indexed,
-                                 index / detail::chunkSize>::type::Indexed,
-      index % detail::chunkSize>::type;
+  using at = detail::ChunkedAt<typename Chunks::Indexed, index>;
+
+  template<template<class...> class List, std::size_t... inds>
+  using pick = detail::ChunkedPick<typename Chunks::Indexed, List, inds...>;
 };
 
 template<std::size_t index, class... Ts>

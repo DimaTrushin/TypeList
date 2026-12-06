@@ -1251,16 +1251,12 @@ struct EraseAllImpl {
   using type = void;
 };
 
-template<class T>
-struct DiffersFrom {
-  template<class U>
-  using type = Bool_t<!EXT_IS_SAME(U, T)>;
-};
-
 template<class T, template<class...> class L, class... Ts>
 struct EraseAllImpl<L<Ts...>, T> {
   using TList = L<Ts...>;
-  using type = fast::Filter<DiffersFrom<T>::template type, TList>;
+  static constexpr std::array<bool, sizeof...(Ts) + 1> mask = {
+      !EXT_IS_SAME(Ts, T)..., false};
+  using type = Pick<mask, TList>;
 };
 } // namespace detail
 
