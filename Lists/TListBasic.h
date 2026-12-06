@@ -6,6 +6,7 @@
 #include "Values.h"
 
 #include <array>
+#include <bit>
 #include <limits>
 #include <type_traits>
 #include <utility>
@@ -1103,6 +1104,240 @@ struct BoxSetOf<TList<Ts...>> {
 };
 } // namespace detail
 //--------------------------------------------------------------------------------
+// typeKey, TypeGroupsOf, searchOf
+//--------------------------------------------------------------------------------
+// A query on a BoxSet walks all of its bases, and the queries for a type that
+// occurs many times cost clang cubic time, so that a test of every element of
+// a list costs at least quadratic time. A list without duplicates is told by
+// the size of its BoxSet. A list with duplicates is grouped by type instead,
+// once, in a hash table of the hashes of the names of its types. Equal types
+// have equal names. Distinct types MAY have equal names too (gcc names unnamed
+// classes alike), so that the types are compared by the addresses of their
+// keys. If too many distinct types have equal hashes, the grouping is
+// unresolved and the BoxSet is used.
+
+namespace detail {
+
+struct NameHash {
+  unsigned long long hash;
+  int size;
+};
+
+// The types of the result and of the parameter are not aliases: gcc appends
+// the aliases of the signature to the name.
+template<class T>
+constexpr NameHash nameHashOf(int begin) noexcept {
+#if defined(_MSC_VER) && !defined(__clang__)
+  constexpr auto& name = __FUNCSIG__;
+#elif defined(__clang__) || defined(__GNUC__)
+  constexpr auto& name = __PRETTY_FUNCTION__;
+#else
+  constexpr auto& name = "";
+#endif
+  constexpr int size = int(sizeof(name)) - 1;
+  unsigned long long hash = 14695981039346656037ULL;
+  for (int i = begin < size ? begin : size; i < size; ++i) {
+    hash = (hash ^ static_cast<unsigned char>(name[i])) * 1099511628211ULL;
+  }
+  return {hash, size};
+}
+
+// The part of the names before the type: the name ends with "void]" for void.
+inline constexpr int namePrefixSize = nameHashOf<void>(0).size - 5;
+
+struct TypeKey {
+  unsigned long long hash;
+  const void* id;
+};
+
+// The address of the hash identifies the type. Every hash is a constant
+// evaluation of its own: clang counts the steps of the immediate invocations
+// in an initializer together, so that long names of thousands of types
+// exceed the limit of steps.
+template<class T>
+constexpr unsigned long long typeHash = nameHashOf<T>(namePrefixSize).hash;
+
+enum class Grouping { resolved, unresolved };
+
+template<std::size_t n>
+struct TypeGroups {
+  // The index of the first element of the type of every element.
+  std::array<int, n> firsts;
+  Grouping grouping;
+};
+
+// A linear probing table of the first elements of the types. Built-in arrays,
+// since every call of std::array::operator[] is counted as steps of the
+// constant evaluator too.
+template<std::size_t n>
+constexpr TypeGroups<n> typeGroups(const TypeKey (&keys)[n]) noexcept {
+  constexpr std::size_t mask = std::bit_ceil(2 * n) - 1;
+  int slots[mask + 1]{};
+  int firsts[n]{};
+  const std::size_t maxCollisions = 8 * n + 4096;
+  std::size_t collisions = 0;
+  for (std::size_t i = 0; i < n; ++i) {
+    const unsigned long long hash = keys[i].hash;
+    std::size_t slot = (hash ^ hash >> 32) & mask;
+    while (slots[slot] != 0 && keys[slots[slot] - 1].id != keys[i].id) {
+      if (++collisions > maxCollisions) {
+        return {{}, Grouping::unresolved};
+      }
+      slot = (slot + 1) & mask;
+    }
+    if (slots[slot] == 0) {
+      slots[slot] = int(i) + 1;
+    }
+    firsts[i] = slots[slot] - 1;
+  }
+  TypeGroups<n> groups{{}, Grouping::resolved};
+  for (std::size_t i = 0; i < n; ++i) {
+    groups.firsts[i] = firsts[i];
+  }
+  return groups;
+}
+
+template<class... TLists>
+struct TypeGroupsOf;
+
+template<template<class...> class L, class... Ts>
+struct TypeGroupsOf<L<Ts...>> {
+  static constexpr TypeGroups<sizeof...(Ts)> groups =
+      typeGroups<sizeof...(Ts)>({TypeKey{typeHash<Ts>, &typeHash<Ts>}...});
+};
+
+template<template<class...> class L, class... Ts,
+         template<class...> class R, class... Rs>
+struct TypeGroupsOf<L<Ts...>, R<Rs...>> : TypeGroupsOf<List<Ts..., Rs...>> {};
+
+template<std::size_t n>
+constexpr bool areFirsts(const std::array<int, n>& firstsOf) noexcept {
+  const std::array<int, n> firsts = firstsOf;
+  for (std::size_t i = 0; i < n; ++i) {
+    if (firsts[i] != int(i)) {
+      return false;
+    }
+  }
+  return true;
+}
+
+// The mask of the first elements of their types.
+template<std::size_t n>
+constexpr std::array<bool, n + 1> firstsMask(
+    const std::array<int, n>& firstsOf) noexcept {
+  const std::array<int, n> firsts = firstsOf;
+  std::array<bool, n + 1> mask{};
+  for (std::size_t i = 0; i < n; ++i) {
+    mask[i] = firsts[i] == int(i);
+  }
+  return mask;
+}
+
+// The mask of the first size elements left after the removal of the first k
+// elements of every type, where k is the number of the elements of the type
+// after them.
+template<std::size_t size, std::size_t n>
+constexpr std::array<bool, size + 1> typesRemainderMask(
+    const std::array<int, n>& firstsOf) noexcept {
+  const std::array<int, n> firsts = firstsOf;
+  int removals[size + 1]{};
+  for (std::size_t i = size; i < n; ++i) {
+    if (std::size_t(firsts[i]) < size) {
+      ++removals[firsts[i]];
+    }
+  }
+  std::array<bool, size + 1> mask{};
+  for (std::size_t i = 0; i < size; ++i) {
+    const std::size_t first = std::size_t(firsts[i]);
+    mask[i] = removals[first] == 0;
+    removals[first] -= !mask[i];
+  }
+  return mask;
+}
+
+enum class Search { distinct, boxSet, typeGroups };
+
+// Below the groups sizes a BoxSet costs less than the type groups, also with
+// duplicates: uniqueGroupsSize for hasNoDuplicates, firstsGroupsSize for the
+// first occurrences, diffGroupsSize for Diff. Below distinctDiffSize of either
+// list, Diff of a list without duplicates costs less with a BoxSet. The layout
+// of a BoxSet costs gcc more than quadratic time in the number of the
+// occurrences of a type, so that gcc lays out sets below layoutSize only.
+#if defined(__clang__)
+inline constexpr std::size_t layoutSize =
+    std::numeric_limits<std::size_t>::max();
+inline constexpr std::size_t uniqueGroupsSize = 32;
+inline constexpr std::size_t firstsGroupsSize = 16;
+inline constexpr std::size_t distinctDiffSize = 384;
+#else
+inline constexpr std::size_t layoutSize = 512;
+inline constexpr std::size_t uniqueGroupsSize = layoutSize;
+inline constexpr std::size_t firstsGroupsSize = 64;
+inline constexpr std::size_t distinctDiffSize = layoutSize;
+#endif
+inline constexpr std::size_t diffGroupsSize = 16;
+
+// The search is selected by classes, not by constexpr functions: gcc -g
+// spends time on the name of every function specialized on a list.
+template<Search search>
+using SearchIs = Value_t<Search, search>;
+
+enum class Layout { compact, spread };
+
+// Two empty base subobjects of one type have distinct addresses, so that the
+// set of a list with duplicates is larger than one byte. The set of a list
+// without duplicates is one byte where empty bases share an address (not on
+// MSVC).
+template<class TList>
+struct LayoutOf
+    : Value_t<Layout, sizeof(typename BoxSetOf<TList>::type) == 1
+                          ? Layout::compact
+                          : Layout::spread> {};
+
+template<Layout layout, class Compact, class Spread>
+struct ByLayout : Compact {};
+
+template<class Compact, class Spread>
+struct ByLayout<Layout::spread, Compact, Spread> : Spread {};
+
+template<class TList, class Compact, class Spread>
+struct ByLayoutOf : ByLayout<LayoutOf<TList>::value, Compact, Spread> {};
+
+template<Grouping grouping>
+struct ByGrouping : SearchIs<Search::typeGroups> {};
+
+template<>
+struct ByGrouping<Grouping::unresolved> : SearchIs<Search::boxSet> {};
+
+template<class Groups>
+struct ByGroupingOf : ByGrouping<Groups::groups.grouping> {};
+
+template<class Groups, std::size_t size, std::size_t groupsSize>
+using GroupedSearch =
+    std::conditional_t<(size < groupsSize), SearchIs<Search::boxSet>,
+                       ByGroupingOf<Groups>>;
+
+// The search for the duplicates in TList, which has size elements, with type
+// groups from groupsSize elements.
+template<class TList, std::size_t size, std::size_t groupsSize>
+using SearchOf = std::conditional_t<
+    (size < layoutSize),
+    ByLayoutOf<TList, SearchIs<Search::distinct>,
+               GroupedSearch<TypeGroupsOf<TList>, size, groupsSize>>,
+    GroupedSearch<TypeGroupsOf<TList>, size, groupsSize>>;
+
+// The search for the elements of TList, which has size elements, in RList,
+// which has restSize elements.
+template<class TList, class RList, std::size_t size, std::size_t restSize>
+using DiffSearchOf = std::conditional_t<
+    (size < layoutSize && restSize < layoutSize &&
+     (size < distinctDiffSize || restSize < distinctDiffSize)),
+    ByLayoutOf<TList, SearchIs<Search::boxSet>,
+               GroupedSearch<TypeGroupsOf<TList, RList>, size,
+                             diffGroupsSize>>,
+    GroupedSearch<TypeGroupsOf<TList, RList>, size, diffGroupsSize>>;
+} // namespace detail
+//--------------------------------------------------------------------------------
 // Count
 //--------------------------------------------------------------------------------
 
@@ -1252,9 +1487,25 @@ template<class Set, class... Ts>
 constexpr bool areBoxesUnique =
     Logic::And<EXT_IS_CONVERTIBLE(Set*, Box<Ts>*)...>;
 
+template<Search search, class TList>
+struct AreTypesUnique;
+
+template<template<class...> class TList, class... Ts>
+struct AreTypesUnique<Search::boxSet, TList<Ts...>>
+    : Bool_t<areBoxesUnique<typename BoxSetOf<TList<Ts...>>::type, Ts...>> {};
+
+template<class TList>
+struct AreTypesUnique<Search::distinct, TList> : Bool_t<true> {};
+
+template<class TList>
+struct AreTypesUnique<Search::typeGroups, TList>
+    : Bool_t<areFirsts(TypeGroupsOf<TList>::groups.firsts)> {};
+
 template<template<class...> class TList, class... Ts>
 struct hasNoDuplicatesImpl<TList<Ts...>>
-    : Bool_t<areBoxesUnique<typename BoxSetOf<TList<Ts...>>::type, Ts...>> {};
+    : AreTypesUnique<
+          SearchOf<TList<Ts...>, sizeof...(Ts), uniqueGroupsSize>::value,
+          TList<Ts...>> {};
 } // namespace detail
 
 namespace fast {

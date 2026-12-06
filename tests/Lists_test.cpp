@@ -635,6 +635,44 @@ using LongList =
 using DeepList =
     typename LongListImpl<std::make_integer_sequence<int, 1200>>::type;
 
+// Long enough to be grouped by the names of the types.
+template<class Seq>
+struct TwiceImpl;
+
+template<int... is>
+struct TwiceImpl<std::integer_sequence<int, is...>> {
+  using type = ext::TL::List<X<is % 300>...>;
+};
+
+using Twice = typename TwiceImpl<std::make_integer_sequence<int, 600>>::type;
+using Once = typename LongListImpl<std::make_integer_sequence<int, 300>>::type;
+
+// gcc gives these types equal names.
+using Unnamed1 = struct {
+  int a;
+};
+using Unnamed2 = struct {
+  int a;
+};
+
+template<int i>
+using UnnamedOr =
+    std::conditional_t<i % 3 == 0, Unnamed1,
+                       std::conditional_t<i % 3 == 1, Unnamed2, X<i>>>;
+
+template<class Seq>
+struct UnnamedImpl;
+
+template<int... is>
+struct UnnamedImpl<std::integer_sequence<int, is...>> {
+  using type = ext::TL::List<UnnamedOr<is>...>;
+  using Unique = ext::TL::List<Unnamed1, Unnamed2, X<is * 3 + 2>...>;
+};
+
+using Unnamed = UnnamedImpl<std::make_integer_sequence<int, 300>>::type;
+using UnnamedOnce =
+    UnnamedImpl<std::make_integer_sequence<int, 100>>::Unique;
+
 template<class A, class B>
 using SecondOf = B;
 
@@ -708,6 +746,26 @@ TEST(ListsTL, DeepList) {
   EXPECT_TRUE(
       (std::is_same_v<TL::Intersect<DeepList, TL::List<X<5>, int, X<0>>>,
                       TL::List<X<0>, X<5>>>));
+}
+
+TEST(ListsTL, LongListDuplicates) {
+  namespace TL = ext::TL;
+  EXPECT_TRUE((TL::hasNoDuplicates<Once>));
+  EXPECT_FALSE((TL::hasNoDuplicates<Twice>));
+  EXPECT_TRUE((std::is_same_v<TL::NoDuplicates<Twice>, Once>));
+  EXPECT_TRUE((std::is_same_v<TL::Diff<Twice, Once>, Once>));
+  EXPECT_TRUE((std::is_same_v<TL::Diff<Once, Twice>, TL::List<>>));
+  EXPECT_TRUE((std::is_same_v<TL::Intersect2<Twice, Once>, Once>));
+  EXPECT_TRUE((std::is_same_v<TL::Intersect2<Once, Twice>, Once>));
+  EXPECT_EQ((TL::Size<TL::Intersect2<Twice, Twice>>), 600);
+  EXPECT_FALSE((TL::hasNoDuplicates<Unnamed>));
+  EXPECT_TRUE((TL::hasNoDuplicates<UnnamedOnce>));
+  EXPECT_TRUE((std::is_same_v<TL::NoDuplicates<Unnamed>, UnnamedOnce>));
+  EXPECT_TRUE(
+      (std::is_same_v<TL::Diff<Unnamed, TL::List<Unnamed2, Unnamed2, X<2>>>,
+                      TL::Cut<Unnamed, ext::EL::List<int, 1, 2, 4>>>));
+  EXPECT_TRUE((std::is_same_v<TL::Intersect2<UnnamedOnce, Unnamed>,
+                              UnnamedOnce>));
 }
 
 namespace {

@@ -1273,7 +1273,9 @@ using MakeList_u = typename MakeList_w<WT, WBegin, WEnd, WStep>::type;
 // another list, the elements of the type of the query are found by a binary
 // search in TypedSortedOf if the type is sortable, else by a loop over
 // TypedValuesOf if it is a scalar type: both hold the elements of the type at
-// their indices, and the others replaced by the value initialized one.
+// their indices, and the others replaced by the value initialized one. The
+// other elements of a list of a single type are found by a loop over
+// ValuesOf, the ones of a mixed list by an expansion of the pack.
 
 namespace detail {
 
@@ -1283,6 +1285,13 @@ constexpr bool isOrderedList = false;
 template<template<auto...> class TList, auto E, auto... Es>
 constexpr bool isOrderedList<TList<E, Es...>> =
     Logic::detail::isTotallyOrdered<decltype(E)> &&
+    Logic::And<EXT_IS_SAME(decltype(E), decltype(Es))...>;
+
+template<class TList>
+constexpr bool isSingleTypedList = false;
+
+template<template<auto...> class TList, auto E, auto... Es>
+constexpr bool isSingleTypedList<TList<E, Es...>> =
     Logic::And<EXT_IS_SAME(decltype(E), decltype(Es))...>;
 
 template<class TList>
@@ -1559,13 +1568,14 @@ template<class TList>
 constexpr Keying keyingOf<TList, false> =
     isErasedList<TList> ? Keying::erased : Keying::none;
 
-enum class Search { sorted, typedSorted, typedLoop, pack };
+enum class Search { sorted, typedSorted, typedLoop, loop, pack };
 
 template<class TList, auto E>
 constexpr Search searchOf =
     isOrderedList<TList>                     ? Search::sorted
     : Logic::detail::isSortable<decltype(E)> ? Search::typedSorted
     : std::is_scalar_v<decltype(E)>          ? Search::typedLoop
+    : isSingleTypedList<TList>               ? Search::loop
                                              : Search::pack;
 
 template<class TList, auto E, Search search = searchOf<TList, E>>
@@ -1600,6 +1610,17 @@ struct Occurrences<TList, E, Search::typedLoop> {
       first < 0 ? -1
                 : Logic::detail::indexOfLastEqual(Values::values, E,
                                                   &Values::selected);
+};
+
+template<class TList, auto E>
+struct Occurrences<TList, E, Search::loop> {
+  static constexpr int first =
+      Logic::detail::indexOfFirstEqual(ValuesOf<TList>::values, E);
+  static constexpr int count =
+      first < 0 ? 0 : Logic::detail::countEqual(ValuesOf<TList>::values, E);
+  static constexpr int last =
+      first < 0 ? -1
+                : Logic::detail::indexOfLastEqual(ValuesOf<TList>::values, E);
 };
 
 template<class TList, auto E>

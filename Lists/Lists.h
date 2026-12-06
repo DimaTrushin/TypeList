@@ -987,7 +987,7 @@ struct NoDuplicatesImpl {
   using type = void;
 };
 
-template<class TList, class Indices>
+template<class TList, class Indices, Search search>
 struct NoDuplicatesMask;
 
 template<class TList, std::size_t index, class T>
@@ -1014,16 +1014,45 @@ struct NoDuplicatesMaskOf<Set, TList, std::index_sequence<inds...>, Ts...> {
 // The first occurrence of every element is kept. The first occurrence is
 // searched only for elements that are not unique.
 template<template<class...> class L, class... Ts, std::size_t... inds>
-struct NoDuplicatesMask<L<Ts...>, std::index_sequence<inds...>>
+struct NoDuplicatesMask<L<Ts...>, std::index_sequence<inds...>,
+                        Search::boxSet>
     : NoDuplicatesMaskOf<typename BoxSetOf<L<Ts...>>::type, L<Ts...>,
                          std::index_sequence<inds...>, Ts...> {};
 
-template<template<class...> class L, class... Ts>
-struct NoDuplicatesImpl<L<Ts...>> {
-  using type = Pick<
-      NoDuplicatesMask<L<Ts...>, std::index_sequence_for<Ts...>>::value,
-      L<Ts...>>;
+template<template<class...> class L, class... Ts, class Indices>
+struct NoDuplicatesMask<L<Ts...>, Indices, Search::typeGroups> {
+  static constexpr std::array<bool, sizeof...(Ts) + 1> value =
+      firstsMask(TypeGroupsOf<L<Ts...>>::groups.firsts);
 };
+
+template<class TList, class Indices, Search search>
+struct NoDuplicatesBy {
+  using type = Pick<NoDuplicatesMask<TList, Indices, search>::value, TList>;
+};
+
+template<class TList, class Indices>
+struct NoDuplicatesBy<TList, Indices, Search::distinct> {
+  using type = TList;
+};
+
+template<class TList, class Indices>
+struct NoDuplicatesPicked {
+  using type =
+      Pick<NoDuplicatesMask<TList, Indices, Search::typeGroups>::value, TList>;
+};
+
+// Pick costs the size of the list also when it keeps every element.
+template<class TList, class Indices>
+struct NoDuplicatesBy<TList, Indices, Search::typeGroups>
+    : std::conditional_t<AreTypesUnique<Search::typeGroups, TList>::value,
+                         NoDuplicatesBy<TList, Indices, Search::distinct>,
+                         NoDuplicatesPicked<TList, Indices>> {};
+
+template<template<class...> class L, class... Ts>
+struct NoDuplicatesImpl<L<Ts...>>
+    : NoDuplicatesBy<
+          L<Ts...>, std::index_sequence_for<Ts...>,
+          SearchOf<L<Ts...>, sizeof...(Ts), firstsGroupsSize>::value> {};
 } // namespace detail
 //--------------------------------------------------------------------------------
 // EraseFirst1
@@ -1488,11 +1517,31 @@ struct DiffMaskOf<Set, TList, RList, std::index_sequence<inds...>, Ts...> {
 // An element is removed if it is among the first k occurrences of its type,
 // where k is the number of occurrences of the type in RList. The occurrences
 // are counted only for elements that are in RList and not unique in TList.
+template<Search search, class TList, class RList, class Indices>
+struct DiffMaskBy;
+
 template<template<class...> class L, class... Ts,
          template<class...> class R, class... Rs, std::size_t... inds>
-struct DiffMask<L<Ts...>, R<Rs...>, std::index_sequence<inds...>>
+struct DiffMaskBy<Search::boxSet, L<Ts...>, R<Rs...>,
+                  std::index_sequence<inds...>>
     : DiffMaskOf<typename BoxSetOf<L<Ts...>>::type, L<Ts...>, R<Rs...>,
                  std::index_sequence<inds...>, Ts...> {};
+
+// Both lists are grouped together.
+template<template<class...> class L, class... Ts,
+         template<class...> class R, class... Rs, class Indices>
+struct DiffMaskBy<Search::typeGroups, L<Ts...>, R<Rs...>, Indices> {
+  static constexpr std::array<bool, sizeof...(Ts) + 1> value =
+      typesRemainderMask<sizeof...(Ts)>(
+          TypeGroupsOf<L<Ts...>, R<Rs...>>::groups.firsts);
+};
+
+template<template<class...> class L, class... Ts,
+         template<class...> class R, class... Rs, class Indices>
+struct DiffMask<L<Ts...>, R<Rs...>, Indices>
+    : DiffMaskBy<DiffSearchOf<L<Ts...>, R<Rs...>, sizeof...(Ts),
+                              sizeof...(Rs)>::value,
+                 L<Ts...>, R<Rs...>, Indices> {};
 
 template<template<class...> class L, class... Ts, class RList>
 struct DiffImpl<L<Ts...>, RList, true> {
@@ -6089,14 +6138,6 @@ using SortC_u = typename SortC_w<WP, WList>::type;
 
 namespace detail {
 
-// The values of one type are sorted by the constant evaluator.
-template<class TList>
-constexpr bool hasOneType = false;
-
-template<template<auto...> class L, auto E, auto... Es>
-constexpr bool hasOneType<L<E, Es...>> =
-    Logic::And<EXT_IS_SAME(decltype(E), decltype(Es))...>;
-
 // The call of a function given as a value, so that a sort by a function and
 // a sort by a function object share the code.
 template<auto f>
@@ -6111,7 +6152,7 @@ struct CallOf {
 // Picked<inds...> picks the elements at inds. An element is taken from a class
 // instantiated once per index: gcc emits a static member of a class named
 // after the list, such as AtImpl::value, with that name.
-template<class TList, bool isOfOneType = hasOneType<TList>>
+template<class TList, bool isOfOneType = isSingleTypedList<TList>>
 struct ElementsOf {
   template<int... inds>
   using Picked = typename PickerOf<TList>::template type<inds...>;
@@ -6198,7 +6239,7 @@ struct MixedSorted<Less, TList, true> {
 };
 
 template<template<auto, auto> class P, class TList,
-         bool isOfOneType = hasOneType<TList>>
+         bool isOfOneType = isSingleTypedList<TList>>
 struct ValuesBefore {
   template<int i, int j>
   using type = P<ValuesOf<TList>::values[i], ValuesOf<TList>::values[j]>;
@@ -6219,7 +6260,7 @@ struct LikeOf {
 
 // Less()(x, y) compares values of several types, LessOf::get() of one type.
 template<class Less, class LessOf, class TList,
-         bool isOfOneType = hasOneType<TList>>
+         bool isOfOneType = isSingleTypedList<TList>>
 struct SortedByCalls {
   using type = Logic::detail::SortedByValues<ValuesOf<TList>::values, LessOf,
                                              LikeOf<TList>::template Make>;
@@ -6759,6 +6800,39 @@ struct Intersect2Impl<L<Ts...>, TList2, true> {
   using type = typename Logic::detail::Ordered<Logic::detail::Order<order>>::
       template Apply<PickerOf<L<Ts...>>::template type>;
 };
+} // namespace detail
+
+namespace detail {
+template<class Indices>
+struct FirstIndicesOfDistinct;
+
+template<std::size_t... inds>
+struct FirstIndicesOfDistinct<std::index_sequence<inds...>> {
+  static constexpr std::array<int, sizeof...(inds)> value = {int(inds)...};
+};
+
+template<Search search, class TList>
+struct FirstIndicesBy;
+
+template<template<class...> class L, class... Ts>
+struct FirstIndicesBy<Search::distinct, L<Ts...>>
+    : FirstIndicesOfDistinct<std::index_sequence_for<Ts...>> {};
+
+template<template<class...> class L, class... Ts>
+struct FirstIndicesBy<Search::typeGroups, L<Ts...>> {
+  static constexpr std::array<int, sizeof...(Ts)> value =
+      TypeGroupsOf<L<Ts...>>::groups.firsts;
+};
+
+// The first indices of a list searched without its BoxSet.
+template<class Set, template<class...> class L, class... Ts,
+         std::size_t... inds>
+  requires(SearchOf<L<Ts...>, sizeof...(Ts), firstsGroupsSize>::value !=
+           Search::boxSet)
+struct FirstIndicesOf<Set, L<Ts...>, std::index_sequence<inds...>, Ts...>
+    : FirstIndicesBy<
+          SearchOf<L<Ts...>, sizeof...(Ts), firstsGroupsSize>::value,
+          L<Ts...>> {};
 } // namespace detail
 
 namespace fast {
