@@ -376,6 +376,8 @@ TEST(EListBasic, LongList) {
   EXPECT_EQ((FoldRT<SubT, LongList, 0>), longAlternatingSum);
   EXPECT_EQ((FoldRC<SubC, LongList, 0>), longAlternatingSum);
   EXPECT_EQ((FoldR0F<sub, LongList>), longAlternatingSum);
+  EXPECT_EQ((FoldR0T<SubT, LongList>), longAlternatingSum);
+  EXPECT_EQ((FoldR0C<SubC, LongList>), longAlternatingSum);
   EXPECT_EQ((Sum<LongList>), longSum);
   EXPECT_EQ((Prod<LongList>), 0);
   EXPECT_EQ((Max<LongList>), 2499);

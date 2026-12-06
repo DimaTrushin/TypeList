@@ -2054,6 +2054,23 @@ constexpr auto operator+(Operand<E> operand, FoldedR<Op, T> folded) {
   return FoldedR<Op, decltype(value)>{std::move(value)};
 }
 
+// The right ends of the folds of FoldR0, which take the last element as it is,
+// so that the list need not be cut before its last element.
+template<class Op>
+struct EmptyFoldedR {};
+
+template<class Op, class E>
+constexpr auto operator+(Operand<E> operand, EmptyFoldedR<Op>) {
+  return FoldedR<Op, E>{std::move(operand.value)};
+}
+
+struct EmptyComb {};
+
+template<class Comb>
+constexpr Comb operator+(Comb comb, EmptyComb) noexcept {
+  return comb;
+}
+
 template<auto Op, auto E0, class TList>
 struct FoldLFImpl {
   static_assert(fast::isList<TList>,
@@ -3491,9 +3508,21 @@ struct FoldR0FImpl {
 };
 
 template<auto Op, class T, template<class U, U...> class TList, T E1, T... Es>
-struct FoldR0FImpl<Op, TList<T, E1, Es...>>
-    : fast::FoldRF_t<Op, fast::PopBack1<TList<T, E1, Es...>>,
-                     fast::Back<TList<T, E1, Es...>>> {};
+  requires(sizeof...(Es) < foldChunk)
+struct FoldR0FImpl<Op, TList<T, E1, Es...>> {
+  using Bind = BindBinOpF<Op, T>;
+  static constexpr T fold() {
+    if constexpr (EXT_IS_SAME(decltype(Op(E1, E1)), T))
+      return (Operand<T>{E1} +
+              (Operand<T>{Es} + ... + EmptyFoldedR<CallF<Op>>{}))
+          .value;
+    else
+      return decltype(Bind::template comb_t<E1> +
+                      (Bind::template comb_t<Es> + ... + EmptyComb{}))::value;
+  }
+  static constexpr auto value = fold();
+  using value_type = std::remove_cv_t<decltype(value)>;
+};
 
 template<template<auto, auto> class Op, class TList>
 struct FoldR0TImpl {
@@ -3505,9 +3534,14 @@ struct FoldR0TImpl {
 
 template<template<auto, auto> class Op, class T,
          template<class U, U...> class TList, T E1, T... Es>
-struct FoldR0TImpl<Op, TList<T, E1, Es...>>
-    : fast::FoldRT_t<Op, fast::PopBack1<TList<T, E1, Es...>>,
-                     fast::Back<TList<T, E1, Es...>>> {};
+  requires(sizeof...(Es) < foldChunk)
+struct FoldR0TImpl<Op, TList<T, E1, Es...>> {
+  using Bind = BindBinOpT<Op, T>;
+  static constexpr auto value =
+      decltype(Bind::template comb_t<E1> +
+               (Bind::template comb_t<Es> + ... + EmptyComb{}))::value;
+  using value_type = std::remove_cv_t<decltype(value)>;
+};
 
 template<class Op, class TList>
 struct FoldR0CImpl {
@@ -3518,9 +3552,20 @@ struct FoldR0CImpl {
 };
 
 template<class Op, class T, template<class U, U...> class TList, T E1, T... Es>
-struct FoldR0CImpl<Op, TList<T, E1, Es...>>
-    : fast::FoldRC_t<Op, fast::PopBack1<TList<T, E1, Es...>>,
-                     fast::Back<TList<T, E1, Es...>>> {};
+  requires(sizeof...(Es) < foldChunk)
+struct FoldR0CImpl<Op, TList<T, E1, Es...>> {
+  using Bind = BindBinOpC<Op, T>;
+  static constexpr T fold() {
+    if constexpr (EXT_IS_SAME(decltype(Op()(E1, E1)), T))
+      return (Operand<T>{E1} + (Operand<T>{Es} + ... + EmptyFoldedR<Op>{}))
+          .value;
+    else
+      return decltype(Bind::template comb_t<E1> +
+                      (Bind::template comb_t<Es> + ... + EmptyComb{}))::value;
+  }
+  static constexpr auto value = fold();
+  using value_type = std::remove_cv_t<decltype(value)>;
+};
 } // namespace detail
 //--------------------------------------------------------------------------------
 // Max, Min, Sum, Prod
@@ -3810,7 +3855,7 @@ struct Tail_w : Tail_t<typename WList::type, WSize::value> {};
 template<class WList, class WSize>
 using Tail_u = typename Tail_w<WList, WSize>::type;
 //--------------------------------------------------------------------------------
-// FoldL, FoldR, Sum and Prod of long lists
+// FoldL, FoldR, FoldR0, Sum and Prod of long lists
 //--------------------------------------------------------------------------------
 
 namespace detail {
@@ -3875,6 +3920,37 @@ struct FoldRCImpl<Op, TList<T, Es...>, En> {
   using Parts = Halves<TList<T, Es...>>;
   static constexpr T last = fast::FoldRC<Op, typename Parts::Second, En>;
   static constexpr T value = fast::FoldRC<Op, typename Parts::First, last>;
+  using value_type = T;
+};
+
+template<auto Op, class T, template<class U, U...> class TList, T E1, T... Es>
+  requires(sizeof...(Es) >= foldChunk)
+struct FoldR0FImpl<Op, TList<T, E1, Es...>> {
+  using Parts = Halves<TList<T, E1, Es...>>;
+  static constexpr T value =
+      fast::FoldRF<Op, typename Parts::First,
+                   fast::FoldR0F<Op, typename Parts::Second>>;
+  using value_type = T;
+};
+
+template<template<auto, auto> class Op, class T,
+         template<class U, U...> class TList, T E1, T... Es>
+  requires(sizeof...(Es) >= foldChunk)
+struct FoldR0TImpl<Op, TList<T, E1, Es...>> {
+  using Parts = Halves<TList<T, E1, Es...>>;
+  static constexpr T value =
+      fast::FoldRT<Op, typename Parts::First,
+                   fast::FoldR0T<Op, typename Parts::Second>>;
+  using value_type = T;
+};
+
+template<class Op, class T, template<class U, U...> class TList, T E1, T... Es>
+  requires(sizeof...(Es) >= foldChunk)
+struct FoldR0CImpl<Op, TList<T, E1, Es...>> {
+  using Parts = Halves<TList<T, E1, Es...>>;
+  static constexpr T value =
+      fast::FoldRC<Op, typename Parts::First,
+                   fast::FoldR0C<Op, typename Parts::Second>>;
   using value_type = T;
 };
 

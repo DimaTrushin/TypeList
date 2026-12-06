@@ -1985,6 +1985,23 @@ constexpr auto operator+(Operand<E> operand, FoldedR<Op, T> folded) {
   return FoldedR<Op, decltype(value)>{std::move(value)};
 }
 
+// The right ends of the folds of FoldR0, which take the last element as it is,
+// so that the list need not be cut before its last element.
+template<class Op>
+struct EmptyFoldedR {};
+
+template<class Op, class E>
+constexpr auto operator+(Operand<E> operand, EmptyFoldedR<Op>) {
+  return FoldedR<Op, E>{std::move(operand.value)};
+}
+
+struct EmptyComb {};
+
+template<class Comb>
+constexpr Comb operator+(Comb comb, EmptyComb) noexcept {
+  return comb;
+}
+
 template<auto Op, auto E0, template<auto...> class TList, auto... Es>
 struct FoldLFImpl<Op, E0, TList<Es...>> {
   static constexpr auto value =
@@ -3371,8 +3388,10 @@ struct FoldR0FImpl {
 
 template<auto Op, template<auto...> class TList, auto E1, auto... Es>
 struct FoldR0FImpl<Op, TList<E1, Es...>>
-    : Values::MakeValue<fast::FoldRF<Op, fast::PopBack1<TList<E1, Es...>>,
-                                     fast::Back<TList<E1, Es...>>>> {};
+    : Values::MakeValue<(Operand<std::remove_cv_t<decltype(E1)>>{E1} +
+                         (Operand<std::remove_cv_t<decltype(Es)>>{Es} + ... +
+                          EmptyFoldedR<CallF<Op>>{}))
+                            .value> {};
 
 template<template<auto, auto> class Op, class TList>
 struct FoldR0TImpl {
@@ -3385,8 +3404,9 @@ struct FoldR0TImpl {
 template<template<auto, auto> class Op, template<auto...> class TList, auto E1,
          auto... Es>
 struct FoldR0TImpl<Op, TList<E1, Es...>>
-    : Values::MakeValue<fast::FoldRT<Op, fast::PopBack1<TList<E1, Es...>>,
-                                     fast::Back<TList<E1, Es...>>>> {};
+    : Values::MakeValue<decltype(BindBinOpT<Op>::template comb_t<E1> +
+                                 (BindBinOpT<Op>::template comb_t<Es> + ... +
+                                  EmptyComb{}))::value> {};
 
 template<class Op, class TList>
 struct FoldR0CImpl {
@@ -3398,8 +3418,10 @@ struct FoldR0CImpl {
 
 template<class Op, template<auto...> class TList, auto E1, auto... Es>
 struct FoldR0CImpl<Op, TList<E1, Es...>>
-    : Values::MakeValue<fast::FoldRC<Op, fast::PopBack1<TList<E1, Es...>>,
-                                     fast::Back<TList<E1, Es...>>>> {};
+    : Values::MakeValue<(Operand<std::remove_cv_t<decltype(E1)>>{E1} +
+                         (Operand<std::remove_cv_t<decltype(Es)>>{Es} + ... +
+                          EmptyFoldedR<Op>{}))
+                            .value> {};
 } // namespace detail
 //--------------------------------------------------------------------------------
 // Max, Min, Sum, Prod
@@ -3691,7 +3713,7 @@ struct Tail_w : Tail_t<typename WList::type, WSize::value> {};
 template<class WList, class WSize>
 using Tail_u = typename Tail_w<WList, WSize>::type;
 //--------------------------------------------------------------------------------
-// FoldL, FoldR, Sum and Prod of long lists
+// FoldL, FoldR, FoldR0, Sum and Prod of long lists
 //--------------------------------------------------------------------------------
 
 namespace detail {
@@ -3765,6 +3787,28 @@ struct FoldRCImpl<Op, TList<Es...>, En> {
   static constexpr auto value = fast::FoldRC<Op, typename Parts::First, last>;
   using value_type = std::remove_cv_t<decltype(value)>;
 };
+
+template<auto Op, template<auto...> class TList, auto E1, auto... Es>
+  requires(sizeof...(Es) >= foldChunk)
+struct FoldR0FImpl<Op, TList<E1, Es...>>
+    : Values::MakeValue<fast::FoldRF<
+          Op, typename Halves<TList<E1, Es...>>::First,
+          fast::FoldR0F<Op, typename Halves<TList<E1, Es...>>::Second>>> {};
+
+template<template<auto, auto> class Op, template<auto...> class TList, auto E1,
+         auto... Es>
+  requires(sizeof...(Es) >= foldChunk)
+struct FoldR0TImpl<Op, TList<E1, Es...>>
+    : Values::MakeValue<fast::FoldRT<
+          Op, typename Halves<TList<E1, Es...>>::First,
+          fast::FoldR0T<Op, typename Halves<TList<E1, Es...>>::Second>>> {};
+
+template<class Op, template<auto...> class TList, auto E1, auto... Es>
+  requires(sizeof...(Es) >= foldChunk)
+struct FoldR0CImpl<Op, TList<E1, Es...>>
+    : Values::MakeValue<fast::FoldRC<
+          Op, typename Halves<TList<E1, Es...>>::First,
+          fast::FoldR0C<Op, typename Halves<TList<E1, Es...>>::Second>>> {};
 
 // (sum + ... + Es) and (prod * ... * Es) by halves. The partial results are
 // passed as function arguments, not as template ones, so that their types

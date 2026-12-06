@@ -374,10 +374,52 @@ TEST(AListBasic, LongList) {
   EXPECT_EQ((FoldRT<SubT, LongList, 0>), longAlternatingSum);
   EXPECT_EQ((FoldRC<SubC, LongList, 0>), longAlternatingSum);
   EXPECT_EQ((FoldR0F<sub, LongList>), longAlternatingSum);
+  EXPECT_EQ((FoldR0T<SubT, LongList>), longAlternatingSum);
+  EXPECT_EQ((FoldR0C<SubC, LongList>), longAlternatingSum);
   EXPECT_EQ((Sum<LongList>), longSum);
   EXPECT_EQ((Prod<LongList>), 0);
   EXPECT_EQ((Max<LongList>), 2499);
   EXPECT_EQ((Min<LongList>), 0);
+}
+
+namespace {
+template<int i>
+constexpr auto intOrLong() {
+  if constexpr (i % 2 == 0)
+    return i;
+  else
+    return static_cast<long>(i);
+}
+
+template<class Seq>
+struct MixedListImpl;
+
+template<int... is>
+struct MixedListImpl<std::integer_sequence<int, is...>> {
+  using type = AVec<intOrLong<is>()...>;
+};
+
+// Longer than foldChunk, of elements of different types: 0, 1L, 2, 3L, ...
+using MixedList =
+    typename MixedListImpl<std::make_integer_sequence<int, 300>>::type;
+
+constexpr auto subAny = [](auto a, auto b) { return a - b; };
+
+struct SubAnyC {
+  constexpr auto operator()(auto a, auto b) const {
+    return a - b;
+  }
+};
+} // namespace
+
+TEST(AListBasic, MixedList) {
+  EXPECT_EQ((FoldRF<subAny, MixedList, 0>), -150);
+  EXPECT_EQ((FoldR0F<subAny, MixedList>), -150);
+  EXPECT_EQ((FoldR0T<SubT, MixedList>), -150);
+  EXPECT_EQ((FoldR0C<SubAnyC, MixedList>), -150);
+  EXPECT_TRUE((std::is_same_v<decltype(FoldR0F<subAny, MixedList>),
+                              const long>));
+  EXPECT_EQ((FoldL0F<subAny, MixedList>), -(299 * 300 / 2));
 }
 
 TEST(AListBasic, DeepList) {
