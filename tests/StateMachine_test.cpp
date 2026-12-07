@@ -751,6 +751,41 @@ TEST(StateMachineData, InternalDataIsSharedAndBuiltFromArguments) {
                       "guard 13", "exit 14", "action 15", "entry 16"}));
 }
 
+TEST(StateMachineData, MissingInternalDataIsValueInitialized) {
+  Log out;
+  StateMachine<DataTable> sm(Sink{&out});
+  sm.start();
+  EXPECT_TRUE(sm.process(E1{}));
+  EXPECT_EQ(out, (Log{"guard 0", "exit 1", "action 2", "entry 3"}));
+}
+
+struct Port {
+  explicit Port(int n) : number(n) {
+  }
+  int number;
+};
+
+void use_port(Port& p) {
+  note("port " + std::to_string(p.number++));
+}
+
+struct PortTable {
+  constexpr auto operator()() const noexcept {
+    return transition(*state<S1> + event<E1> / use_port == state<S2>,
+                      state<S2> + event<E1> == state<S1>);
+  }
+};
+
+TEST(StateMachineData, DataWithoutDefaultConstructorFromArguments) {
+  StateMachine<PortTable> sm(Port{80});
+  sm.start();
+  g_log.clear();
+  EXPECT_TRUE(sm.process(E1{}));
+  EXPECT_TRUE(sm.process(E1{}));
+  EXPECT_TRUE(sm.process(E1{}));
+  EXPECT_EQ(take(), (Log{"port 80", "port 81"}));
+}
+
 struct Typo {};
 
 // Arguments of types that are not internal data are silently ignored.

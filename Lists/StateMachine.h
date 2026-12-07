@@ -219,12 +219,19 @@ struct TupleHelper<Tuple<Deps...>> {
   using Data = Tuple<Deps...>;
   template<class... Args>
   static Data make(Args&&... args) {
+    return Data{pick<Deps>(std::forward<Args>(args)...)...};
+  }
+
+private:
+  template<class Dep, class... Args>
+  static Dep pick(Args&&... args) {
     using ArgList = TL::List<std::remove_cvref_t<Args>...>;
-    return Data{
-        (TL::IndexOfFirst<ArgList, Deps> == -1
-             ? Deps{}
-             : Values::Get<TL::IndexOfFirst<ArgList, Deps>>(
-                   Values::ForwardAsTuple(std::forward<Args>(args)...)))...};
+    constexpr int index = TL::IndexOfFirst<ArgList, Dep>;
+    if constexpr (index == -1)
+      return Dep{};
+    else
+      return Values::Get<index>(
+          Values::ForwardAsTuple(std::forward<Args>(args)...));
   }
 };
 //--------------------------------------------------------------------------------
