@@ -941,7 +941,11 @@ struct ForceTransitionUnPack<AState, Source, Target, SourceNode, TargetNode,
           << Values::type_t<Target> << '\n';
     exit_source(source, args...);
     enter_target(target, args...);
-    current = std::move(target);
+    // Assigning to the existing state keeps it in place if the move throws.
+    if constexpr (areSame2<Source, Target> && std::is_move_assignable_v<Target>)
+      source = std::move(target);
+    else
+      current.template emplace<Target>(std::move(target));
     return true;
   }
 };
@@ -1096,11 +1100,11 @@ struct EdgeTransitionUnPack<AState, Edge, List<Args&...>, SourceExit,
     } else if constexpr (isInternal) {
       do_inter_action(source, args...);
     } else {
-      Target target;
+      Target target{};
       exit_source(source, args...);
       do_action(source, target, args...);
       enter_target(target, args...);
-      current = std::move(target);
+      current.template emplace<Target>(std::move(target));
     }
     return true;
   }

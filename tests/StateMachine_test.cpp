@@ -913,6 +913,41 @@ TEST(StateMachineData, StateKeepsDataUntilLeftAndIsFreshOnEntry) {
             (Log{"count S1=1", "count S1=2", "count S2=1", "count S1=1"}));
 }
 
+struct Raw {
+  static constexpr const char* prefix = "Raw";
+  static constexpr int id = 0;
+  int value;
+};
+
+struct Locked {
+  Locked() = default;
+  Locked(Locked&&) = default;
+  Locked& operator=(Locked&&) = delete;
+};
+
+struct LockedTable {
+  constexpr auto operator()() const noexcept {
+    return transition(*state<S1> + event<E1> == state<Locked>,
+                      state<Locked> + event<E1> == state<Raw>,
+                      state<Raw> <<= enter_v<Raw>);
+  }
+};
+
+// States are emplaced, so they need not be move-assignable; a state entered
+// by a transition is value-initialized like one entered by start().
+TEST(StateMachineData, StatesAreValueInitializedAndNeedNotBeAssignable) {
+  StateMachine<LockedTable> sm;
+  sm.start();
+  EXPECT_TRUE(sm.process(E1{}));
+  EXPECT_TRUE(sm.isAt<Locked>());
+  EXPECT_TRUE(sm.start<Locked>());
+  EXPECT_TRUE(sm.start<Locked>());
+  g_log.clear();
+  EXPECT_TRUE(sm.process(E1{}));
+  EXPECT_TRUE(sm.isAt<Raw>());
+  EXPECT_EQ(take(), (Log{"enter Raw0=0"}));
+}
+
 struct Budget {
   int left = 0;
 };
