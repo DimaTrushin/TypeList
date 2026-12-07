@@ -430,8 +430,8 @@ struct InternalEdge {
 };
 
 template<class F, class S, class E, class G, class A, class T, class ST>
-Edge<T, ST, E, G, A, F, S> operator<=(State<F, S> s,
-                                      InternalEdge<T, ST, E, G, A> edge) {
+constexpr Edge<T, ST, E, G, A, F, S>
+operator<=(State<F, S> s, InternalEdge<T, ST, E, G, A> edge) noexcept {
   return edge == s;
 }
 

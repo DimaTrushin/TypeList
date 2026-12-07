@@ -144,8 +144,13 @@ struct EvTable {
       return transition(*state<S1> + event<E1> == state<S2>);
     else if constexpr (form == 4)
       return transition(state<S2> <= *state<S1> + event<E1>);
-    else
+    else if constexpr (form == 5)
       return transition(state<S2> <= *state<S1> + event<E1>[pass<S1>]);
+    else if constexpr (form == 6)
+      return transition(state<S2> <= *state<S1> + event<E1>[pass<S1>] /
+                                         act<S1, S2>);
+    else
+      return transition(state<S2> <= *state<S1> + event<E1> / act<S1, S2>);
   }
 };
 
@@ -166,6 +171,8 @@ TEST(StateMachineDsl, EventTransitionForms) {
   EXPECT_EQ(runEvForm<3>(), (Log{}));
   EXPECT_EQ(runEvForm<4>(), (Log{}));
   EXPECT_EQ(runEvForm<5>(), (Log{"pass S1"}));
+  EXPECT_EQ(runEvForm<6>(), (Log{"pass S1", "action S1->S2"}));
+  EXPECT_EQ(runEvForm<7>(), (Log{"action S1->S2"}));
 }
 
 // The unary * binds weaker than [], hence the parentheses.
@@ -182,8 +189,12 @@ struct AnonTable {
       return transition(*state<S1> == state<S2>);
     else if constexpr (form == 4)
       return transition(state<S2> <= *state<S1>);
-    else
+    else if constexpr (form == 5)
       return transition(state<S2> <= (*state<S1>)[pass<S1>]);
+    else if constexpr (form == 6)
+      return transition(state<S2> <= (*state<S1>)[pass<S1>] / act<S1, S2>);
+    else
+      return transition(state<S2> <= *state<S1> / act<S1, S2>);
   }
 };
 
@@ -203,6 +214,8 @@ TEST(StateMachineDsl, AnonymousTransitionForms) {
   EXPECT_EQ(runAnonForm<3>(), (Log{}));
   EXPECT_EQ(runAnonForm<4>(), (Log{}));
   EXPECT_EQ(runAnonForm<5>(), (Log{"pass S1"}));
+  EXPECT_EQ(runAnonForm<6>(), (Log{"pass S1", "action S1->S2"}));
+  EXPECT_EQ(runAnonForm<7>(), (Log{"action S1->S2"}));
 }
 
 template<int form>
