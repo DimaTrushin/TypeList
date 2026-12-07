@@ -31,7 +31,7 @@ struct IsComplete {
   template<class CState>
   bool operator()(CState&) const {
     using PState = std::remove_cvref_t<CState>;
-    return TL::Contains<FinalStates, PState>;
+    return TL::fast::Contains<FinalStates, PState>;
   }
 };
 //--------------------------------------------------------------------------------
@@ -159,7 +159,7 @@ private:
   template<class Dep, class... Args>
   static Dep pick(Args&&... args) {
     using ArgList = TL::List<std::remove_cvref_t<Args>...>;
-    constexpr int index = TL::IndexOfFirst<ArgList, Dep>;
+    constexpr int index = TL::fast::IndexOfFirst<ArgList, Dep>;
     if constexpr (index == -1)
       return Dep{};
     else
@@ -197,9 +197,9 @@ public:
   using Idle = Back::IdleState;
 
 protected:
-  using StatesExt = TL::PushFront1<Idle, States>;
-  using EnExListExt = TL::PushFront1<Back::IdleEnEx, TEnExList>;
-  using AState = TL::Convert<StatesExt, std::variant>;
+  using StatesExt = TL::fast::PushFront1<Idle, States>;
+  using EnExListExt = TL::fast::PushFront1<Back::IdleEnEx, TEnExList>;
+  using AState = TL::fast::Convert<StatesExt, std::variant>;
   using Data = TDeps;
   using Log = TLog;
   using BLog = Log::Base;
@@ -209,8 +209,8 @@ protected:
                             TFinalStates, TEvents, TDeps, LogSilent>;
 
 public:
-  using DepList = TL::Convert<TDeps, TL::List>;
-  using Initial = TL::Front<InitStates>;
+  using DepList = TL::fast::Convert<TDeps, TL::List>;
+  using Initial = TL::fast::Front<InitStates>;
   using FinalStates = TFinalStates;
   using Events = TEvents;
 
@@ -258,7 +258,7 @@ public:
 
   template<class... Args>
     requires((!isSmData<std::remove_cvref_t<Args>> ||
-              TL::Contains<DepList, std::remove_cvref_t<Args>>) &&
+              TL::fast::Contains<DepList, std::remove_cvref_t<Args>>) &&
              ...)
   explicit SmData(Args&&... args)
       : data_(TupleHelper<Data>::make(std::forward<Args>(args)...)) {
@@ -337,13 +337,13 @@ protected:
   template<class State>
   static constexpr bool isValidState() noexcept {
     using PState = std::remove_cvref_t<State>;
-    return TL::Contains<States, PState>;
+    return TL::fast::Contains<States, PState>;
   }
 
   template<class State>
   static constexpr bool isFinalState() noexcept {
     using PState = std::remove_cvref_t<State>;
-    return TL::Contains<FinalStates, PState>;
+    return TL::fast::Contains<FinalStates, PState>;
   }
 
   template<class State>
@@ -398,7 +398,7 @@ protected:
 
 template<class Event, class Events>
 struct CheckEventInTable_t {
-  static_assert(TL::Contains<Events, Event>,
+  static_assert(TL::fast::Contains<Events, Event>,
                 "The event of process() MUST be an event of the transition "
                 "table (accepts<Event> tells whether it is)!");
   using type = TL::List<Event>;
@@ -445,7 +445,7 @@ public:
 
   template<class Event>
   static constexpr bool accepts =
-      TL::Contains<Events, std::remove_cvref_t<Event>>;
+      TL::fast::Contains<Events, std::remove_cvref_t<Event>>;
 
   template<class Event>
   bool process(Event&& event) {
@@ -599,23 +599,25 @@ struct SmFromTable_t {
       TL::isList<Back::CheckEntryExitParams<EnExListAll, States, Events>>);
   using EnExListT = Back::DropInvalidEntryExit<EnExListAll, States, Events>;
 
-  using AEdges = TL::Filter<Back::EdgeOp::changesState_t,
-                            TL::Filter<Back::EdgeOp::isAnonymous_t, Edges>>;
+  using AEdges = TL::fast::Filter<
+      Back::EdgeOp::changesState_t,
+      TL::fast::Filter<Back::EdgeOp::isAnonymous_t, Edges>>;
   static_assert(TL::isList<typename CheckAnonymousDAG_t<AEdges>::type>);
   // The anonymous chain is unrolled at compile time and must be finite.
   using ChainEdges =
-      IfElse<Back::isDAG<AEdges>, Edges, TL::Diff<Edges, AEdges>>;
+      IfElse<Back::isDAG<AEdges>, Edges, TL::fast::Diff<Edges, AEdges>>;
   // Fails inside CheckNoDeadEdges with a message naming the source and event.
   static_assert(TL::isList<Back::CheckNoDeadEdges<Edges>>);
 
-  static_assert(TL::Size<InitStates> == 1,
+  static_assert(TL::fast::Size<InitStates> == 1,
                 "There MUST be only one initial state!");
   static_assert(Back::areFinalValid<Edges, FinalStates>,
                 "There MUST be no out edges for final states!");
-  static_assert(TL::isEmpty<TL::Intersect2<States, Events>>,
+  static_assert(TL::fast::isEmpty<TL::fast::Intersect2<States, Events>>,
                 "There MUST be no commont type in States and Events!");
-  static_assert(TL::isEmpty<TL::Intersect2<InitStates, FinalStates>>,
-                "A state can not be initial and final at the same time!");
+  static_assert(
+      TL::fast::isEmpty<TL::fast::Intersect2<InitStates, FinalStates>>,
+      "A state can not be initial and final at the same time!");
   using DataSpec = DataSpecOf_t<DataList, TL::fast::Merge2<States, Events>>;
   static_assert(TL::isList<typename DataSpec::type>);
   using Listed = DataSpec::type;

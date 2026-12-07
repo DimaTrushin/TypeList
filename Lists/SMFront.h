@@ -600,13 +600,13 @@ constexpr bool isAnyState_u = isAnyState_w<WT>::value;
 
 namespace StateOp {
 template<class Node>
-using State = TL::At<Node, 1>;
+using State = TL::fast::At<Node, 1>;
 
 template<class Node>
-using Status = TL::At<Node, 2>;
+using Status = TL::fast::At<Node, 2>;
 
 template<class Node>
-using OnEntryW = TL::At<Node, 0>;
+using OnEntryW = TL::fast::At<Node, 0>;
 
 template<class Node>
 using OnEntryType = typename OnEntryW<Node>::value_type;
@@ -615,7 +615,7 @@ template<class Node>
 constexpr auto OnEntry = OnEntryW<Node>::value;
 
 template<class Node>
-using OnExitW = TL::At<Node, 3>;
+using OnExitW = TL::fast::At<Node, 3>;
 
 template<class Node>
 using OnExitType = typename OnExitW<Node>::value_type;
@@ -693,16 +693,16 @@ constexpr bool isOnExitTrivial_u = isOnExitTrivial_w<WNode>::value;
 
 namespace EdgeOp {
 template<class Edge>
-using Source = TL::At<Edge, 0>;
+using Source = TL::fast::At<Edge, 0>;
 
 template<class Edge>
-using SourceStatus = TL::At<Edge, 1>;
+using SourceStatus = TL::fast::At<Edge, 1>;
 
 template<class Edge>
-using Event = TL::At<Edge, 2>;
+using Event = TL::fast::At<Edge, 2>;
 
 template<class Edge>
-using GuardW = TL::At<Edge, 3>;
+using GuardW = TL::fast::At<Edge, 3>;
 
 template<class Edge>
 using GuardType = typename GuardW<Edge>::value_type;
@@ -711,7 +711,7 @@ template<class Edge>
 constexpr auto Guard = GuardW<Edge>::value;
 
 template<class Edge>
-using ActionW = TL::At<Edge, 4>;
+using ActionW = TL::fast::At<Edge, 4>;
 
 template<class Edge>
 using ActionType = typename ActionW<Edge>::value_type;
@@ -721,13 +721,14 @@ constexpr auto Action = ActionW<Edge>::value;
 
 template<class Edge>
 using Target =
-    IfElse<areSame2<TL::At<Edge, 5>, void>, Source<Edge>, TL::At<Edge, 5>>;
+    IfElse<areSame2<TL::fast::At<Edge, 5>, void>, Source<Edge>,
+           TL::fast::At<Edge, 5>>;
 
 template<class Edge>
-using TargetStatus = TL::At<Edge, 6>;
+using TargetStatus = TL::fast::At<Edge, 6>;
 
 template<class Edge>
-struct isInternal_t : areSame2_t<TL::At<Edge, 5>, void> {};
+struct isInternal_t : areSame2_t<TL::fast::At<Edge, 5>, void> {};
 
 template<class Edge>
 constexpr bool isInternal = isInternal_t<Edge>::value;

@@ -156,10 +156,10 @@ using ExtractTransitionData = typename ExtractTransitionData_t<Table>::type;
 //--------------------------------------------------------------------------------
 
 template<class Data>
-using EnExList = TL::At<Data, 0>;
+using EnExList = TL::fast::At<Data, 0>;
 
 template<class Data>
-using EdgeList = TL::At<Data, 1>;
+using EdgeList = TL::fast::At<Data, 1>;
 //--------------------------------------------------------------------------------
 // ExtractStates
 //--------------------------------------------------------------------------------
@@ -269,9 +269,10 @@ struct ExtractFinalStatesImpl<Data, true> {
   using EdgeList = EdgeList<Data>;
 
   using FinStList = TL::fast::NoDuplicates<
-      TL::Map<DSL::StateOp::State,
-              TL::fast::Filter<DSL::StateOp::Bind<Core::Final>::template is_t,
-                               StList>>>;
+      TL::fast::Map<
+          DSL::StateOp::State,
+          TL::fast::Filter<DSL::StateOp::Bind<Core::Final>::template is_t,
+                           StList>>>;
   using FinSourceList = TL::fast::NoDuplicates<TL::fast::Map<
       DSL::EdgeOp::Source,
       TL::fast::Filter<DSL::EdgeOp::Bind<Core::Final>::template isSource_t,

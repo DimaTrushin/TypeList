@@ -62,10 +62,10 @@ struct Cout {
   template<class... Args>
   Base printCommaSplit() const noexcept {
     using List = TL::List<Args...>;
-    using NList = TL::Map<detail::Name, List>;
-    using ANList = AL::FromTList<NList>;
-    if constexpr (!AL::isEmpty<ANList>) {
-      static constexpr auto str = AL::FoldL0T<JoinWithComma, ANList>;
+    using NList = TL::fast::Map<detail::Name, List>;
+    using ANList = AL::fast::FromTList<NList>;
+    if constexpr (!AL::fast::isEmpty<ANList>) {
+      static constexpr auto str = AL::fast::FoldL0T<JoinWithComma, ANList>;
       std::cout << std::string(tab, ' ') << str;
     }
     return Base{};

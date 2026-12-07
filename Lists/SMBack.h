@@ -115,7 +115,7 @@ namespace Back {
 
 namespace StateOp {
 template<class Node>
-using OnEntryW = TL::At<Node, 0>;
+using OnEntryW = TL::fast::At<Node, 0>;
 
 template<class Node>
 struct OnEntryW_t : Type_t<OnEntryW<Node>> {};
@@ -139,13 +139,13 @@ template<class Node>
 struct OnEntry_t : OnEntryW<Node> {};
 
 template<class Node>
-using State = TL::At<Node, 1>;
+using State = TL::fast::At<Node, 1>;
 
 template<class Node>
 struct State_t : Type_t<State<Node>> {};
 
 template<class Node>
-using OnExitW = TL::At<Node, 2>;
+using OnExitW = TL::fast::At<Node, 2>;
 
 template<class Node>
 struct OnExitW_t : Type_t<OnExitW<Node>> {};
@@ -182,7 +182,7 @@ struct Bind {
   // static constexpr bool isSimilar = isSimilar_t<Node>::value;
 
   template<class Node>
-  using Contains_t = TL::Contains_t<T, std::remove_cv_t<State<Node>>>;
+  using Contains_t = TL::fast::Contains_t<T, std::remove_cv_t<State<Node>>>;
   template<class Node>
   static constexpr bool Contains = Contains_t<Node>::value;
 
@@ -199,19 +199,19 @@ struct Bind {
 
 namespace EdgeOp {
 template<class Edge>
-using Source = TL::At<Edge, 0>;
+using Source = TL::fast::At<Edge, 0>;
 
 template<class Edge>
 struct Source_t : Type_t<Source<Edge>> {};
 
 template<class Edge>
-using Event = TL::At<Edge, 1>;
+using Event = TL::fast::At<Edge, 1>;
 
 template<class Edge>
 struct Event_t : Type_t<Event<Edge>> {};
 
 template<class Edge>
-using GuardW = TL::At<Edge, 2>;
+using GuardW = TL::fast::At<Edge, 2>;
 
 template<class Edge>
 struct GuardW_t : Type_t<GuardW<Edge>> {};
@@ -229,7 +229,7 @@ template<class Edge>
 struct Guard_t : GuardW<Edge> {};
 
 template<class Edge>
-using ActionW = TL::At<Edge, 3>;
+using ActionW = TL::fast::At<Edge, 3>;
 
 template<class Edge>
 struct ActionW_t : Type_t<ActionW<Edge>> {};
@@ -248,13 +248,14 @@ struct Action_t : ActionW<Edge> {};
 
 template<class Edge>
 using Target =
-    IfElse<areSame2<TL::At<Edge, 4>, void>, Source<Edge>, TL::At<Edge, 4>>;
+    IfElse<areSame2<TL::fast::At<Edge, 4>, void>, Source<Edge>,
+           TL::fast::At<Edge, 4>>;
 
 template<class Edge>
 struct Target_t : Type_t<Target<Edge>> {};
 
 template<class Edge>
-struct isInternal_t : areSame2_t<TL::At<Edge, 4>, void> {};
+struct isInternal_t : areSame2_t<TL::fast::At<Edge, 4>, void> {};
 
 template<class Edge>
 constexpr bool isInternal = isInternal_t<Edge>::value;
@@ -630,7 +631,8 @@ using IdleEnEx = TL::List<Core::NoAction, IdleState, Core::NoAction>;
 
 template<class StatesEnEx>
 struct ExtractOnEntryTypes_t
-    : TL::fast::NoDuplicates_t<TL::Map<StateOp::OnEntryType, StatesEnEx>> {};
+    : TL::fast::NoDuplicates_t<
+          TL::fast::Map<StateOp::OnEntryType, StatesEnEx>> {};
 
 template<class StatesEnEx>
 using ExtractOnEntryTypes = typename ExtractOnEntryTypes_t<StatesEnEx>::type;
@@ -644,7 +646,8 @@ using ExtractOnEntryTypes_u = typename ExtractOnEntryTypes_w<WStatesEnEx>::type;
 
 template<class StatesEnEx>
 struct ExtractOnExitTypes_t
-    : TL::fast::NoDuplicates_t<TL::Map<StateOp::OnExitType, StatesEnEx>> {};
+    : TL::fast::NoDuplicates_t<
+          TL::fast::Map<StateOp::OnExitType, StatesEnEx>> {};
 
 template<class StatesEnEx>
 using ExtractOnExitTypes = typename ExtractOnExitTypes_t<StatesEnEx>::type;
@@ -661,7 +664,7 @@ using ExtractOnExitTypes_u = typename ExtractOnExitTypes_w<WStatesEnEx>::type;
 
 template<class Edges>
 struct ExtractGuardTypes_t
-    : TL::fast::NoDuplicates_t<TL::Map<EdgeOp::GuardType, Edges>> {};
+    : TL::fast::NoDuplicates_t<TL::fast::Map<EdgeOp::GuardType, Edges>> {};
 
 template<class Edges>
 using ExtractGuardTypes = typename ExtractGuardTypes_t<Edges>::type;
@@ -674,7 +677,7 @@ using ExtractGuardTypes_u = typename ExtractGuardTypes_w<WEdges>::type;
 
 template<class Edges>
 struct ExtractActionTypes_t
-    : TL::fast::NoDuplicates_t<TL::Map<EdgeOp::ActionType, Edges>> {};
+    : TL::fast::NoDuplicates_t<TL::fast::Map<EdgeOp::ActionType, Edges>> {};
 
 template<class Edges>
 using ExtractActionTypes = typename ExtractActionTypes_t<Edges>::type;
@@ -933,7 +936,7 @@ struct FireFirst<Steps, List<EdgesOut...>> {
 
 template<class AState, class Edges, class EnExList, class Data, class Log>
 struct Transitions {
-  using DataList = TL::Convert<Data, TL::List>;
+  using DataList = TL::fast::Convert<Data, TL::List>;
   using NLog = Log::Next;
 
   template<class State>
