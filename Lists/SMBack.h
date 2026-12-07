@@ -826,7 +826,8 @@ struct ExtractDependenciesImpl<Edges, EnExList, true> {
   using States = ExtractStates<Edges, EnExList>;
   using Events = ExtractEvents<Edges>;
   using SEList = TL::fast::Merge2<States, Events>;
-  using Dependencies = TL::fast::Diff<List, SEList>;
+  using Dependencies =
+      TL::fast::Filter<Core::isNotStateRef_t, TL::fast::Diff<List, SEList>>;
   using type = TL::fast::Convert<Dependencies, Values::Tuple>;
 };
 } // namespace detail
@@ -1043,28 +1044,30 @@ struct Transitions {
       IdleOnThrow<isNothrowAction> idleOnThrow(current);
       invoke<action, DataList>(data, source, event...);
       idleOnThrow.done();
-    } else if constexpr (EdgeOp::isLoop<Edge>) {
-      exit(source, data);
-      NLog() << "action\n";
-      IdleOnThrow<isNothrowAction && isNothrowEntry<Source>> idleOnThrow(
-          current);
-      invoke<action, DataList>(data, source, event...);
-      enter(source, data);
-      idleOnThrow.done();
-      return Fired::Reentered;
+      return Fired::Done;
     } else {
       Target target{};
       exit(source, data);
       NLog() << "action\n";
       IdleOnThrow<isNothrowAction && isNothrowEntry<Target>> idleOnThrow(
           current);
-      invoke<action, DataList>(data, source, target, event...);
+      if constexpr (EdgeOp::isLoop<Edge>) {
+        From<Source> from{source};
+        To<Target> to{target};
+        invoke<action, DataList>(data, from, to, event...);
+      } else {
+        invoke<action, DataList>(data, source, target, event...);
+      }
       enter(target, data);
       idleOnThrow.done();
       current.template emplace<Target>(std::move(target));
-      complete<Target>(current, data);
+      if constexpr (EdgeOp::isLoop<Edge>) {
+        return Fired::Reentered;
+      } else {
+        complete<Target>(current, data);
+        return Fired::Done;
+      }
     }
-    return Fired::Done;
   }
 
   // Tries the edges from Source triggered by the event in table order.
@@ -1219,13 +1222,23 @@ using CheckNoDeadEdges = typename CheckNoDeadEdges_t<Edges>::type;
 enum class EntryExitKind { OnEntry, OnExit };
 
 namespace detail {
+// Deferred is a list of Type_t<Check>. Only the first Check is instantiated,
+// so that a table with several wrong parameters gives one error.
+template<class Deferred>
+struct ReportFirstCheck : Type_t<TL::List<>> {};
+
+template<template<class...> class List, class First, class... Rest>
+struct ReportFirstCheck<List<First, Rest...>>
+    : Type_t<TL::List<typename First::type::type>> {};
+
 template<class St, class Param, class States, class Events>
 struct EntryExitParam {
   using P = std::remove_cvref_t<Param>;
   static constexpr bool isEvent = TL::fast::Contains<Events, P>;
   static constexpr bool isOtherState =
       !areSame2<St, P> && TL::fast::Contains<States, P>;
-  static constexpr bool isValid = !isEvent && !isOtherState;
+  static constexpr bool isStateRef = Core::isStateRef<P>;
+  static constexpr bool isValid = !isEvent && !isOtherState && !isStateRef;
 };
 
 template<class St, class States, class Events>
@@ -1233,6 +1246,9 @@ struct EntryExitParamsOf {
   template<class Param>
   using isValid_t =
       Bool_t<EntryExitParam<St, Param, States, Events>::isValid>;
+  template<class Param>
+  using isInvalid_t =
+      Bool_t<!EntryExitParam<St, Param, States, Events>::isValid>;
 
   template<class FW>
   static constexpr bool areValid =
@@ -1247,6 +1263,7 @@ struct CheckEntryExitParamAt_t {
   static constexpr bool isOnEntry = kind == EntryExitKind::OnEntry;
   static constexpr bool isEvent = Info::isEvent;
   static constexpr bool isOtherState = Info::isOtherState;
+  static constexpr bool isStateRef = Info::isStateRef;
   static_assert(!(isOnEntry && isEvent),
                 "on_entry MUST NOT take an event: it gets only its own state "
                 "and internal data!");
@@ -1259,6 +1276,12 @@ struct CheckEntryExitParamAt_t {
   static_assert(!(!isOnEntry && isOtherState),
                 "on_exit MUST NOT take another state: it gets only its own "
                 "state and internal data!");
+  static_assert(!(isOnEntry && isStateRef),
+                "on_entry MUST NOT take From<S> or To<S>: it gets only its "
+                "own state and internal data!");
+  static_assert(!(!isOnEntry && isStateRef),
+                "on_exit MUST NOT take From<S> or To<S>: it gets only its "
+                "own state and internal data!");
   using type = P;
 };
 
@@ -1267,20 +1290,25 @@ struct CheckEntryExitParamsImpl {
   template<EntryExitKind kind, class St>
   struct At {
     template<class Param>
-    using Check = typename CheckEntryExitParamAt_t<kind, St, Param, States,
-                                                   Events>::type;
+    using Deferred =
+        Type_t<CheckEntryExitParamAt_t<kind, St, Param, States, Events>>;
+    template<class F>
+    using DeferredOf = TL::fast::Map<
+        Deferred,
+        TL::fast::Filter<EntryExitParamsOf<St, States, Events>::
+                             template isInvalid_t,
+                         Fun::ArgsOf<F>>>;
   };
 
   template<class Node>
-  using CheckNode = TL::fast::Merge2<
-      TL::fast::Map<At<EntryExitKind::OnEntry, StateOp::State<Node>>::
-                        template Check,
-                    Fun::ArgsOf<StateOp::OnEntryType<Node>>>,
-      TL::fast::Map<At<EntryExitKind::OnExit, StateOp::State<Node>>::
-                        template Check,
-                    Fun::ArgsOf<StateOp::OnExitType<Node>>>>;
+  using DeferredOfNode = TL::fast::Merge2<
+      typename At<EntryExitKind::OnEntry, StateOp::State<Node>>::
+          template DeferredOf<StateOp::OnEntryType<Node>>,
+      typename At<EntryExitKind::OnExit, StateOp::State<Node>>::
+          template DeferredOf<StateOp::OnExitType<Node>>>;
 
-  using type = TL::fast::Map<CheckNode, EnExList>;
+  using type = typename ReportFirstCheck<
+      TL::fast::Join<TL::fast::Map<DeferredOfNode, EnExList>>>::type;
 };
 
 template<class EnExList, class States, class Events>
@@ -1310,6 +1338,112 @@ using CheckEntryExitParams =
 template<class EnExList, class States, class Events>
 using DropInvalidEntryExit =
     typename detail::DropInvalidEntryExitImpl<EnExList, States, Events>::type;
+//--------------------------------------------------------------------------------
+// CheckEdgeParams, DropInvalidEdgeFunctions
+//--------------------------------------------------------------------------------
+
+enum class EdgeFunctionKind { Guard, Action };
+
+namespace detail {
+template<EdgeFunctionKind kind, class Edge, class Param>
+struct EdgeParam {
+  using P = std::remove_cvref_t<Param>;
+  using Source = EdgeOp::Source<Edge>;
+  using Target = EdgeOp::Target<Edge>;
+  static constexpr bool isLoopAction = kind == EdgeFunctionKind::Action &&
+                                       !EdgeOp::isInternal<Edge> &&
+                                       EdgeOp::isLoop<Edge>;
+  static constexpr bool isMisplacedRef = Core::isStateRef<P> && !isLoopAction;
+  static constexpr bool isOtherStateRef =
+      isLoopAction && Core::isStateRef<P> && !areSame2<P, From<Source>> &&
+      !areSame2<P, To<Target>>;
+  static constexpr bool isSelfLoopParam = isLoopAction && areSame2<P, Source>;
+  // An unguarded anonymous self-loop is already rejected by the front end.
+  static constexpr bool isRejectedLoop =
+      EdgeOp::isAnonymous<Edge> &&
+      areSame2<EdgeOp::GuardW<Edge>, Core::NoGuard>;
+  static constexpr bool isSelfLoopState = isSelfLoopParam && !isRejectedLoop;
+  static constexpr bool isValid =
+      !isMisplacedRef && !isOtherStateRef && !isSelfLoopParam;
+};
+
+template<EdgeFunctionKind kind, class Edge, class Param>
+struct CheckEdgeParamAt_t : EdgeParam<kind, Edge, Param> {
+  using Base = EdgeParam<kind, Edge, Param>;
+  static_assert(!Base::isMisplacedRef,
+                "From<S> and To<S> are only for the action of a self-loop: "
+                "take S& in other guards and actions!");
+  static_assert(!Base::isOtherStateRef,
+                "From<S> and To<S> in the action of a self-loop MUST name "
+                "its state!");
+  static_assert(!Base::isSelfLoopState,
+                "The action of a self-loop MUST take From<S>& (the old "
+                "state) or To<S>& (the new one) instead of S&!");
+  using type = typename Base::P;
+};
+
+template<EdgeFunctionKind kind, class Edge>
+struct EdgeParamsOf {
+  template<class Param>
+  using isValid_t = Bool_t<EdgeParam<kind, Edge, Param>::isValid>;
+  template<class Param>
+  using isInvalid_t = Bool_t<!EdgeParam<kind, Edge, Param>::isValid>;
+
+  template<class Param>
+  using Deferred = Type_t<CheckEdgeParamAt_t<kind, Edge, Param>>;
+  template<class F>
+  using DeferredOf =
+      TL::fast::Map<Deferred, TL::fast::Filter<isInvalid_t, Fun::ArgsOf<F>>>;
+
+  template<class FW>
+  static constexpr bool areValid =
+      TL::fast::ifAll<isValid_t, Fun::ArgsOf<typename FW::value_type>>;
+};
+
+template<class Edges>
+struct CheckEdgeParamsImpl {
+  template<class Edge>
+  using DeferredOfEdge = TL::fast::Merge2<
+      typename EdgeParamsOf<EdgeFunctionKind::Guard, Edge>::
+          template DeferredOf<EdgeOp::GuardType<Edge>>,
+      typename EdgeParamsOf<EdgeFunctionKind::Action, Edge>::
+          template DeferredOf<EdgeOp::ActionType<Edge>>>;
+
+  using type = typename ReportFirstCheck<
+      TL::fast::Join<TL::fast::Map<DeferredOfEdge, Edges>>>::type;
+};
+
+constexpr bool rejected_guard() noexcept {
+  return false;
+}
+
+template<class Edges>
+struct DropInvalidEdgeFunctionsImpl {
+  template<class Edge>
+  using ValidEdge = TL::List<
+      EdgeOp::Source<Edge>, EdgeOp::Event<Edge>,
+      IfElse<EdgeParamsOf<EdgeFunctionKind::Guard, Edge>::template areValid<
+                 EdgeOp::GuardW<Edge>>,
+             EdgeOp::GuardW<Edge>,
+             Values::Value_t<Core::TGuard, rejected_guard>>,
+      IfElse<EdgeParamsOf<EdgeFunctionKind::Action, Edge>::template areValid<
+                 EdgeOp::ActionW<Edge>>,
+             EdgeOp::ActionW<Edge>, Core::NoAction>,
+      TL::fast::At<Edge, 4>>;
+
+  using type = TL::fast::Map<ValidEdge, Edges>;
+};
+} // namespace detail
+
+// Fails inside CheckEdgeParamAt_t, which names the edge and the type.
+template<class Edges>
+using CheckEdgeParams = typename detail::CheckEdgeParamsImpl<Edges>::type;
+
+// Replaces the guards and actions rejected by CheckEdgeParams, so that they
+// add no further errors.
+template<class Edges>
+using DropInvalidEdgeFunctions =
+    typename detail::DropInvalidEdgeFunctionsImpl<Edges>::type;
 //--------------------------------------------------------------------------------
 // CheckDataListed
 //--------------------------------------------------------------------------------
@@ -1343,11 +1477,13 @@ struct CheckDataListedImpl {
                                         ExtractEvents<Edges>>;
 
   template<class FW>
-  using UnlistedOf = TL::fast::Diff<
-      TL::fast::Diff<TL::fast::Map<std::remove_cvref_t,
-                                   Fun::ArgsOf<typename FW::value_type>>,
-                     StatesEvents>,
-      DataTypes>;
+  using UnlistedOf = TL::fast::Filter<
+      Core::isNotStateRef_t,
+      TL::fast::Diff<
+          TL::fast::Diff<TL::fast::Map<std::remove_cvref_t,
+                                       Fun::ArgsOf<typename FW::value_type>>,
+                         StatesEvents>,
+          DataTypes>>;
 
   template<class FW>
   using hasUnlisted_t = Bool_t<!TL::fast::isEmpty<UnlistedOf<FW>>>;

@@ -1,17 +1,17 @@
 #include "Lists/StateMachine.h"
 
 #include <gtest/gtest.h>
-#include <new>
 #include <stdexcept>
 #include <string>
 #include <type_traits>
 #include <utility>
-#include <variant>
 #include <vector>
 
 using ext::SM::event;
+using ext::SM::From;
 using ext::SM::state;
 using ext::SM::StateMachine;
+using ext::SM::To;
 using ext::SM::transition;
 
 namespace TL = ext::TL;
@@ -395,25 +395,61 @@ TEST(StateMachineOrder, InternalTransitionSkipsEntryAndExit) {
   EXPECT_EQ(take(), (Log{"count S1=1", "count S1=2", "fail S1"}));
 }
 
+void carry(From<L1>& from, To<L1>& to) {
+  to->value = from->value + 1;
+  note("carry " + std::to_string(from.get().value) + "->" +
+       std::to_string((*to).value));
+}
+
 struct SelfLoopTable {
   constexpr auto operator()() const noexcept {
-    return transition(*state<S1> + event<E1> / count<S1> == state<S1>,
-                      state<S1> <<= enter_v<S1>, state<S1> >>= leave_v<S1>);
+    return transition(*state<L1> + event<E1> / carry == state<L1>,
+                      state<L1> <<= enter_v<L1>, state<L1> >>= leave_v<L1>);
   }
 };
 
-// An external self-loop keeps the same state object: on_exit, the action
-// (which only gets the source) and on_entry all see it, nothing is
-// constructed or replaced.
-TEST(StateMachineOrder, ExternalSelfLoopReusesStateObject) {
+// An external self-loop recreates the state: on_exit gets the old object,
+// on_entry the new one, and the action both as From<S> and To<S>.
+TEST(StateMachineOrder, ExternalSelfLoopRecreatesState) {
+  static_assert(sizeof(From<L1>) == sizeof(L1*));
+  static_assert(std::is_trivially_copyable_v<To<L1>>);
   StateMachine<SelfLoopTable> sm;
   g_log.clear();
   sm.start();
-  EXPECT_EQ(take(), (Log{"enter S1=0"}));
+  EXPECT_EQ(take(), (Log{"construct L1", "enter L1=0"}));
   EXPECT_TRUE(sm.process(E1{}));
   EXPECT_TRUE(sm.process(E1{}));
-  EXPECT_EQ(take(), (Log{"exit S1=0", "count S1=1", "enter S1=1", "exit S1=1",
-                         "count S1=2", "enter S1=2"}));
+  EXPECT_EQ(take(), (Log{"construct L1", "exit L1=0", "carry 0->1",
+                         "enter L1=1", "construct L1", "exit L1=1",
+                         "carry 1->2", "enter L1=2"}));
+}
+
+bool source_is_fresh(const S1& from) {
+  return from.value == 0;
+}
+
+void hand_over(S2& to, const S1& from, E1& e) {
+  to.value = from.value + e.payload;
+}
+
+struct SourceTargetTable {
+  constexpr auto operator()() const noexcept {
+    return transition(
+        *state<S1> + event<E1>[source_is_fresh] / hand_over == state<S2>,
+        state<S2> + event<E1> / act<S2, S1> == state<S1>,
+        state<S2> <<= enter_v<S2>);
+  }
+};
+
+// On an ordinary edge the action takes the source and the target as plain
+// references, in any order.
+TEST(StateMachineOrder, SourceAndTargetOnOrdinaryEdges) {
+  StateMachine<SourceTargetTable> sm;
+  sm.start();
+  g_log.clear();
+  EXPECT_TRUE(sm.process(E1{5}));
+  EXPECT_TRUE(sm.process(E1{}));
+  EXPECT_EQ(take(), (Log{"enter S2=5", "action S2->S1"}));
 }
 
 //------------------------------------------------------------------------------

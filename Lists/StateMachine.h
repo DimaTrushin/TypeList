@@ -610,7 +610,10 @@ struct SmFromTable_t {
   using InitStates = Convert::ExtractInitialStates<Data>;
   using FinalStates = Convert::ExtractFinalStates<Data>;
   using Events = Convert::ExtractEvents<EdgeList>;
-  using Edges = Convert::TrimEdges<EdgeList>;
+  using EdgesAll = Convert::TrimEdges<EdgeList>;
+  // Fails inside CheckEdgeParamAt_t with a message naming the edge.
+  static_assert(TL::isList<Back::CheckEdgeParams<EdgesAll>>);
+  using Edges = Back::DropInvalidEdgeFunctions<EdgesAll>;
   using EnExListAll = Convert::ExtractEntryExit<EnExList, States>;
   // Fails inside CheckEntryExit with a message naming the state.
   static_assert(TL::isList<Convert::CheckEntryExit<EnExList, States>>);

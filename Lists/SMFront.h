@@ -111,6 +111,10 @@ using Values::Value_t;
 //   e) on_entry(S2)
 //   f) replace S1 by S2 and return true
 // (after) State Machine is either still in S<1> or transfered to S<2>
+// The guard sees only S1.
+// A self-loop S1 -> S1 creates a new S1: its action MUST take From<S1>&
+// (the old object) and To<S1>& (the new one) instead of S1&. From and To
+// are allowed nowhere else.
 //
 // 2) Allowed short forms:
 //   state<S1> + event<Event> [Guard] == state<S2>
