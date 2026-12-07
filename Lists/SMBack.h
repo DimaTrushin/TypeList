@@ -914,9 +914,67 @@ decltype(auto) invoke(Data& data, Vals&... vals) {
 // Transitions
 //--------------------------------------------------------------------------------
 
+namespace detail {
+template<class F>
+struct isNothrowCallable_t : isNothrowCallable_t<decltype(&F::operator())> {};
+
+template<class R, class... Args, bool isNothrow>
+struct isNothrowCallable_t<R (*)(Args...) noexcept(isNothrow)>
+    : Bool_t<isNothrow> {};
+
+template<class R, class C, class... Args, bool isNothrow>
+struct isNothrowCallable_t<R (C::*)(Args...) noexcept(isNothrow)>
+    : Bool_t<isNothrow> {};
+
+template<class R, class C, class... Args, bool isNothrow>
+struct isNothrowCallable_t<R (C::*)(Args...) const noexcept(isNothrow)>
+    : Bool_t<isNothrow> {};
+} // namespace detail
+
+template<auto f>
+constexpr bool isNothrowCallable =
+    detail::isNothrowCallable_t<decltype(f)>::value;
+
 enum class Fired { No, Done, Reentered };
 
+enum class MayThrow { No, Yes };
+
 namespace detail {
+// Puts the machine in Idle unless done() is called: the source has been
+// left, so the state after a throwing action or on_entry is Idle.
+template<class AState, MayThrow mayThrow>
+class IdleOnThrow {
+public:
+  explicit IdleOnThrow(AState& current) noexcept : current_(current) {
+  }
+  IdleOnThrow(const IdleOnThrow&) = delete;
+  IdleOnThrow& operator=(const IdleOnThrow&) = delete;
+  ~IdleOnThrow() {
+    if (!isDone_)
+      current_.template emplace<IdleState>();
+  }
+
+  void done() noexcept {
+    isDone_ = true;
+  }
+
+private:
+  AState& current_;
+  bool isDone_ = false;
+};
+
+template<class AState>
+class IdleOnThrow<AState, MayThrow::No> {
+public:
+  explicit IdleOnThrow(AState&) noexcept {
+  }
+  IdleOnThrow(const IdleOnThrow&) = delete;
+  IdleOnThrow& operator=(const IdleOnThrow&) = delete;
+
+  void done() noexcept {
+  }
+};
+
 template<class Steps, class EdgesOut>
 struct FireFirst;
 
@@ -955,6 +1013,14 @@ struct Transitions {
     invoke<StateOp::OnExit<NodeOf<State>>, DataList>(data, state);
   }
 
+  template<class State>
+  static constexpr bool isNothrowEntry =
+      isNothrowCallable<StateOp::OnEntry<NodeOf<State>>>;
+
+  template<bool isNothrow>
+  using IdleOnThrow =
+      detail::IdleOnThrow<AState, isNothrow ? MayThrow::No : MayThrow::Yes>;
+
   // Fired::Reentered: a self-loop entered Source again and the caller runs
   // its anonymous edges.
   template<class Edge, class... Event>
@@ -971,21 +1037,30 @@ struct Transitions {
     NLog() << "guard -> " << isEnabled << '\n';
     if (!isEnabled)
       return Fired::No;
+    constexpr bool isNothrowAction = isNothrowCallable<action>;
     if constexpr (EdgeOp::isInternal<Edge>) {
       NLog() << "action\n";
+      IdleOnThrow<isNothrowAction> idleOnThrow(current);
       invoke<action, DataList>(data, source, event...);
+      idleOnThrow.done();
     } else if constexpr (EdgeOp::isLoop<Edge>) {
       exit(source, data);
       NLog() << "action\n";
+      IdleOnThrow<isNothrowAction && isNothrowEntry<Source>> idleOnThrow(
+          current);
       invoke<action, DataList>(data, source, event...);
       enter(source, data);
+      idleOnThrow.done();
       return Fired::Reentered;
     } else {
       Target target{};
       exit(source, data);
       NLog() << "action\n";
+      IdleOnThrow<isNothrowAction && isNothrowEntry<Target>> idleOnThrow(
+          current);
       invoke<action, DataList>(data, source, target, event...);
       enter(target, data);
+      idleOnThrow.done();
       current.template emplace<Target>(std::move(target));
       complete<Target>(current, data);
     }
@@ -1019,12 +1094,10 @@ struct Transitions {
     Log() << "Force: " << Values::type_t<Source> << " -> "
           << Values::type_t<Target> << '\n';
     exit(source, data);
+    IdleOnThrow<isNothrowEntry<Target>> idleOnThrow(current);
     enter(target, data);
-    // Assigning to the existing state keeps it in place if the move throws.
-    if constexpr (areSame2<Source, Target> && std::is_move_assignable_v<Target>)
-      source = std::move(target);
-    else
-      current.template emplace<Target>(std::move(target));
+    idleOnThrow.done();
+    current.template emplace<Target>(std::move(target));
   }
 };
 //--------------------------------------------------------------------------------

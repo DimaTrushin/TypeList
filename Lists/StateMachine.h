@@ -114,13 +114,12 @@ struct CheckDataDefault_t {
   using type = TL::List<>;
 };
 
-template<template<class, class> class Check, class Offending, class DataTypes>
-struct ReportFirstDataArg : Type_t<TL::List<>> {};
+template<template<class, class> class Check, class Offending, class Context>
+struct ReportFirst : Type_t<TL::List<>> {};
 
 template<template<class, class> class Check, template<class...> class List,
-         class T, class... Rest, class DataTypes>
-struct ReportFirstDataArg<Check, List<T, Rest...>, DataTypes>
-    : Check<T, DataTypes> {};
+         class T, class... Rest, class Context>
+struct ReportFirst<Check, List<T, Rest...>, Context> : Check<T, Context> {};
 
 template<class DataTypes, class... Args>
 struct CheckDataArgs_t {
@@ -138,10 +137,10 @@ struct CheckDataArgs_t {
 
   using type = typename IfElse<
       !TL::fast::isEmpty<Unknown>,
-      ReportFirstDataArg<CheckDataArgKnown_t, Unknown, DataTypes>,
+      ReportFirst<CheckDataArgKnown_t, Unknown, DataTypes>,
       IfElse<!TL::fast::isEmpty<Repeated>,
-             ReportFirstDataArg<CheckDataArgOnce_t, Repeated, DataTypes>,
-             ReportFirstDataArg<CheckDataDefault_t, Missing, DataTypes>>>::type;
+             ReportFirst<CheckDataArgOnce_t, Repeated, DataTypes>,
+             ReportFirst<CheckDataDefault_t, Missing, DataTypes>>>::type;
 };
 
 template<class... Deps>
@@ -289,6 +288,7 @@ public:
     return *this;
   }
 
+  // An on_exit that throws here terminates the program.
   ~SmData() noexcept {
     Log() << "~SM()\n";
     using NLog = Log::Next;
@@ -562,8 +562,8 @@ struct DataSpecOf_t<Data<Ts...>, StatesEvents> {
   using Repeated = TL::fast::Filter<isRepeated_t, TL::List<Ts...>>;
   using Check = typename IfElse<
       !TL::fast::isEmpty<Invalid>,
-      ReportFirstDataArg<CheckListedDataType_t, Invalid, StatesEvents>,
-      ReportFirstDataArg<CheckListedOnce_t, Repeated, StatesEvents>>::type;
+      ReportFirst<CheckListedDataType_t, Invalid, StatesEvents>,
+      ReportFirst<CheckListedOnce_t, Repeated, StatesEvents>>::type;
 
   static constexpr bool isExplicit = true;
   using type = TL::fast::Diff<
@@ -576,6 +576,25 @@ struct CheckAnonymousDAG_t {
   static_assert(Back::isDAG<AEdges>,
                 "Anonymous transitions MUST be without loops!");
   using type = TL::List<>;
+};
+
+template<class State, class Context>
+struct CheckNothrowMove_t {
+  static constexpr bool isNothrowMovable =
+      std::is_nothrow_move_constructible_v<State>;
+  static_assert(isNothrowMovable,
+                "Every state MUST be nothrow move constructible!");
+  using type = TL::List<>;
+};
+
+template<class States>
+struct CheckStatesNothrowMove_t {
+  template<class State>
+  using isThrowing_t = Bool_t<!std::is_nothrow_move_constructible_v<State>>;
+  using type =
+      typename ReportFirst<CheckNothrowMove_t,
+                           TL::fast::Filter<isThrowing_t, States>,
+                           States>::type;
 };
 
 template<class SmTable, class DataList, class Log>
@@ -618,6 +637,8 @@ struct SmFromTable_t {
   static_assert(
       TL::fast::isEmpty<TL::fast::Intersect2<InitStates, FinalStates>>,
       "A state can not be initial and final at the same time!");
+  static_assert(
+      TL::isList<typename CheckStatesNothrowMove_t<States>::type>);
   using DataSpec = DataSpecOf_t<DataList, TL::fast::Merge2<States, Events>>;
   static_assert(TL::isList<typename DataSpec::type>);
   using Listed = DataSpec::type;

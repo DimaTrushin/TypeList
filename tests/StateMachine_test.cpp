@@ -1319,9 +1319,8 @@ struct ThrowTable {
   }
 };
 
-// The machine stays in the source state, but on_exit has already run when
-// the action or on_entry throws.
-TEST(StateMachineExceptions, ThrowingCallbackKeepsSourceState) {
+// A throwing guard or target constructor leaves the machine in the source.
+TEST(StateMachineExceptions, GuardOrTargetConstructionThrowKeepsSource) {
   {
     StateMachine<ThrowTable> sm;
     sm.start();
@@ -1329,12 +1328,6 @@ TEST(StateMachineExceptions, ThrowingCallbackKeepsSourceState) {
     EXPECT_THROW(sm.process(E1{}), std::runtime_error);
     EXPECT_TRUE(sm.isAt<S1>());
     EXPECT_EQ(take(), (Log{"guard throws"}));
-    EXPECT_THROW(sm.process(E2{}), std::runtime_error);
-    EXPECT_TRUE(sm.isAt<S1>());
-    EXPECT_EQ(take(), (Log{"exit S1", "action throws"}));
-    EXPECT_THROW(sm.process(E3{}), std::runtime_error);
-    EXPECT_TRUE(sm.isAt<S1>());
-    EXPECT_EQ(take(), (Log{"exit S1", "entry throws"}));
     EXPECT_THROW(sm.process(E4{}), std::runtime_error);
     EXPECT_TRUE(sm.isAt<S1>());
     EXPECT_EQ(take(), (Log{"construct throws"}));
@@ -1342,61 +1335,110 @@ TEST(StateMachineExceptions, ThrowingCallbackKeepsSourceState) {
   EXPECT_EQ(take(), (Log{"exit S1"}));
 }
 
-struct Fragile {
-  Fragile() = default;
-  Fragile(Fragile&&) {
-    throw std::runtime_error("move");
+// After on_exit has run, a throwing action or on_entry sends the machine to
+// Idle; the source is not exited a second time.
+TEST(StateMachineExceptions, ActionOrEntryThrowGoesIdle) {
+  for (auto process : {+[](StateMachine<ThrowTable>& sm) {
+                         sm.process(E2{});
+                       },
+                       +[](StateMachine<ThrowTable>& sm) {
+                         sm.process(E3{});
+                       }}) {
+    {
+      StateMachine<ThrowTable> sm;
+      sm.start();
+      g_log.clear();
+      EXPECT_THROW(process(sm), std::runtime_error);
+      EXPECT_FALSE(sm.isStarted());
+      EXPECT_EQ(take().size(), 2u);
+      EXPECT_FALSE(sm.process(E1{}));
+    }
+    EXPECT_EQ(take(), (Log{}));
   }
-  Fragile& operator=(Fragile&&) = default;
-};
+}
 
-struct FragileTable {
+bool g_exit_throws = false;
+
+void exit_maybe_throwing(S1&) {
+  note("exit S1");
+  if (g_exit_throws)
+    throw std::runtime_error("exit");
+}
+
+struct ExitThrowTable {
   constexpr auto operator()() const noexcept {
-    return transition(*state<S1> + event<E1> == state<Fragile>);
+    return transition(*state<S1> + event<E1> == state<S2>,
+                      state<S1> >>= exit_maybe_throwing);
   }
 };
 
-using FragileMachine = StateMachine<FragileTable>;
-
-TEST(StateMachineExceptions, ThrowingStateMoveLeavesMachineValueless) {
-  // Never destroyed: the destructor of a valueless machine terminates.
-  alignas(FragileMachine) unsigned char storage[sizeof(FragileMachine)];
-  auto* sm = ::new (storage) FragileMachine;
-  sm->start();
-  EXPECT_THROW(sm->process(E1{}), std::runtime_error);
-  EXPECT_TRUE(sm->isStarted());
-  EXPECT_THROW(sm->isAt<S1>(), std::bad_variant_access);
-  EXPECT_THROW(sm->process(E1{}), std::bad_variant_access);
+TEST(StateMachineExceptions, ExitThrowKeepsSource) {
+  {
+    StateMachine<ExitThrowTable> sm;
+    sm.start();
+    g_log.clear();
+    g_exit_throws = true;
+    EXPECT_THROW(sm.process(E1{}), std::runtime_error);
+    EXPECT_TRUE(sm.isAt<S1>());
+    EXPECT_THROW(sm.reset(), std::runtime_error);
+    EXPECT_TRUE(sm.isAt<S1>());
+    g_exit_throws = false;
+    EXPECT_EQ(take(), (Log{"exit S1", "exit S1"}));
+  }
+  EXPECT_EQ(take(), (Log{"exit S1"}));
 }
 
-#if GTEST_HAS_DEATH_TEST
-TEST(StateMachineExceptionsDeathTest, ValuelessMachineDestructorTerminates) {
-  EXPECT_DEATH(
-      {
-        FragileMachine sm;
-        sm.start();
-        try {
-          sm.process(E1{});
-        } catch (const std::runtime_error&) {
-        }
-      },
-      "");
+struct EntryThrowOnStartTable {
+  constexpr auto operator()() const noexcept {
+    return transition(*state<S3> + event<E1> == state<S1>,
+                      state<S3> <<= throwing_entry);
+  }
+};
+
+TEST(StateMachineExceptions, EntryThrowOnStartLeavesMachineIdle) {
+  StateMachine<EntryThrowOnStartTable> sm;
+  EXPECT_THROW(sm.start(), std::runtime_error);
+  EXPECT_FALSE(sm.isStarted());
 }
-#endif
 
-//------------------------------------------------------------------------------
-// Documented current behaviour of suspected bugs (see FINDINGS.md)
-//------------------------------------------------------------------------------
+struct InternalThrowTable {
+  constexpr auto operator()() const noexcept {
+    return transition(*state<S1> + event<E1> / throwing_action,
+                      state<S1> + event<E2> == state<S2>,
+                      state<S1> >>= leave<S1>);
+  }
+};
 
-// Expected: a throwing move of the target leaves the machine in the source
-// state (strong guarantee) instead of a valueless variant.
-TEST(StateMachineBugs, DISABLED_Bug_ThrowingStateMoveKeepsMachineUsable) {
-  alignas(FragileMachine) unsigned char storage[sizeof(FragileMachine)];
-  auto* sm = ::new (storage) FragileMachine;
-  sm->start();
-  EXPECT_THROW(sm->process(E1{}), std::runtime_error);
-  EXPECT_NO_THROW(sm->isAt<S1>());
-  EXPECT_TRUE(sm->isAt<S1>());
+// Needs decision: an internal action that throws also sends the machine to
+// Idle, without on_exit.
+TEST(StateMachineExceptions, InternalActionThrowGoesIdle) {
+  {
+    StateMachine<InternalThrowTable> sm;
+    sm.start();
+    g_log.clear();
+    EXPECT_THROW(sm.process(E1{}), std::runtime_error);
+    EXPECT_FALSE(sm.isStarted());
+  }
+  EXPECT_EQ(take(), (Log{"action throws"}));
+}
+
+struct ChainThrowTable {
+  constexpr auto operator()() const noexcept {
+    return transition(*state<S1> + event<E1> == state<S2>,
+                      state<S2> == state<S3>, state<S2> >>= leave<S2>,
+                      state<S3> <<= throwing_entry);
+  }
+};
+
+TEST(StateMachineExceptions, ThrowInAnonymousChainGoesIdle) {
+  {
+    StateMachine<ChainThrowTable> sm;
+    sm.start();
+    g_log.clear();
+    EXPECT_THROW(sm.process(E1{}), std::runtime_error);
+    EXPECT_FALSE(sm.isStarted());
+  }
+  EXPECT_EQ(take(), (Log{"exit S2", "entry throws"}));
 }
 
 } // namespace
