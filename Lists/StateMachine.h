@@ -336,12 +336,6 @@ public:
   }
 
 protected:
-  template<class Event>
-  static constexpr bool acceptEvent() noexcept {
-    using PEvent = std::remove_cvref_t<Event>;
-    return TL::Contains<Events, PEvent>;
-  }
-
   template<class State>
   static constexpr bool isValidState() noexcept {
     using PState = std::remove_cvref_t<State>;
@@ -403,6 +397,14 @@ protected:
   Data data_;
 };
 
+template<class Event, class Events>
+struct CheckEventInTable_t {
+  static_assert(TL::Contains<Events, Event>,
+                "The event of process() MUST be an event of the transition "
+                "table (accepts<Event> tells whether it is)!");
+  using type = TL::List<Event>;
+};
+
 template<class TEdges, class TEnExList, class TStates, class InitStates,
          class TFinalStates, class TEvents, class TDeps, class TLog>
 class SM : public SmData<TEdges, TEnExList, TStates, InitStates, TFinalStates,
@@ -436,28 +438,28 @@ public:
   using Base::isStarted;
   using Base::reset;
 
-  using Base::acceptEvent;
   using Base::isFinalState;
   using Base::isInitialState;
   using Base::isValidState;
 
   template<class Event>
+  static constexpr bool accepts =
+      TL::Contains<Events, std::remove_cvref_t<Event>>;
+
+  template<class Event>
   bool process(Event&& event) {
     using PEvent = std::remove_cvref_t<Event>;
+    static_assert(
+        TL::isList<typename CheckEventInTable_t<PEvent, Events>::type>);
     using BLog = Log::Base;
     using NLog = Log::Next;
     Log() << "process(" << Values::type_t<Event&&> << ")\n";
     if (!Base::template isRunning_<NLog>())
       return false;
-    if constexpr (Base::template acceptEvent<PEvent>()) {
-      if (!processOnce<NLog>(event)) {
-        return false;
-      }
-      processAnonymous<NLog>();
-      return true;
-    } else {
+    if (!processOnce<NLog>(event))
       return false;
-    }
+    processAnonymous<NLog>();
+    return true;
   }
 
   template<class State>

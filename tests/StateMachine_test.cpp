@@ -685,17 +685,45 @@ TEST(StateMachineLifecycle, StatusBeforeStartAndWhileRunning) {
   EXPECT_FALSE(sm.isAt<Machine::Idle>());
 }
 
-TEST(StateMachineLifecycle, UnknownEventsAreRejected) {
+TEST(StateMachineLifecycle, EventWithoutEdgeFromCurrentStateIsRejected) {
   StateMachine<RestartTable> sm;
   sm.start();
   sm.process(E1{});
   g_log.clear();
-  EXPECT_FALSE(sm.process(E3{}));
-  EXPECT_FALSE(sm.process(42));
-  // Known event without an edge from the current state.
   EXPECT_FALSE(sm.process(E2{}));
   EXPECT_TRUE(sm.isAt<S2>());
   EXPECT_EQ(take(), (Log{}));
+}
+
+using Restart = StateMachine<RestartTable>;
+static_assert(Restart::accepts<E1>);
+static_assert(Restart::accepts<E2>);
+static_assert(Restart::accepts<const E1&>);
+static_assert(Restart::accepts<E2&&>);
+static_assert(!Restart::accepts<E3>);
+static_assert(!Restart::accepts<int>);
+static_assert(!Restart::accepts<S1>);
+
+// A parent forwards to a child only the events of the child's table.
+template<class Child, class Event>
+bool forward(Child& child, Event&& event) {
+  if constexpr (Child::template accepts<Event>)
+    return child.process(std::forward<Event>(event));
+  else
+    return false;
+}
+
+TEST(StateMachineLifecycle, AcceptsSelectsEventsToForward) {
+  Restart child;
+  child.start();
+  g_log.clear();
+  EXPECT_FALSE(forward(child, E3{}));
+  EXPECT_FALSE(forward(child, 42));
+  EXPECT_TRUE(forward(child, E2{}));
+  const E1 e1{};
+  EXPECT_TRUE(forward(child, e1));
+  EXPECT_TRUE(child.isAt<S2>());
+  EXPECT_EQ(take(), (Log{"count S1=1", "exit S1=1", "enter S2"}));
 }
 
 //------------------------------------------------------------------------------
