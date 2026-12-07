@@ -34,100 +34,34 @@ struct IsComplete {
   }
 };
 //--------------------------------------------------------------------------------
-// AnonymousTransitOnce
+// ProcessOnce
 //--------------------------------------------------------------------------------
 
-template<class Log, class Edges, class EnExList, class AState, class Data>
-struct AnonymousTransitOnce {
-  AnonymousTransitOnce(AState& state, Data& data) : state_(state), data_(data) {
-  }
-
+template<class Steps, class AState, class Data, class Event>
+struct ProcessOnce {
   template<class Source>
   bool operator()(Source&) const {
-    using PSource = std::remove_cvref_t<Source>;
-    using ArgList =
-        Back::TransitionFromDepList<AState, PSource, void, Edges, EnExList>;
-    return impl_call<PSource>(ArgList{});
-  }
-
-  template<class From>
-  bool call() const {
-    static_assert(areSame2<From, std::remove_cvref_t<From>>);
-    using ArgList =
-        Back::TransitionFromDepList<AState, From, void, Edges, EnExList>;
-    return impl_call<From>(ArgList{});
-  }
-
-  template<class From, class... Deps>
-  bool impl_call(TL::List<Deps...>) const {
-    static_assert(areSame2<From, std::remove_cvref_t<From>>);
-    return Back::TransitionFrom<AState, From, void, Edges, EnExList, Log>(
-        state_, Values::Get<Deps>(data_)...);
+    return Steps::template process<Source>(state_, data_, event_);
   }
 
   AState& state_;
   Data& data_;
+  Event& event_;
 };
 //--------------------------------------------------------------------------------
 // ForceMove
 //--------------------------------------------------------------------------------
 
-template<class Log, class Edges, class EnExList, class AState, class Target,
-         class Data>
+template<class Steps, class AState, class Data, class Target>
 struct ForceMove {
-  static_assert(areSame2<Target, std::remove_cvref_t<Target>>);
-  ForceMove(AState& state, Target& target, Data& data)
-      : state_(state), target_(target), data_(data) {
-  }
-
   template<class Source>
-  bool operator()(Source&) const {
-    using PSource = std::remove_cvref_t<Source>;
-    using ArgList =
-        Back::ForceTransitionDepList<AState, PSource, Target, EnExList>;
-    return impl_call<PSource>(ArgList{});
-  }
-  template<class Source, class... Deps>
-  bool impl_call(TL::List<Deps...>) const {
-    return Back::ForceTransition<AState, Source, Target, EnExList, Log>(
-        state_, target_, Values::Get<Deps>(data_)...);
+  void operator()(Source&) const {
+    Steps::template force<Source>(state_, data_, target_);
   }
 
   AState& state_;
+  Data& data_;
   Target& target_;
-  Data& data_;
-};
-//--------------------------------------------------------------------------------
-// ProcessOnce
-//--------------------------------------------------------------------------------
-
-template<class Log, class Edges, class EnExList, class AState, class Event,
-         class Data>
-struct ProcessOnce {
-  using PEvent = std::remove_const_t<Event>;
-  static_assert(areSame2<PEvent, std::remove_cvref_t<Event>>);
-  ProcessOnce(AState& state, Event& event, Data& data)
-      : state_(state), event_(event), data_(data) {
-  }
-
-  template<class Source>
-  bool operator()(Source&) const {
-    using PSource = std::remove_cvref_t<Source>;
-    using ArgList =
-        Back::TransitionFromDepList<AState, PSource, PEvent, Edges, EnExList>;
-    return impl_call<PSource>(ArgList{});
-  }
-
-  template<class Source, class... Deps>
-  bool impl_call(TL::List<Deps...>) const {
-    return Back::TransitionFrom<AState, Source, PEvent, Edges, EnExList, Log,
-                                Event>(state_, event_,
-                                       Values::Get<Deps>(data_)...);
-  }
-
-  AState& state_;
-  Event& event_;
-  Data& data_;
 };
 } // namespace Visitors
 
@@ -354,15 +288,16 @@ protected:
     return areSame2<Initial, PState>;
   }
 
+  template<class FLog>
+  using Steps = Back::Transitions<AState, Edges, EnExListExt, Data, FLog>;
+
   template<class FLog, class State>
-  bool forceMoveTo(State&& target) {
-    using PState = std::remove_cvref_t<State>;
+  void forceMoveTo(State&& target) {
+    static_assert(areSame2<State, std::remove_cvref_t<State>>);
     using NLog = FLog::Next;
     FLog() << "forceMoveTo(" << Values::type_t<State&&> << ")\n";
-    using ActionVisitor =
-        Visitors::ForceMove<NLog, Edges, EnExListExt, AState, PState, Data>;
-    std::visit(ActionVisitor(state_, target, data_), state_);
-    return true;
+    using Visitor = Visitors::ForceMove<Steps<NLog>, AState, Data, State>;
+    std::visit(Visitor{state_, data_, target}, state_);
   }
 
   template<class FLog = Log>
@@ -425,6 +360,8 @@ private:
   using Data = Base::Data;
   using Log = Base::Log;
   using LogSilent = Logger::Silent;
+  template<class FLog>
+  using Steps = Base::template Steps<FLog>;
 
 public:
   using DepList = Base::DepList;
@@ -456,24 +393,20 @@ public:
     Log() << "process(" << Values::type_t<Event&&> << ")\n";
     if (!Base::template isRunning_<NLog>())
       return false;
-    if (!processOnce<NLog>(event))
-      return false;
-    processAnonymous<NLog>();
-    return true;
+    return processOnce<NLog>(event);
   }
 
   template<class State>
   bool start(State&& s) {
     using PState = std::remove_cvref_t<State>;
-    using BLog = Log::Base;
     using NLog = Log::Next;
     Log() << "start(" << Values::type_t<State&&> << ")\n";
     if constexpr (Base::template isValidState<PState>()) {
       if constexpr (areSame2<State, PState>)
-        forceMoveTo<PState, NLog>(std::move(s));
+        Base::template forceMoveTo<NLog>(std::move(s));
       else
-        forceMoveTo<PState, NLog>(auto(s));
-      processAnonymous<PState, NLog>();
+        Base::template forceMoveTo<NLog>(auto(s));
+      Steps<NLog>::template complete<PState>(state_, data_);
       return true;
     } else {
       return false;
@@ -496,72 +429,10 @@ private:
     assert(Base::template isRunning_<LogSilent>());
     static_assert(areSame2<std::remove_const_t<Event>,
                            std::remove_cvref_t<Event>>);
-    using BLog = FLog::Base;
     using NLog = FLog::Next;
     FLog() << "processOnce(" << Values::type_t<Event&> << ")\n";
-    using ActionVisitor =
-        Visitors::ProcessOnce<NLog, Edges, EnExListExt, AState, Event, Data>;
-    return std::visit(ActionVisitor(state_, event, data_), state_);
-  }
-
-  // Force move should not trigger on_entry and on_exit actions
-  // It MUST be allowed for transition between pseudostates
-  template<class State, class FLog>
-  bool forceMoveTo(State&& target) {
-    static_assert(areSame2<State, std::remove_cvref_t<State>>);
-    using BLog = FLog::Base;
-    using NLog = FLog::Next;
-    FLog() << "forceMoveTo(" << Values::type_t<State&&> << ")\n";
-    using ActionVisitor =
-        Visitors::ForceMove<NLog, Edges, EnExListExt, AState, State, Data>;
-    std::visit(ActionVisitor(state_, target, data_), state_);
-    return true;
-  }
-
-  template<class State, class FLog>
-  bool processAnonymousOnce() {
-    static_assert(areSame2<State, std::remove_cvref_t<State>>);
-    using BLog = FLog::Base;
-    using NLog = FLog::Next;
-    FLog() << "processAnonymousOnce<" << Values::type_t<State> << ">()\n";
-    using ActionVisitor =
-        Visitors::AnonymousTransitOnce<NLog, Edges, EnExListExt, AState, Data>;
-    return ActionVisitor(state_, data_).template call<State>();
-  }
-
-  template<class FLog>
-  bool processAnonymousOnce() {
-    using BLog = FLog::Base;
-    using NLog = FLog::Next;
-    FLog() << "processAnonymousOnce()\n";
-    using ActionVisitor =
-        Visitors::AnonymousTransitOnce<NLog, Edges, EnExListExt, AState, Data>;
-    return std::visit(ActionVisitor(state_, data_), state_);
-  }
-
-  template<class State, class FLog>
-  bool processAnonymous() {
-    static_assert(areSame2<State, std::remove_cvref_t<State>>);
-    using BLog = FLog::Base;
-    using NLog = FLog::Next;
-    FLog() << "processAnonymous<" << Values::type_t<State> << ">()\n";
-    if (!processAnonymousOnce<State, NLog>())
-      return false;
-    while (processAnonymousOnce<NLog>()) {
-    }
-    return true;
-  }
-
-  template<class FLog>
-  bool processAnonymous() {
-    using BLog = FLog::Base;
-    using NLog = FLog::Next;
-    FLog() << "processAnonymous()\n";
-    if (!processAnonymousOnce<NLog>())
-      return false;
-    while (processAnonymousOnce<NLog>()) {
-    }
-    return true;
+    using Visitor = Visitors::ProcessOnce<Steps<NLog>, AState, Data, Event>;
+    return std::visit(Visitor{state_, data_, event}, state_);
   }
 
   using Base::data_;
@@ -600,6 +471,9 @@ struct SmFromTable_t {
   using AEdges = TL::Filter<Back::EdgeOp::isAnonymous_t, Edges>;
   static_assert(Back::isDAG<AEdges>,
                 "Anonymous transitions MUST be without loops!");
+  // The anonymous chain is unrolled at compile time and must be finite.
+  using ChainEdges =
+      IfElse<Back::isDAG<AEdges>, Edges, TL::Diff<Edges, AEdges>>;
   // Fails inside CheckNoDeadEdges with a message naming the source and event.
   static_assert(TL::isList<Back::CheckNoDeadEdges<Edges>>);
 
@@ -614,8 +488,8 @@ struct SmFromTable_t {
   static_assert(TL::isList<typename CheckNoExternalData_t<DataList>::type>);
   using Deps = Back::ExtractDependencies<Edges, EnExListT>;
 
-  using type = SM<Edges, EnExListT, States, InitStates, FinalStates, Events,
-                  Deps, Log>;
+  using type = SM<ChainEdges, EnExListT, States, InitStates, FinalStates,
+                  Events, Deps, Log>;
 };
 
 template<class SmTable, class DataList, class Log>

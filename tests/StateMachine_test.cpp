@@ -541,15 +541,56 @@ struct InternalThenAnonymousTable {
   }
 };
 
-// Anonymous edges are tried after every accepted event, also after an
+// Anonymous edges run only right after an entry into a state, not after an
 // internal transition.
-TEST(StateMachineAnonymous, TriedAfterInternalTransition) {
+TEST(StateMachineAnonymous, NotTriedAfterInternalTransition) {
   StateMachine<InternalThenAnonymousTable> sm;
   sm.start();
   EXPECT_TRUE(sm.process(E1{}));
-  EXPECT_TRUE(sm.isAt<S1>());
   EXPECT_TRUE(sm.process(E1{}));
+  EXPECT_TRUE(sm.process(E1{}));
+  EXPECT_TRUE(sm.isAt<S1>());
+  // A new entry into S1 runs them.
+  EXPECT_TRUE(sm.start());
   EXPECT_TRUE(sm.isAt<S2>());
+}
+
+template<int tag>
+bool ready_noted(const Counter& c) {
+  note("ready#" + std::to_string(tag) + "? " + std::to_string(c.n));
+  return c.n >= 2;
+}
+
+struct ReentryTable {
+  constexpr auto operator()() const noexcept {
+    return transition(*state<S1> + event<E1> / bump,
+                      state<S1> + event<E2> == state<S1>,
+                      state<S2> + event<E3> == state<S3>,
+                      state<S1>[ready_noted<1>] == state<S2>,
+                      state<S3> == state<S4>,
+                      state<S4>[ready_noted<4>] == state<S1>);
+  }
+};
+
+// After an external transition (also a self-loop) the anonymous edges of the
+// entered state run, and the chain goes on while each step enters a state.
+TEST(StateMachineAnonymous, RunAfterEveryEntryOnly) {
+  StateMachine<ReentryTable> sm(Counter{0});
+  g_log.clear();
+  EXPECT_TRUE(sm.start());
+  EXPECT_EQ(take(), (Log{"ready#1? 0"}));
+  EXPECT_TRUE(sm.process(E1{}));
+  EXPECT_TRUE(sm.process(E1{}));
+  EXPECT_EQ(take(), (Log{}));
+  EXPECT_TRUE(sm.isAt<S1>());
+  EXPECT_TRUE(sm.process(E2{}));
+  EXPECT_TRUE(sm.isAt<S2>());
+  EXPECT_EQ(take(), (Log{"ready#1? 2"}));
+
+  // S2 -E3-> S3 -> S4 [ready] -> S1 [ready] -> S2
+  EXPECT_TRUE(sm.process(E3{}));
+  EXPECT_TRUE(sm.isAt<S2>());
+  EXPECT_EQ(take(), (Log{"ready#4? 2", "ready#1? 2"}));
 }
 
 //------------------------------------------------------------------------------
