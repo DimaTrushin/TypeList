@@ -991,15 +991,33 @@ TEST(StateMachineData, DataWithoutDefaultConstructorFromArguments) {
   EXPECT_EQ(take(), (Log{"port 80", "port 81"}));
 }
 
-struct Typo {};
+struct Resource {
+  int id = 7;
+};
 
-// Arguments of types that are not internal data are silently ignored.
-TEST(StateMachineData, ArgumentsOfOtherTypesAreIgnored) {
+// The explicit list fixes the data layout and may name types that no
+// function uses.
+TEST(StateMachineData, ExplicitDataListMayHoldUnusedTypes) {
+  using Machine =
+      StateMachine<DataTable, ext::SM::Data<Sink, Resource, Counter>>;
+  static_assert(
+      std::is_same_v<Machine::DepList, TL::List<Sink, Resource, Counter>>);
   Log out;
-  StateMachine<DataTable> sm(Counter{3}, Typo{}, 5, Sink{&out});
+  Machine sm(Counter{3}, Sink{&out});
   sm.start();
-  sm.process(E1{});
+  EXPECT_TRUE(sm.process(E1{}));
   EXPECT_EQ(out.front(), "guard 3");
+}
+
+TEST(StateMachineData, EmptyListMeansDeducedData) {
+  using Deduced = StateMachine<DataTable>::DepList;
+  static_assert(std::is_same_v<
+                StateMachine<DataTable, ext::SM::DeducedData>::DepList,
+                Deduced>);
+  static_assert(
+      std::is_same_v<StateMachine<DataTable, TL::List<>>::DepList, Deduced>);
+  static_assert(std::is_same_v<Deduced, TL::List<Counter, Sink>> ||
+                std::is_same_v<Deduced, TL::List<Sink, Counter>>);
 }
 
 bool ref_guard(const E1& e, const S1& s) {

@@ -1235,6 +1235,57 @@ template<class EnExList, class States, class Events>
 using DropInvalidEntryExit =
     typename detail::DropInvalidEntryExitImpl<EnExList, States, Events>::type;
 //--------------------------------------------------------------------------------
+// CheckDataListed
+//--------------------------------------------------------------------------------
+
+namespace detail {
+template<class Function, class Param, class DataTypes>
+struct CheckDataListedAt_t {
+  static constexpr bool isListed = TL::fast::Contains<DataTypes, Param>;
+  static_assert(isListed,
+                "Every internal data type in the parameters of a guard, "
+                "action, on_entry or on_exit MUST be in the SM::Data<...> "
+                "list of the State Machine!");
+  using type = TL::List<>;
+};
+
+template<class Offending, class DataTypes, template<class> class UnlistedOf>
+struct ReportFirstUnlisted : Type_t<TL::List<>> {};
+
+template<template<class...> class List, class FW, class... Rest,
+         class DataTypes, template<class> class UnlistedOf>
+struct ReportFirstUnlisted<List<FW, Rest...>, DataTypes, UnlistedOf>
+    : CheckDataListedAt_t<FW, TL::fast::Front<UnlistedOf<FW>>, DataTypes> {};
+
+template<class Edges, class EnExList, class DataTypes>
+struct CheckDataListedImpl {
+  using FWList = TL::fast::Merge<TL::fast::Map<EdgeOp::GuardW, Edges>,
+                                 TL::fast::Map<EdgeOp::ActionW, Edges>,
+                                 TL::fast::Map<StateOp::OnEntryW, EnExList>,
+                                 TL::fast::Map<StateOp::OnExitW, EnExList>>;
+  using StatesEvents = TL::fast::Merge2<ExtractStates<Edges, EnExList>,
+                                        ExtractEvents<Edges>>;
+
+  template<class FW>
+  using UnlistedOf = TL::fast::Diff<
+      TL::fast::Diff<TL::fast::Map<std::remove_cvref_t,
+                                   Fun::ArgsOf<typename FW::value_type>>,
+                     StatesEvents>,
+      DataTypes>;
+
+  template<class FW>
+  using hasUnlisted_t = Bool_t<!TL::fast::isEmpty<UnlistedOf<FW>>>;
+
+  using type = typename ReportFirstUnlisted<
+      TL::fast::Filter<hasUnlisted_t, FWList>, DataTypes, UnlistedOf>::type;
+};
+} // namespace detail
+
+// Fails inside CheckDataListedAt_t, which names the function and the type.
+template<class Edges, class EnExList, class DataTypes>
+struct CheckDataListed_t
+    : detail::CheckDataListedImpl<Edges, EnExList, DataTypes> {};
+//--------------------------------------------------------------------------------
 // hasNoOutEdges
 //--------------------------------------------------------------------------------
 

@@ -4,6 +4,7 @@
 #include "SMConverter.h"
 #include "SMLogger.h"
 #include <type_traits>
+#include <utility>
 
 namespace ext {
 namespace SM {
@@ -65,6 +66,11 @@ struct ForceMove {
 };
 } // namespace Visitors
 
+template<class... Ts>
+struct Data {};
+
+struct DeducedData {};
+
 namespace Implementation {
 //--------------------------------------------------------------------------------
 // State Machine check functions
@@ -81,11 +87,71 @@ namespace Implementation {
 template<class Data>
 struct TupleHelper {};
 
+template<class Arg, class DataTypes>
+struct CheckDataArgKnown_t {
+  static constexpr bool isInternalData = TL::fast::Contains<DataTypes, Arg>;
+  static_assert(isInternalData,
+                "An argument of the State Machine constructor MUST be of one "
+                "of its internal data types (no conversions)!");
+  using type = TL::List<>;
+};
+
+template<class Arg, class DataTypes>
+struct CheckDataArgOnce_t {
+  static constexpr bool isPassedOnce = False<Arg>;
+  static_assert(isPassedOnce, "An internal data type MUST be passed to the "
+                              "State Machine constructor at most once!");
+  using type = TL::List<>;
+};
+
+template<class Dep, class DataTypes>
+struct CheckDataDefault_t {
+  static constexpr bool isDefaultConstructible =
+      std::is_default_constructible_v<Dep>;
+  static_assert(isDefaultConstructible,
+                "Internal data not passed to the State Machine constructor "
+                "MUST be default constructible!");
+  using type = TL::List<>;
+};
+
+template<template<class, class> class Check, class Offending, class DataTypes>
+struct ReportFirstDataArg : Type_t<TL::List<>> {};
+
+template<template<class, class> class Check, template<class...> class List,
+         class T, class... Rest, class DataTypes>
+struct ReportFirstDataArg<Check, List<T, Rest...>, DataTypes>
+    : Check<T, DataTypes> {};
+
+template<class DataTypes, class... Args>
+struct CheckDataArgs_t {
+  template<class Arg>
+  using isUnknown_t = Bool_t<!TL::fast::Contains<DataTypes, Arg>>;
+  template<class Arg>
+  using isRepeated_t = Bool_t<(0 + ... + (areSame2<Arg, Args> ? 1 : 0)) != 1>;
+  template<class Dep>
+  using isMissing_t = Bool_t<!(areSame2<Dep, Args> || ...) &&
+                             !std::is_default_constructible_v<Dep>>;
+
+  using Unknown = TL::fast::Filter<isUnknown_t, TL::List<Args...>>;
+  using Repeated = TL::fast::Filter<isRepeated_t, TL::List<Args...>>;
+  using Missing = TL::fast::Filter<isMissing_t, DataTypes>;
+
+  using type = typename IfElse<
+      !TL::fast::isEmpty<Unknown>,
+      ReportFirstDataArg<CheckDataArgKnown_t, Unknown, DataTypes>,
+      IfElse<!TL::fast::isEmpty<Repeated>,
+             ReportFirstDataArg<CheckDataArgOnce_t, Repeated, DataTypes>,
+             ReportFirstDataArg<CheckDataDefault_t, Missing, DataTypes>>>::type;
+};
+
 template<class... Deps>
 struct TupleHelper<Tuple<Deps...>> {
   using Data = Tuple<Deps...>;
   template<class... Args>
   static Data make(Args&&... args) {
+    using Check =
+        CheckDataArgs_t<TL::List<Deps...>, std::remove_cvref_t<Args>...>;
+    static_assert(TL::isList<typename Check::type>);
     return Data{pick<Deps>(std::forward<Args>(args)...)...};
   }
 
@@ -186,9 +252,7 @@ private:
   }
 
 public:
-  // static constexpr auto p = (print<Tuple<Deps...>>(), 0);
-  // I do not know what is the correct behaviour for copy!
-  SmData() {
+  SmData() : data_(TupleHelper<Data>::make()) {
     Log() << "SM()\n";
   }
 
@@ -427,8 +491,8 @@ private:
   template<class FLog, class Event>
   bool processOnce(Event& event) {
     assert(Base::template isRunning_<LogSilent>());
-    static_assert(areSame2<std::remove_const_t<Event>,
-                           std::remove_cvref_t<Event>>);
+    static_assert(
+        areSame2<std::remove_const_t<Event>, std::remove_cvref_t<Event>>);
     using NLog = FLog::Next;
     FLog() << "processOnce(" << Values::type_t<Event&> << ")\n";
     using Visitor = Visitors::ProcessOnce<Steps<NLog>, AState, Data, Event>;
@@ -439,12 +503,72 @@ private:
   using Base::state_;
 };
 
-template<class DataList>
-struct CheckNoExternalData_t {
-  static_assert(areSame2<DataList, TL::List<>>,
-                "External data is not supported: the second argument of State "
-                "Machine template MUST be TL::List<>!");
+template<class DataSpec>
+struct CheckDataSpec_t {
+  static constexpr bool isDataSpec = False<DataSpec>;
+  static_assert(isDataSpec,
+                "The second argument of State Machine template MUST be "
+                "SM::Data<...> (the internal data types) or SM::DeducedData "
+                "(external data is not supported)!");
   using type = TL::List<>;
+};
+
+template<class DataSpec, class StatesEvents>
+struct DataSpecOf_t {
+  static_assert(TL::isList<typename CheckDataSpec_t<DataSpec>::type>);
+  static constexpr bool isExplicit = false;
+  using type = TL::List<>;
+};
+
+template<class StatesEvents>
+struct DataSpecOf_t<DeducedData, StatesEvents> {
+  static constexpr bool isExplicit = false;
+  using type = TL::List<>;
+};
+
+template<class StatesEvents>
+struct DataSpecOf_t<TL::List<>, StatesEvents>
+    : DataSpecOf_t<DeducedData, StatesEvents> {};
+
+template<class T, class StatesEvents>
+struct CheckListedDataType_t {
+  static constexpr bool isDecayed = areSame2<T, std::remove_cvref_t<T>>;
+  static constexpr bool isStateOrEvent = TL::fast::Contains<StatesEvents, T>;
+  static_assert(isDecayed, "The types in SM::Data<...> MUST NOT be "
+                           "references or cv-qualified!");
+  static_assert(!isDecayed || !isStateOrEvent,
+                "The types in SM::Data<...> MUST NOT be states or events!");
+  using type = TL::List<>;
+};
+
+template<class T, class StatesEvents>
+struct CheckListedOnce_t {
+  static constexpr bool isListedOnce = False<T>;
+  static_assert(isListedOnce,
+                "Each type MUST be listed in SM::Data<...> only once!");
+  using type = TL::List<>;
+};
+
+template<class... Ts, class StatesEvents>
+struct DataSpecOf_t<Data<Ts...>, StatesEvents> {
+  template<class T>
+  using isInvalid_t =
+      Bool_t<!areSame2<T, std::remove_cvref_t<T>> ||
+             TL::fast::Contains<StatesEvents, std::remove_cvref_t<T>>>;
+  template<class T>
+  using isRepeated_t = Bool_t<(0 + ... + (areSame2<T, Ts> ? 1 : 0)) != 1>;
+
+  using Invalid = TL::fast::Filter<isInvalid_t, TL::List<Ts...>>;
+  using Repeated = TL::fast::Filter<isRepeated_t, TL::List<Ts...>>;
+  using Check = typename IfElse<
+      !TL::fast::isEmpty<Invalid>,
+      ReportFirstDataArg<CheckListedDataType_t, Invalid, StatesEvents>,
+      ReportFirstDataArg<CheckListedOnce_t, Repeated, StatesEvents>>::type;
+
+  static constexpr bool isExplicit = true;
+  using type = TL::fast::Diff<
+      TL::fast::NoDuplicates<TL::List<std::remove_cvref_t<Ts>...>>,
+      StatesEvents>;
 };
 
 template<class AEdges>
@@ -492,8 +616,22 @@ struct SmFromTable_t {
                 "There MUST be no commont type in States and Events!");
   static_assert(TL::isEmpty<TL::Intersect2<InitStates, FinalStates>>,
                 "A state can not be initial and final at the same time!");
-  static_assert(TL::isList<typename CheckNoExternalData_t<DataList>::type>);
-  using Deps = Back::ExtractDependencies<Edges, EnExListT>;
+  using DataSpec = DataSpecOf_t<DataList, TL::fast::Merge2<States, Events>>;
+  static_assert(TL::isList<typename DataSpec::type>);
+  using Listed = DataSpec::type;
+  using SignatureDeps = Back::ExtractDependencies<Edges, EnExListT>;
+  static_assert(
+      TL::isList<
+          typename IfElse<DataSpec::isExplicit,
+                          Back::CheckDataListed_t<Edges, EnExListT, Listed>,
+                          Type_t<TL::List<>>>::type>);
+  using Deps =
+      IfElse<DataSpec::isExplicit,
+             TL::fast::Convert<
+                 TL::fast::NoDuplicates<TL::fast::Merge2<
+                     Listed, TL::fast::Convert<SignatureDeps, TL::List>>>,
+                 Values::Tuple>,
+             SignatureDeps>;
 
   using type = SM<ChainEdges, EnExListT, States, InitStates, FinalStates,
                   Events, Deps, Log>;
@@ -506,7 +644,7 @@ using SmFromTable = typename SmFromTable_t<SmTable, DataList, Log>::type;
 // State Machine
 //--------------------------------------------------------------------------------
 
-template<class SmTable, class DataList = TL::List<>,
+template<class SmTable, class DataList = DeducedData,
          class Log = Logger::Silent>
 class StateMachine
     : public Implementation::SmFromTable<SmTable, DataList, Log> {
