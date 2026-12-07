@@ -590,9 +590,12 @@ struct SmFromTable_t {
   using FinalStates = Convert::ExtractFinalStates<Data>;
   using Events = Convert::ExtractEvents<EdgeList>;
   using Edges = Convert::TrimEdges<EdgeList>;
-  using EnExListT = Convert::ExtractEntryExit<EnExList, States>;
+  using EnExListAll = Convert::ExtractEntryExit<EnExList, States>;
   // Fails inside CheckEntryExit with a message naming the state.
   static_assert(TL::isList<Convert::CheckEntryExit<EnExList, States>>);
+  static_assert(
+      TL::isList<Back::CheckEntryExitParams<EnExListAll, States, Events>>);
+  using EnExListT = Back::DropInvalidEntryExit<EnExListAll, States, Events>;
 
   using AEdges = TL::Filter<Back::EdgeOp::isAnonymous_t, Edges>;
   static_assert(Back::isDAG<AEdges>,

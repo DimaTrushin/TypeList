@@ -668,6 +668,36 @@ TEST(StateMachineLifecycle, ResetExitsCurrentStateAndStops) {
   EXPECT_TRUE(sm.isAt<S1>());
 }
 
+void enter_counted(Counter& c, S2&) {
+  note("enter S2 " + std::to_string(++c.n));
+}
+
+void leave_counted(const S2&, Counter& c) {
+  note("exit S2 " + std::to_string(++c.n));
+}
+
+struct CountedEntryExitTable {
+  constexpr auto operator()() const noexcept {
+    return transition(*state<S1> + event<E1> == state<S2>,
+                      state<S2> <<= enter_counted, state<S2> >>= leave_counted);
+  }
+};
+
+// on_entry / on_exit get only their state and internal data, so they also
+// run on start(), reset() and destruction.
+TEST(StateMachineLifecycle, EntryExitWithDataRunOnStartResetAndDestruction) {
+  g_log.clear();
+  {
+    StateMachine<CountedEntryExitTable> sm(Counter{5});
+    EXPECT_TRUE(sm.start<S2>());
+    sm.reset();
+    EXPECT_TRUE(sm.start());
+    EXPECT_TRUE(sm.process(E1{}));
+  }
+  EXPECT_EQ(take(),
+            (Log{"enter S2 6", "exit S2 7", "enter S2 8", "exit S2 9"}));
+}
+
 TEST(StateMachineLifecycle, StatusBeforeStartAndWhileRunning) {
   using Machine = StateMachine<RestartTable>;
   Machine sm;

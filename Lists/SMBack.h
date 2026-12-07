@@ -1342,6 +1342,104 @@ struct CheckNoDeadEdges_t
 template<class Edges>
 using CheckNoDeadEdges = typename CheckNoDeadEdges_t<Edges>::type;
 //--------------------------------------------------------------------------------
+// CheckEntryExitParams, DropInvalidEntryExit
+//--------------------------------------------------------------------------------
+
+enum class EntryExitKind { OnEntry, OnExit };
+
+namespace detail {
+template<class St, class Param, class States, class Events>
+struct EntryExitParam {
+  using P = std::remove_cvref_t<Param>;
+  static constexpr bool isEvent = TL::fast::Contains<Events, P>;
+  static constexpr bool isOtherState =
+      !areSame2<St, P> && TL::fast::Contains<States, P>;
+  static constexpr bool isValid = !isEvent && !isOtherState;
+};
+
+template<class St, class States, class Events>
+struct EntryExitParamsOf {
+  template<class Param>
+  using isValid_t =
+      Bool_t<EntryExitParam<St, Param, States, Events>::isValid>;
+
+  template<class FW>
+  static constexpr bool areValid =
+      TL::fast::ifAll<isValid_t, Fun::ArgsOf<typename FW::value_type>>;
+};
+
+template<EntryExitKind kind, class St, class Param, class States,
+         class Events>
+struct CheckEntryExitParamAt_t {
+  using Info = EntryExitParam<St, Param, States, Events>;
+  using P = Info::P;
+  static constexpr bool isOnEntry = kind == EntryExitKind::OnEntry;
+  static constexpr bool isEvent = Info::isEvent;
+  static constexpr bool isOtherState = Info::isOtherState;
+  static_assert(!(isOnEntry && isEvent),
+                "on_entry MUST NOT take an event: it gets only its own state "
+                "and internal data!");
+  static_assert(!(!isOnEntry && isEvent),
+                "on_exit MUST NOT take an event: it gets only its own state "
+                "and internal data!");
+  static_assert(!(isOnEntry && isOtherState),
+                "on_entry MUST NOT take another state: it gets only its own "
+                "state and internal data!");
+  static_assert(!(!isOnEntry && isOtherState),
+                "on_exit MUST NOT take another state: it gets only its own "
+                "state and internal data!");
+  using type = P;
+};
+
+template<class EnExList, class States, class Events>
+struct CheckEntryExitParamsImpl {
+  template<EntryExitKind kind, class St>
+  struct At {
+    template<class Param>
+    using Check = typename CheckEntryExitParamAt_t<kind, St, Param, States,
+                                                   Events>::type;
+  };
+
+  template<class Node>
+  using CheckNode = TL::fast::Merge2<
+      TL::fast::Map<At<EntryExitKind::OnEntry, StateOp::State<Node>>::
+                        template Check,
+                    Fun::ArgsOf<StateOp::OnEntryType<Node>>>,
+      TL::fast::Map<At<EntryExitKind::OnExit, StateOp::State<Node>>::
+                        template Check,
+                    Fun::ArgsOf<StateOp::OnExitType<Node>>>>;
+
+  using type = TL::fast::Map<CheckNode, EnExList>;
+};
+
+template<class EnExList, class States, class Events>
+struct DropInvalidEntryExitImpl {
+  template<class Node>
+  using ParamsOf = EntryExitParamsOf<StateOp::State<Node>, States, Events>;
+
+  template<class Node>
+  using ValidNode = TL::List<
+      IfElse<ParamsOf<Node>::template areValid<StateOp::OnEntryW<Node>>,
+             StateOp::OnEntryW<Node>, Core::NoAction>,
+      StateOp::State<Node>,
+      IfElse<ParamsOf<Node>::template areValid<StateOp::OnExitW<Node>>,
+             StateOp::OnExitW<Node>, Core::NoAction>>;
+
+  using type = TL::fast::Map<ValidNode, EnExList>;
+};
+} // namespace detail
+
+// Fails inside CheckEntryExitParamAt_t, which names the state and the type.
+template<class EnExList, class States, class Events>
+using CheckEntryExitParams =
+    typename detail::CheckEntryExitParamsImpl<EnExList, States, Events>::type;
+
+// Replaces the entry/exit actions rejected by CheckEntryExitParams with
+// Core::NoAction, so that a rejected action adds no further errors.
+template<class EnExList, class States, class Events>
+using DropInvalidEntryExit =
+    typename detail::DropInvalidEntryExitImpl<EnExList, States, Events>::type;
+//--------------------------------------------------------------------------------
 // hasNoOutEdges
 //--------------------------------------------------------------------------------
 
