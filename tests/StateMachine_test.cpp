@@ -1,0 +1,1085 @@
+#include "Lists/StateMachine.h"
+
+#include <gtest/gtest.h>
+#include <new>
+#include <stdexcept>
+#include <string>
+#include <type_traits>
+#include <utility>
+#include <variant>
+#include <vector>
+
+using ext::SM::event;
+using ext::SM::state;
+using ext::SM::StateMachine;
+using ext::SM::transition;
+
+namespace TL = ext::TL;
+namespace Logger = ext::SM::Logger;
+
+namespace {
+
+using Log = std::vector<std::string>;
+
+Log g_log;
+
+void note(std::string entry) {
+  g_log.push_back(std::move(entry));
+}
+
+Log take() {
+  Log out;
+  out.swap(g_log);
+  return out;
+}
+
+template<int n>
+struct S {
+  static constexpr const char* prefix = "S";
+  static constexpr int id = n;
+  int value = 0;
+};
+
+// The same as S, but logs its default construction.
+template<int n>
+struct L {
+  static constexpr const char* prefix = "L";
+  static constexpr int id = n;
+  L() {
+    note("construct L" + std::to_string(n));
+  }
+  int value = 0;
+};
+
+template<int n>
+struct E {
+  int payload = 0;
+};
+
+using S1 = S<1>;
+using S2 = S<2>;
+using S3 = S<3>;
+using S4 = S<4>;
+using L1 = L<1>;
+using L2 = L<2>;
+using E1 = E<1>;
+using E2 = E<2>;
+using E3 = E<3>;
+using E4 = E<4>;
+
+template<class St>
+std::string name() {
+  return St::prefix + std::to_string(St::id);
+}
+
+template<class St>
+void enter(St&) {
+  note("enter " + name<St>());
+}
+
+template<class St>
+void leave(St&) {
+  note("exit " + name<St>());
+}
+
+template<class St>
+void enter_v(St& s) {
+  note("enter " + name<St>() + "=" + std::to_string(s.value));
+}
+
+template<class St>
+void leave_v(St& s) {
+  note("exit " + name<St>() + "=" + std::to_string(s.value));
+}
+
+template<class From, class To>
+void act(From&, To&) {
+  note("action " + name<From>() + "->" + name<To>());
+}
+
+template<class St>
+void count(St& s) {
+  ++s.value;
+  note("count " + name<St>() + "=" + std::to_string(s.value));
+}
+
+template<class St, int tag = 0>
+std::string tagged(const char* what) {
+  return what + (" " + name<St>()) +
+         (tag == 0 ? std::string() : "#" + std::to_string(tag));
+}
+
+template<class St, int tag = 0>
+bool pass(St&) {
+  note(tagged<St, tag>("pass"));
+  return true;
+}
+
+template<class St, int tag = 0>
+bool fail(St&) {
+  note(tagged<St, tag>("fail"));
+  return false;
+}
+
+template<class St, int tag = 0>
+void stay(St&) {
+  note(tagged<St, tag>("stay"));
+}
+
+//------------------------------------------------------------------------------
+// DSL forms
+//------------------------------------------------------------------------------
+
+template<int form>
+struct EvTable {
+  constexpr auto operator()() const noexcept {
+    if constexpr (form == 0)
+      return transition(*state<S1> + event<E1>[pass<S1>] / act<S1, S2> ==
+                        state<S2>);
+    else if constexpr (form == 1)
+      return transition(*state<S1> + event<E1>[pass<S1>] == state<S2>);
+    else if constexpr (form == 2)
+      return transition(*state<S1> + event<E1> / act<S1, S2> == state<S2>);
+    else if constexpr (form == 3)
+      return transition(*state<S1> + event<E1> == state<S2>);
+    else if constexpr (form == 4)
+      return transition(state<S2> <= *state<S1> + event<E1>);
+    else
+      return transition(state<S2> <= *state<S1> + event<E1>[pass<S1>]);
+  }
+};
+
+template<int form>
+Log runEvForm() {
+  StateMachine<EvTable<form>> sm;
+  sm.start();
+  take();
+  EXPECT_TRUE(sm.process(E1{}));
+  EXPECT_TRUE(sm.template isAt<S2>());
+  return take();
+}
+
+TEST(StateMachineDsl, EventTransitionForms) {
+  EXPECT_EQ(runEvForm<0>(), (Log{"pass S1", "action S1->S2"}));
+  EXPECT_EQ(runEvForm<1>(), (Log{"pass S1"}));
+  EXPECT_EQ(runEvForm<2>(), (Log{"action S1->S2"}));
+  EXPECT_EQ(runEvForm<3>(), (Log{}));
+  EXPECT_EQ(runEvForm<4>(), (Log{}));
+  EXPECT_EQ(runEvForm<5>(), (Log{"pass S1"}));
+}
+
+// The unary * binds weaker than [], hence the parentheses.
+template<int form>
+struct AnonTable {
+  constexpr auto operator()() const noexcept {
+    if constexpr (form == 0)
+      return transition((*state<S1>)[pass<S1>] / act<S1, S2> == state<S2>);
+    else if constexpr (form == 1)
+      return transition((*state<S1>)[pass<S1>] == state<S2>);
+    else if constexpr (form == 2)
+      return transition(*state<S1> / act<S1, S2> == state<S2>);
+    else if constexpr (form == 3)
+      return transition(*state<S1> == state<S2>);
+    else if constexpr (form == 4)
+      return transition(state<S2> <= *state<S1>);
+    else
+      return transition(state<S2> <= (*state<S1>)[pass<S1>]);
+  }
+};
+
+template<int form>
+Log runAnonForm() {
+  StateMachine<AnonTable<form>> sm;
+  EXPECT_TRUE(sm.start());
+  EXPECT_TRUE(sm.template isAt<S2>());
+  return take();
+}
+
+TEST(StateMachineDsl, AnonymousTransitionForms) {
+  g_log.clear();
+  EXPECT_EQ(runAnonForm<0>(), (Log{"pass S1", "action S1->S2"}));
+  EXPECT_EQ(runAnonForm<1>(), (Log{"pass S1"}));
+  EXPECT_EQ(runAnonForm<2>(), (Log{"action S1->S2"}));
+  EXPECT_EQ(runAnonForm<3>(), (Log{}));
+  EXPECT_EQ(runAnonForm<4>(), (Log{}));
+  EXPECT_EQ(runAnonForm<5>(), (Log{"pass S1"}));
+}
+
+template<int form>
+struct InternalTable {
+  constexpr auto operator()() const noexcept {
+    if constexpr (form == 0)
+      return transition(*state<S1> + event<E1>[pass<S1>] / stay<S1>,
+                        state<S1> <<= enter<S1>, state<S1> >>= leave<S1>);
+    else
+      return transition(*state<S1> + event<E1> / stay<S1>,
+                        state<S1> <<= enter<S1>, state<S1> >>= leave<S1>);
+  }
+};
+
+template<int form>
+Log runInternalForm() {
+  StateMachine<InternalTable<form>> sm;
+  sm.start();
+  take();
+  EXPECT_TRUE(sm.process(E1{}));
+  EXPECT_TRUE(sm.template isAt<S1>());
+  return take();
+}
+
+TEST(StateMachineDsl, InternalTransitionForms) {
+  EXPECT_EQ(runInternalForm<0>(), (Log{"pass S1", "stay S1"}));
+  EXPECT_EQ(runInternalForm<1>(), (Log{"stay S1"}));
+}
+
+template<int form>
+struct EntryExitTable {
+  constexpr auto operator()() const noexcept {
+    constexpr auto en = enter<S2>;
+    constexpr auto ex = leave<S2>;
+    constexpr auto e1 = *state<S1> + event<E1> == state<S2>;
+    constexpr auto e2 = state<S2> + event<E2> == state<S3>;
+    if constexpr (form == 0)
+      return transition(e1, e2, state<S2> <<= en, state<S2> >>= ex);
+    else if constexpr (form == 1)
+      return transition(e1, e2, en >>= state<S2>, ex <<= state<S2>);
+    else if constexpr (form == 2)
+      return transition(e1, e2, en >>= state<S2> >>= ex);
+    else if constexpr (form == 3)
+      return transition(e1, e2, ex <<= state<S2> <<= en);
+    else if constexpr (form == 4)
+      return transition(e1, e2, (state<S2> <<= en) >>= ex);
+    else if constexpr (form == 5)
+      return transition(e1, e2, (state<S2> >>= ex) <<= en);
+    else if constexpr (form == 6)
+      return transition(e1, e2, (en >>= state<S2>) >>= ex);
+    else if constexpr (form == 7)
+      return transition(e1, e2, (ex <<= state<S2>) <<= en);
+    else
+      return transition(e1, e2, state<S2> <<= en, en >>= state<S2>,
+                        state<S2> >>= ex, ex <<= state<S2>);
+  }
+};
+
+template<int form>
+Log runEntryExitForm() {
+  StateMachine<EntryExitTable<form>> sm;
+  sm.start();
+  EXPECT_TRUE(sm.process(E1{}));
+  EXPECT_TRUE(sm.process(E2{}));
+  EXPECT_TRUE(sm.template isAt<S3>());
+  return take();
+}
+
+TEST(StateMachineDsl, EntryExitForms) {
+  g_log.clear();
+  const Log expected{"enter S2", "exit S2"};
+  EXPECT_EQ(runEntryExitForm<0>(), expected);
+  EXPECT_EQ(runEntryExitForm<1>(), expected);
+  EXPECT_EQ(runEntryExitForm<2>(), expected);
+  EXPECT_EQ(runEntryExitForm<3>(), expected);
+  EXPECT_EQ(runEntryExitForm<4>(), expected);
+  EXPECT_EQ(runEntryExitForm<5>(), expected);
+  EXPECT_EQ(runEntryExitForm<6>(), expected);
+  EXPECT_EQ(runEntryExitForm<7>(), expected);
+  // The same action repeated in several entries is used once.
+  EXPECT_EQ(runEntryExitForm<8>(), expected);
+}
+
+struct MarkedStatesTable {
+  constexpr auto operator()() const noexcept {
+    return transition(*state<S1> <<= enter<S1>, !state<S3> <<= enter<S3>,
+                      state<S1> + event<E1> == state<S2>,
+                      state<S2> + event<E2> == state<S3>);
+  }
+};
+
+TEST(StateMachineDsl, StandaloneInitialAndFinalEntries) {
+  g_log.clear();
+  StateMachine<MarkedStatesTable> sm;
+  sm.start();
+  EXPECT_TRUE(sm.process(E1{}));
+  EXPECT_FALSE(sm.isComplete());
+  EXPECT_TRUE(sm.process(E2{}));
+  EXPECT_TRUE(sm.isComplete());
+  EXPECT_EQ(take(), (Log{"enter S1", "enter S3"}));
+}
+
+//------------------------------------------------------------------------------
+// Order of calls
+//------------------------------------------------------------------------------
+
+struct OrderTable {
+  constexpr auto operator()() const noexcept {
+    return transition(
+        *state<L1> + event<E1>[pass<L1>] / act<L1, L2> == state<L2>,
+        state<L1> + event<E2>[fail<L1>] / act<L1, L2> == state<L2>,
+        state<L1> >>= leave<L1>, state<L2> <<= enter<L2>);
+  }
+};
+
+TEST(StateMachineOrder, GuardTargetExitActionEntry) {
+  StateMachine<OrderTable> sm;
+  g_log.clear();
+  sm.start();
+  EXPECT_EQ(take(), (Log{"construct L1"}));
+  EXPECT_TRUE(sm.process(E1{}));
+  EXPECT_TRUE(sm.isAt<L2>());
+  EXPECT_EQ(take(), (Log{"pass L1", "construct L2", "exit L1", "action L1->L2",
+                         "enter L2"}));
+}
+
+TEST(StateMachineOrder, FalseGuardMakesNoCalls) {
+  StateMachine<OrderTable> sm;
+  sm.start();
+  take();
+  EXPECT_FALSE(sm.process(E2{}));
+  EXPECT_TRUE(sm.isAt<L1>());
+  EXPECT_EQ(take(), (Log{"fail L1"}));
+}
+
+struct FirstMatchTable {
+  constexpr auto operator()() const noexcept {
+    return transition(*state<S1> + event<E1>[fail<S1>] == state<S2>,
+                      state<S1> + event<E1>[pass<S1, 1>] == state<S3>,
+                      state<S1> + event<E1>[pass<S1, 2>] == state<S4>,
+                      state<S1> + event<E2> == state<S2>,
+                      state<S1> + event<E2>[pass<S1, 3>] == state<S3>);
+  }
+};
+
+TEST(StateMachineOrder, FirstPassingEdgeInTableOrderWins) {
+  StateMachine<FirstMatchTable> sm;
+  sm.start();
+  g_log.clear();
+  EXPECT_TRUE(sm.process(E1{}));
+  EXPECT_TRUE(sm.isAt<S3>());
+  EXPECT_EQ(take(), (Log{"fail S1", "pass S1#1"}));
+
+  sm.start();
+  EXPECT_TRUE(sm.process(E2{}));
+  EXPECT_TRUE(sm.isAt<S2>());
+  EXPECT_EQ(take(), (Log{}));
+}
+
+struct InternalCountTable {
+  constexpr auto operator()() const noexcept {
+    return transition(*state<S1> + event<E1> / count<S1>,
+                      state<S1> + event<E2>[fail<S1>] / count<S1>,
+                      state<S1> <<= enter<S1>, state<S1> >>= leave<S1>);
+  }
+};
+
+TEST(StateMachineOrder, InternalTransitionSkipsEntryAndExit) {
+  StateMachine<InternalCountTable> sm;
+  sm.start();
+  EXPECT_EQ(take(), (Log{"enter S1"}));
+  EXPECT_TRUE(sm.process(E1{}));
+  EXPECT_TRUE(sm.process(E1{}));
+  EXPECT_FALSE(sm.process(E2{}));
+  EXPECT_TRUE(sm.isAt<S1>());
+  EXPECT_EQ(take(), (Log{"count S1=1", "count S1=2", "fail S1"}));
+}
+
+struct SelfLoopTable {
+  constexpr auto operator()() const noexcept {
+    return transition(*state<S1> + event<E1> / count<S1> == state<S1>,
+                      state<S1> <<= enter_v<S1>, state<S1> >>= leave_v<S1>);
+  }
+};
+
+// An external self-loop keeps the same state object: on_exit, the action
+// (which only gets the source) and on_entry all see it, nothing is
+// constructed or replaced.
+TEST(StateMachineOrder, ExternalSelfLoopReusesStateObject) {
+  StateMachine<SelfLoopTable> sm;
+  g_log.clear();
+  sm.start();
+  EXPECT_EQ(take(), (Log{"enter S1=0"}));
+  EXPECT_TRUE(sm.process(E1{}));
+  EXPECT_TRUE(sm.process(E1{}));
+  EXPECT_EQ(take(), (Log{"exit S1=0", "count S1=1", "enter S1=1", "exit S1=1",
+                         "count S1=2", "enter S1=2"}));
+}
+
+//------------------------------------------------------------------------------
+// Anonymous transitions
+//------------------------------------------------------------------------------
+
+struct ChainTable {
+  constexpr auto operator()() const noexcept {
+    return transition(
+        *state<S1> + event<E1> == state<S2>, state<S2> == state<S3>,
+        state<S3> / act<S3, S4> == state<S4>, state<S1> >>= leave<S1>,
+        enter<S2> >>= state<S2> >>= leave<S2>,
+        enter<S3> >>= state<S3> >>= leave<S3>, state<S4> <<= enter<S4>);
+  }
+};
+
+TEST(StateMachineAnonymous, ChainRunsAfterEventTransition) {
+  StateMachine<ChainTable> sm;
+  sm.start();
+  g_log.clear();
+  EXPECT_TRUE(sm.process(E1{}));
+  EXPECT_TRUE(sm.isAt<S4>());
+  EXPECT_EQ(take(), (Log{"exit S1", "enter S2", "exit S2", "enter S3",
+                         "exit S3", "action S3->S4", "enter S4"}));
+}
+
+struct StartChainTable {
+  constexpr auto operator()() const noexcept {
+    return transition(*state<S1> == state<S2>, state<S2>[fail<S2>] == state<S3>,
+                      state<S2> + event<E1> == state<S3>,
+                      enter<S1> >>= state<S1> >>= leave<S1>,
+                      state<S2> <<= enter<S2>);
+  }
+};
+
+TEST(StateMachineAnonymous, ChainRunsAfterStartAndStopsAtFalseGuard) {
+  StateMachine<StartChainTable> sm;
+  g_log.clear();
+  EXPECT_TRUE(sm.start());
+  EXPECT_TRUE(sm.isAt<S2>());
+  EXPECT_EQ(take(), (Log{"enter S1", "exit S1", "enter S2", "fail S2"}));
+  EXPECT_TRUE(sm.process(E1{}));
+  EXPECT_TRUE(sm.isAt<S3>());
+}
+
+struct Mode {
+  int branch = 0;
+};
+
+void choose(E1& e, Mode& m) {
+  m.branch = e.payload;
+}
+
+template<int b>
+bool branch_is(const Mode& m) {
+  note("branch " + std::to_string(b) + "?");
+  return m.branch == b;
+}
+
+struct BranchTable {
+  constexpr auto operator()() const noexcept {
+    return transition(*state<S1> + event<E1> / choose == state<S2>,
+                      state<S2>[branch_is<1>] == state<S3>,
+                      state<S2>[branch_is<2>] == state<S4>,
+                      state<S3> + event<E2> == state<S1>,
+                      state<S4> + event<E2> == state<S1>);
+  }
+};
+
+TEST(StateMachineAnonymous, GuardsSelectBranch) {
+  StateMachine<BranchTable> sm;
+  sm.start();
+  g_log.clear();
+  EXPECT_TRUE(sm.process(E1{1}));
+  EXPECT_TRUE(sm.isAt<S3>());
+  EXPECT_EQ(take(), (Log{"branch 1?"}));
+  EXPECT_TRUE(sm.process(E2{}));
+  EXPECT_TRUE(sm.process(E1{2}));
+  EXPECT_TRUE(sm.isAt<S4>());
+  EXPECT_EQ(take(), (Log{"branch 1?", "branch 2?"}));
+  EXPECT_TRUE(sm.process(E2{}));
+  EXPECT_TRUE(sm.process(E1{3}));
+  EXPECT_TRUE(sm.isAt<S2>());
+  EXPECT_EQ(take(), (Log{"branch 1?", "branch 2?"}));
+}
+
+struct Counter {
+  int n = 0;
+};
+
+void bump(Counter& c) {
+  ++c.n;
+}
+
+bool ready(const Counter& c) {
+  return c.n >= 2;
+}
+
+struct InternalThenAnonymousTable {
+  constexpr auto operator()() const noexcept {
+    return transition(*state<S1> + event<E1> / bump,
+                      state<S1>[ready] == state<S2>);
+  }
+};
+
+// Anonymous edges are tried after every accepted event, also after an
+// internal transition.
+TEST(StateMachineAnonymous, TriedAfterInternalTransition) {
+  StateMachine<InternalThenAnonymousTable> sm;
+  sm.start();
+  EXPECT_TRUE(sm.process(E1{}));
+  EXPECT_TRUE(sm.isAt<S1>());
+  EXPECT_TRUE(sm.process(E1{}));
+  EXPECT_TRUE(sm.isAt<S2>());
+}
+
+//------------------------------------------------------------------------------
+// Lifecycle: final states, start, reset, status
+//------------------------------------------------------------------------------
+
+struct FinalTable {
+  constexpr auto operator()() const noexcept {
+    return transition(
+        *state<S1> + event<E1> == !state<S2>,
+        state<S1> + event<E2> == state<S3>, state<S3> + event<E1> == state<S1>,
+        state<S1> <<= enter<S1>, enter<S2> >>= state<S2> >>= leave<S2>);
+  }
+};
+
+TEST(StateMachineLifecycle, FinalStateCompletesAndRejectsEvents) {
+  StateMachine<FinalTable> sm;
+  sm.start();
+  g_log.clear();
+  EXPECT_TRUE(sm.process(E1{}));
+  EXPECT_TRUE(sm.isAt<S2>());
+  EXPECT_TRUE(sm.isComplete());
+  EXPECT_TRUE(sm.isStarted());
+  EXPECT_FALSE(sm.isRunning());
+  EXPECT_FALSE(sm.process(E1{}));
+  EXPECT_FALSE(sm.process(E2{}));
+  EXPECT_TRUE(sm.isAt<S2>());
+  EXPECT_EQ(take(), (Log{"enter S2"}));
+
+  // start() leaves the final state.
+  EXPECT_TRUE(sm.start());
+  EXPECT_TRUE(sm.isRunning());
+  EXPECT_EQ(take(), (Log{"exit S2", "enter S1"}));
+}
+
+struct AnonymousFinalTable {
+  constexpr auto operator()() const noexcept {
+    return transition(*state<S1> == !state<S2>);
+  }
+};
+
+TEST(StateMachineLifecycle, AnonymousTransitionToFinalStateOnStart) {
+  StateMachine<AnonymousFinalTable> sm;
+  sm.start();
+  EXPECT_TRUE(sm.isAt<S2>());
+  EXPECT_TRUE(sm.isComplete());
+}
+
+struct RestartTable {
+  constexpr auto operator()() const noexcept {
+    return transition(
+        *state<S1> + event<E1> == state<S2>, state<S1> + event<E2> / count<S1>,
+        state<S2> + event<E1> == state<S3>,
+        enter_v<S1> >>= state<S1> >>= leave_v<S1>,
+        enter<S2> >>= state<S2> >>= leave<S2>, state<S3> <<= enter<S3>);
+  }
+};
+
+TEST(StateMachineLifecycle, StartAgainExitsCurrentAndEntersFreshInitial) {
+  StateMachine<RestartTable> sm;
+  g_log.clear();
+  EXPECT_TRUE(sm.start());
+  EXPECT_TRUE(sm.process(E2{}));
+  EXPECT_TRUE(sm.start());
+  EXPECT_TRUE(sm.isAt<S1>());
+  EXPECT_EQ(take(),
+            (Log{"enter S1=0", "count S1=1", "exit S1=1", "enter S1=0"}));
+  EXPECT_TRUE(sm.process(E1{}));
+  EXPECT_TRUE(sm.start());
+  EXPECT_EQ(take(), (Log{"exit S1=0", "enter S2", "exit S2", "enter S1=0"}));
+}
+
+TEST(StateMachineLifecycle, StartAtGivenStateOrWithGivenObject) {
+  StateMachine<RestartTable> sm;
+  g_log.clear();
+  EXPECT_TRUE(sm.start<S2>());
+  EXPECT_TRUE(sm.isAt<S2>());
+  EXPECT_TRUE(sm.start(S1{7}));
+  EXPECT_TRUE(sm.isAt<S1>());
+  EXPECT_EQ(take(), (Log{"enter S2", "exit S2", "enter S1=7"}));
+  // Not a state of the machine: nothing happens.
+  EXPECT_FALSE(sm.start<E1>());
+  EXPECT_TRUE(sm.isAt<S1>());
+  EXPECT_EQ(take(), (Log{}));
+}
+
+TEST(StateMachineLifecycle, ResetExitsCurrentStateAndStops) {
+  using Machine = StateMachine<RestartTable>;
+  Machine sm;
+  sm.start();
+  sm.process(E1{});
+  g_log.clear();
+  sm.reset();
+  EXPECT_EQ(take(), (Log{"exit S2"}));
+  EXPECT_FALSE(sm.isStarted());
+  EXPECT_FALSE(sm.isRunning());
+  EXPECT_FALSE(sm.isAt<S2>());
+  EXPECT_TRUE(sm.isAt<Machine::Idle>());
+  EXPECT_FALSE(sm.process(E1{}));
+  sm.reset();
+  EXPECT_EQ(take(), (Log{}));
+  EXPECT_TRUE(sm.start());
+  EXPECT_TRUE(sm.isAt<S1>());
+}
+
+TEST(StateMachineLifecycle, StatusBeforeStartAndWhileRunning) {
+  using Machine = StateMachine<RestartTable>;
+  Machine sm;
+  EXPECT_FALSE(sm.isStarted());
+  EXPECT_FALSE(sm.isRunning());
+  EXPECT_FALSE(sm.isComplete());
+  EXPECT_FALSE(sm.isAt<S1>());
+  EXPECT_TRUE(sm.isAt<Machine::Idle>());
+  EXPECT_FALSE(sm.process(E1{}));
+  sm.start();
+  EXPECT_TRUE(sm.isStarted());
+  EXPECT_TRUE(sm.isRunning());
+  EXPECT_FALSE(sm.isComplete());
+  EXPECT_TRUE(sm.isAt<S1>());
+  EXPECT_FALSE(sm.isAt<Machine::Idle>());
+}
+
+TEST(StateMachineLifecycle, UnknownEventsAreRejected) {
+  StateMachine<RestartTable> sm;
+  sm.start();
+  sm.process(E1{});
+  g_log.clear();
+  EXPECT_FALSE(sm.process(E3{}));
+  EXPECT_FALSE(sm.process(42));
+  // Known event without an edge from the current state.
+  EXPECT_FALSE(sm.process(E2{}));
+  EXPECT_TRUE(sm.isAt<S2>());
+  EXPECT_EQ(take(), (Log{}));
+}
+
+//------------------------------------------------------------------------------
+// Event payload and data
+//------------------------------------------------------------------------------
+
+bool scale_payload(E1& e) {
+  note("guard " + std::to_string(e.payload));
+  e.payload *= 10;
+  return true;
+}
+
+void show_payload(const S1&, E1 e, S2&) {
+  note("action " + std::to_string(e.payload));
+}
+
+struct PayloadTable {
+  constexpr auto operator()() const noexcept {
+    return transition(*state<S1> + event<E1>[scale_payload] / show_payload ==
+                      state<S2>);
+  }
+};
+
+// The guard gets the event as a mutable lvalue; the action sees the change.
+TEST(StateMachineData, EventPayloadReachesGuardAndAction) {
+  StateMachine<PayloadTable> sm;
+  sm.start();
+  g_log.clear();
+  EXPECT_TRUE(sm.process(E1{42}));
+  EXPECT_EQ(take(), (Log{"guard 42", "action 420"}));
+}
+
+struct Sink {
+  Log* out = nullptr;
+};
+
+bool data_guard(S1&, const Counter& c, Sink s) {
+  s.out->push_back("guard " + std::to_string(c.n));
+  return true;
+}
+
+void data_exit(Counter& c, S1&, Sink s) {
+  s.out->push_back("exit " + std::to_string(++c.n));
+}
+
+void data_action(Sink s, Counter& c) {
+  s.out->push_back("action " + std::to_string(++c.n));
+}
+
+void data_entry(S2&, Sink s, Counter& c) {
+  s.out->push_back("entry " + std::to_string(++c.n));
+}
+
+struct DataTable {
+  constexpr auto operator()() const noexcept {
+    return transition(*state<S1> + event<E1>[data_guard] / data_action ==
+                          state<S2>,
+                      state<S1> >>= data_exit, state<S2> <<= data_entry,
+                      state<S2> + event<E1> == state<S1>);
+  }
+};
+
+TEST(StateMachineData, InternalDataIsSharedAndBuiltFromArguments) {
+  using Machine = StateMachine<DataTable>;
+  EXPECT_EQ((TL::Size<Machine::DepList>), 2);
+  EXPECT_TRUE((TL::Contains<Machine::DepList, Counter>));
+  EXPECT_TRUE((TL::Contains<Machine::DepList, Sink>));
+
+  Log out;
+  // Arguments are matched by type, in any order.
+  Machine sm(Sink{&out}, Counter{10});
+  sm.start();
+  EXPECT_TRUE(sm.process(E1{}));
+  EXPECT_TRUE(sm.process(E1{}));
+  EXPECT_TRUE(sm.process(E1{}));
+  EXPECT_EQ(out, (Log{"guard 10", "exit 11", "action 12", "entry 13",
+                      "guard 13", "exit 14", "action 15", "entry 16"}));
+}
+
+struct Typo {};
+
+// Arguments of types that are not internal data are silently ignored.
+TEST(StateMachineData, ArgumentsOfOtherTypesAreIgnored) {
+  Log out;
+  StateMachine<DataTable> sm(Counter{3}, Typo{}, 5, Sink{&out});
+  sm.start();
+  sm.process(E1{});
+  EXPECT_EQ(out.front(), "guard 3");
+}
+
+bool ref_guard(const E1& e, const S1& s) {
+  note("guard " + std::to_string(e.payload + s.value));
+  return true;
+}
+
+bool value_guard(S1 s, E2 e) {
+  note("guard " + std::to_string(e.payload + s.value));
+  return true;
+}
+
+void by_value_action(E1 e, Counter c, S1 s) {
+  c.n += 100;
+  s.value += 100;
+  note("value action " + std::to_string(e.payload));
+}
+
+void ref_action(Counter& c, S2& to, const S1& from) {
+  to.value = from.value + 1;
+  ++c.n;
+}
+
+void const_entry(const Counter& c, const S2& s) {
+  note("entry " + std::to_string(c.n) + " " + std::to_string(s.value));
+}
+
+struct VariantsTable {
+  constexpr auto operator()() const noexcept {
+    return transition(*state<S1> + event<E1>[ref_guard] / by_value_action,
+                      state<S1> + event<E2>[value_guard] / ref_action ==
+                          state<S2>,
+                      state<S2> <<= const_entry);
+  }
+};
+
+// Parameter order does not matter; S, S&, const S& are all fed; by-value
+// parameters get copies.
+TEST(StateMachineData, ParameterOrderAndQualifiersAreFree) {
+  StateMachine<VariantsTable> sm(Counter{5});
+  sm.start(S1{2});
+  g_log.clear();
+  EXPECT_TRUE(sm.process(E1{1}));
+  EXPECT_TRUE(sm.process(E2{1}));
+  EXPECT_EQ(take(), (Log{"guard 3", "value action 1", "guard 3", "entry 6 3"}));
+}
+
+constexpr auto positive_payload = [](const E1& e) {
+  note("lambda " + std::to_string(e.payload));
+  return e.payload > 0;
+};
+
+struct LambdaTable {
+  constexpr auto operator()() const noexcept {
+    return transition(*state<S1> + event<E1>[positive_payload] == state<S2>);
+  }
+};
+
+TEST(StateMachineData, CaptureLessLambdaAsGuard) {
+  StateMachine<LambdaTable> sm;
+  sm.start();
+  g_log.clear();
+  EXPECT_FALSE(sm.process(E1{0}));
+  EXPECT_TRUE(sm.process(E1{1}));
+  EXPECT_TRUE(sm.isAt<S2>());
+  EXPECT_EQ(take(), (Log{"lambda 0", "lambda 1"}));
+}
+
+struct FreshStateTable {
+  constexpr auto operator()() const noexcept {
+    return transition(
+        *state<S1> + event<E1> == state<S2>, state<S2> + event<E1> == state<S1>,
+        state<S1> + event<E2> / count<S1>, state<S2> + event<E2> / count<S2>);
+  }
+};
+
+TEST(StateMachineData, StateKeepsDataUntilLeftAndIsFreshOnEntry) {
+  StateMachine<FreshStateTable> sm;
+  sm.start();
+  g_log.clear();
+  sm.process(E2{});
+  sm.process(E2{});
+  sm.process(E1{});
+  sm.process(E2{});
+  sm.process(E1{});
+  sm.process(E2{});
+  EXPECT_EQ(take(),
+            (Log{"count S1=1", "count S1=2", "count S2=1", "count S1=1"}));
+}
+
+struct Budget {
+  int left = 0;
+};
+
+void spend(Budget& b) {
+  --b.left;
+}
+
+struct ExternalDataTable {
+  constexpr auto operator()() const noexcept {
+    return transition(*state<S1> + event<E1> / spend == state<S2>);
+  }
+};
+
+TEST(StateMachineData, ExternalDataSmoke) {
+  StateMachine<ExternalDataTable, TL::List<Budget>> sm;
+  ext::Values::Tuple<Budget> ext(Budget{2});
+  EXPECT_TRUE(sm.start(ext));
+  EXPECT_TRUE(sm.process(E1{}, ext));
+  EXPECT_TRUE(sm.isAt<S2>());
+  EXPECT_EQ(ext::Values::Get<Budget>(ext).left, 1);
+}
+
+//------------------------------------------------------------------------------
+// Copy, move, destruction
+//------------------------------------------------------------------------------
+
+struct PingTable {
+  constexpr auto operator()() const noexcept {
+    return transition(*state<S1> + event<E1> == state<S2>,
+                      state<S2> + event<E1> == state<S1>,
+                      enter<S1> >>= state<S1> >>= leave<S1>,
+                      enter<S2> >>= state<S2> >>= leave<S2>);
+  }
+};
+
+using Ping = StateMachine<PingTable>;
+
+TEST(StateMachineCopy, DestructorExitsCurrentState) {
+  {
+    Ping sm;
+  }
+  EXPECT_EQ(take(), (Log{}));
+  {
+    Ping sm;
+    sm.start();
+    take();
+  }
+  EXPECT_EQ(take(), (Log{"exit S1"}));
+}
+
+TEST(StateMachineCopy, CopyIsIndependentAndExitsOnDestruction) {
+  {
+    Ping a;
+    a.start();
+    take();
+    Ping b(a);
+    const Ping c = std::as_const(a);
+    EXPECT_TRUE(b.isAt<S1>());
+    EXPECT_TRUE(c.isAt<S1>());
+    EXPECT_TRUE(b.process(E1{}));
+    EXPECT_TRUE(a.isAt<S1>());
+    EXPECT_EQ(take(), (Log{"exit S1", "enter S2"}));
+  }
+  EXPECT_EQ(take(), (Log{"exit S1", "exit S2", "exit S1"}));
+}
+
+TEST(StateMachineCopy, MoveLeavesSourceIdle) {
+  {
+    Ping a;
+    a.start();
+    take();
+    Ping b(std::move(a));
+    EXPECT_FALSE(a.isStarted());
+    EXPECT_TRUE(b.isAt<S1>());
+    EXPECT_EQ(take(), (Log{}));
+  }
+  EXPECT_EQ(take(), (Log{"exit S1"}));
+}
+
+// Assignment exits the old state of the target (with its old data).
+TEST(StateMachineCopy, AssignmentExitsOldStateOfTarget) {
+  Ping a;
+  Ping b;
+  a.start();
+  b.start();
+  b.process(E1{});
+  take();
+  b = a;
+  EXPECT_TRUE(b.isAt<S1>());
+  EXPECT_EQ(take(), (Log{"exit S2"}));
+
+  b.process(E1{});
+  take();
+  b = std::move(a);
+  EXPECT_TRUE(b.isAt<S1>());
+  EXPECT_FALSE(a.isStarted());
+  EXPECT_EQ(take(), (Log{"exit S2"}));
+
+  Ping& alias = b;
+  b = alias;
+  EXPECT_TRUE(b.isAt<S1>());
+  EXPECT_EQ(take(), (Log{"exit S1"}));
+}
+
+//------------------------------------------------------------------------------
+// Exceptions
+//------------------------------------------------------------------------------
+
+bool throwing_guard(S1&) {
+  note("guard throws");
+  throw std::runtime_error("guard");
+}
+
+void throwing_action(S1&) {
+  note("action throws");
+  throw std::runtime_error("action");
+}
+
+void throwing_entry(S3&) {
+  note("entry throws");
+  throw std::runtime_error("entry");
+}
+
+struct Bomb {
+  Bomb() {
+    note("construct throws");
+    throw std::runtime_error("construct");
+  }
+};
+
+struct ThrowTable {
+  constexpr auto operator()() const noexcept {
+    return transition(*state<S1> + event<E1>[throwing_guard] == state<S2>,
+                      state<S1> + event<E2> / throwing_action == state<S2>,
+                      state<S1> + event<E3> == state<S3>,
+                      state<S1> + event<E4> == state<Bomb>,
+                      state<S1> >>= leave<S1>, state<S3> <<= throwing_entry);
+  }
+};
+
+// The machine stays in the source state, but on_exit has already run when
+// the action or on_entry throws.
+TEST(StateMachineExceptions, ThrowingCallbackKeepsSourceState) {
+  {
+    StateMachine<ThrowTable> sm;
+    sm.start();
+    g_log.clear();
+    EXPECT_THROW(sm.process(E1{}), std::runtime_error);
+    EXPECT_TRUE(sm.isAt<S1>());
+    EXPECT_EQ(take(), (Log{"guard throws"}));
+    EXPECT_THROW(sm.process(E2{}), std::runtime_error);
+    EXPECT_TRUE(sm.isAt<S1>());
+    EXPECT_EQ(take(), (Log{"exit S1", "action throws"}));
+    EXPECT_THROW(sm.process(E3{}), std::runtime_error);
+    EXPECT_TRUE(sm.isAt<S1>());
+    EXPECT_EQ(take(), (Log{"exit S1", "entry throws"}));
+    EXPECT_THROW(sm.process(E4{}), std::runtime_error);
+    EXPECT_TRUE(sm.isAt<S1>());
+    EXPECT_EQ(take(), (Log{"construct throws"}));
+  }
+  EXPECT_EQ(take(), (Log{"exit S1"}));
+}
+
+struct Fragile {
+  Fragile() = default;
+  Fragile(Fragile&&) {
+    throw std::runtime_error("move");
+  }
+  Fragile& operator=(Fragile&&) = default;
+};
+
+struct FragileTable {
+  constexpr auto operator()() const noexcept {
+    return transition(*state<S1> + event<E1> == state<Fragile>);
+  }
+};
+
+using FragileMachine = StateMachine<FragileTable>;
+
+TEST(StateMachineExceptions, ThrowingStateMoveLeavesMachineValueless) {
+  // Never destroyed: the destructor of a valueless machine terminates.
+  alignas(FragileMachine) unsigned char storage[sizeof(FragileMachine)];
+  auto* sm = ::new (storage) FragileMachine;
+  sm->start();
+  EXPECT_THROW(sm->process(E1{}), std::runtime_error);
+  EXPECT_TRUE(sm->isStarted());
+  EXPECT_THROW(sm->isAt<S1>(), std::bad_variant_access);
+  EXPECT_THROW(sm->process(E1{}), std::bad_variant_access);
+}
+
+#if GTEST_HAS_DEATH_TEST
+TEST(StateMachineExceptionsDeathTest, ValuelessMachineDestructorTerminates) {
+  EXPECT_DEATH(
+      {
+        FragileMachine sm;
+        sm.start();
+        try {
+          sm.process(E1{});
+        } catch (const std::runtime_error&) {
+        }
+      },
+      "");
+}
+#endif
+
+//------------------------------------------------------------------------------
+// Documented current behaviour of suspected bugs (see FINDINGS.md)
+//------------------------------------------------------------------------------
+
+template<class St>
+void enter_second(St&) {
+  note("second enter " + name<St>());
+}
+
+struct TwoEntriesTable {
+  constexpr auto operator()() const noexcept {
+    return transition(*state<S1> + event<E1> == state<S2>,
+                      state<S2> <<= enter<S2>, state<S2> <<= enter_second<S2>);
+  }
+};
+
+// Should be rejected at compile time; today the first one silently wins.
+TEST(StateMachineBugs, SecondOnEntryOfStateIsIgnored) {
+  StateMachine<TwoEntriesTable> sm;
+  sm.start();
+  g_log.clear();
+  sm.process(E1{});
+  EXPECT_EQ(take(), (Log{"enter S2"}));
+}
+
+// Expected: a machine with another logger copies the state.
+TEST(StateMachineBugs, DISABLED_Bug_ConversionFromOtherLoggerKeepsState) {
+  Ping quiet;
+  quiet.start();
+  StateMachine<PingTable, TL::List<>, Logger::Cout> loud(quiet);
+  EXPECT_TRUE(loud.isAt<S1>());
+}
+
+// Expected: the variadic data constructor does not make the machine
+// implicitly constructible from arbitrary types.
+TEST(StateMachineBugs, DISABLED_Bug_MachineIsNotConvertibleFromAnything) {
+  EXPECT_FALSE((std::is_convertible_v<int, Ping>));
+  EXPECT_FALSE((std::is_convertible_v<std::string, Ping>));
+}
+
+// Expected: a throwing move of the target leaves the machine in the source
+// state (strong guarantee) instead of a valueless variant.
+TEST(StateMachineBugs, DISABLED_Bug_ThrowingStateMoveKeepsMachineUsable) {
+  alignas(FragileMachine) unsigned char storage[sizeof(FragileMachine)];
+  auto* sm = ::new (storage) FragileMachine;
+  sm->start();
+  EXPECT_THROW(sm->process(E1{}), std::runtime_error);
+  EXPECT_NO_THROW(sm->isAt<S1>());
+  EXPECT_TRUE(sm->isAt<S1>());
+}
+
+} // namespace
