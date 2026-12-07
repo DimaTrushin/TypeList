@@ -383,8 +383,6 @@ struct ExtractEntryExitImpl<EnExList, States, true> {
                            EnExList>>>>;
   // using Empty = TL::EmptyLike<EnExList>;
   // using LNoAction = TL::MakeLike<Empty, Core::NoAction>;
-  // TO DO
-  // Need to check that OnEntryList has atmost 1 element
   using OnEntryActions = TL::fast::Map<OnEntryList, States>;
 
   template<class St>
@@ -396,8 +394,6 @@ struct ExtractEntryExitImpl<EnExList, States, true> {
           IsOnExitNonTrivial,
           TL::fast::Filter<DSL::StateOp::Bind<St>::template isSame_t,
                            EnExList>>>>;
-  // TO DO
-  // Need to check that OnExitList has atmost 1 element
   using OnExitActions = TL::fast::Map<OnExitList, States>;
 
   template<class List>
@@ -427,6 +423,40 @@ struct ExtractEntryExit_w
 
 template<class WList, class WStates>
 using ExtractEntryExit_u = typename ExtractEntryExit_w<WList, WStates>::type;
+//--------------------------------------------------------------------------------
+// CheckEntryExit
+//--------------------------------------------------------------------------------
+
+namespace detail {
+template<class St, class OnEntryActions, class OnExitActions>
+struct CheckEntryExitAt_t {
+  static_assert(TL::fast::Size<OnEntryActions> <= 1,
+                "A state MUST have at most one on_entry action!");
+  static_assert(TL::fast::Size<OnExitActions> <= 1,
+                "A state MUST have at most one on_exit action!");
+  using type = St;
+};
+
+template<class EnExList, class States>
+struct CheckEntryExitImpl {
+  using Lists = ExtractEntryExitImpl<EnExList, States>;
+  template<class St>
+  using CheckAt = typename CheckEntryExitAt_t<
+      St, typename Lists::template OnEntryList<St>,
+      typename Lists::template OnExitList<St>>::type;
+  using type = TL::fast::Map<CheckAt, States>;
+};
+} // namespace detail
+
+// Not merged into ExtractEntryExit: in clang a failed check invalidates the
+// enclosing class and adds follow-on errors.
+template<class TList, class States>
+struct CheckEntryExit_t
+    : detail::CheckEntryExitImpl<std::remove_cv_t<TList>,
+                                 std::remove_cv_t<States>> {};
+
+template<class TList, class States>
+using CheckEntryExit = typename CheckEntryExit_t<TList, States>::type;
 } // namespace Convert
 } // namespace SM
 } // namespace ext

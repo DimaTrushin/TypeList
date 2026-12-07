@@ -1134,27 +1134,6 @@ TEST(StateMachineExceptionsDeathTest, ValuelessMachineDestructorTerminates) {
 // Documented current behaviour of suspected bugs (see FINDINGS.md)
 //------------------------------------------------------------------------------
 
-template<class St>
-void enter_second(St&) {
-  note("second enter " + name<St>());
-}
-
-struct TwoEntriesTable {
-  constexpr auto operator()() const noexcept {
-    return transition(*state<S1> + event<E1> == state<S2>,
-                      state<S2> <<= enter<S2>, state<S2> <<= enter_second<S2>);
-  }
-};
-
-// Should be rejected at compile time; today the first one silently wins.
-TEST(StateMachineBugs, SecondOnEntryOfStateIsIgnored) {
-  StateMachine<TwoEntriesTable> sm;
-  sm.start();
-  g_log.clear();
-  sm.process(E1{});
-  EXPECT_EQ(take(), (Log{"enter S2"}));
-}
-
 // Expected: a machine with another logger copies the state.
 TEST(StateMachineBugs, DISABLED_Bug_ConversionFromOtherLoggerKeepsState) {
   Ping quiet;
