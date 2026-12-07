@@ -130,16 +130,20 @@ using Values::Value_t;
 //   state<S1> [Guard] / Action
 // Internal transitions without actins do not make any sense (State Machine
 // is deterministic, if Guard fires once it will keep firing till eternaty).
-// Internal transition without Event and without Guard is prohibited because
-// it will trigger the transition infinitely many times.
 //
 // 4) Transitions without an Event are called Anonymous transitions. They
-// are executed immideatelly after on_entry action of the node:
+// are tried right after the State Machine enters a state (by start() or by
+// an external transition, also a self-loop), not after an internal one:
 //   state<S1>[Guard] / Action == state<S2>
 //   state<S1>[Guard] == state<S2>
 //   state<S1> / Action == state<S2>
-//   state<S1> / Action == state<S2>
 //   state<S1>[Guard] / Action
+//   state<S1> / Action
+//   state<S1>[Guard] == state<S1>
+// The first enabled one in table order fires. The chain goes on while each
+// step enters a state; an anonymous internal transition ends it. A
+// self-loop without a Guard is prohibited because it would fire forever,
+// and so are cycles of anonymous transitions through other states.
 //
 // The State Machine can be created as follows:
 //   using SM1 = SM::StateMachine<SmTable>;
@@ -346,7 +350,8 @@ struct State {
   operator==(State<T, ST>) const noexcept {
     static_assert(
         !areSame2<std::remove_cv_t<F>, std::remove_cv_t<T>>,
-        "Cannot define anonymous transitions from a state to itself!");
+        "Cannot define unguarded anonymous transitions from a state to "
+        "itself!");
     return {Core::always_true, Core::do_nothing};
   }
 
@@ -423,6 +428,10 @@ struct InternalEdge {
   }
   template<class T, class ST>
   constexpr Edge<F, S, E, G, A, T, ST> operator==(State<T, ST>) const noexcept {
+    static_assert(!(areSame2<E, void> && areSame2<G, Core::TGuard> &&
+                    areSame2<std::remove_cv_t<F>, std::remove_cv_t<T>>),
+                  "Cannot define unguarded anonymous transitions from a state "
+                  "to itself!");
     return {guard, action};
   }
   G guard;

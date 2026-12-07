@@ -271,6 +271,9 @@ struct isLoop_t : areSame2_t<Source<Edge>, Target<Edge>> {};
 template<class Edge>
 constexpr bool isLoop = isLoop_t<Edge>::value;
 
+template<class Edge>
+struct changesState_t : Bool_t<!isLoop<Edge>> {};
+
 template<class T>
 struct Bind {
   template<class Edge>
@@ -908,6 +911,8 @@ decltype(auto) invoke(Data& data, Vals&... vals) {
 // Transitions
 //--------------------------------------------------------------------------------
 
+enum class Fired { No, Done, Reentered };
+
 namespace detail {
 template<class Steps, class EdgesOut>
 struct FireFirst;
@@ -915,8 +920,13 @@ struct FireFirst;
 template<class Steps, template<class...> class List, class... EdgesOut>
 struct FireFirst<Steps, List<EdgesOut...>> {
   template<class AState, class Data, class... Event>
-  static bool exec(AState& current, Data& data, Event&... event) {
-    return (Steps::template fire<EdgesOut>(current, data, event...) || ...);
+  static Fired exec(AState& current, Data& data, Event&... event) {
+    Fired fired = Fired::No;
+    static_cast<void>(
+        (((fired = Steps::template fire<EdgesOut>(current, data, event...)) !=
+          Fired::No) ||
+         ...));
+    return fired;
   }
 };
 } // namespace detail
@@ -942,8 +952,10 @@ struct Transitions {
     invoke<StateOp::OnExit<NodeOf<State>>, DataList>(data, state);
   }
 
+  // Fired::Reentered: a self-loop entered Source again and the caller runs
+  // its anonymous edges.
   template<class Edge, class... Event>
-  static bool fire(AState& current, Data& data, Event&... event) {
+  static Fired fire(AState& current, Data& data, Event&... event) {
     using Source = EdgeOp::Source<Edge>;
     using Target = EdgeOp::Target<Edge>;
     static constexpr auto guard = EdgeOp::Guard<Edge>;
@@ -955,7 +967,7 @@ struct Transitions {
     const bool isEnabled = invoke<guard, DataList>(data, source, event...);
     NLog() << "guard -> " << isEnabled << '\n';
     if (!isEnabled)
-      return false;
+      return Fired::No;
     if constexpr (EdgeOp::isInternal<Edge>) {
       NLog() << "action\n";
       invoke<action, DataList>(data, source, event...);
@@ -964,7 +976,7 @@ struct Transitions {
       NLog() << "action\n";
       invoke<action, DataList>(data, source, event...);
       enter(source, data);
-      complete<Source>(current, data);
+      return Fired::Reentered;
     } else {
       Target target{};
       exit(source, data);
@@ -974,22 +986,27 @@ struct Transitions {
       current.template emplace<Target>(std::move(target));
       complete<Target>(current, data);
     }
-    return true;
+    return Fired::Done;
   }
 
   // Tries the edges from Source triggered by the event in table order.
   template<class Source, class Event>
   static bool process(AState& current, Data& data, Event& event) {
     using EdgesOut = EdgesFromBy<Edges, Source, std::remove_const_t<Event>>;
-    return detail::FireFirst<Transitions, EdgesOut>::exec(current, data,
-                                                         event);
+    const Fired fired =
+        detail::FireFirst<Transitions, EdgesOut>::exec(current, data, event);
+    if (fired == Fired::Reentered)
+      complete<Source>(current, data);
+    return fired != Fired::No;
   }
 
   // Runs the anonymous edges of State; called right after an entry into it.
   template<class State>
   static void complete(AState& current, Data& data) {
     using EdgesOut = EdgesFromBy<Edges, State, void>;
-    detail::FireFirst<Transitions, EdgesOut>::exec(current, data);
+    while (detail::FireFirst<Transitions, EdgesOut>::exec(current, data) ==
+           Fired::Reentered) {
+    }
   }
 
   template<class Source, class Target>

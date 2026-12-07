@@ -447,6 +447,13 @@ struct CheckNoExternalData_t {
   using type = TL::List<>;
 };
 
+template<class AEdges>
+struct CheckAnonymousDAG_t {
+  static_assert(Back::isDAG<AEdges>,
+                "Anonymous transitions MUST be without loops!");
+  using type = TL::List<>;
+};
+
 template<class SmTable, class DataList, class Log>
 struct SmFromTable_t {
   static_assert(Fun::isNullaryCallable<SmTable>,
@@ -468,9 +475,9 @@ struct SmFromTable_t {
       TL::isList<Back::CheckEntryExitParams<EnExListAll, States, Events>>);
   using EnExListT = Back::DropInvalidEntryExit<EnExListAll, States, Events>;
 
-  using AEdges = TL::Filter<Back::EdgeOp::isAnonymous_t, Edges>;
-  static_assert(Back::isDAG<AEdges>,
-                "Anonymous transitions MUST be without loops!");
+  using AEdges = TL::Filter<Back::EdgeOp::changesState_t,
+                            TL::Filter<Back::EdgeOp::isAnonymous_t, Edges>>;
+  static_assert(TL::isList<typename CheckAnonymousDAG_t<AEdges>::type>);
   // The anonymous chain is unrolled at compile time and must be finite.
   using ChainEdges =
       IfElse<Back::isDAG<AEdges>, Edges, TL::Diff<Edges, AEdges>>;

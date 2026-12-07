@@ -593,6 +593,76 @@ TEST(StateMachineAnonymous, RunAfterEveryEntryOnly) {
   EXPECT_EQ(take(), (Log{"ready#4? 2", "ready#1? 2"}));
 }
 
+bool below_two(const Counter& c) {
+  note("below two? " + std::to_string(c.n));
+  return c.n < 2;
+}
+
+void bump_noted(Counter& c) {
+  ++c.n;
+  note("bump " + std::to_string(c.n));
+}
+
+struct AnonymousInternalTable {
+  constexpr auto operator()() const noexcept {
+    return transition(*state<S1> + event<E1> == state<S1>,
+                      state<S1>[below_two] / bump_noted,
+                      state<S1>[pass<S1>] == state<S2>);
+  }
+};
+
+// The first enabled anonymous edge fires; an internal one ends the chain.
+TEST(StateMachineAnonymous, InternalEdgeEndsChain) {
+  StateMachine<AnonymousInternalTable> sm;
+  g_log.clear();
+  EXPECT_TRUE(sm.start());
+  EXPECT_TRUE(sm.isAt<S1>());
+  EXPECT_EQ(take(), (Log{"below two? 0", "bump 1"}));
+  EXPECT_TRUE(sm.process(E1{}));
+  EXPECT_EQ(take(), (Log{"below two? 1", "bump 2"}));
+  EXPECT_TRUE(sm.process(E1{}));
+  EXPECT_TRUE(sm.isAt<S2>());
+  EXPECT_EQ(take(), (Log{"below two? 2", "pass S1"}));
+}
+
+struct UnguardedAnonymousInternalTable {
+  constexpr auto operator()() const noexcept {
+    return transition(*state<S1> + event<E1> == state<S2>,
+                      state<S2> + event<E1> == state<S1>,
+                      state<S1> / count<S1>);
+  }
+};
+
+TEST(StateMachineAnonymous, UnguardedInternalEdgeRunsOncePerEntry) {
+  StateMachine<UnguardedAnonymousInternalTable> sm;
+  g_log.clear();
+  EXPECT_TRUE(sm.start());
+  EXPECT_TRUE(sm.process(E1{}));
+  EXPECT_TRUE(sm.process(E1{}));
+  EXPECT_TRUE(sm.isAt<S1>());
+  EXPECT_EQ(take(), (Log{"count S1=1", "count S1=1"}));
+}
+
+struct GuardedAnonymousLoopTable {
+  constexpr auto operator()() const noexcept {
+    return transition((*state<S1>)[below_two] / bump_noted == state<S1>,
+                      state<S1> == state<S2>,
+                      state<S1> <<= enter<S1>, state<S1> >>= leave<S1>);
+  }
+};
+
+// A guarded anonymous self-loop exits and enters its state again and is
+// tried again until its guard fails.
+TEST(StateMachineAnonymous, GuardedSelfLoopRepeatsUntilGuardFails) {
+  StateMachine<GuardedAnonymousLoopTable> sm;
+  g_log.clear();
+  EXPECT_TRUE(sm.start());
+  EXPECT_TRUE(sm.isAt<S2>());
+  EXPECT_EQ(take(), (Log{"enter S1", "below two? 0", "exit S1", "bump 1",
+                         "enter S1", "below two? 1", "exit S1", "bump 2",
+                         "enter S1", "below two? 2", "exit S1"}));
+}
+
 //------------------------------------------------------------------------------
 // Lifecycle: final states, start, reset, status
 //------------------------------------------------------------------------------
