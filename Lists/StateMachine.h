@@ -849,10 +849,8 @@ struct SmFromTable_t {
   using AEdges = TL::Filter<Back::EdgeOp::isAnonymous_t, Edges>;
   static_assert(Back::isDAG<AEdges>,
                 "Anonymous transitions MUST be without loops!");
-  static_assert(
-      Back::areAnonymousValid<AEdges>,
-      "There MUST be no anonymous edges with the trivial guard from the "
-      "same state!");
+  // Fails inside CheckNoDeadEdges with a message naming the source and event.
+  static_assert(TL::isList<Back::CheckNoDeadEdges<Edges>>);
 
   static_assert(TL::Size<InitStates> == 1,
                 "There MUST be only one initial state!");

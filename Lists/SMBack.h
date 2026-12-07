@@ -1289,80 +1289,58 @@ struct isDAG_w : isDAG_t<typename WEdges::type> {};
 template<class WEdges>
 constexpr bool isDAG_u = isDAG_w<WEdges>::value;
 //--------------------------------------------------------------------------------
-// areAnonymousValidAt
+// CheckNoDeadEdges
 //--------------------------------------------------------------------------------
 
 namespace detail {
-template<class Edges, class F, bool isCorrect = isEdgeList<Edges>>
-struct areAnonymousValidAtImpl {
+template<class Edge>
+using SourceEvent = TL::List<EdgeOp::Source<Edge>, EdgeOp::Event<Edge>>;
+
+template<class Edge>
+struct isUnguarded_t : areSame2_t<EdgeOp::GuardW<Edge>, Core::NoGuard> {};
+
+template<class Source, class Event, class EdgesAt>
+struct CheckNoDeadEdgesAt_t {
   static_assert(
-      isEdgeList<Edges>,
-      "The first argument of areAnonymousValidAt MUST be a list of edges!");
+      TL::fast::CountIf<isUnguarded_t, TL::fast::PopBack<EdgesAt>> == 0,
+      "Among the edges with the same source and event (or the anonymous "
+      "edges of a source) only the last one MAY be without a guard: the "
+      "edges after it are never tried!");
+  using type = TL::List<Source, Event>;
 };
 
-template<class Edges, class F>
-struct areAnonymousValidAtImpl<Edges, F, true> {
-  using AnonymousEdgesAt = EdgesFromBy<Edges, F, void>;
-
-  template<class Edge>
-  struct hasNonTrivialGuard_t
-      : Logic::Not_w<areSame2_t<EdgeOp::GuardW<Edge>, Core::NoGuard>> {};
-  using value_type = bool;
-  static constexpr bool value =
-      Imply<(TL::fast::Size<AnonymousEdgesAt> > 1),
-            TL::fast::ifAll<hasNonTrivialGuard_t, AnonymousEdgesAt>>;
-};
-} // namespace detail
-
-template<class Edges, class F>
-struct areAnonymousValidAt_t
-    : detail::areAnonymousValidAtImpl<std::remove_cv_t<Edges>,
-                                      std::remove_cv_t<F>> {};
-
-template<class Edges, class F>
-constexpr bool areAnonymousValidAt = areAnonymousValidAt_t<Edges, F>::value;
-
-template<class WEdges, class WF>
-struct areAnonymousValidAt_w
-    : areAnonymousValidAt_t<typename WEdges::type, typename WF::type> {};
-
-template<class WEdges, class WF>
-constexpr bool areAnonymousValidAt_u = areAnonymousValidAt_w<WEdges, WF>::value;
-//--------------------------------------------------------------------------------
-// areAnonymousValid
-//--------------------------------------------------------------------------------
-
-namespace detail {
 template<class Edges, bool isCorrect = isEdgeList<Edges>>
-struct areAnonymousValidImpl {
-  static_assert(
-      isEdgeList<Edges>,
-      "The first argument of areAnonymousValid MUST be a list of edges!");
+struct CheckNoDeadEdgesImpl {
+  static_assert(isEdgeList<Edges>,
+                "The argument of CheckNoDeadEdges MUST be a list of edges!");
 };
 
 template<class Edges>
-struct areAnonymousValidImpl<Edges, true> {
-  using States = ExtractStates<Edges, TL::List<>>;
-  template<class S>
-  using hasValidEdgesAt = areAnonymousValidAt_t<Edges, S>;
+struct CheckNoDeadEdgesImpl<Edges, true> {
+  using Keys = TL::fast::NoDuplicates<TL::fast::Map<SourceEvent, Edges>>;
 
-  using value_type = bool;
-  static constexpr value_type value = TL::fast::ifAll<hasValidEdgesAt, States>;
+  template<class Key>
+  struct Bind {
+    template<class Edge>
+    using isAt_t = areSame2_t<Key, SourceEvent<Edge>>;
+  };
+
+  template<class Key>
+  using CheckAt = typename CheckNoDeadEdgesAt_t<
+      TL::fast::Front<Key>, TL::fast::Back<Key>,
+      TL::fast::Filter<Bind<Key>::template isAt_t, Edges>>::type;
+
+  using type = TL::fast::Map<CheckAt, Keys>;
 };
 } // namespace detail
 
+// Fails inside CheckNoDeadEdgesAt_t, which names the source and the event.
 template<class Edges>
-struct areAnonymousValid_t
-    : detail::areAnonymousValidImpl<std::remove_cv_t<Edges>> {};
+struct CheckNoDeadEdges_t
+    : detail::CheckNoDeadEdgesImpl<std::remove_cv_t<Edges>> {};
 
 template<class Edges>
-constexpr bool areAnonymousValid = areAnonymousValid_t<Edges>::value;
-
-template<class WEdges>
-struct areAnonymousValid_w : areAnonymousValid_t<typename WEdges::type> {};
-
-template<class WEdges>
-constexpr bool areAnonymousValid_u = areAnonymousValid_w<WEdges>::value;
+using CheckNoDeadEdges = typename CheckNoDeadEdges_t<Edges>::type;
 //--------------------------------------------------------------------------------
 // hasNoOutEdges
 //--------------------------------------------------------------------------------

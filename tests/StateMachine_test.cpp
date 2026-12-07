@@ -356,8 +356,8 @@ struct FirstMatchTable {
     return transition(*state<S1> + event<E1>[fail<S1>] == state<S2>,
                       state<S1> + event<E1>[pass<S1, 1>] == state<S3>,
                       state<S1> + event<E1>[pass<S1, 2>] == state<S4>,
-                      state<S1> + event<E2> == state<S2>,
-                      state<S1> + event<E2>[pass<S1, 3>] == state<S3>);
+                      state<S1> + event<E2>[fail<S1, 3>] == state<S3>,
+                      state<S1> + event<E2> == state<S2>);
   }
 };
 
@@ -369,10 +369,11 @@ TEST(StateMachineOrder, FirstPassingEdgeInTableOrderWins) {
   EXPECT_TRUE(sm.isAt<S3>());
   EXPECT_EQ(take(), (Log{"fail S1", "pass S1#1"}));
 
+  // An unguarded last edge is the "else" branch.
   sm.start();
   EXPECT_TRUE(sm.process(E2{}));
   EXPECT_TRUE(sm.isAt<S2>());
-  EXPECT_EQ(take(), (Log{}));
+  EXPECT_EQ(take(), (Log{"fail S1#3"}));
 }
 
 struct InternalCountTable {
@@ -497,6 +498,28 @@ TEST(StateMachineAnonymous, GuardsSelectBranch) {
   EXPECT_TRUE(sm.process(E1{3}));
   EXPECT_TRUE(sm.isAt<S2>());
   EXPECT_EQ(take(), (Log{"branch 1?", "branch 2?"}));
+}
+
+struct ElseBranchTable {
+  constexpr auto operator()() const noexcept {
+    return transition(*state<S1> + event<E1> / choose == state<S2>,
+                      state<S2>[branch_is<1>] == state<S3>,
+                      state<S2> == state<S4>,
+                      state<S3> + event<E2> == state<S1>,
+                      state<S4> + event<E2> == state<S1>);
+  }
+};
+
+TEST(StateMachineAnonymous, UnguardedLastEdgeIsElseBranch) {
+  StateMachine<ElseBranchTable> sm;
+  sm.start();
+  g_log.clear();
+  EXPECT_TRUE(sm.process(E1{1}));
+  EXPECT_TRUE(sm.isAt<S3>());
+  EXPECT_TRUE(sm.process(E2{}));
+  EXPECT_TRUE(sm.process(E1{5}));
+  EXPECT_TRUE(sm.isAt<S4>());
+  EXPECT_EQ(take(), (Log{"branch 1?", "branch 1?"}));
 }
 
 struct Counter {
