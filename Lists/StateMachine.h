@@ -158,7 +158,8 @@ template<class Log, class Edges, class EnExList, class AState, class Event,
          class Data, class ExtData = Tuple<>>
 struct ProcessOnce : detail::Storage<ExtData> {
   using Base = detail::Storage<ExtData>;
-  static_assert(areSame2<Event, std::remove_cvref_t<Event>>);
+  using PEvent = std::remove_const_t<Event>;
+  static_assert(areSame2<PEvent, std::remove_cvref_t<Event>>);
   template<class = detail::EnableIfNoExtDeps<ExtData>>
   ProcessOnce(AState& state, Event& event, Data& data)
       : state_(state), event_(event), data_(data) {
@@ -173,18 +174,20 @@ struct ProcessOnce : detail::Storage<ExtData> {
   bool operator()(Source&) const {
     using PSource = std::remove_cvref_t<Source>;
     using ArgList =
-        Back::TransitionFromDepList<AState, PSource, Event, Edges, EnExList>;
+        Back::TransitionFromDepList<AState, PSource, PEvent, Edges, EnExList>;
     return impl_call<PSource>(ArgList{});
   }
 
   template<class Source, class... Deps>
   bool impl_call(TL::List<Deps...>) const {
     if constexpr (TL::isEmpty<ExtData>) {
-      return Back::TransitionFrom<AState, Source, Event, Edges, EnExList, Log>(
-          state_, event_, Values::Get<Deps>(data_)...);
+      return Back::TransitionFrom<AState, Source, PEvent, Edges, EnExList, Log,
+                                  Event>(state_, event_,
+                                         Values::Get<Deps>(data_)...);
     } else {
       auto data = detail::mergeAsRefs(data_, Base::edata_);
-      return Back::TransitionFrom<AState, Source, Event, Edges, EnExList, Log>(
+      return Back::TransitionFrom<AState, Source, PEvent, Edges, EnExList, Log,
+                                  Event>(
           state_, event_, Values::Get<detail::Ref<Deps>>(data)...);
     }
   }
@@ -506,7 +509,7 @@ public:
     if (!Base::template isRunning_<NLog>())
       return false;
     if constexpr (Base::template acceptEvent<PEvent>()) {
-      if (!processOnce<NLog>(std::forward<Event>(event), ext)) {
+      if (!processOnce<NLog>(event, ext)) {
         return false;
       }
       processAnonymous<NLog>(ext);
@@ -524,7 +527,10 @@ public:
     Log() << "start(";
     BLog().template printCommaSplit<PState, ExtData&>() << ")\n";
     if constexpr (Base::template isValidState<PState>()) {
-      forceMoveTo<PState, NLog>(std::forward<State>(s), ext);
+      if constexpr (areSame2<State, PState>)
+        forceMoveTo<PState, NLog>(std::move(s), ext);
+      else
+        forceMoveTo<PState, NLog>(PState(s), ext);
       processAnonymous<PState, NLog>(ext);
       return true;
     } else {
@@ -544,13 +550,14 @@ public:
 
 private:
   template<class FLog, class Event>
-  bool processOnce(Event&& event, ExtData& ext) {
+  bool processOnce(Event& event, ExtData& ext) {
     assert(Base::template isRunning_<LogSilent>());
-    static_assert(areSame2<Event, std::remove_cvref_t<Event>>);
+    static_assert(areSame2<std::remove_const_t<Event>,
+                           std::remove_cvref_t<Event>>);
     using BLog = FLog::Base;
     using NLog = FLog::Next;
     FLog() << "processOnce(";
-    BLog().template printCommaSplit<Event&&, ExtData&>() << ")\n";
+    BLog().template printCommaSplit<Event&, ExtData&>() << ")\n";
     using ActionVisitor = Visitors::ProcessOnce<NLog, Edges, EnExListExt,
                                                 AState, Event, Data, ExtData>;
     return std::visit(ActionVisitor(state_, event, data_, ext), state_);
@@ -676,7 +683,7 @@ public:
     if (!Base::template isRunning_<NLog>())
       return false;
     if constexpr (Base::template acceptEvent<PEvent>()) {
-      if (!processOnce<NLog>(std::forward<Event>(event))) {
+      if (!processOnce<NLog>(event)) {
         return false;
       }
       processAnonymous<NLog>();
@@ -693,7 +700,10 @@ public:
     using NLog = Log::Next;
     Log() << "start(" << Values::type_t<State&&> << ")\n";
     if constexpr (Base::template isValidState<PState>()) {
-      forceMoveTo<PState, NLog>(std::forward<State>(s));
+      if constexpr (areSame2<State, PState>)
+        forceMoveTo<PState, NLog>(std::move(s));
+      else
+        forceMoveTo<PState, NLog>(auto(s));
       processAnonymous<PState, NLog>();
       return true;
     } else {
@@ -713,12 +723,13 @@ public:
 
 private:
   template<class FLog, class Event>
-  bool processOnce(Event&& event) {
+  bool processOnce(Event& event) {
     assert(Base::template isRunning_<LogSilent>());
-    static_assert(areSame2<Event, std::remove_cvref_t<Event>>);
+    static_assert(areSame2<std::remove_const_t<Event>,
+                           std::remove_cvref_t<Event>>);
     using BLog = FLog::Base;
     using NLog = FLog::Next;
-    FLog() << "processOnce(" << Values::type_t<Event&&> << ")\n";
+    FLog() << "processOnce(" << Values::type_t<Event&> << ")\n";
     using ActionVisitor =
         Visitors::ProcessOnce<NLog, Edges, EnExListExt, AState, Event, Data>;
     return std::visit(ActionVisitor(state_, event, data_), state_);

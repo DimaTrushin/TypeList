@@ -1121,16 +1121,16 @@ struct EdgeTransitionImpl {
 
 namespace detail {
 template<class AState, class Source, class Event, class Edges,
-         class AStatesEnEx, class Log>
+         class AStatesEnEx, class Log, class EventArg = Event>
 struct TransitionFromImpl;
 } // namespace detail
 
 template<class AState, class Source, class Event, class Edges, class StatesEnEx,
-         class Log>
+         class Log, class EventArg = Event>
 constexpr auto TransitionFrom = detail::TransitionFromImpl<
     std::remove_cv_t<AState>, std::remove_cv_t<Source>, std::remove_cv_t<Event>,
     std::remove_cv_t<Edges>, std::remove_cv_t<StatesEnEx>,
-    std::remove_cv_t<Log>>::value;
+    std::remove_cv_t<Log>, EventArg>::value;
 
 template<class AState, class Source, class Event, class Edges, class StatesEnEx>
 using TransitionFromDepList = typename detail::TransitionFromImpl<
@@ -1189,11 +1189,19 @@ struct TransitionFromUnPack<AState, Source, TList<Args&...>, EdgesOut, EnExList,
   }
 };
 
+template<class EventArg, class Refs>
+struct PushFrontEventRef_t
+    : TL::fast::PushFront1_t<
+          EventArg&,
+          TL::fast::EraseAll<Refs, std::remove_const_t<EventArg>&>> {};
+
 template<class AState, class Source, class Event, class Edges, class StatesEnEx,
-         class Log>
+         class Log, class EventArg>
 struct TransitionFromImpl {
   static_assert(areSame2<Event, std::remove_cvref_t<Event>>,
                 "Not normalized Event!");
+  static_assert(areSame2<Event, std::remove_const_t<EventArg>>,
+                "The event argument MUST be the event or a const event!");
   using EdgesOut = EdgesFromBy<Edges, Source, Event>;
   using States = TL::fast::NoDuplicates<TL::fast::PushFront1<
       Source, ExtractStates<EdgesOut, TL::fast::EmptyLike<EdgesOut>>>>;
@@ -1205,10 +1213,8 @@ struct TransitionFromImpl {
   using RefsNoStates = TL::fast::Diff<Refs, MakeNonConstLRef<States>>;
   static constexpr bool isAnonymous = areSame2<Event, void>;
 
-  using ArgList =
-      IfElse_u<isAnonymous, Type_t<RefsNoStates>,
-               TL::fast::NoDuplicates_w<TL::PushFront1_w<
-                   std::add_lvalue_reference<Event>, Type_t<RefsNoStates>>>>;
+  using ArgList = IfElse_u<isAnonymous, Type_t<RefsNoStates>,
+                           PushFrontEventRef_t<EventArg, RefsNoStates>>;
   using DepList =
       TL::fast::EraseAll<TL::fast::Map<std::remove_cvref_t, RefsNoStates>,
                          Event>;

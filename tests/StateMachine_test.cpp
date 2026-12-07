@@ -600,6 +600,19 @@ TEST(StateMachineLifecycle, StartAtGivenStateOrWithGivenObject) {
   EXPECT_EQ(take(), (Log{}));
 }
 
+TEST(StateMachineLifecycle, StartWithStateLvalueCopiesIt) {
+  StateMachine<RestartTable> sm;
+  g_log.clear();
+  S1 s{7};
+  EXPECT_TRUE(sm.start(s));
+  const S1 cs{8};
+  EXPECT_TRUE(sm.start(cs));
+  EXPECT_TRUE(sm.process(E2{}));
+  EXPECT_EQ(s.value, 7);
+  EXPECT_EQ(take(),
+            (Log{"enter S1=7", "exit S1=7", "enter S1=8", "count S1=9"}));
+}
+
 TEST(StateMachineLifecycle, ResetExitsCurrentStateAndStops) {
   using Machine = StateMachine<RestartTable>;
   Machine sm;
@@ -677,6 +690,18 @@ TEST(StateMachineData, EventPayloadReachesGuardAndAction) {
   g_log.clear();
   EXPECT_TRUE(sm.process(E1{42}));
   EXPECT_EQ(take(), (Log{"guard 42", "action 420"}));
+}
+
+// An lvalue event is passed by reference: the guard changes the caller's
+// object.
+TEST(StateMachineData, LvalueEventIsPassedByReference) {
+  StateMachine<PayloadTable> sm;
+  sm.start();
+  g_log.clear();
+  E1 e{4};
+  EXPECT_TRUE(sm.process(e));
+  EXPECT_EQ(e.payload, 40);
+  EXPECT_EQ(take(), (Log{"guard 4", "action 40"}));
 }
 
 struct Sink {
@@ -782,6 +807,21 @@ TEST(StateMachineData, ParameterOrderAndQualifiersAreFree) {
   EXPECT_EQ(take(), (Log{"guard 3", "value action 1", "guard 3", "entry 6 3"}));
 }
 
+// Const events reach functions taking the event by const reference or by
+// value.
+TEST(StateMachineData, ConstEventsAreAccepted) {
+  StateMachine<VariantsTable> sm(Counter{5});
+  sm.start(S1{2});
+  g_log.clear();
+  const E1 e1{1};
+  EXPECT_TRUE(sm.process(e1));
+  EXPECT_TRUE(sm.process(std::move(e1)));
+  const E2 e2{1};
+  EXPECT_TRUE(sm.process(e2));
+  EXPECT_EQ(take(), (Log{"guard 3", "value action 1", "guard 3",
+                         "value action 1", "guard 3", "entry 6 3"}));
+}
+
 constexpr auto positive_payload = [](const E1& e) {
   note("lambda " + std::to_string(e.payload));
   return e.payload > 0;
@@ -844,6 +884,17 @@ TEST(StateMachineData, ExternalDataSmoke) {
   ext::Values::Tuple<Budget> ext(Budget{2});
   EXPECT_TRUE(sm.start(ext));
   EXPECT_TRUE(sm.process(E1{}, ext));
+  EXPECT_TRUE(sm.isAt<S2>());
+  EXPECT_EQ(ext::Values::Get<Budget>(ext).left, 1);
+}
+
+TEST(StateMachineData, ExternalDataWithConstLvalues) {
+  StateMachine<ExternalDataTable, TL::List<Budget>> sm;
+  ext::Values::Tuple<Budget> ext(Budget{2});
+  const S1 s{};
+  EXPECT_TRUE(sm.start(s, ext));
+  const E1 e{};
+  EXPECT_TRUE(sm.process(e, ext));
   EXPECT_TRUE(sm.isAt<S2>());
   EXPECT_EQ(ext::Values::Get<Budget>(ext).left, 1);
 }
