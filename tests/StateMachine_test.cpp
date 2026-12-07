@@ -1029,6 +1029,49 @@ TEST(StateMachineCopy, AssignmentExitsOldStateOfTarget) {
   EXPECT_EQ(take(), (Log{"exit S1"}));
 }
 
+TEST(StateMachineCopy, ConversionFromOtherLoggerKeepsState) {
+  Ping quiet;
+  quiet.start();
+  StateMachine<PingTable, TL::List<>, Logger::Cout> loud(quiet);
+  EXPECT_TRUE(loud.isAt<S1>());
+}
+
+struct QuietLogger {
+  using Base = QuietLogger;
+  using Next = QuietLogger;
+  template<class T>
+  Base operator<<(const T&) const noexcept {
+    return Base{};
+  }
+  template<class... Args>
+  Base printCommaSplit() const noexcept {
+    return Base{};
+  }
+};
+
+TEST(StateMachineCopy, ConversionFromOtherLoggerKeepsStateAndData) {
+  Log out;
+  StateMachine<DataTable> sm(Sink{&out}, Counter{10});
+  sm.start();
+  StateMachine<DataTable, TL::List<>, QuietLogger> copy(sm);
+  EXPECT_TRUE(copy.isAt<S1>());
+  EXPECT_TRUE(copy.process(E1{}));
+  StateMachine<DataTable, TL::List<>, QuietLogger> moved(std::move(sm));
+  EXPECT_FALSE(sm.isStarted());
+  EXPECT_TRUE(moved.process(E1{}));
+  EXPECT_EQ(out, (Log{"guard 10", "exit 11", "action 12", "entry 13",
+                      "guard 10", "exit 11", "action 12", "entry 13"}));
+}
+
+TEST(StateMachineCopy, MachineIsNotConvertibleFromAnything) {
+  EXPECT_FALSE((std::is_convertible_v<int, Ping>));
+  EXPECT_FALSE((std::is_convertible_v<std::string, Ping>));
+  EXPECT_FALSE((std::is_convertible_v<Counter, StateMachine<DataTable>>));
+  EXPECT_TRUE((std::is_constructible_v<StateMachine<DataTable>, Counter>));
+  EXPECT_FALSE((std::is_constructible_v<Ping, StateMachine<RestartTable>>));
+  EXPECT_FALSE((std::is_constructible_v<Ping, StateMachine<RestartTable>&>));
+}
+
 //------------------------------------------------------------------------------
 // Exceptions
 //------------------------------------------------------------------------------
@@ -1133,21 +1176,6 @@ TEST(StateMachineExceptionsDeathTest, ValuelessMachineDestructorTerminates) {
 //------------------------------------------------------------------------------
 // Documented current behaviour of suspected bugs (see FINDINGS.md)
 //------------------------------------------------------------------------------
-
-// Expected: a machine with another logger copies the state.
-TEST(StateMachineBugs, DISABLED_Bug_ConversionFromOtherLoggerKeepsState) {
-  Ping quiet;
-  quiet.start();
-  StateMachine<PingTable, TL::List<>, Logger::Cout> loud(quiet);
-  EXPECT_TRUE(loud.isAt<S1>());
-}
-
-// Expected: the variadic data constructor does not make the machine
-// implicitly constructible from arbitrary types.
-TEST(StateMachineBugs, DISABLED_Bug_MachineIsNotConvertibleFromAnything) {
-  EXPECT_FALSE((std::is_convertible_v<int, Ping>));
-  EXPECT_FALSE((std::is_convertible_v<std::string, Ping>));
-}
 
 // Expected: a throwing move of the target leaves the machine in the source
 // state (strong guarantee) instead of a valueless variant.

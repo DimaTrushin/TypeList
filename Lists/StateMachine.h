@@ -235,6 +235,25 @@ private:
   }
 };
 //--------------------------------------------------------------------------------
+// isSmData
+//--------------------------------------------------------------------------------
+
+template<class TEdges, class TEnExList, class TStates, class InitStates,
+         class TFinalStates, class TEvents, class TDeps, class TExtDeps,
+         class TLog>
+class SmData;
+
+namespace detail {
+template<class TEdges, class TEnExList, class TStates, class InitStates,
+         class TFinalStates, class TEvents, class TDeps, class TExtDeps,
+         class TLog>
+void bindSmData(const SmData<TEdges, TEnExList, TStates, InitStates,
+                             TFinalStates, TEvents, TDeps, TExtDeps, TLog>&);
+} // namespace detail
+
+template<class T>
+constexpr bool isSmData = requires(const T& t) { detail::bindSmData(t); };
+//--------------------------------------------------------------------------------
 // State Machine implementation
 //--------------------------------------------------------------------------------
 
@@ -314,7 +333,10 @@ public:
   }
 
   template<class... Args>
-  SmData(Args&&... args)
+    requires((!isSmData<std::remove_cvref_t<Args>> ||
+              TL::Contains<DepList, std::remove_cvref_t<Args>>) &&
+             ...)
+  explicit SmData(Args&&... args)
       : data_(TupleHelper<Data>::make(std::forward<Args>(args)...)) {
     Log() << "SM(";
     BLog().template printCommaSplit<Args...>();
