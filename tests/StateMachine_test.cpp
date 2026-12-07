@@ -971,40 +971,6 @@ TEST(StateMachineData, StatesAreValueInitializedAndNeedNotBeAssignable) {
   EXPECT_EQ(take(), (Log{"enter Raw0=0"}));
 }
 
-struct Budget {
-  int left = 0;
-};
-
-void spend(Budget& b) {
-  --b.left;
-}
-
-struct ExternalDataTable {
-  constexpr auto operator()() const noexcept {
-    return transition(*state<S1> + event<E1> / spend == state<S2>);
-  }
-};
-
-TEST(StateMachineData, ExternalDataSmoke) {
-  StateMachine<ExternalDataTable, TL::List<Budget>> sm;
-  ext::Values::Tuple<Budget> ext(Budget{2});
-  EXPECT_TRUE(sm.start(ext));
-  EXPECT_TRUE(sm.process(E1{}, ext));
-  EXPECT_TRUE(sm.isAt<S2>());
-  EXPECT_EQ(ext::Values::Get<Budget>(ext).left, 1);
-}
-
-TEST(StateMachineData, ExternalDataWithConstLvalues) {
-  StateMachine<ExternalDataTable, TL::List<Budget>> sm;
-  ext::Values::Tuple<Budget> ext(Budget{2});
-  const S1 s{};
-  EXPECT_TRUE(sm.start(s, ext));
-  const E1 e{};
-  EXPECT_TRUE(sm.process(e, ext));
-  EXPECT_TRUE(sm.isAt<S2>());
-  EXPECT_EQ(ext::Values::Get<Budget>(ext).left, 1);
-}
-
 //------------------------------------------------------------------------------
 // Copy, move, destruction
 //------------------------------------------------------------------------------

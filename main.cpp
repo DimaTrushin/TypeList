@@ -911,25 +911,21 @@ struct SmTable {
 
 void test() {
   {
-    using SM = SM::StateMachine<SmTable, TL::List<D<0>>>;
-    Tuple<D<0>> d;
+    using SM = SM::StateMachine<SmTable>;
     SM sm;
     std::cout << "start() ->\n";
-    sm.start(d);
+    sm.start();
     std::cout << "start() <-\n";
-    // std::cout << "start() ->\n";
-    // sm.start();
-    // std::cout << "start() <-\n";
     std::cout << "process() ->\n";
-    sm.process(E<0>{}, d);
+    sm.process(E<0>{});
     std::cout << "process() <-\n";
     std::cout << "process() ->\n";
-    sm.process(E<1>{}, d);
+    sm.process(E<1>{});
     std::cout << "process() <-\n";
     std::cout << "operations ->\n";
     SM sm1;
     std::cout << "start() <-\n";
-    sm1.start(d);
+    sm1.start();
     std::cout << "start() ->\n";
     sm1 = std::move(sm);
     std::cout << "operations <-\n";
