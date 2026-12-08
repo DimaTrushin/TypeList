@@ -1044,6 +1044,35 @@ TEST(StateMachineData, ExplicitDataListMayHoldUnusedTypes) {
   EXPECT_EQ(out.front(), "guard 3");
 }
 
+struct Threshold {
+  int value = 0;
+};
+
+struct Reading : Threshold {};
+
+bool above_threshold(const Threshold& t) {
+  note("threshold " + std::to_string(t.value));
+  return t.value > 0;
+}
+
+struct ThresholdTable {
+  constexpr auto operator()() const noexcept {
+    return transition(*state<S1> + event<Reading>[above_threshold] ==
+                      state<S2>);
+  }
+};
+
+// Without the list a base class of an event is not deduced as data.
+TEST(StateMachineData, ListedBaseOfEventIsData) {
+  using Machine = StateMachine<ThresholdTable, ext::SM::Data<Threshold>>;
+  static_assert(std::is_same_v<Machine::DepList, TL::List<Threshold>>);
+  Machine sm(Threshold{2});
+  sm.start();
+  g_log.clear();
+  EXPECT_TRUE(sm.process(Reading{{-5}}));
+  EXPECT_EQ(take(), (Log{"threshold 2"}));
+}
+
 TEST(StateMachineData, DeducedDataIsTheDefault) {
   using Deduced = StateMachine<DataTable>::DepList;
   static_assert(std::is_same_v<

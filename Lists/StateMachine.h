@@ -599,6 +599,42 @@ struct DataSpecOf_t<Data<Ts...>, StatesEvents> {
       StatesEvents>;
 };
 
+template<class Dep, class Derived>
+struct CheckDeducedNotBase_t {
+  static constexpr bool isNotBase = False<Dep>;
+  static_assert(isNotBase,
+                "A deduced internal data type MUST NOT be a base class of a "
+                "state or event: take the state or event itself, or list the "
+                "type in SM::Data<...> if it is internal data!");
+  using type = TL::List<>;
+};
+
+template<class StatesEvents>
+struct DerivedIn {
+  template<class Dep>
+  struct Of {
+    template<class T>
+    using isDerived_t = Bool_t<EXT_IS_BASE_OF(Dep, T)>;
+    using type = TL::fast::Filter<isDerived_t, StatesEvents>;
+  };
+
+  template<class Dep>
+  using hasDerived_t = Bool_t<!TL::fast::isEmpty<typename Of<Dep>::type>>;
+  template<class Dep>
+  using Deferred = Type_t<
+      CheckDeducedNotBase_t<Dep, TL::fast::Front<typename Of<Dep>::type>>>;
+};
+
+// The checks of the deduced data types that are base classes of states or
+// events, for Back::ReportFirstCheck; CheckDeducedNotBase_t names the data
+// type and the first state or event derived from it.
+template<class Deps, class StatesEvents>
+using DeducedDataChecks =
+    TL::fast::Map<DerivedIn<StatesEvents>::template Deferred,
+                  TL::fast::Filter<DerivedIn<StatesEvents>::template
+                                       hasDerived_t,
+                                   Deps>>;
+
 template<class SmTable>
 struct CheckIsTable_t {
   static constexpr bool isTransitionTable = False<SmTable>;
@@ -752,24 +788,29 @@ struct SmFromTable_t {
   static_assert(TL::isList<
                 typename Back::ReportFirstCheck<typename Table::TableChecks>::
                     type>);
-  using DataSpec =
-      DataSpecOf_t<typename SmOpts::DataSpec, TL::fast::Merge2<States, Events>>;
+  using StatesEvents = TL::fast::Merge2<States, Events>;
+  using DataSpec = DataSpecOf_t<typename SmOpts::DataSpec, StatesEvents>;
   static_assert(TL::isList<typename DataSpec::type>);
   using Listed = DataSpec::type;
   using SignatureDeps = Back::ExtractDependencies<Edges, EnExListT>;
-  // Not after a failed table check: the functions it rejected may also take
-  // unlisted types.
+  using SignatureDepList = TL::fast::Convert<SignatureDeps, TL::List>;
+  // The data are not checked after a failed table check: the functions it
+  // rejected may take any types.
   static_assert(
       TL::isList<typename IfElse<
           DataSpec::isExplicit && Table::isValid,
           Back::CheckDataListed_t<Edges, EnExListT, Listed>,
           Type_t<TL::List<>>>::type>);
+  using DeducedChecks =
+      IfElse<!DataSpec::isExplicit && Table::isValid,
+             DeducedDataChecks<SignatureDepList, StatesEvents>, TL::List<>>;
+  static_assert(
+      TL::isList<typename Back::ReportFirstCheck<DeducedChecks>::type>);
   using Deps =
       IfElse<DataSpec::isExplicit,
-             TL::fast::Convert<
-                 TL::fast::NoDuplicates<TL::fast::Merge2<
-                     Listed, TL::fast::Convert<SignatureDeps, TL::List>>>,
-                 Values::Tuple>,
+             TL::fast::Convert<TL::fast::NoDuplicates<
+                                   TL::fast::Merge2<Listed, SignatureDepList>>,
+                               Values::Tuple>,
              SignatureDeps>;
 
   using type = SM<SmSpec<SmTable, Deps>, Log>;
