@@ -1549,7 +1549,7 @@ template<class Edges, class States, class Events>
 using EdgeParamChecks =
     typename detail::EdgeParamChecksImpl<Edges, States, Events>::type;
 //--------------------------------------------------------------------------------
-// CheckDataListed
+// DataListedChecks
 //--------------------------------------------------------------------------------
 
 namespace detail {
@@ -1563,16 +1563,8 @@ struct CheckDataListedAt_t {
   using type = TL::List<>;
 };
 
-template<class Offending, class DataTypes, template<class> class UnlistedOf>
-struct ReportFirstUnlisted : Type_t<TL::List<>> {};
-
-template<template<class...> class List, class FW, class... Rest,
-         class DataTypes, template<class> class UnlistedOf>
-struct ReportFirstUnlisted<List<FW, Rest...>, DataTypes, UnlistedOf>
-    : CheckDataListedAt_t<FW, TL::fast::Front<UnlistedOf<FW>>, DataTypes> {};
-
 template<class Edges, class EnExList, class DataTypes>
-struct CheckDataListedImpl {
+struct DataListedChecksImpl {
   using FWList = TL::fast::Merge<TL::fast::Map<EdgeOp::GuardW, Edges>,
                                  TL::fast::Map<EdgeOp::ActionW, Edges>,
                                  TL::fast::Map<StateOp::OnEntryW, EnExList>,
@@ -1592,15 +1584,21 @@ struct CheckDataListedImpl {
   template<class FW>
   using hasUnlisted_t = Bool_t<!TL::fast::isEmpty<UnlistedOf<FW>>>;
 
-  using type = typename ReportFirstUnlisted<
-      TL::fast::Filter<hasUnlisted_t, FWList>, DataTypes, UnlistedOf>::type;
+  template<class FW>
+  using Deferred = Type_t<
+      CheckDataListedAt_t<FW, TL::fast::Front<UnlistedOf<FW>>, DataTypes>>;
+
+  using type =
+      TL::fast::Map<Deferred, TL::fast::Filter<hasUnlisted_t, FWList>>;
 };
 } // namespace detail
 
-// Fails inside CheckDataListedAt_t, which names the function and the type.
+// The checks of the guards, actions, on_entry and on_exit taking unlisted
+// internal data, in this order, for ReportFirstCheck; CheckDataListedAt_t
+// names the function and its first unlisted type.
 template<class Edges, class EnExList, class DataTypes>
-struct CheckDataListed_t
-    : detail::CheckDataListedImpl<Edges, EnExList, DataTypes> {};
+struct DataListedChecks_t
+    : detail::DataListedChecksImpl<Edges, EnExList, DataTypes> {};
 //--------------------------------------------------------------------------------
 // hasNoOutEdges
 //--------------------------------------------------------------------------------

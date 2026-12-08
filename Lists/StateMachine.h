@@ -202,7 +202,7 @@ constexpr bool isSmData = requires(const T& t) { detail::bindSmData(t); };
 
 enum class StateQuery { IsAt, Start };
 
-// A machine with a failed table check accepts any type, so that it adds no
+// A machine with a failed check accepts any type, so that it adds no
 // errors.
 template<StateQuery query, class State, class Spec>
 struct CheckStateInTable_t {
@@ -210,7 +210,7 @@ struct CheckStateInTable_t {
   using Known =
       IfElse<isAt, typename Spec::StatesExt, typename Spec::States>;
   static constexpr bool isKnown =
-      TL::fast::Contains<Known, State> || !Spec::Table::isValid;
+      TL::fast::Contains<Known, State> || !Spec::isValid;
   static_assert(!isAt || isKnown,
                 "The state of isAt<State>() MUST be a state of the transition "
                 "table or Idle (isValidState<State> tells whether it is)!");
@@ -538,12 +538,10 @@ struct SmOptions {
   using DataSpecs = TL::fast::Filter<isDataSpec_t, TL::List<Options...>>;
   using Loggers = TL::fast::Filter<isLogger_t, TL::List<Options...>>;
   using Unknown = TL::fast::Filter<isUnknown_t, TL::List<Options...>>;
-  using Check = IfElse<
-      !TL::fast::isEmpty<Unknown>,
-      ReportFirst<CheckOptionKind_t, Unknown, void>,
-      IfElse<(TL::fast::Size<DataSpecs> > 1),
-             ReportFirst<CheckOneDataSpec_t, AllButFirst<DataSpecs>, void>,
-             ReportFirst<CheckOneLogger_t, AllButFirst<Loggers>, void>>>;
+  using Checks = TL::fast::Merge<
+      DeferEach<CheckOptionKind_t, Unknown, void>,
+      DeferEach<CheckOneDataSpec_t, AllButFirst<DataSpecs>, void>,
+      DeferEach<CheckOneLogger_t, AllButFirst<Loggers>, void>>;
 
   using DataSpec = TL::fast::Front<TL::fast::Append<DataSpecs, DeducedData>>;
   using Log = TL::fast::Front<TL::fast::Append<Loggers, Logger::None>>;
@@ -555,6 +553,7 @@ struct DataSpecOf_t;
 template<class StatesEvents>
 struct DataSpecOf_t<DeducedData, StatesEvents> {
   static constexpr bool isExplicit = false;
+  using Checks = TL::List<>;
   using type = TL::List<>;
 };
 
@@ -588,10 +587,9 @@ struct DataSpecOf_t<Data<Ts...>, StatesEvents> {
 
   using Invalid = TL::fast::Filter<isInvalid_t, TL::List<Ts...>>;
   using Repeated = TL::fast::Filter<isRepeated_t, TL::List<Ts...>>;
-  using Check = typename IfElse<
-      !TL::fast::isEmpty<Invalid>,
-      ReportFirst<CheckListedDataType_t, Invalid, StatesEvents>,
-      ReportFirst<CheckListedOnce_t, Repeated, StatesEvents>>::type;
+  using Checks = TL::fast::Merge2<
+      DeferEach<CheckListedDataType_t, Invalid, StatesEvents>,
+      DeferEach<CheckListedOnce_t, Repeated, StatesEvents>>;
 
   static constexpr bool isExplicit = true;
   using type = TL::fast::Diff<
@@ -689,8 +687,8 @@ struct CheckAnonymousDAG_t {
   using type = TL::List<>;
 };
 
-// The lists of the machine of a table and the table checks. No check fails
-// here: clang reports each use of a class with a failed static_assert.
+// The lists of a table and the table checks. No check fails here: clang
+// reports each use of a class with a failed static_assert.
 template<class SmTable>
 struct TableLists {
   static constexpr bool isTable = Fun::isNullaryCallable<SmTable>;
@@ -733,19 +731,6 @@ struct TableLists {
       Convert::EntryExitChecks<EnExList, States>,
       Back::EntryExitParamChecks<EnExListT, States, Events>,
       Back::EdgeParamChecks<Edges, States, Events>>;
-
-  static constexpr bool isValid = TL::fast::isEmpty<TableChecks>;
-  template<class State>
-  using InertNode = TL::List<Core::NoAction, State, Core::NoAction>;
-  // After a failed table check the machine has no transitions and no entry
-  // or exit actions, so that it adds no errors (an anonymous cycle would be
-  // unrolled without end).
-  using MachineEdges = IfElse<isValid, Edges, TL::List<>>;
-  using MachineEnExList =
-      IfElse<isValid, EnExListT, TL::fast::Map<InertNode, States>>;
-  using MachineInitial = TL::fast::Front<
-      IfElse<isValid, InitStates, TL::List<Back::IdleState>>>;
-  using MachineFinalStates = IfElse<isValid, FinalStates, TL::List<>>;
 };
 
 template<class Spec>
@@ -758,19 +743,30 @@ public:
   using Base::operator=;
 };
 
+enum class CheckResult { Passed, Failed };
+
 // SM and Back::Transitions are parametrised by this tag instead of the lists,
 // so that the names of their instances stay short.
-template<class SmTable, class TData>
+template<class SmTable, class TData, CheckResult result>
 struct SmSpec {
   using Table = TableLists<SmTable>;
+  static constexpr bool isValid = result == CheckResult::Passed;
+  template<class State>
+  using InertNode = TL::List<Core::NoAction, State, Core::NoAction>;
+  // After a failed check the machine has no transitions and no entry or exit
+  // actions, so that it adds no errors (an anonymous cycle would be unrolled
+  // without end).
   using States = Table::States;
-  using Edges = Table::MachineEdges;
+  using Edges = IfElse<isValid, typename Table::Edges, TL::List<>>;
   using StatesExt = TL::fast::PushFront1<Back::IdleState, States>;
-  using EnExListExt =
-      TL::fast::PushFront1<Back::IdleEnEx, typename Table::MachineEnExList>;
+  using EnExListExt = TL::fast::PushFront1<
+      Back::IdleEnEx, IfElse<isValid, typename Table::EnExListT,
+                             TL::fast::Map<InertNode, States>>>;
   using AState = StateVariant<SmSpec>;
-  using Initial = Table::MachineInitial;
-  using FinalStates = Table::MachineFinalStates;
+  using Initial = TL::fast::Front<
+      IfElse<isValid, typename Table::InitStates, TL::List<Back::IdleState>>>;
+  using FinalStates =
+      IfElse<isValid, typename Table::FinalStates, TL::List<>>;
   using Events = Table::Events;
   using Data = TData;
 };
@@ -778,34 +774,28 @@ struct SmSpec {
 template<class SmTable, class... Options>
 struct SmFromTable_t {
   using SmOpts = SmOptions<Options...>;
-  static_assert(TL::isList<typename SmOpts::Check::type>);
   using Log = SmOpts::Log;
   using Table = TableLists<SmTable>;
   using States = Table::States;
   using Events = Table::Events;
   using Edges = Table::Edges;
   using EnExListT = Table::EnExListT;
-  static_assert(TL::isList<
-                typename Back::ReportFirstCheck<typename Table::TableChecks>::
-                    type>);
+
   using StatesEvents = TL::fast::Merge2<States, Events>;
   using DataSpec = DataSpecOf_t<typename SmOpts::DataSpec, StatesEvents>;
-  static_assert(TL::isList<typename DataSpec::type>);
   using Listed = DataSpec::type;
   using SignatureDeps = Back::ExtractDependencies<Edges, EnExListT>;
   using SignatureDepList = TL::fast::Convert<SignatureDeps, TL::List>;
-  // The data are not checked after a failed table check: the functions it
-  // rejected may take any types.
-  static_assert(
-      TL::isList<typename IfElse<
-          DataSpec::isExplicit && Table::isValid,
-          Back::CheckDataListed_t<Edges, EnExListT, Listed>,
-          Type_t<TL::List<>>>::type>);
-  using DeducedChecks =
-      IfElse<!DataSpec::isExplicit && Table::isValid,
-             DeducedDataChecks<SignatureDepList, StatesEvents>, TL::List<>>;
-  static_assert(
-      TL::isList<typename Back::ReportFirstCheck<DeducedChecks>::type>);
+  using DataChecks = typename IfElse<
+      DataSpec::isExplicit, Back::DataListedChecks_t<Edges, EnExListT, Listed>,
+      Type_t<DeducedDataChecks<SignatureDepList, StatesEvents>>>::type;
+  // In this order; only the first failed check is reported.
+  using Checks =
+      TL::fast::Merge<typename SmOpts::Checks, typename Table::TableChecks,
+                      typename DataSpec::Checks, DataChecks>;
+  static_assert(TL::isList<typename Back::ReportFirstCheck<Checks>::type>);
+  static constexpr CheckResult result =
+      TL::fast::isEmpty<Checks> ? CheckResult::Passed : CheckResult::Failed;
   using Deps =
       IfElse<DataSpec::isExplicit,
              TL::fast::Convert<TL::fast::NoDuplicates<
@@ -813,7 +803,7 @@ struct SmFromTable_t {
                                Values::Tuple>,
              SignatureDeps>;
 
-  using type = SM<SmSpec<SmTable, Deps>, Log>;
+  using type = SM<SmSpec<SmTable, Deps, result>, Log>;
 };
 
 template<class SmTable, class... Options>
