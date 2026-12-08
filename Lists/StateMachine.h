@@ -10,19 +10,6 @@ namespace ext {
 namespace SM {
 namespace Visitors {
 //--------------------------------------------------------------------------------
-// IsAt
-//--------------------------------------------------------------------------------
-
-template<class State>
-struct IsAt {
-  static_assert(areSame2<State, std::remove_cvref_t<State>>);
-  template<class CState>
-  bool operator()(CState&) const {
-    using PState = std::remove_cvref_t<CState>;
-    return areSame2<State, PState>;
-  }
-};
-//--------------------------------------------------------------------------------
 // IsComplete
 //--------------------------------------------------------------------------------
 
@@ -331,7 +318,8 @@ public:
   template<class State>
   bool isAt() const {
     using PState = std::remove_cvref_t<State>;
-    bool res = std::visit(Visitors::IsAt<PState>{}, state_);
+    constexpr int index = TL::fast::IndexOfFirst<StatesExt, PState>;
+    bool res = int(state_.index()) == index;
     Log() << "isAt<" << Values::type_t<State> << ">() -> " << res << '\n';
     return res;
   }
@@ -399,7 +387,8 @@ protected:
 
   template<class FLog = Log>
   bool isStarted_() const {
-    bool res = !std::holds_alternative<Idle>(state_);
+    constexpr std::size_t idle = TL::fast::IndexOfFirst<StatesExt, Idle>;
+    bool res = state_.index() != idle;
     FLog() << "isStarted() -> " << res << "\n";
     return res;
   }
