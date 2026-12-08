@@ -1119,64 +1119,101 @@ struct Transitions {
   }
 };
 //--------------------------------------------------------------------------------
-// isDAG
+// StateOnCycle
 //--------------------------------------------------------------------------------
 
 namespace detail {
+enum class Visit { New, Open, Done };
 
-template<class Edges, class S, class Visited = TL::fast::EmptyLike<Edges>>
-struct hasNoCycleFrom_t {
-  static constexpr bool isSVisited = TL::fast::Contains<Visited, S>;
+// Edge i goes from state sources[i] to state targets[i], both below nStates.
+// Returns a state on a cycle, or -1.
+template<std::size_t nStates, std::size_t nEdges>
+constexpr int stateOnCycle(const int (&sources)[nEdges],
+                           const int (&targets)[nEdges]) noexcept {
+  // The targets of the edges from state s are outTargets[outBegin[s]] up to
+  // outTargets[outBegin[s + 1]] exclusive.
+  int outBegin[nStates + 1] = {};
+  for (std::size_t i = 0; i < nEdges; ++i)
+    ++outBegin[sources[i]];
+  for (std::size_t s = 1; s <= nStates; ++s)
+    outBegin[s] += outBegin[s - 1];
+  int outTargets[nEdges] = {};
+  for (std::size_t i = 0; i < nEdges; ++i)
+    outTargets[--outBegin[sources[i]]] = targets[i];
 
-  template<class S1, class Visited1>
-  struct hasNoCycleFromNonVis_t {
-    using EdgesFromS = EdgesFrom<Edges, S1>;
-    using Visited2 = TL::fast::Append<Visited1, S1>;
-    template<class Edge>
-    using hasNoCycleAfter_t =
-        hasNoCycleFrom_t<Edges, EdgeOp::Target<Edge>, Visited2>;
-    using value_type = bool;
-    static constexpr value_type value =
-        TL::fast::ifAll<hasNoCycleAfter_t, EdgesFromS>;
-  };
+  // A depth-first search: the states on the path are Open, nextOut[s] is
+  // the next edge of s to follow.
+  int nextOut[nStates] = {};
+  for (std::size_t s = 0; s < nStates; ++s)
+    nextOut[s] = outBegin[s];
+  Visit visits[nStates] = {};
+  int path[nStates] = {};
+  for (std::size_t root = 0; root < nStates; ++root) {
+    if (visits[root] != Visit::New)
+      continue;
+    visits[root] = Visit::Open;
+    path[0] = int(root);
+    int depth = 0;
+    while (depth >= 0) {
+      const int s = path[depth];
+      if (nextOut[s] == outBegin[s + 1]) {
+        visits[s] = Visit::Done;
+        --depth;
+        continue;
+      }
+      const int target = outTargets[nextOut[s]++];
+      if (visits[target] == Visit::Open)
+        return target;
+      if (visits[target] == Visit::New) {
+        visits[target] = Visit::Open;
+        path[++depth] = target;
+      }
+    }
+  }
+  return -1;
+}
 
-  using value_type = bool;
-  static constexpr value_type value =
-      IfElse_v<isSVisited, Bool_t<false>, hasNoCycleFromNonVis_t<S, Visited>>;
-};
+template<class States, int state>
+struct StateAt : Type_t<TL::List<TL::fast::At<States, state>>> {};
 
-template<class Edges, class S>
-constexpr bool hasNoCycleFrom =
-    hasNoCycleFrom_t<std::remove_cv_t<Edges>, std::remove_cv_t<S>>::value;
+template<class States>
+struct StateAt<States, -1> : Type_t<TL::List<>> {};
 
-template<class Edges, bool isCorrect = isEdgeList<Edges>>
-struct isDAGImpl {
+template<class Edges, class States, bool isCorrect = isEdgeList<Edges>>
+struct StateOnCycleImpl {
   static_assert(isEdgeList<Edges>,
-                "The argument of isDAG MUST be a list of edges!");
+                "The first argument of StateOnCycle MUST be a list of edges!");
 };
 
-template<class Edges>
-struct isDAGImpl<Edges, true> {
-  using States = ExtractStates<Edges, TL::fast::EmptyLike<Edges>>;
-  template<class S>
-  using hasNoCycleFromT = hasNoCycleFrom_t<Edges, S>;
+template<template<class...> class List, class States>
+struct StateOnCycleImpl<List<>, States, true> : Type_t<TL::List<>> {};
 
-  using value_type = bool;
-  static constexpr value_type value = TL::fast::ifAll<hasNoCycleFromT, States>;
+template<template<class...> class List, class... Edges, class States>
+struct StateOnCycleImpl<List<Edges...>, States, true> {
+  template<class Edge>
+  static constexpr int sourceOf =
+      TL::fast::IndexOfFirst<States, std::remove_cvref_t<EdgeOp::Source<Edge>>>;
+  template<class Edge>
+  static constexpr int targetOf =
+      TL::fast::IndexOfFirst<States, std::remove_cvref_t<EdgeOp::Target<Edge>>>;
+  static constexpr int sources[] = {sourceOf<Edges>...};
+  static constexpr int targets[] = {targetOf<Edges>...};
+
+  using type = typename StateAt<
+      States,
+      stateOnCycle<TL::fast::Size<States>>(sources, targets)>::type;
 };
 } // namespace detail
 
-template<class Edges>
-struct isDAG_t : detail::isDAGImpl<std::remove_cv_t<Edges>> {};
+// A state on a cycle of Edges as a list of one state, or an empty list if
+// there is no cycle. States MUST contain the sources and targets of Edges.
+template<class Edges, class States>
+struct StateOnCycle_t
+    : detail::StateOnCycleImpl<std::remove_cv_t<Edges>,
+                               std::remove_cv_t<States>> {};
 
-template<class Edges>
-constexpr bool isDAG = isDAG_t<Edges>::value;
-
-template<class WEdges>
-struct isDAG_w : isDAG_t<typename WEdges::type> {};
-
-template<class WEdges>
-constexpr bool isDAG_u = isDAG_w<WEdges>::value;
+template<class Edges, class States>
+using StateOnCycle = typename StateOnCycle_t<Edges, States>::type;
 //--------------------------------------------------------------------------------
 // ReportFirstCheck
 //--------------------------------------------------------------------------------

@@ -645,9 +645,9 @@ struct CheckNothrowMove_t {
   using type = TL::List<>;
 };
 
-template<class AEdges>
+template<class State, class Context>
 struct CheckAnonymousDAG_t {
-  static constexpr bool isWithoutLoops = False<AEdges>;
+  static constexpr bool isWithoutLoops = False<State>;
   static_assert(isWithoutLoops,
                 "Anonymous transitions MUST be without loops!");
   using type = TL::List<>;
@@ -695,7 +695,8 @@ struct TableLists {
       DeferEach<CheckNothrowMove_t, TL::fast::Filter<isThrowing_t, States>,
                 void>,
       Back::DeadEdgeChecks<Edges>,
-      DeferUnless<Back::isDAG<AEdges>, CheckAnonymousDAG_t<AEdges>>>;
+      DeferEach<CheckAnonymousDAG_t, Back::StateOnCycle<AEdges, States>,
+                void>>;
 
   static constexpr bool isValid = TL::fast::isEmpty<TableChecks>;
   template<class State>
