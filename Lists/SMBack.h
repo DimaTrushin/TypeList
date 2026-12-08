@@ -1584,39 +1584,6 @@ struct hasNoOutEdges_w
 
 template<class WEdges, class WF>
 constexpr bool hasNoOutEdges_u = hasNoOutEdges_w<WEdges, WF>::value;
-//--------------------------------------------------------------------------------
-// areFinalValid
-//--------------------------------------------------------------------------------
-
-namespace detail {
-template<class Edges, class FList, bool isCorrect = isEdgeList<Edges>>
-struct areFinalValidImpl {
-  static_assert(isEdgeList<Edges>,
-                "The first argument of areFinalValid MUST be a list of edges!");
-};
-
-template<class Edges, class FList>
-struct areFinalValidImpl<Edges, FList, true> {
-  template<class T>
-  using hasNoOutEdges = hasNoOutEdges_t<Edges, T>;
-  using value_type = bool;
-  static constexpr value_type value = TL::fast::ifAll<hasNoOutEdges, FList>;
-};
-} // namespace detail
-
-template<class Edges, class FList>
-struct areFinalValid_t : detail::areFinalValidImpl<std::remove_cv_t<Edges>,
-                                                   std::remove_cv_t<FList>> {};
-
-template<class Edges, class FList>
-constexpr bool areFinalValid = areFinalValid_t<Edges, FList>::value;
-
-template<class WEdges, class WFList>
-struct areFinalValid_w
-    : areFinalValid_t<typename WEdges::type, typename WFList::type> {};
-
-template<class WEdges, class WFList>
-constexpr bool areFinalValid_u = areFinalValid_w<WEdges, WFList>::value;
 } // namespace Back
 } // namespace SM
 } // namespace ext
