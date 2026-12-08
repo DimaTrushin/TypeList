@@ -1045,13 +1045,11 @@ TEST(StateMachineData, ExplicitDataListMayHoldUnusedTypes) {
   EXPECT_EQ(out.front(), "guard 3");
 }
 
-TEST(StateMachineData, EmptyListMeansDeducedData) {
+TEST(StateMachineData, DeducedDataIsTheDefault) {
   using Deduced = StateMachine<DataTable>::DepList;
   static_assert(std::is_same_v<
                 StateMachine<DataTable, ext::SM::DeducedData>::DepList,
                 Deduced>);
-  static_assert(
-      std::is_same_v<StateMachine<DataTable, TL::List<>>::DepList, Deduced>);
   static_assert(std::is_same_v<Deduced, TL::List<Counter, Sink>> ||
                 std::is_same_v<Deduced, TL::List<Sink, Counter>>);
 }
@@ -1279,11 +1277,11 @@ TEST(StateMachineCopy, AssignmentExitsOldStateOfTarget) {
 TEST(StateMachineCopy, ConversionFromOtherLoggerKeepsState) {
   Ping quiet;
   quiet.start();
-  StateMachine<PingTable, TL::List<>, Logger::Cout> loud(quiet);
+  StateMachine<PingTable, Logger::Cout> loud(quiet);
   EXPECT_TRUE(loud.isAt<S1>());
 }
 
-struct QuietLogger {
+struct QuietLogger : Logger::Tag {
   using Base = QuietLogger;
   using Next = QuietLogger;
   template<class T>
@@ -1300,14 +1298,41 @@ TEST(StateMachineCopy, ConversionFromOtherLoggerKeepsStateAndData) {
   Log out;
   StateMachine<DataTable> sm(Sink{&out}, Counter{10});
   sm.start();
-  StateMachine<DataTable, TL::List<>, QuietLogger> copy(sm);
+  StateMachine<DataTable, QuietLogger> copy(sm);
   EXPECT_TRUE(copy.isAt<S1>());
   EXPECT_TRUE(copy.process(E1{}));
-  StateMachine<DataTable, TL::List<>, QuietLogger> moved(std::move(sm));
+  StateMachine<DataTable, QuietLogger> moved(std::move(sm));
   EXPECT_FALSE(sm.isStarted());
   EXPECT_TRUE(moved.process(E1{}));
   EXPECT_EQ(out, (Log{"guard 10", "exit 11", "action 12", "entry 13",
                       "guard 10", "exit 11", "action 12", "entry 13"}));
+}
+
+static_assert(Logger::isLogger<QuietLogger>);
+static_assert(Logger::isLogger<Logger::Cout>);
+static_assert(!Logger::isLogger<Sink>);
+static_assert(ext::SM::isDataSpec<ext::SM::Data<>>);
+static_assert(ext::SM::isDataSpec<ext::SM::DeducedData>);
+static_assert(!ext::SM::isDataSpec<TL::List<>>);
+
+// The options after the table are recognised by their kind.
+TEST(StateMachineCopy, OptionsInAnyOrder) {
+  using Listed = ext::SM::Data<Sink, Resource, Counter>;
+  using LoggerFirst = StateMachine<DataTable, QuietLogger, Listed>;
+  static_assert(
+      std::is_same_v<LoggerFirst::DepList, TL::List<Sink, Resource, Counter>>);
+  static_assert(
+      std::is_same_v<StateMachine<DataTable, Listed, QuietLogger>::DepList,
+                     LoggerFirst::DepList>);
+  static_assert(std::is_same_v<
+                StateMachine<DataTable, QuietLogger, ext::SM::DeducedData>::
+                    DepList,
+                StateMachine<DataTable>::DepList>);
+  Log out;
+  LoggerFirst sm(Counter{3}, Sink{&out});
+  sm.start();
+  EXPECT_TRUE(sm.process(E1{}));
+  EXPECT_EQ(out.front(), "guard 3");
 }
 
 TEST(StateMachineCopy, MachineIsNotConvertibleFromAnything) {

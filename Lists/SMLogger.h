@@ -1,5 +1,6 @@
 #pragma once
 
+#include "Builtins.h"
 #include "Lists.h"
 #include "TypeName.h"
 
@@ -10,10 +11,22 @@ namespace ext {
 namespace SM {
 namespace Logger {
 //--------------------------------------------------------------------------------
+// Tag, isLogger
+//--------------------------------------------------------------------------------
+
+// A logger is a State Machine template argument derived from Tag. Like
+// Silent, it has the member types Base (the logger that operator<< returns)
+// and Next (the logger of the nested calls), operator<< and
+// printCommaSplit<Args...>().
+struct Tag {};
+
+template<class T>
+constexpr bool isLogger = EXT_IS_BASE_OF(Tag, T);
+//--------------------------------------------------------------------------------
 // Silent
 //--------------------------------------------------------------------------------
 
-struct Silent {
+struct Silent : Tag {
   using Base = Silent;
   using Next = Silent;
   template<class T>
@@ -44,7 +57,7 @@ struct JoinWithComma {
 };
 
 template<int tab>
-struct Cout {
+struct Cout : Tag {
   using Base = Cout<0>;
   using Next = Cout<tab + 2>;
   template<class T>

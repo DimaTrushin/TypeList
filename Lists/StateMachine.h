@@ -71,6 +71,15 @@ struct Data {};
 
 struct DeducedData {};
 
+template<class T>
+constexpr bool isDataSpec = false;
+
+template<class... Ts>
+constexpr bool isDataSpec<Data<Ts...>> = true;
+
+template<>
+inline constexpr bool isDataSpec<DeducedData> = true;
+
 namespace Implementation {
 //--------------------------------------------------------------------------------
 // State Machine check functions
@@ -503,32 +512,66 @@ private:
   using Base::state_;
 };
 
-template<class DataSpec>
-struct CheckDataSpec_t {
-  static constexpr bool isDataSpec = False<DataSpec>;
-  static_assert(isDataSpec,
-                "The second argument of State Machine template MUST be "
-                "SM::Data<...> (the internal data types) or SM::DeducedData "
-                "(external data is not supported)!");
+template<class Option, class Context>
+struct CheckOptionKind_t {
+  static constexpr bool isKnownOption = False<Option>;
+  static_assert(isKnownOption,
+                "The arguments of State Machine template after the transition "
+                "table MUST be SM::Data<...>, SM::DeducedData or a logger "
+                "(derived from SM::Logger::Tag)!");
   using type = TL::List<>;
 };
 
-template<class DataSpec, class StatesEvents>
-struct DataSpecOf_t {
-  static_assert(TL::isList<typename CheckDataSpec_t<DataSpec>::type>);
-  static constexpr bool isExplicit = false;
+template<class Option, class Context>
+struct CheckOneDataSpec_t {
+  static constexpr bool isOnlyDataSpec = False<Option>;
+  static_assert(isOnlyDataSpec,
+                "State Machine template MUST get at most one data "
+                "specification (SM::Data<...> or SM::DeducedData)!");
   using type = TL::List<>;
 };
+
+template<class Option, class Context>
+struct CheckOneLogger_t {
+  static constexpr bool isOnlyLogger = False<Option>;
+  static_assert(isOnlyLogger,
+                "State Machine template MUST get at most one logger!");
+  using type = TL::List<>;
+};
+
+template<class... Options>
+struct SmOptions {
+  template<class T>
+  using isDataSpec_t = Bool_t<isDataSpec<T>>;
+  template<class T>
+  using isLogger_t = Bool_t<Logger::isLogger<T>>;
+  template<class T>
+  using isUnknown_t = Bool_t<!isDataSpec<T> && !Logger::isLogger<T>>;
+  template<class List>
+  using AllButFirst = TL::fast::PopFront<List, !TL::fast::isEmpty<List>>;
+
+  using DataSpecs = TL::fast::Filter<isDataSpec_t, TL::List<Options...>>;
+  using Loggers = TL::fast::Filter<isLogger_t, TL::List<Options...>>;
+  using Unknown = TL::fast::Filter<isUnknown_t, TL::List<Options...>>;
+  using Check = IfElse<
+      !TL::fast::isEmpty<Unknown>,
+      ReportFirst<CheckOptionKind_t, Unknown, void>,
+      IfElse<(TL::fast::Size<DataSpecs> > 1),
+             ReportFirst<CheckOneDataSpec_t, AllButFirst<DataSpecs>, void>,
+             ReportFirst<CheckOneLogger_t, AllButFirst<Loggers>, void>>>;
+
+  using DataSpec = TL::fast::Front<TL::fast::Append<DataSpecs, DeducedData>>;
+  using Log = TL::fast::Front<TL::fast::Append<Loggers, Logger::Silent>>;
+};
+
+template<class DataSpec, class StatesEvents>
+struct DataSpecOf_t;
 
 template<class StatesEvents>
 struct DataSpecOf_t<DeducedData, StatesEvents> {
   static constexpr bool isExplicit = false;
   using type = TL::List<>;
 };
-
-template<class StatesEvents>
-struct DataSpecOf_t<TL::List<>, StatesEvents>
-    : DataSpecOf_t<DeducedData, StatesEvents> {};
 
 template<class T, class StatesEvents>
 struct CheckListedDataType_t {
@@ -597,8 +640,11 @@ struct CheckStatesNothrowMove_t {
                            States>::type;
 };
 
-template<class SmTable, class DataList, class Log>
+template<class SmTable, class... Options>
 struct SmFromTable_t {
+  using SmOpts = SmOptions<Options...>;
+  static_assert(TL::isList<typename SmOpts::Check::type>);
+  using Log = SmOpts::Log;
   static_assert(Fun::isNullaryCallable<SmTable>,
                 "The first argument of State Machine template MUST be a "
                 "transition table!");
@@ -642,7 +688,8 @@ struct SmFromTable_t {
       "A state can not be initial and final at the same time!");
   static_assert(
       TL::isList<typename CheckStatesNothrowMove_t<States>::type>);
-  using DataSpec = DataSpecOf_t<DataList, TL::fast::Merge2<States, Events>>;
+  using DataSpec =
+      DataSpecOf_t<typename SmOpts::DataSpec, TL::fast::Merge2<States, Events>>;
   static_assert(TL::isList<typename DataSpec::type>);
   using Listed = DataSpec::type;
   using SignatureDeps = Back::ExtractDependencies<Edges, EnExListT>;
@@ -663,18 +710,19 @@ struct SmFromTable_t {
                   Events, Deps, Log>;
 };
 
-template<class SmTable, class DataList, class Log>
-using SmFromTable = typename SmFromTable_t<SmTable, DataList, Log>::type;
+template<class SmTable, class... Options>
+using SmFromTable = typename SmFromTable_t<SmTable, Options...>::type;
 } // namespace Implementation
 //--------------------------------------------------------------------------------
 // State Machine
 //--------------------------------------------------------------------------------
 
-template<class SmTable, class DataList = DeducedData,
-         class Log = Logger::Silent>
-class StateMachine
-    : public Implementation::SmFromTable<SmTable, DataList, Log> {
-  using Base = Implementation::SmFromTable<SmTable, DataList, Log>;
+// Options, in any order, each at most once: the data specification
+// (SM::Data<...> or SM::DeducedData, the default) and the logger
+// (Logger::Silent by default, see Logger::Tag).
+template<class SmTable, class... Options>
+class StateMachine : public Implementation::SmFromTable<SmTable, Options...> {
+  using Base = Implementation::SmFromTable<SmTable, Options...>;
   using Base::Base;
 };
 } // namespace SM

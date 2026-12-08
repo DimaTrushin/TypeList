@@ -2482,7 +2482,7 @@ void test() {
   std::cout << "res = " << res << '\n';
   std::cout << "ptr = " << ptr << '\n';
 
-  using SMachine = ext::SM::StateMachine<SmTable, TL::List<>, Logger::Cout>;
+  using SMachine = ext::SM::StateMachine<SmTable, Logger::Cout>;
   // SM<SmTable> sm;
   SMachine sm;
   std::cout << "isStarted = " << sm.isStarted() << '\n';
