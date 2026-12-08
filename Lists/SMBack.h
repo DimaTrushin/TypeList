@@ -1013,13 +1013,15 @@ struct Transitions {
 
   template<class State>
   static void enter(State& state, Data& data) {
-    NLog() << "Entering: " << Values::type_t<State> << '\n';
+    if constexpr (Logger::isOn<NLog>)
+      NLog() << "Entering: " << Values::type_t<State> << '\n';
     invoke<StateOp::OnEntry<NodeOf<State>>, DataList>(data, state);
   }
 
   template<class State>
   static void exit(State& state, Data& data) {
-    NLog() << "Exiting: " << Values::type_t<State> << '\n';
+    if constexpr (Logger::isOn<NLog>)
+      NLog() << "Exiting: " << Values::type_t<State> << '\n';
     invoke<StateOp::OnExit<NodeOf<State>>, DataList>(data, state);
   }
 
@@ -1045,20 +1047,24 @@ struct Transitions {
     static constexpr auto action = EdgeOp::Action<Edge>;
     assert(std::get_if<Source>(&current));
     Source& source = *std::get_if<Source>(&current);
-    Log() << "Try: " << Values::type_t<Source> << " -> "
-          << Values::type_t<Target> << '\n';
+    if constexpr (Logger::isOn<Log>)
+      Log() << "Try: " << Values::type_t<Source> << " -> "
+            << Values::type_t<Target> << '\n';
     const bool isEnabled = invoke<guard, DataList>(data, source, event...);
-    NLog() << "guard -> " << isEnabled << '\n';
+    if constexpr (Logger::isOn<NLog>)
+      NLog() << "guard -> " << isEnabled << '\n';
     if (!isEnabled)
       return Fired::No;
     if constexpr (EdgeOp::isInternal<Edge>) {
-      NLog() << "action\n";
+      if constexpr (Logger::isOn<NLog>)
+        NLog() << "action\n";
       invoke<action, DataList>(data, source, event...);
       return Fired::Done;
     } else {
       Target target{};
       exit(source, data);
-      NLog() << "action\n";
+      if constexpr (Logger::isOn<NLog>)
+        NLog() << "action\n";
       IdleOnThrow<isNothrowCallable<action> && isNothrowEntry<Target>>
           idleOnThrow(current);
       if constexpr (EdgeOp::isLoop<Edge>) {
@@ -1104,8 +1110,9 @@ struct Transitions {
   static void force(AState& current, Data& data, Target& target) {
     assert(std::get_if<Source>(&current));
     Source& source = *std::get_if<Source>(&current);
-    Log() << "Force: " << Values::type_t<Source> << " -> "
-          << Values::type_t<Target> << '\n';
+    if constexpr (Logger::isOn<Log>)
+      Log() << "Force: " << Values::type_t<Source> << " -> "
+            << Values::type_t<Target> << '\n';
     exit(source, data);
     IdleOnThrow<isNothrowEntry<Target>> idleOnThrow(current);
     enter(target, data);

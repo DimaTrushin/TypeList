@@ -23,6 +23,19 @@ struct Tag {};
 template<class T>
 constexpr bool isLogger = EXT_IS_BASE_OF(Tag, T);
 //--------------------------------------------------------------------------------
+// None, isOn
+//--------------------------------------------------------------------------------
+
+// The default logger: the logging calls are compiled out, nothing of a logger
+// is instantiated for it.
+struct None : Tag {
+  using Base = None;
+  using Next = None;
+};
+
+template<class Log>
+constexpr bool isOn = !EXT_IS_SAME(Log, None);
+//--------------------------------------------------------------------------------
 // Silent
 //--------------------------------------------------------------------------------
 
