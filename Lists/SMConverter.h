@@ -429,35 +429,50 @@ using ExtractEntryExit_u = typename ExtractEntryExit_w<WList, WStates>::type;
 //--------------------------------------------------------------------------------
 
 namespace detail {
+template<class OnEntryActions, class OnExitActions>
+struct EntryExitCount {
+  static constexpr bool isOneOnEntry = TL::fast::Size<OnEntryActions> <= 1;
+  static constexpr bool isOneOnExit = TL::fast::Size<OnExitActions> <= 1;
+  static constexpr bool isValid = isOneOnEntry && isOneOnExit;
+};
+
 template<class St, class OnEntryActions, class OnExitActions>
-struct CheckEntryExitAt_t {
-  static_assert(TL::fast::Size<OnEntryActions> <= 1,
+struct CheckEntryExitAt_t : EntryExitCount<OnEntryActions, OnExitActions> {
+  using Base = EntryExitCount<OnEntryActions, OnExitActions>;
+  static_assert(Base::isOneOnEntry,
                 "A state MUST have at most one on_entry action!");
-  static_assert(TL::fast::Size<OnExitActions> <= 1,
+  static_assert(!Base::isOneOnEntry || Base::isOneOnExit,
                 "A state MUST have at most one on_exit action!");
   using type = St;
 };
 
 template<class EnExList, class States>
-struct CheckEntryExitImpl {
+struct EntryExitChecksImpl {
   using Lists = ExtractEntryExitImpl<EnExList, States>;
   template<class St>
-  using CheckAt = typename CheckEntryExitAt_t<
-      St, typename Lists::template OnEntryList<St>,
-      typename Lists::template OnExitList<St>>::type;
-  using type = TL::fast::Map<CheckAt, States>;
+  using OnEntryList = typename Lists::template OnEntryList<St>;
+  template<class St>
+  using OnExitList = typename Lists::template OnExitList<St>;
+
+  template<class St>
+  using isInvalid_t =
+      Bool_t<!EntryExitCount<OnEntryList<St>, OnExitList<St>>::isValid>;
+  template<class St>
+  using Deferred = Values::Type_t<
+      CheckEntryExitAt_t<St, OnEntryList<St>, OnExitList<St>>>;
+  using type = TL::fast::Map<Deferred, TL::fast::Filter<isInvalid_t, States>>;
 };
 } // namespace detail
 
-// Not merged into ExtractEntryExit: in clang a failed check invalidates the
-// enclosing class and adds follow-on errors.
+// The checks of the states with two on_entry or two on_exit actions, for
+// Back::ReportFirstCheck; CheckEntryExitAt_t names the state.
 template<class TList, class States>
-struct CheckEntryExit_t
-    : detail::CheckEntryExitImpl<std::remove_cv_t<TList>,
-                                 std::remove_cv_t<States>> {};
+struct EntryExitChecks_t
+    : detail::EntryExitChecksImpl<std::remove_cv_t<TList>,
+                                  std::remove_cv_t<States>> {};
 
 template<class TList, class States>
-using CheckEntryExit = typename CheckEntryExit_t<TList, States>::type;
+using EntryExitChecks = typename EntryExitChecks_t<TList, States>::type;
 } // namespace Convert
 } // namespace SM
 } // namespace ext

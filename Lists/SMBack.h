@@ -1160,7 +1160,19 @@ struct isDAG_w : isDAG_t<typename WEdges::type> {};
 template<class WEdges>
 constexpr bool isDAG_u = isDAG_w<WEdges>::value;
 //--------------------------------------------------------------------------------
-// CheckNoDeadEdges
+// ReportFirstCheck
+//--------------------------------------------------------------------------------
+
+// Deferred is a list of Type_t<Check> of the failed checks. Only the first
+// Check is instantiated, so that several mistakes give one error.
+template<class Deferred>
+struct ReportFirstCheck : Type_t<TL::List<>> {};
+
+template<template<class...> class List, class First, class... Rest>
+struct ReportFirstCheck<List<First, Rest...>>
+    : Type_t<TL::List<typename First::type::type>> {};
+//--------------------------------------------------------------------------------
+// DeadEdgeChecks
 //--------------------------------------------------------------------------------
 
 namespace detail {
@@ -1170,10 +1182,14 @@ using SourceEvent = TL::List<EdgeOp::Source<Edge>, EdgeOp::Event<Edge>>;
 template<class Edge>
 struct isUnguarded_t : areSame2_t<EdgeOp::GuardW<Edge>, Core::NoGuard> {};
 
+template<class EdgesAt>
+constexpr bool hasNoDeadEdges =
+    TL::fast::CountIf<isUnguarded_t, TL::fast::PopBack<EdgesAt>> == 0;
+
 template<class Source, class Event, class EdgesAt>
 struct CheckNoDeadEdgesAt_t {
   static_assert(
-      TL::fast::CountIf<isUnguarded_t, TL::fast::PopBack<EdgesAt>> == 0,
+      hasNoDeadEdges<EdgesAt>,
       "Among the edges with the same source and event (or the anonymous "
       "edges of a source) only the last one MAY be without a guard: the "
       "edges after it are never tried!");
@@ -1181,13 +1197,13 @@ struct CheckNoDeadEdgesAt_t {
 };
 
 template<class Edges, bool isCorrect = isEdgeList<Edges>>
-struct CheckNoDeadEdgesImpl {
+struct DeadEdgeChecksImpl {
   static_assert(isEdgeList<Edges>,
-                "The argument of CheckNoDeadEdges MUST be a list of edges!");
+                "The argument of DeadEdgeChecks MUST be a list of edges!");
 };
 
 template<class Edges>
-struct CheckNoDeadEdgesImpl<Edges, true> {
+struct DeadEdgeChecksImpl<Edges, true> {
   using Keys = TL::fast::NoDuplicates<TL::fast::Map<SourceEvent, Edges>>;
 
   template<class Key>
@@ -1197,21 +1213,25 @@ struct CheckNoDeadEdgesImpl<Edges, true> {
   };
 
   template<class Key>
-  using CheckAt = typename CheckNoDeadEdgesAt_t<
-      TL::fast::Front<Key>, TL::fast::Back<Key>,
-      TL::fast::Filter<Bind<Key>::template isAt_t, Edges>>::type;
+  using EdgesAt = TL::fast::Filter<Bind<Key>::template isAt_t, Edges>;
+  template<class Key>
+  using hasDeadEdges_t = Bool_t<!hasNoDeadEdges<EdgesAt<Key>>>;
+  template<class Key>
+  using Deferred = Type_t<CheckNoDeadEdgesAt_t<
+      TL::fast::Front<Key>, TL::fast::Back<Key>, EdgesAt<Key>>>;
 
-  using type = TL::fast::Map<CheckAt, Keys>;
+  using type = TL::fast::Map<Deferred, TL::fast::Filter<hasDeadEdges_t, Keys>>;
 };
 } // namespace detail
 
-// Fails inside CheckNoDeadEdgesAt_t, which names the source and the event.
+// The checks of the (source, event) pairs with dead edges, for
+// ReportFirstCheck; CheckNoDeadEdgesAt_t names the source and the event.
 template<class Edges>
-struct CheckNoDeadEdges_t
-    : detail::CheckNoDeadEdgesImpl<std::remove_cv_t<Edges>> {};
+struct DeadEdgeChecks_t : detail::DeadEdgeChecksImpl<std::remove_cv_t<Edges>> {
+};
 
 template<class Edges>
-using CheckNoDeadEdges = typename CheckNoDeadEdges_t<Edges>::type;
+using DeadEdgeChecks = typename DeadEdgeChecks_t<Edges>::type;
 //--------------------------------------------------------------------------------
 // CheckEntryExitParams, DropInvalidEntryExit
 //--------------------------------------------------------------------------------
@@ -1219,15 +1239,6 @@ using CheckNoDeadEdges = typename CheckNoDeadEdges_t<Edges>::type;
 enum class EntryExitKind { OnEntry, OnExit };
 
 namespace detail {
-// Deferred is a list of Type_t<Check>. Only the first Check is instantiated,
-// so that a table with several wrong parameters gives one error.
-template<class Deferred>
-struct ReportFirstCheck : Type_t<TL::List<>> {};
-
-template<template<class...> class List, class First, class... Rest>
-struct ReportFirstCheck<List<First, Rest...>>
-    : Type_t<TL::List<typename First::type::type>> {};
-
 template<class St, class Param, class States, class Events>
 struct EntryExitParam {
   using P = std::remove_cvref_t<Param>;

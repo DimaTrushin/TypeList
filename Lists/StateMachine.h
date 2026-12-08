@@ -123,12 +123,23 @@ struct CheckDataDefault_t {
   using type = TL::List<>;
 };
 
-template<template<class, class> class Check, class Offending, class Context>
-struct ReportFirst : Type_t<TL::List<>> {};
+template<template<class, class> class Check, class Context>
+struct Defer {
+  template<class T>
+  using Of = Type_t<Check<T, Context>>;
+};
 
-template<template<class, class> class Check, template<class...> class List,
-         class T, class... Rest, class Context>
-struct ReportFirst<Check, List<T, Rest...>, Context> : Check<T, Context> {};
+// The checks of the offending candidates, for Back::ReportFirstCheck.
+template<template<class, class> class Check, class Offending, class Context>
+using DeferEach =
+    TL::fast::Map<Defer<Check, Context>::template Of, Offending>;
+
+template<bool isValid, class Check>
+using DeferUnless = IfElse<isValid, TL::List<>, TL::List<Type_t<Check>>>;
+
+template<template<class, class> class Check, class Offending, class Context>
+using ReportFirst =
+    Back::ReportFirstCheck<DeferEach<Check, Offending, Context>>;
 
 template<class DataTypes, class... Args>
 struct CheckDataArgs_t {
@@ -614,30 +625,58 @@ struct DataSpecOf_t<Data<Ts...>, StatesEvents> {
       StatesEvents>;
 };
 
-template<class AEdges>
-struct CheckAnonymousDAG_t {
-  static_assert(Back::isDAG<AEdges>,
-                "Anonymous transitions MUST be without loops!");
+template<class SmTable>
+struct CheckIsTable_t {
+  static constexpr bool isTransitionTable = False<SmTable>;
+  static_assert(isTransitionTable, "The first argument of State Machine "
+                                   "template MUST be a transition table!");
+  using type = TL::List<>;
+};
+
+template<class InitStates>
+struct CheckOneInitial_t {
+  static constexpr bool isOneInitial = False<InitStates>;
+  static_assert(isOneInitial, "There MUST be only one initial state!");
+  using type = TL::List<>;
+};
+
+template<class State, class Context>
+struct CheckFinalNoOutEdges_t {
+  static constexpr bool hasNoOutEdges = False<State>;
+  static_assert(hasNoOutEdges, "There MUST be no out edges for final states!");
+  using type = TL::List<>;
+};
+
+template<class T, class Context>
+struct CheckStateNotEvent_t {
+  static constexpr bool isEitherStateOrEvent = False<T>;
+  static_assert(isEitherStateOrEvent,
+                "There MUST be no common type in States and Events!");
+  using type = TL::List<>;
+};
+
+template<class State, class Context>
+struct CheckInitialNotFinal_t {
+  static constexpr bool isEitherInitialOrFinal = False<State>;
+  static_assert(isEitherInitialOrFinal,
+                "A state can not be initial and final at the same time!");
   using type = TL::List<>;
 };
 
 template<class State, class Context>
 struct CheckNothrowMove_t {
-  static constexpr bool isNothrowMovable =
-      std::is_nothrow_move_constructible_v<State>;
+  static constexpr bool isNothrowMovable = False<State>;
   static_assert(isNothrowMovable,
                 "Every state MUST be nothrow move constructible!");
   using type = TL::List<>;
 };
 
-template<class States>
-struct CheckStatesNothrowMove_t {
-  template<class State>
-  using isThrowing_t = Bool_t<!std::is_nothrow_move_constructible_v<State>>;
-  using type =
-      typename ReportFirst<CheckNothrowMove_t,
-                           TL::fast::Filter<isThrowing_t, States>,
-                           States>::type;
+template<class AEdges>
+struct CheckAnonymousDAG_t {
+  static constexpr bool isWithoutLoops = False<AEdges>;
+  static_assert(isWithoutLoops,
+                "Anonymous transitions MUST be without loops!");
+  using type = TL::List<>;
 };
 
 template<class SmTable, class... Options>
@@ -645,10 +684,10 @@ struct SmFromTable_t {
   using SmOpts = SmOptions<Options...>;
   static_assert(TL::isList<typename SmOpts::Check::type>);
   using Log = SmOpts::Log;
-  static_assert(Fun::isNullaryCallable<SmTable>,
-                "The first argument of State Machine template MUST be a "
-                "transition table!");
-  using Data = Convert::ExtractTransitionData<SmTable>;
+  static constexpr bool isTable = Fun::isNullaryCallable<SmTable>;
+  using Data = typename IfElse<isTable,
+                               Convert::ExtractTransitionData_t<SmTable>,
+                               Type_t<TL::List<TL::List<>, TL::List<>>>>::type;
 
   using EdgeList = Convert::EdgeList<Data>;
   using EnExList = Convert::EnExList<Data>;
@@ -661,8 +700,6 @@ struct SmFromTable_t {
   static_assert(TL::isList<Back::CheckEdgeParams<EdgesAll>>);
   using Edges = Back::DropInvalidEdgeFunctions<EdgesAll>;
   using EnExListAll = Convert::ExtractEntryExit<EnExList, States>;
-  // Fails inside CheckEntryExit with a message naming the state.
-  static_assert(TL::isList<Convert::CheckEntryExit<EnExList, States>>);
   static_assert(
       TL::isList<Back::CheckEntryExitParams<EnExListAll, States, Events>>);
   using EnExListT = Back::DropInvalidEntryExit<EnExListAll, States, Events>;
@@ -670,24 +707,28 @@ struct SmFromTable_t {
   using AEdges = TL::fast::Filter<
       Back::EdgeOp::changesState_t,
       TL::fast::Filter<Back::EdgeOp::isAnonymous_t, Edges>>;
-  static_assert(TL::isList<typename CheckAnonymousDAG_t<AEdges>::type>);
-  // The anonymous chain is unrolled at compile time and must be finite.
-  using ChainEdges =
-      IfElse<Back::isDAG<AEdges>, Edges, TL::fast::Diff<Edges, AEdges>>;
-  // Fails inside CheckNoDeadEdges with a message naming the source and event.
-  static_assert(TL::isList<Back::CheckNoDeadEdges<Edges>>);
+  template<class State>
+  using hasOutEdges_t = Bool_t<!Back::hasNoOutEdges<Edges, State>>;
+  template<class State>
+  using isThrowing_t = Bool_t<!std::is_nothrow_move_constructible_v<State>>;
+  // In this order; only the first failed check is reported.
+  using TableChecks = TL::fast::Merge<
+      DeferUnless<isTable, CheckIsTable_t<SmTable>>,
+      Convert::EntryExitChecks<EnExList, States>,
+      DeferUnless<TL::fast::Size<InitStates> == 1,
+                  CheckOneInitial_t<InitStates>>,
+      DeferEach<CheckFinalNoOutEdges_t,
+                TL::fast::Filter<hasOutEdges_t, FinalStates>, void>,
+      DeferEach<CheckStateNotEvent_t, TL::fast::Intersect2<States, Events>,
+                void>,
+      DeferEach<CheckInitialNotFinal_t,
+                TL::fast::Intersect2<InitStates, FinalStates>, void>,
+      DeferEach<CheckNothrowMove_t, TL::fast::Filter<isThrowing_t, States>,
+                void>,
+      Back::DeadEdgeChecks<Edges>,
+      DeferUnless<Back::isDAG<AEdges>, CheckAnonymousDAG_t<AEdges>>>;
+  static_assert(TL::isList<typename Back::ReportFirstCheck<TableChecks>::type>);
 
-  static_assert(TL::fast::Size<InitStates> == 1,
-                "There MUST be only one initial state!");
-  static_assert(Back::areFinalValid<Edges, FinalStates>,
-                "There MUST be no out edges for final states!");
-  static_assert(TL::fast::isEmpty<TL::fast::Intersect2<States, Events>>,
-                "There MUST be no commont type in States and Events!");
-  static_assert(
-      TL::fast::isEmpty<TL::fast::Intersect2<InitStates, FinalStates>>,
-      "A state can not be initial and final at the same time!");
-  static_assert(
-      TL::isList<typename CheckStatesNothrowMove_t<States>::type>);
   using DataSpec =
       DataSpecOf_t<typename SmOpts::DataSpec, TL::fast::Merge2<States, Events>>;
   static_assert(TL::isList<typename DataSpec::type>);
@@ -706,8 +747,16 @@ struct SmFromTable_t {
                  Values::Tuple>,
              SignatureDeps>;
 
-  using type = SM<ChainEdges, EnExListT, States, InitStates, FinalStates,
-                  Events, Deps, Log>;
+  template<class State>
+  using InertNode = TL::List<Core::NoAction, State, Core::NoAction>;
+  // After a failed table check the machine has no transitions and no entry
+  // or exit actions, so that it adds no errors (an anonymous cycle would be
+  // unrolled without end).
+  using type = IfElse<
+      TL::fast::isEmpty<TableChecks>,
+      SM<Edges, EnExListT, States, InitStates, FinalStates, Events, Deps, Log>,
+      SM<TL::List<>, TL::fast::Map<InertNode, States>, States,
+         TL::List<Back::IdleState>, TL::List<>, Events, Deps, Log>>;
 };
 
 template<class SmTable, class... Options>
