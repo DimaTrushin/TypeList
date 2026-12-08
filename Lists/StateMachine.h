@@ -189,15 +189,12 @@ private:
 // isSmData
 //--------------------------------------------------------------------------------
 
-template<class TEdges, class TEnExList, class TStates, class InitStates,
-         class TFinalStates, class TEvents, class TDeps, class TLog>
+template<class Spec, class TLog>
 class SmData;
 
 namespace detail {
-template<class TEdges, class TEnExList, class TStates, class InitStates,
-         class TFinalStates, class TEvents, class TDeps, class TLog>
-void bindSmData(const SmData<TEdges, TEnExList, TStates, InitStates,
-                             TFinalStates, TEvents, TDeps, TLog>&);
+template<class Spec, class TLog>
+void bindSmData(const SmData<Spec, TLog>&);
 } // namespace detail
 
 template<class T>
@@ -206,50 +203,43 @@ constexpr bool isSmData = requires(const T& t) { detail::bindSmData(t); };
 // State Machine implementation
 //--------------------------------------------------------------------------------
 
-template<class TEdges, class TEnExList, class TStates, class InitStates,
-         class TFinalStates, class TEvents, class TDeps, class TLog>
+template<class Spec, class TLog>
 class SmData {
 public:
-  using States = TStates;
-  using Edges = TEdges;
+  using States = Spec::States;
+  using Edges = Spec::Edges;
   using Idle = Back::IdleState;
 
 protected:
-  using StatesExt = TL::fast::PushFront1<Idle, States>;
-  using EnExListExt = TL::fast::PushFront1<Back::IdleEnEx, TEnExList>;
-  using AState = TL::fast::Convert<StatesExt, std::variant>;
-  using Data = TDeps;
+  using StatesExt = Spec::StatesExt;
+  using EnExListExt = Spec::EnExListExt;
+  using AState = Spec::AState;
+  using Data = Spec::Data;
   using Log = TLog;
   using BLog = Log::Base;
   using LogSilent = Logger::Silent;
   using Self = SmData;
-  using SelfSilent = SmData<TEdges, TEnExList, TStates, InitStates,
-                            TFinalStates, TEvents, TDeps, LogSilent>;
+  using SelfSilent = SmData<Spec, LogSilent>;
 
 public:
-  using DepList = TL::fast::Convert<TDeps, TL::List>;
-  using Initial = TL::fast::Front<InitStates>;
-  using FinalStates = TFinalStates;
-  using Events = TEvents;
+  using DepList = TL::fast::Convert<Data, TL::List>;
+  using Initial = Spec::Initial;
+  using FinalStates = Spec::FinalStates;
+  using Events = Spec::Events;
 
 private:
-  template<class TEdges2, class TEnExList2, class TStates2, class InitStates2,
-           class TFinalStates2, class TEvents2, class TDeps2, class TLog2>
+  template<class Spec2, class TLog2>
   friend class SmData;
 
   struct Silent {};
 
   template<class TLog2>
-  SmData(const SmData<TEdges, TEnExList, TStates, InitStates, TFinalStates,
-                      TEvents, TDeps, TLog2>& other,
-         Silent)
+  SmData(const SmData<Spec, TLog2>& other, Silent)
       : state_(other.state_), data_(other.data_) {
   }
 
   template<class TLog2>
-  SmData(SmData<TEdges, TEnExList, TStates, InitStates, TFinalStates, TEvents,
-                TDeps, TLog2>&& other,
-         Silent) noexcept
+  SmData(SmData<Spec, TLog2>&& other, Silent) noexcept
       : state_(std::exchange(other.state_, Idle{})),
         data_(std::move(other.data_)) {
   }
@@ -314,17 +304,14 @@ public:
   }
 
   template<class TLog2>
-  SmData(const SmData<TEdges, TEnExList, TStates, InitStates, TFinalStates,
-                      TEvents, TDeps, TLog2>& other)
-      : SmData(other, Silent{}) {
-    Log() << "SM<Log1>(const SM(Log2>&)\n";
+  SmData(const SmData<Spec, TLog2>& other) : SmData(other, Silent{}) {
+    Log() << "SM<Log1>(const SM<Log2>&)\n";
   }
 
   template<class TLog2>
-  SmData(SmData<TEdges, TEnExList, TStates, InitStates, TFinalStates, TEvents,
-                TDeps, TLog2>&& other) noexcept
+  SmData(SmData<Spec, TLog2>&& other) noexcept
       : SmData(std::move(other), Silent{}) {
-    Log() << "SM<Log1>(SM(Log2>&&)\n";
+    Log() << "SM<Log1>(SM<Log2>&&)\n";
   }
 
   template<class State>
@@ -372,7 +359,7 @@ protected:
   }
 
   template<class FLog>
-  using Steps = Back::Transitions<AState, Edges, EnExListExt, Data, FLog>;
+  using Steps = Back::Transitions<Spec, FLog>;
 
   template<class FLog, class State>
   void forceMoveTo(State&& target) {
@@ -425,12 +412,9 @@ struct CheckEventInTable_t {
   using type = TL::List<Event>;
 };
 
-template<class TEdges, class TEnExList, class TStates, class InitStates,
-         class TFinalStates, class TEvents, class TDeps, class TLog>
-class SM : public SmData<TEdges, TEnExList, TStates, InitStates, TFinalStates,
-                         TEvents, TDeps, TLog> {
-  using Base = SmData<TEdges, TEnExList, TStates, InitStates, TFinalStates,
-                      TEvents, TDeps, TLog>;
+template<class Spec, class TLog>
+class SM : public SmData<Spec, TLog> {
+  using Base = SmData<Spec, TLog>;
   using Base::Base;
 
 public:
@@ -679,11 +663,10 @@ struct CheckAnonymousDAG_t {
   using type = TL::List<>;
 };
 
-template<class SmTable, class... Options>
-struct SmFromTable_t {
-  using SmOpts = SmOptions<Options...>;
-  static_assert(TL::isList<typename SmOpts::Check::type>);
-  using Log = SmOpts::Log;
+// The lists of the machine of a table and the table checks. No check fails
+// here: clang reports each use of a class with a failed static_assert.
+template<class SmTable>
+struct TableLists {
   static constexpr bool isTable = Fun::isNullaryCallable<SmTable>;
   using Data = typename IfElse<isTable,
                                Convert::ExtractTransitionData_t<SmTable>,
@@ -696,12 +679,8 @@ struct SmFromTable_t {
   using FinalStates = Convert::ExtractFinalStates<Data>;
   using Events = Convert::ExtractEvents<EdgeList>;
   using EdgesAll = Convert::TrimEdges<EdgeList>;
-  // Fails inside CheckEdgeParamAt_t with a message naming the edge.
-  static_assert(TL::isList<Back::CheckEdgeParams<EdgesAll>>);
   using Edges = Back::DropInvalidEdgeFunctions<EdgesAll>;
   using EnExListAll = Convert::ExtractEntryExit<EnExList, States>;
-  static_assert(
-      TL::isList<Back::CheckEntryExitParams<EnExListAll, States, Events>>);
   using EnExListT = Back::DropInvalidEntryExit<EnExListAll, States, Events>;
 
   using AEdges = TL::fast::Filter<
@@ -727,7 +706,65 @@ struct SmFromTable_t {
                 void>,
       Back::DeadEdgeChecks<Edges>,
       DeferUnless<Back::isDAG<AEdges>, CheckAnonymousDAG_t<AEdges>>>;
-  static_assert(TL::isList<typename Back::ReportFirstCheck<TableChecks>::type>);
+
+  static constexpr bool isValid = TL::fast::isEmpty<TableChecks>;
+  template<class State>
+  using InertNode = TL::List<Core::NoAction, State, Core::NoAction>;
+  // After a failed table check the machine has no transitions and no entry
+  // or exit actions, so that it adds no errors (an anonymous cycle would be
+  // unrolled without end).
+  using MachineEdges = IfElse<isValid, Edges, TL::List<>>;
+  using MachineEnExList =
+      IfElse<isValid, EnExListT, TL::fast::Map<InertNode, States>>;
+  using MachineInitial = TL::fast::Front<
+      IfElse<isValid, InitStates, TL::List<Back::IdleState>>>;
+  using MachineFinalStates = IfElse<isValid, FinalStates, TL::List<>>;
+};
+
+template<class Spec>
+class StateVariant
+    : public TL::fast::Convert<typename Spec::StatesExt, std::variant> {
+  using Base = TL::fast::Convert<typename Spec::StatesExt, std::variant>;
+
+public:
+  using Base::Base;
+  using Base::operator=;
+};
+
+// SM and Back::Transitions are parametrised by this tag instead of the lists,
+// so that the names of their instances stay short.
+template<class SmTable, class TData>
+struct SmSpec {
+  using Table = TableLists<SmTable>;
+  using States = Table::States;
+  using Edges = Table::MachineEdges;
+  using StatesExt = TL::fast::PushFront1<Back::IdleState, States>;
+  using EnExListExt =
+      TL::fast::PushFront1<Back::IdleEnEx, typename Table::MachineEnExList>;
+  using AState = StateVariant<SmSpec>;
+  using Initial = Table::MachineInitial;
+  using FinalStates = Table::MachineFinalStates;
+  using Events = Table::Events;
+  using Data = TData;
+};
+
+template<class SmTable, class... Options>
+struct SmFromTable_t {
+  using SmOpts = SmOptions<Options...>;
+  static_assert(TL::isList<typename SmOpts::Check::type>);
+  using Log = SmOpts::Log;
+  using Table = TableLists<SmTable>;
+  using States = Table::States;
+  using Events = Table::Events;
+  using Edges = Table::Edges;
+  using EnExListT = Table::EnExListT;
+  // Fails inside CheckEdgeParamAt_t with a message naming the edge.
+  static_assert(TL::isList<Back::CheckEdgeParams<typename Table::EdgesAll>>);
+  static_assert(TL::isList<Back::CheckEntryExitParams<
+                    typename Table::EnExListAll, States, Events>>);
+  static_assert(TL::isList<
+                typename Back::ReportFirstCheck<typename Table::TableChecks>::
+                    type>);
 
   using DataSpec =
       DataSpecOf_t<typename SmOpts::DataSpec, TL::fast::Merge2<States, Events>>;
@@ -747,16 +784,7 @@ struct SmFromTable_t {
                  Values::Tuple>,
              SignatureDeps>;
 
-  template<class State>
-  using InertNode = TL::List<Core::NoAction, State, Core::NoAction>;
-  // After a failed table check the machine has no transitions and no entry
-  // or exit actions, so that it adds no errors (an anonymous cycle would be
-  // unrolled without end).
-  using type = IfElse<
-      TL::fast::isEmpty<TableChecks>,
-      SM<Edges, EnExListT, States, InitStates, FinalStates, Events, Deps, Log>,
-      SM<TL::List<>, TL::fast::Map<InertNode, States>, States,
-         TL::List<Back::IdleState>, TL::List<>, Events, Deps, Log>>;
+  using type = SM<SmSpec<SmTable, Deps>, Log>;
 };
 
 template<class SmTable, class... Options>

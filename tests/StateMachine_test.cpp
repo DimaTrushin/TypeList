@@ -1308,6 +1308,19 @@ TEST(StateMachineCopy, ConversionFromOtherLoggerKeepsStateAndData) {
                       "guard 10", "exit 11", "action 12", "entry 13"}));
 }
 
+// The data listed in the order of the deduced data is the same data.
+TEST(StateMachineCopy, ConversionBetweenEqualDataSpecs) {
+  using Listed = StateMachine<DataTable, ext::SM::Data<Counter, Sink>>;
+  static_assert(
+      std::is_same_v<Listed::DepList, StateMachine<DataTable>::DepList>);
+  Log out;
+  StateMachine<DataTable> sm(Sink{&out}, Counter{10});
+  sm.start();
+  StateMachine<DataTable, ext::SM::Data<Counter, Sink>, QuietLogger> copy(sm);
+  EXPECT_TRUE(copy.process(E1{}));
+  EXPECT_EQ(out.front(), "guard 10");
+}
+
 static_assert(Logger::isLogger<QuietLogger>);
 static_assert(Logger::isLogger<Logger::Cout>);
 static_assert(!Logger::isLogger<Sink>);

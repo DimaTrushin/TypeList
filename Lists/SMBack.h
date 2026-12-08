@@ -996,16 +996,20 @@ struct FireFirst<Steps, List<EdgesOut...>> {
 };
 } // namespace detail
 
-template<class AState, class Edges, class EnExList, class Data, class Log>
+template<class Spec, class Log>
 struct Transitions {
+  using AState = Spec::AState;
+  using Edges = Spec::Edges;
+  using EnExListExt = Spec::EnExListExt;
+  using Data = Spec::Data;
   using DataList = TL::fast::Convert<Data, TL::List>;
   using NLog = Log::Next;
 
-  using NodeStates = TL::fast::Map<StateOp::State, EnExList>;
+  using NodeStates = TL::fast::Map<StateOp::State, EnExListExt>;
 
   template<class State>
   using NodeOf =
-      TL::fast::At<EnExList, TL::fast::IndexOfFirst<NodeStates, State>>;
+      TL::fast::At<EnExListExt, TL::fast::IndexOfFirst<NodeStates, State>>;
 
   template<class State>
   static void enter(State& state, Data& data) {
