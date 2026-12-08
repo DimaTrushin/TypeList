@@ -177,13 +177,13 @@ struct ExtractStatesImpl {
 template<class Data>
 struct ExtractStatesImpl<Data, true> {
   using StList = EnExList<Data>;
-  using EdgeList = EdgeList<Data>;
+  using Edges = EdgeList<Data>;
   using StStates =
       TL::fast::NoDuplicates<TL::fast::Map<DSL::StateOp::State, StList>>;
   using EdgeSources =
-      TL::fast::NoDuplicates<TL::fast::Map<DSL::EdgeOp::Source, EdgeList>>;
+      TL::fast::NoDuplicates<TL::fast::Map<DSL::EdgeOp::Source, Edges>>;
   using EdgeTargets =
-      TL::fast::NoDuplicates<TL::fast::Map<DSL::EdgeOp::Target, EdgeList>>;
+      TL::fast::NoDuplicates<TL::fast::Map<DSL::EdgeOp::Target, Edges>>;
   using type = TL::fast::NoDuplicates<
       TL::fast::Map<std::remove_cvref_t,
                     TL::fast::Merge<StStates, EdgeSources, EdgeTargets>>>;
@@ -218,7 +218,7 @@ struct ExtractInitialStatesImpl {
 template<class TList>
 struct ExtractInitialStatesImpl<TList, true> {
   using StList = EnExList<TList>;
-  using EdgeList = EdgeList<TList>;
+  using Edges = EdgeList<TList>;
 
   using InitStList = TL::fast::NoDuplicates<TL::fast::Map<
       DSL::StateOp::State,
@@ -228,11 +228,11 @@ struct ExtractInitialStatesImpl<TList, true> {
   using InitSourceList = TL::fast::NoDuplicates<TL::fast::Map<
       DSL::EdgeOp::Source,
       TL::fast::Filter<DSL::EdgeOp::Bind<Core::Initial>::template isSource_t,
-                       EdgeList>>>;
+                       Edges>>>;
   using InitTargetList = TL::fast::NoDuplicates<TL::fast::Map<
       DSL::EdgeOp::Target,
       TL::fast::Filter<DSL::EdgeOp::Bind<Core::Initial>::template isTarget_t,
-                       EdgeList>>>;
+                       Edges>>>;
 
   using type = TL::fast::NoDuplicates<
       TL::fast::Merge<InitStList, InitSourceList, InitTargetList>>;
@@ -266,7 +266,7 @@ struct ExtractFinalStatesImpl {
 template<class Data>
 struct ExtractFinalStatesImpl<Data, true> {
   using StList = EnExList<Data>;
-  using EdgeList = EdgeList<Data>;
+  using Edges = EdgeList<Data>;
 
   using FinStList = TL::fast::NoDuplicates<
       TL::fast::Map<
@@ -276,11 +276,11 @@ struct ExtractFinalStatesImpl<Data, true> {
   using FinSourceList = TL::fast::NoDuplicates<TL::fast::Map<
       DSL::EdgeOp::Source,
       TL::fast::Filter<DSL::EdgeOp::Bind<Core::Final>::template isSource_t,
-                       EdgeList>>>;
+                       Edges>>>;
   using FinTargetList = TL::fast::NoDuplicates<TL::fast::Map<
       DSL::EdgeOp::Target,
       TL::fast::Filter<DSL::EdgeOp::Bind<Core::Final>::template isTarget_t,
-                       EdgeList>>>;
+                       Edges>>>;
   using type = TL::fast::NoDuplicates<
       TL::fast::Merge<FinStList, FinSourceList, FinTargetList>>;
 };

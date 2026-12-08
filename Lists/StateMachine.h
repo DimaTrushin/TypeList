@@ -311,7 +311,6 @@ public:
   // An on_exit that throws here terminates the program.
   ~SmData() noexcept {
     Log() << "~SM()\n";
-    using NLog = Log::Next;
     reset();
   }
 
@@ -472,7 +471,6 @@ public:
     using PEvent = std::remove_cvref_t<Event>;
     static_assert(
         TL::isList<typename CheckEventInTable_t<PEvent, Events>::type>);
-    using BLog = Log::Base;
     using NLog = Log::Next;
     Log() << "process(" << Values::type_t<Event&&> << ")\n";
     if (!Base::template isRunning_<NLog>())
