@@ -780,10 +780,6 @@ TEST(StateMachineLifecycle, StartAtGivenStateOrWithGivenObject) {
   EXPECT_TRUE(sm.start(S1{7}));
   EXPECT_TRUE(sm.isAt<S1>());
   EXPECT_EQ(take(), (Log{"enter S2", "exit S2", "enter S1=7"}));
-  // Not a state of the machine: nothing happens.
-  EXPECT_FALSE(sm.start<E1>());
-  EXPECT_TRUE(sm.isAt<S1>());
-  EXPECT_EQ(take(), (Log{}));
 }
 
 TEST(StateMachineLifecycle, StartWithStateLvalueCopiesIt) {

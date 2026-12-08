@@ -199,6 +199,26 @@ void bindSmData(const SmData<Spec, TLog>&);
 
 template<class T>
 constexpr bool isSmData = requires(const T& t) { detail::bindSmData(t); };
+
+enum class StateQuery { IsAt, Start };
+
+// A machine with a failed table check accepts any type, so that it adds no
+// errors.
+template<StateQuery query, class State, class Spec>
+struct CheckStateInTable_t {
+  static constexpr bool isAt = query == StateQuery::IsAt;
+  using Known =
+      IfElse<isAt, typename Spec::StatesExt, typename Spec::States>;
+  static constexpr bool isKnown =
+      TL::fast::Contains<Known, State> || !Spec::Table::isValid;
+  static_assert(!isAt || isKnown,
+                "The state of isAt<State>() MUST be a state of the transition "
+                "table or Idle (isValidState<State> tells whether it is)!");
+  static_assert(isAt || isKnown,
+                "The state of start() MUST be a state of the transition table "
+                "(isValidState<State> tells whether it is)!");
+  using type = TL::List<State>;
+};
 //--------------------------------------------------------------------------------
 // State Machine implementation
 //--------------------------------------------------------------------------------
@@ -311,6 +331,8 @@ public:
   template<class State>
   bool isAt() const {
     using PState = std::remove_cvref_t<State>;
+    static_assert(TL::isList<typename CheckStateInTable_t<
+                      StateQuery::IsAt, PState, Spec>::type>);
     constexpr int index = TL::fast::IndexOfFirst<StatesExt, PState>;
     return int(state_.index()) == index;
   }
@@ -425,6 +447,8 @@ public:
   template<class State>
   bool start(State&& s) {
     using PState = std::remove_cvref_t<State>;
+    static_assert(TL::isList<typename CheckStateInTable_t<
+                      StateQuery::Start, PState, Spec>::type>);
     if constexpr (Logger::isOn<Log>)
       Logger::notify<Log>(Logger::Start<PState>{s});
     if constexpr (Base::template isValidState<PState>()) {
@@ -435,6 +459,7 @@ public:
       Steps::template complete<PState>(state_, data_);
       return true;
     } else {
+      // Only after a failed check.
       return false;
     }
   }
@@ -442,7 +467,14 @@ public:
   template<class State>
   bool start() {
     using PState = std::remove_cvref_t<State>;
-    return start<PState>(PState{});
+    static_assert(TL::isList<typename CheckStateInTable_t<
+                      StateQuery::Start, PState, Spec>::type>);
+    // A type that is not a state is not constructed, so that a type without
+    // a default constructor adds no error.
+    if constexpr (Base::template isValidState<PState>())
+      return start<PState>(PState{});
+    else
+      return false;
   }
 
   bool start() {
