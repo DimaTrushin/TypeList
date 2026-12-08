@@ -172,7 +172,7 @@ template<class T>
 struct Bind {
 
   template<class Node>
-  using isSame_t = Logic::areSame2_t<T, std::remove_cv_t<State<Node>>>;
+  using isSame_t = Bool_t<EXT_IS_SAME(T, std::remove_cv_t<State<Node>>)>;
   template<class Node>
   static constexpr bool isSame = isSame_t<Node>::value;
 
@@ -278,7 +278,8 @@ struct changesState_t : Bool_t<!isLoop<Edge>> {};
 template<class T>
 struct Bind {
   template<class Edge>
-  using isSourceSame_t = Logic::areSame2_t<T, std::remove_cv_t<Source<Edge>>>;
+  using isSourceSame_t =
+      Bool_t<EXT_IS_SAME(T, std::remove_cv_t<Source<Edge>>)>;
   template<class Edge>
   static constexpr bool isSourceSame = isSourceSame_t<Edge>::value;
 
@@ -288,7 +289,8 @@ struct Bind {
   // static constexpr bool isSourceSimilar = isSourceSimilar_t<Edge>::value;
 
   template<class Edge>
-  using isTargetSame_t = Logic::areSame2_t<T, std::remove_cv_t<Target<Edge>>>;
+  using isTargetSame_t =
+      Bool_t<EXT_IS_SAME(T, std::remove_cv_t<Target<Edge>>)>;
   template<class Edge>
   static constexpr bool isTargetSame = isTargetSame_t<Edge>::value;
 
@@ -298,7 +300,8 @@ struct Bind {
   // static constexpr bool isTargetSimilar = isTargetSimilar_t<Edge>::value;
 
   template<class Edge>
-  using isEventSame_t = Logic::areSame2_t<T, std::remove_cv_t<Event<Edge>>>;
+  using isEventSame_t =
+      Bool_t<EXT_IS_SAME(T, std::remove_cv_t<Event<Edge>>)>;
   template<class Edge>
   static constexpr bool isEventSame = isEventSame_t<Edge>::value;
 
@@ -998,9 +1001,11 @@ struct Transitions {
   using DataList = TL::fast::Convert<Data, TL::List>;
   using NLog = Log::Next;
 
+  using NodeStates = TL::fast::Map<StateOp::State, EnExList>;
+
   template<class State>
-  using NodeOf = TL::fast::Front<
-      TL::fast::Filter<StateOp::Bind<State>::template isSame_t, EnExList>>;
+  using NodeOf =
+      TL::fast::At<EnExList, TL::fast::IndexOfFirst<NodeStates, State>>;
 
   template<class State>
   static void enter(State& state, Data& data) {
