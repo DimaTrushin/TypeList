@@ -10,31 +10,43 @@ namespace ext {
 namespace SM {
 namespace Visitors {
 //--------------------------------------------------------------------------------
-// IsComplete
+// IsFinalAt
 //--------------------------------------------------------------------------------
 
-template<class FinalStates>
-struct IsComplete {
-  template<class CState>
-  bool operator()(CState&) const {
-    using PState = std::remove_cvref_t<CState>;
-    return TL::fast::Contains<FinalStates, PState>;
+// A fold over the final states: a table indexed by the state is slower on g++.
+template<class StatesExt, class FinalStates>
+struct IsFinalAt;
+
+template<class StatesExt, template<class...> class List, class... Finals>
+struct IsFinalAt<StatesExt, List<Finals...>> {
+  static bool exec(std::size_t index) noexcept {
+    return (... || (int(index) == TL::fast::IndexOfFirst<StatesExt, Finals>));
   }
 };
 //--------------------------------------------------------------------------------
-// ProcessOnce
+// ProcessAt
 //--------------------------------------------------------------------------------
 
-template<class Steps, class AState, class Data, class Event>
-struct ProcessOnce {
-  template<class Source>
-  bool operator()(Source&) const {
-    return Steps::template process<Source>(state_, data_, event_);
-  }
+// Sources: the states with an edge triggered by the event, each once.
+template<class Steps, class StatesExt, class Sources>
+struct ProcessAt;
 
-  AState& state_;
-  Data& data_;
-  Event& event_;
+template<class Steps, class StatesExt, template<class...> class List,
+         class... Sources>
+struct ProcessAt<Steps, StatesExt, List<Sources...>> {
+  template<class AState, class Data, class Event>
+  static bool exec(AState& current, Data& data, Event& event) {
+    const int index = int(current.index());
+    bool isFired = false;
+    // Stops at the current state, whether an edge fired or not: g++ makes a
+    // switch of it only then, and a helper per source is not inlined.
+    static_cast<void>(
+        ((index == TL::fast::IndexOfFirst<StatesExt, Sources> &&
+          (isFired = Steps::template process<Sources>(current, data, event),
+           true)) ||
+         ...));
+    return isFired;
+  }
 };
 //--------------------------------------------------------------------------------
 // ForceMove
@@ -380,7 +392,8 @@ protected:
 
   template<class FLog = Log>
   bool isComplete_() const {
-    bool res = std::visit(Visitors::IsComplete<FinalStates>{}, state_);
+    bool res =
+        Visitors::IsFinalAt<StatesExt, FinalStates>::exec(state_.index());
     FLog() << "isComplete() -> " << res << "\n";
     return res;
   }
@@ -428,8 +441,6 @@ public:
 private:
   using StatesExt = Base::StatesExt;
   using EnExListExt = Base::EnExListExt;
-  using AState = Base::AState;
-  using Data = Base::Data;
   using Log = Base::Log;
   using LogSilent = Logger::Silent;
   template<class FLog>
@@ -502,8 +513,10 @@ private:
         areSame2<std::remove_const_t<Event>, std::remove_cvref_t<Event>>);
     using NLog = FLog::Next;
     FLog() << "processOnce(" << Values::type_t<Event&> << ")\n";
-    using Visitor = Visitors::ProcessOnce<Steps<NLog>, AState, Data, Event>;
-    return std::visit(Visitor{state_, data_, event}, state_);
+    using Sources =
+        typename Steps<NLog>::template SourcesOf<std::remove_const_t<Event>>;
+    return Visitors::ProcessAt<Steps<NLog>, StatesExt, Sources>::exec(
+        state_, data_, event);
   }
 
   using Base::data_;

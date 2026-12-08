@@ -1014,6 +1014,10 @@ struct Transitions {
     invoke<StateOp::OnExit<NodeOf<State>>, DataList>(data, state);
   }
 
+  template<class Event>
+  using SourcesOf = TL::fast::NoDuplicates<
+      TL::fast::Map<EdgeOp::Source, EdgesBy<Edges, Event>>>;
+
   template<class State>
   static constexpr bool isNothrowEntry =
       isNothrowCallable<StateOp::OnEntry<NodeOf<State>>>;
