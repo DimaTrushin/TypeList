@@ -388,9 +388,12 @@ protected:
   Data data_;
 };
 
-template<class Event, class Events>
+// A machine with a failed check accepts any type, so that it adds no errors.
+template<class Event, class Spec>
 struct CheckEventInTable_t {
-  static_assert(TL::fast::Contains<Events, Event>,
+  static constexpr bool isKnown =
+      TL::fast::Contains<typename Spec::Events, Event> || !Spec::isValid;
+  static_assert(isKnown,
                 "The event of process() MUST be an event of the transition "
                 "table (accepts<Event> tells whether it is)!");
   using type = TL::List<Event>;
@@ -436,7 +439,7 @@ public:
   bool process(Event&& event) {
     using PEvent = std::remove_cvref_t<Event>;
     static_assert(
-        TL::isList<typename CheckEventInTable_t<PEvent, Events>::type>);
+        TL::isList<typename CheckEventInTable_t<PEvent, Spec>::type>);
     if constexpr (Logger::isOn<Log>)
       Logger::notify<Log>(Logger::Process<PEvent>{event});
     if (!Base::isRunning())
