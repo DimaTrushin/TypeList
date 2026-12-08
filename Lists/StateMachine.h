@@ -668,10 +668,8 @@ struct TableLists {
   using InitStates = Convert::ExtractInitialStates<Data>;
   using FinalStates = Convert::ExtractFinalStates<Data>;
   using Events = Convert::ExtractEvents<EdgeList>;
-  using EdgesAll = Convert::TrimEdges<EdgeList>;
-  using Edges = Back::DropInvalidEdgeFunctions<EdgesAll>;
-  using EnExListAll = Convert::ExtractEntryExit<EnExList, States>;
-  using EnExListT = Back::DropInvalidEntryExit<EnExListAll, States, Events>;
+  using Edges = Convert::TrimEdges<EdgeList>;
+  using EnExListT = Convert::ExtractEntryExit<EnExList, States>;
 
   using AEdges = TL::fast::Filter<
       Back::EdgeOp::changesState_t,
@@ -683,20 +681,22 @@ struct TableLists {
   // In this order; only the first failed check is reported.
   using TableChecks = TL::fast::Merge<
       DeferUnless<isTable, CheckIsTable_t<SmTable>>,
-      Convert::EntryExitChecks<EnExList, States>,
-      DeferUnless<TL::fast::Size<InitStates> == 1,
-                  CheckOneInitial_t<InitStates>>,
-      DeferEach<CheckFinalNoOutEdges_t,
-                TL::fast::Filter<hasOutEdges_t, FinalStates>, void>,
       DeferEach<CheckStateNotEvent_t, TL::fast::Intersect2<States, Events>,
                 void>,
-      DeferEach<CheckInitialNotFinal_t,
-                TL::fast::Intersect2<InitStates, FinalStates>, void>,
       DeferEach<CheckNothrowMove_t, TL::fast::Filter<isThrowing_t, States>,
                 void>,
+      DeferUnless<TL::fast::Size<InitStates> == 1,
+                  CheckOneInitial_t<InitStates>>,
+      DeferEach<CheckInitialNotFinal_t,
+                TL::fast::Intersect2<InitStates, FinalStates>, void>,
+      DeferEach<CheckFinalNoOutEdges_t,
+                TL::fast::Filter<hasOutEdges_t, FinalStates>, void>,
       Back::DeadEdgeChecks<Edges>,
       DeferEach<CheckAnonymousDAG_t, Back::StateOnCycle<AEdges, States>,
-                void>>;
+                void>,
+      Convert::EntryExitChecks<EnExList, States>,
+      Back::EntryExitParamChecks<EnExListT, States, Events>,
+      Back::EdgeParamChecks<Edges>>;
 
   static constexpr bool isValid = TL::fast::isEmpty<TableChecks>;
   template<class State>
@@ -749,10 +749,6 @@ struct SmFromTable_t {
   using Events = Table::Events;
   using Edges = Table::Edges;
   using EnExListT = Table::EnExListT;
-  // Fails inside CheckEdgeParamAt_t with a message naming the edge.
-  static_assert(TL::isList<Back::CheckEdgeParams<typename Table::EdgesAll>>);
-  static_assert(TL::isList<Back::CheckEntryExitParams<
-                    typename Table::EnExListAll, States, Events>>);
   static_assert(TL::isList<
                 typename Back::ReportFirstCheck<typename Table::TableChecks>::
                     type>);
@@ -761,11 +757,13 @@ struct SmFromTable_t {
   static_assert(TL::isList<typename DataSpec::type>);
   using Listed = DataSpec::type;
   using SignatureDeps = Back::ExtractDependencies<Edges, EnExListT>;
+  // Not after a failed table check: the functions it rejected may also take
+  // unlisted types.
   static_assert(
-      TL::isList<
-          typename IfElse<DataSpec::isExplicit,
-                          Back::CheckDataListed_t<Edges, EnExListT, Listed>,
-                          Type_t<TL::List<>>>::type>);
+      TL::isList<typename IfElse<
+          DataSpec::isExplicit && Table::isValid,
+          Back::CheckDataListed_t<Edges, EnExListT, Listed>,
+          Type_t<TL::List<>>>::type>);
   using Deps =
       IfElse<DataSpec::isExplicit,
              TL::fast::Convert<

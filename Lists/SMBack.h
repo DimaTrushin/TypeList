@@ -1319,7 +1319,7 @@ struct DeadEdgeChecks_t : detail::DeadEdgeChecksImpl<std::remove_cv_t<Edges>> {
 template<class Edges>
 using DeadEdgeChecks = typename DeadEdgeChecks_t<Edges>::type;
 //--------------------------------------------------------------------------------
-// CheckEntryExitParams, DropInvalidEntryExit
+// EntryExitParamChecks
 //--------------------------------------------------------------------------------
 
 enum class EntryExitKind { OnEntry, OnExit };
@@ -1338,15 +1338,8 @@ struct EntryExitParam {
 template<class St, class States, class Events>
 struct EntryExitParamsOf {
   template<class Param>
-  using isValid_t =
-      Bool_t<EntryExitParam<St, Param, States, Events>::isValid>;
-  template<class Param>
   using isInvalid_t =
       Bool_t<!EntryExitParam<St, Param, States, Events>::isValid>;
-
-  template<class FW>
-  static constexpr bool areValid =
-      TL::fast::ifAll<isValid_t, Fun::ArgsOf<typename FW::value_type>>;
 };
 
 template<EntryExitKind kind, class St, class Param, class States,
@@ -1380,7 +1373,7 @@ struct CheckEntryExitParamAt_t {
 };
 
 template<class EnExList, class States, class Events>
-struct CheckEntryExitParamsImpl {
+struct EntryExitParamChecksImpl {
   template<EntryExitKind kind, class St>
   struct At {
     template<class Param>
@@ -1401,39 +1394,18 @@ struct CheckEntryExitParamsImpl {
       typename At<EntryExitKind::OnExit, StateOp::State<Node>>::
           template DeferredOf<StateOp::OnExitType<Node>>>;
 
-  using type = typename ReportFirstCheck<
-      TL::fast::Join<TL::fast::Map<DeferredOfNode, EnExList>>>::type;
-};
-
-template<class EnExList, class States, class Events>
-struct DropInvalidEntryExitImpl {
-  template<class Node>
-  using ParamsOf = EntryExitParamsOf<StateOp::State<Node>, States, Events>;
-
-  template<class Node>
-  using ValidNode = TL::List<
-      IfElse<ParamsOf<Node>::template areValid<StateOp::OnEntryW<Node>>,
-             StateOp::OnEntryW<Node>, Core::NoAction>,
-      StateOp::State<Node>,
-      IfElse<ParamsOf<Node>::template areValid<StateOp::OnExitW<Node>>,
-             StateOp::OnExitW<Node>, Core::NoAction>>;
-
-  using type = TL::fast::Map<ValidNode, EnExList>;
+  using type = TL::fast::Join<TL::fast::Map<DeferredOfNode, EnExList>>;
 };
 } // namespace detail
 
-// Fails inside CheckEntryExitParamAt_t, which names the state and the type.
+// The checks of the wrong on_entry and on_exit parameters, in the order of
+// the nodes, for ReportFirstCheck; CheckEntryExitParamAt_t names the state
+// and the type.
 template<class EnExList, class States, class Events>
-using CheckEntryExitParams =
-    typename detail::CheckEntryExitParamsImpl<EnExList, States, Events>::type;
-
-// Replaces the entry/exit actions rejected by CheckEntryExitParams with
-// Core::NoAction, so that a rejected action adds no further errors.
-template<class EnExList, class States, class Events>
-using DropInvalidEntryExit =
-    typename detail::DropInvalidEntryExitImpl<EnExList, States, Events>::type;
+using EntryExitParamChecks =
+    typename detail::EntryExitParamChecksImpl<EnExList, States, Events>::type;
 //--------------------------------------------------------------------------------
-// CheckEdgeParams, DropInvalidEdgeFunctions
+// EdgeParamChecks
 //--------------------------------------------------------------------------------
 
 enum class EdgeFunctionKind { Guard, Action };
@@ -1479,8 +1451,6 @@ struct CheckEdgeParamAt_t : EdgeParam<kind, Edge, Param> {
 template<EdgeFunctionKind kind, class Edge>
 struct EdgeParamsOf {
   template<class Param>
-  using isValid_t = Bool_t<EdgeParam<kind, Edge, Param>::isValid>;
-  template<class Param>
   using isInvalid_t = Bool_t<!EdgeParam<kind, Edge, Param>::isValid>;
 
   template<class Param>
@@ -1488,14 +1458,10 @@ struct EdgeParamsOf {
   template<class F>
   using DeferredOf =
       TL::fast::Map<Deferred, TL::fast::Filter<isInvalid_t, Fun::ArgsOf<F>>>;
-
-  template<class FW>
-  static constexpr bool areValid =
-      TL::fast::ifAll<isValid_t, Fun::ArgsOf<typename FW::value_type>>;
 };
 
 template<class Edges>
-struct CheckEdgeParamsImpl {
+struct EdgeParamChecksImpl {
   template<class Edge>
   using DeferredOfEdge = TL::fast::Merge2<
       typename EdgeParamsOf<EdgeFunctionKind::Guard, Edge>::
@@ -1503,41 +1469,15 @@ struct CheckEdgeParamsImpl {
       typename EdgeParamsOf<EdgeFunctionKind::Action, Edge>::
           template DeferredOf<EdgeOp::ActionType<Edge>>>;
 
-  using type = typename ReportFirstCheck<
-      TL::fast::Join<TL::fast::Map<DeferredOfEdge, Edges>>>::type;
-};
-
-constexpr bool rejected_guard() noexcept {
-  return false;
-}
-
-template<class Edges>
-struct DropInvalidEdgeFunctionsImpl {
-  template<class Edge>
-  using ValidEdge = TL::List<
-      EdgeOp::Source<Edge>, EdgeOp::Event<Edge>,
-      IfElse<EdgeParamsOf<EdgeFunctionKind::Guard, Edge>::template areValid<
-                 EdgeOp::GuardW<Edge>>,
-             EdgeOp::GuardW<Edge>,
-             Values::Value_t<Core::TGuard, rejected_guard>>,
-      IfElse<EdgeParamsOf<EdgeFunctionKind::Action, Edge>::template areValid<
-                 EdgeOp::ActionW<Edge>>,
-             EdgeOp::ActionW<Edge>, Core::NoAction>,
-      TL::fast::At<Edge, 4>>;
-
-  using type = TL::fast::Map<ValidEdge, Edges>;
+  using type = TL::fast::Join<TL::fast::Map<DeferredOfEdge, Edges>>;
 };
 } // namespace detail
 
-// Fails inside CheckEdgeParamAt_t, which names the edge and the type.
+// The checks of the wrong guard and action parameters, in the order of the
+// edges, for ReportFirstCheck; CheckEdgeParamAt_t names the edge and the
+// type.
 template<class Edges>
-using CheckEdgeParams = typename detail::CheckEdgeParamsImpl<Edges>::type;
-
-// Replaces the guards and actions rejected by CheckEdgeParams, so that they
-// add no further errors.
-template<class Edges>
-using DropInvalidEdgeFunctions =
-    typename detail::DropInvalidEdgeFunctionsImpl<Edges>::type;
+using EdgeParamChecks = typename detail::EdgeParamChecksImpl<Edges>::type;
 //--------------------------------------------------------------------------------
 // CheckDataListed
 //--------------------------------------------------------------------------------
