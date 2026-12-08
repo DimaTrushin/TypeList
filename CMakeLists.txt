@@ -40,6 +40,7 @@ if(PROJECT_IS_TOP_LEVEL)
         Lists/Signature.h
         Lists/SMBack.h
         Lists/SMConverter.h
+        Lists/SMCout.h
         Lists/SMCore.h
         Lists/SMFront.h
         Lists/SMLogger.h

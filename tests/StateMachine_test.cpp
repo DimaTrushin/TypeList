@@ -1,3 +1,4 @@
+#include "Lists/SMCout.h"
 #include "Lists/StateMachine.h"
 
 #include <gtest/gtest.h>

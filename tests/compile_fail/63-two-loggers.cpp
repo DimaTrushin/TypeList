@@ -2,6 +2,7 @@
 // EXPECT-ERROR: at most one logger
 // Two loggers among the options.
 #include "common.h"
+#include "Lists/SMCout.h"
 
 namespace Logger = ext::SM::Logger;
 

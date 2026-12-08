@@ -8,6 +8,7 @@
 #include "Lists/Print.h"
 #include "Lists/SMBack.h"
 #include "Lists/SMConverter.h"
+#include "Lists/SMCout.h"
 #include "Lists/Signature.h"
 #include "Lists/StateMachine.h"
 #include "Lists/StringLiteral.h"
