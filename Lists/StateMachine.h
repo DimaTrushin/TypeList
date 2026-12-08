@@ -732,7 +732,7 @@ struct TableLists {
                 void>,
       Convert::EntryExitChecks<EnExList, States>,
       Back::EntryExitParamChecks<EnExListT, States, Events>,
-      Back::EdgeParamChecks<Edges>>;
+      Back::EdgeParamChecks<Edges, States, Events>>;
 
   static constexpr bool isValid = TL::fast::isEmpty<TableChecks>;
   template<class State>

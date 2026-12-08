@@ -1,5 +1,5 @@
 // EXPECT: fail
-// EXPECT-ERROR: MUST be among the types of the supplied values
+// EXPECT-ERROR: A guard MUST NOT take a state other than the source
 // A guard takes the target state, which does not exist yet.
 #include "common.h"
 

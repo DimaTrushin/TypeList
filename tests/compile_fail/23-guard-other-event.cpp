@@ -1,5 +1,5 @@
 // EXPECT: fail
-// EXPECT-ERROR: MUST be among the types of the supplied values
+// EXPECT-ERROR: MUST NOT take an event other than the event of its edge
 // The guard of an E2 edge takes E1.
 #include "common.h"
 
