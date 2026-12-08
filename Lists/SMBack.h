@@ -1189,7 +1189,8 @@ template<class Edge>
 using SourceEvent = TL::List<EdgeOp::Source<Edge>, EdgeOp::Event<Edge>>;
 
 template<class Edge>
-struct isUnguarded_t : areSame2_t<EdgeOp::GuardW<Edge>, Core::NoGuard> {};
+struct isUnguarded_t
+    : Bool_t<EXT_IS_SAME(EdgeOp::GuardW<Edge>, Core::NoGuard)> {};
 
 template<class EdgesAt>
 constexpr bool hasNoDeadEdges =
@@ -1211,29 +1212,59 @@ struct DeadEdgeChecksImpl {
                 "The argument of DeadEdgeChecks MUST be a list of edges!");
 };
 
+enum class EdgeGuard { Present, Absent };
+
+// keys[i] is the index of the first edge with the key of edge i. Returns the
+// first key with an unguarded edge followed by an edge of the same key, or -1.
+template<std::size_t size>
+constexpr int firstDeadKey(const int (&keys)[size],
+                           const EdgeGuard (&guards)[size]) noexcept {
+  int dead = -1;
+  for (std::size_t i = 0; i < size; ++i) {
+    if (guards[i] == EdgeGuard::Present || (dead != -1 && keys[i] >= dead))
+      continue;
+    for (std::size_t j = i + 1; j < size; ++j) {
+      if (keys[j] == keys[i]) {
+        dead = keys[i];
+        break;
+      }
+    }
+  }
+  return dead;
+}
+
+template<class Edges, int deadKey>
+struct DeadKeyCheck {
+  using Key = SourceEvent<TL::fast::At<Edges, deadKey>>;
+
+  template<class Edge>
+  using isAt_t = Bool_t<EXT_IS_SAME(Key, SourceEvent<Edge>)>;
+
+  using type = TL::List<Type_t<
+      CheckNoDeadEdgesAt_t<TL::fast::Front<Key>, TL::fast::Back<Key>,
+                           TL::fast::Filter<isAt_t, Edges>>>>;
+};
+
 template<class Edges>
-struct DeadEdgeChecksImpl<Edges, true> {
-  using Keys = TL::fast::NoDuplicates<TL::fast::Map<SourceEvent, Edges>>;
+struct DeadKeyCheck<Edges, -1> : Type_t<TL::List<>> {};
 
-  template<class Key>
-  struct Bind {
-    template<class Edge>
-    using isAt_t = areSame2_t<Key, SourceEvent<Edge>>;
-  };
+template<template<class...> class List, class... Edges>
+struct DeadEdgeChecksImpl<List<Edges...>, true> {
+  using Keys = TL::List<SourceEvent<Edges>...>;
+  // Inert last elements: an array can not be empty.
+  static constexpr int keys[] = {
+      TL::fast::IndexOfFirst<Keys, SourceEvent<Edges>>..., -1};
+  static constexpr EdgeGuard guards[] = {
+      (isUnguarded_t<Edges>::value ? EdgeGuard::Absent
+                                   : EdgeGuard::Present)...,
+      EdgeGuard::Present};
 
-  template<class Key>
-  using EdgesAt = TL::fast::Filter<Bind<Key>::template isAt_t, Edges>;
-  template<class Key>
-  using hasDeadEdges_t = Bool_t<!hasNoDeadEdges<EdgesAt<Key>>>;
-  template<class Key>
-  using Deferred = Type_t<CheckNoDeadEdgesAt_t<
-      TL::fast::Front<Key>, TL::fast::Back<Key>, EdgesAt<Key>>>;
-
-  using type = TL::fast::Map<Deferred, TL::fast::Filter<hasDeadEdges_t, Keys>>;
+  using type = typename DeadKeyCheck<List<Edges...>,
+                                     firstDeadKey(keys, guards)>::type;
 };
 } // namespace detail
 
-// The checks of the (source, event) pairs with dead edges, for
+// The check of the first (source, event) pair with dead edges, for
 // ReportFirstCheck; CheckNoDeadEdgesAt_t names the source and the event.
 template<class Edges>
 struct DeadEdgeChecks_t : detail::DeadEdgeChecksImpl<std::remove_cv_t<Edges>> {
