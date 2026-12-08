@@ -216,10 +216,6 @@ protected:
   using AState = Spec::AState;
   using Data = Spec::Data;
   using Log = TLog;
-  using BLog = Log::Base;
-  using LogSilent = Logger::None;
-  using Self = SmData;
-  using SelfSilent = SmData<Spec, LogSilent>;
 
 public:
   using DepList = TL::fast::Convert<Data, TL::List>;
@@ -231,38 +227,39 @@ private:
   template<class Spec2, class TLog2>
   friend class SmData;
 
-  struct Silent {};
+  // Copy and move from the machine with any logger.
+  struct Transfer {};
 
   template<class TLog2>
-  SmData(const SmData<Spec, TLog2>& other, Silent)
+  SmData(const SmData<Spec, TLog2>& other, Transfer)
       : state_(other.state_), data_(other.data_) {
+    if constexpr (Logger::isOn<Log>)
+      Logger::notify<Log>(EXT_IS_SAME(TLog2, Log)
+                              ? Logger::Lifetime::Copy
+                              : Logger::Lifetime::CopyFromOtherLogger);
   }
 
   template<class TLog2>
-  SmData(SmData<Spec, TLog2>&& other, Silent) noexcept
+  SmData(SmData<Spec, TLog2>&& other, Transfer) noexcept
       : state_(std::exchange(other.state_, Idle{})),
         data_(std::move(other.data_)) {
+    if constexpr (Logger::isOn<Log>)
+      Logger::notify<Log>(EXT_IS_SAME(TLog2, Log)
+                              ? Logger::Lifetime::Move
+                              : Logger::Lifetime::MoveFromOtherLogger);
   }
 
-  SmData(const SmData& other, Silent)
-      : state_(other.state_), data_(other.data_) {
-  }
-
-  SmData(SmData&& other, Silent) noexcept
-      : state_(std::exchange(other.state_, Idle{})),
-        data_(std::move(other.data_)) {
-  }
-
-  static void move_asignment_silent(SmData* This, SelfSilent&& other) noexcept {
-    SelfSilent tmp = std::move(other);
-    std::swap(This->state_, tmp.state_);
-    std::swap(This->data_, tmp.data_);
+  // An on_exit that throws here terminates the program.
+  void replaceBy(AState state, Data data) noexcept {
+    forceMoveTo(Idle{});
+    state_ = std::move(state);
+    data_ = std::move(data);
   }
 
 public:
   SmData() : data_(TupleHelper<Data>::make()) {
     if constexpr (Logger::isOn<Log>)
-      Log() << "SM()\n";
+      Logger::notify<Log>(Logger::Construct<>{});
   }
 
   template<class... Args>
@@ -271,83 +268,70 @@ public:
              ...)
   explicit SmData(Args&&... args)
       : data_(TupleHelper<Data>::make(std::forward<Args>(args)...)) {
-    if constexpr (Logger::isOn<Log>) {
-      Log() << "SM(";
-      BLog().template printCommaSplit<Args...>();
-      BLog() << ") -> " << Values::type_t<Data> << '\n';
-    }
+    if constexpr (Logger::isOn<Log>)
+      Logger::notify<Log>(Logger::Construct<Args...>{});
   }
 
-  SmData(const SmData& other) : SmData(other, Silent{}) {
-    if constexpr (Logger::isOn<Log>)
-      Log() << "SM(const SM&)\n";
+  SmData(const SmData& other) : SmData(other, Transfer{}) {
   }
 
-  SmData(SmData&& other) noexcept : SmData(std::move(other), Silent{}) {
-    if constexpr (Logger::isOn<Log>)
-      Log() << "SM(SM&&)\n";
+  SmData(SmData&& other) noexcept : SmData(std::move(other), Transfer{}) {
+  }
+
+  template<class TLog2>
+  SmData(const SmData<Spec, TLog2>& other) : SmData(other, Transfer{}) {
+  }
+
+  template<class TLog2>
+  SmData(SmData<Spec, TLog2>&& other) noexcept
+      : SmData(std::move(other), Transfer{}) {
   }
 
   SmData& operator=(const SmData& other) {
-    move_asignment_silent(this, SelfSilent(other, Silent{}));
     if constexpr (Logger::isOn<Log>)
-      Log() << "op=(const SM&)\n";
+      Logger::notify<Log>(Logger::Lifetime::CopyAssign);
+    replaceBy(other.state_, other.data_);
     return *this;
   }
 
   SmData& operator=(SmData&& other) noexcept {
-    SelfSilent tmp = SelfSilent(std::move(other), Silent{});
-    std::swap(state_, tmp.state_);
-    std::swap(data_, tmp.data_);
     if constexpr (Logger::isOn<Log>)
-      Log() << "op=(SM&&)\n";
+      Logger::notify<Log>(Logger::Lifetime::MoveAssign);
+    replaceBy(std::exchange(other.state_, Idle{}), std::move(other.data_));
     return *this;
   }
 
   // An on_exit that throws here terminates the program.
   ~SmData() noexcept {
     if constexpr (Logger::isOn<Log>)
-      Log() << "~SM()\n";
-    reset();
-  }
-
-  template<class TLog2>
-  SmData(const SmData<Spec, TLog2>& other) : SmData(other, Silent{}) {
-    if constexpr (Logger::isOn<Log>)
-      Log() << "SM<Log1>(const SM<Log2>&)\n";
-  }
-
-  template<class TLog2>
-  SmData(SmData<Spec, TLog2>&& other) noexcept
-      : SmData(std::move(other), Silent{}) {
-    if constexpr (Logger::isOn<Log>)
-      Log() << "SM<Log1>(SM<Log2>&&)\n";
+      Logger::notify<Log>(Logger::Lifetime::Destroy);
+    forceMoveTo(Idle{});
   }
 
   template<class State>
   bool isAt() const {
     using PState = std::remove_cvref_t<State>;
     constexpr int index = TL::fast::IndexOfFirst<StatesExt, PState>;
-    bool res = int(state_.index()) == index;
-    if constexpr (Logger::isOn<Log>)
-      Log() << "isAt<" << Values::type_t<State> << ">() -> " << res << '\n';
-    return res;
+    return int(state_.index()) == index;
   }
 
   void reset() {
-    reset_<Log>();
+    if constexpr (Logger::isOn<Log>)
+      Logger::notify<Log>(Logger::Reset{});
+    forceMoveTo(Idle{});
   }
 
   bool isComplete() const {
-    return isComplete_<Log>();
+    return Visitors::IsFinalAt<StatesExt, FinalStates>::exec(state_.index());
   }
 
   bool isStarted() const {
-    return isStarted_<Log>();
+    constexpr std::size_t idle = TL::fast::IndexOfFirst<StatesExt, Idle>;
+    return state_.index() != idle;
   }
 
   bool isRunning() const {
-    return isRunning_<Log>();
+    return isStarted() && !isComplete();
   }
 
 protected:
@@ -369,51 +353,13 @@ protected:
     return areSame2<Initial, PState>;
   }
 
-  template<class FLog>
-  using Steps = Back::Transitions<Spec, FLog>;
+  using Steps = Back::Transitions<Spec, Log>;
 
-  template<class FLog, class State>
+  template<class State>
   void forceMoveTo(State&& target) {
     static_assert(areSame2<State, std::remove_cvref_t<State>>);
-    using NLog = FLog::Next;
-    if constexpr (Logger::isOn<FLog>)
-      FLog() << "forceMoveTo(" << Values::type_t<State&&> << ")\n";
-    using Visitor = Visitors::ForceMove<Steps<NLog>, AState, Data, State>;
+    using Visitor = Visitors::ForceMove<Steps, AState, Data, State>;
     std::visit(Visitor{state_, data_, target}, state_);
-  }
-
-  template<class FLog = Log>
-  void reset_() {
-    using NLog = FLog::Next;
-    if constexpr (Logger::isOn<FLog>)
-      FLog() << "reset()\n";
-    forceMoveTo<NLog>(Idle{});
-  }
-
-  template<class FLog = Log>
-  bool isComplete_() const {
-    bool res =
-        Visitors::IsFinalAt<StatesExt, FinalStates>::exec(state_.index());
-    if constexpr (Logger::isOn<FLog>)
-      FLog() << "isComplete() -> " << res << "\n";
-    return res;
-  }
-
-  template<class FLog = Log>
-  bool isStarted_() const {
-    constexpr std::size_t idle = TL::fast::IndexOfFirst<StatesExt, Idle>;
-    bool res = state_.index() != idle;
-    if constexpr (Logger::isOn<FLog>)
-      FLog() << "isStarted() -> " << res << "\n";
-    return res;
-  }
-
-  template<class FLog = Log>
-  bool isRunning_() const {
-    bool res = isStarted_<LogSilent>() && !isComplete_<LogSilent>();
-    if constexpr (Logger::isOn<FLog>)
-      FLog() << "isRunning() -> " << res << "\n";
-    return res;
   }
 
   AState state_ = Idle{};
@@ -442,9 +388,7 @@ private:
   using StatesExt = Base::StatesExt;
   using EnExListExt = Base::EnExListExt;
   using Log = Base::Log;
-  using LogSilent = Logger::None;
-  template<class FLog>
-  using Steps = Base::template Steps<FLog>;
+  using Steps = Base::Steps;
 
 public:
   using DepList = Base::DepList;
@@ -471,26 +415,24 @@ public:
     using PEvent = std::remove_cvref_t<Event>;
     static_assert(
         TL::isList<typename CheckEventInTable_t<PEvent, Events>::type>);
-    using NLog = Log::Next;
     if constexpr (Logger::isOn<Log>)
-      Log() << "process(" << Values::type_t<Event&&> << ")\n";
-    if (!Base::template isRunning_<NLog>())
+      Logger::notify<Log>(Logger::Process<PEvent>{event});
+    if (!Base::isRunning())
       return false;
-    return processOnce<NLog>(event);
+    return processOnce(event);
   }
 
   template<class State>
   bool start(State&& s) {
     using PState = std::remove_cvref_t<State>;
-    using NLog = Log::Next;
     if constexpr (Logger::isOn<Log>)
-      Log() << "start(" << Values::type_t<State&&> << ")\n";
+      Logger::notify<Log>(Logger::Start<PState>{s});
     if constexpr (Base::template isValidState<PState>()) {
       if constexpr (areSame2<State, PState>)
-        Base::template forceMoveTo<NLog>(std::move(s));
+        Base::forceMoveTo(std::move(s));
       else
-        Base::template forceMoveTo<NLog>(auto(s));
-      Steps<NLog>::template complete<PState>(state_, data_);
+        Base::forceMoveTo(auto(s));
+      Steps::template complete<PState>(state_, data_);
       return true;
     } else {
       return false;
@@ -508,18 +450,15 @@ public:
   }
 
 private:
-  template<class FLog, class Event>
+  template<class Event>
   bool processOnce(Event& event) {
-    assert(Base::template isRunning_<LogSilent>());
+    assert(Base::isRunning());
     static_assert(
         areSame2<std::remove_const_t<Event>, std::remove_cvref_t<Event>>);
-    using NLog = FLog::Next;
-    if constexpr (Logger::isOn<FLog>)
-      FLog() << "processOnce(" << Values::type_t<Event&> << ")\n";
     using Sources =
-        typename Steps<NLog>::template SourcesOf<std::remove_const_t<Event>>;
-    return Visitors::ProcessAt<Steps<NLog>, StatesExt, Sources>::exec(
-        state_, data_, event);
+        typename Steps::template SourcesOf<std::remove_const_t<Event>>;
+    return Visitors::ProcessAt<Steps, StatesExt, Sources>::exec(state_, data_,
+                                                                event);
   }
 
   using Base::data_;
@@ -784,7 +723,6 @@ struct SmFromTable_t {
   static_assert(TL::isList<
                 typename Back::ReportFirstCheck<typename Table::TableChecks>::
                     type>);
-
   using DataSpec =
       DataSpecOf_t<typename SmOpts::DataSpec, TL::fast::Merge2<States, Events>>;
   static_assert(TL::isList<typename DataSpec::type>);

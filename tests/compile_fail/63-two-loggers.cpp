@@ -6,6 +6,6 @@
 namespace Logger = ext::SM::Logger;
 
 int main() {
-  StateMachine<BasicTable, Logger::Cout, Logger::Silent> sm;
+  StateMachine<BasicTable, Logger::Cout, Logger::None> sm;
   return sm.start();
 }

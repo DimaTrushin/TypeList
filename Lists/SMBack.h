@@ -1003,7 +1003,6 @@ struct Transitions {
   using EnExListExt = Spec::EnExListExt;
   using Data = Spec::Data;
   using DataList = TL::fast::Convert<Data, TL::List>;
-  using NLog = Log::Next;
 
   using NodeStates = TL::fast::Map<StateOp::State, EnExListExt>;
 
@@ -1013,15 +1012,15 @@ struct Transitions {
 
   template<class State>
   static void enter(State& state, Data& data) {
-    if constexpr (Logger::isOn<NLog>)
-      NLog() << "Entering: " << Values::type_t<State> << '\n';
+    if constexpr (Logger::isOn<Log>)
+      Logger::notify<Log>(Logger::Enter<State>{state});
     invoke<StateOp::OnEntry<NodeOf<State>>, DataList>(data, state);
   }
 
   template<class State>
   static void exit(State& state, Data& data) {
-    if constexpr (Logger::isOn<NLog>)
-      NLog() << "Exiting: " << Values::type_t<State> << '\n';
+    if constexpr (Logger::isOn<Log>)
+      Logger::notify<Log>(Logger::Exit<State>{state});
     invoke<StateOp::OnExit<NodeOf<State>>, DataList>(data, state);
   }
 
@@ -1048,23 +1047,23 @@ struct Transitions {
     assert(std::get_if<Source>(&current));
     Source& source = *std::get_if<Source>(&current);
     if constexpr (Logger::isOn<Log>)
-      Log() << "Try: " << Values::type_t<Source> << " -> "
-            << Values::type_t<Target> << '\n';
+      Logger::notify<Log>(Logger::Try<Source, EdgeOp::Event<Edge>, Target>{});
     const bool isEnabled = invoke<guard, DataList>(data, source, event...);
-    if constexpr (Logger::isOn<NLog>)
-      NLog() << "guard -> " << isEnabled << '\n';
+    if constexpr (Logger::isOn<Log>)
+      Logger::notify<Log>(isEnabled ? Logger::Guard::Passed
+                                    : Logger::Guard::Rejected);
     if (!isEnabled)
       return Fired::No;
     if constexpr (EdgeOp::isInternal<Edge>) {
-      if constexpr (Logger::isOn<NLog>)
-        NLog() << "action\n";
+      if constexpr (Logger::isOn<Log>)
+        Logger::notify<Log>(Logger::Action{});
       invoke<action, DataList>(data, source, event...);
       return Fired::Done;
     } else {
       Target target{};
       exit(source, data);
-      if constexpr (Logger::isOn<NLog>)
-        NLog() << "action\n";
+      if constexpr (Logger::isOn<Log>)
+        Logger::notify<Log>(Logger::Action{});
       IdleOnThrow<isNothrowCallable<action> && isNothrowEntry<Target>>
           idleOnThrow(current);
       if constexpr (EdgeOp::isLoop<Edge>) {
@@ -1111,8 +1110,7 @@ struct Transitions {
     assert(std::get_if<Source>(&current));
     Source& source = *std::get_if<Source>(&current);
     if constexpr (Logger::isOn<Log>)
-      Log() << "Force: " << Values::type_t<Source> << " -> "
-            << Values::type_t<Target> << '\n';
+      Logger::notify<Log>(Logger::Force<Source, Target>{});
     exit(source, data);
     IdleOnThrow<isNothrowEntry<Target>> idleOnThrow(current);
     enter(target, data);

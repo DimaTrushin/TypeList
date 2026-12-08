@@ -4,15 +4,7 @@
 #include "common.h"
 
 struct UntaggedLogger {
-  using Base = UntaggedLogger;
-  using Next = UntaggedLogger;
-  template<class T>
-  Base operator<<(const T&) const noexcept {
-    return Base{};
-  }
-  template<class... Args>
-  Base printCommaSplit() const noexcept {
-    return Base{};
+  static void on(ext::SM::Logger::Reset) {
   }
 };
 

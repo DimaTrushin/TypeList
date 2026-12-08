@@ -1,6 +1,8 @@
 #include "Lists/StateMachine.h"
 
 #include <gtest/gtest.h>
+#include <iostream>
+#include <sstream>
 #include <stdexcept>
 #include <string>
 #include <type_traits>
@@ -1281,18 +1283,8 @@ TEST(StateMachineCopy, ConversionFromOtherLoggerKeepsState) {
   EXPECT_TRUE(loud.isAt<S1>());
 }
 
-struct QuietLogger : Logger::Tag {
-  using Base = QuietLogger;
-  using Next = QuietLogger;
-  template<class T>
-  Base operator<<(const T&) const noexcept {
-    return Base{};
-  }
-  template<class... Args>
-  Base printCommaSplit() const noexcept {
-    return Base{};
-  }
-};
+// A logger without hooks.
+struct QuietLogger : Logger::Tag {};
 
 TEST(StateMachineCopy, ConversionFromOtherLoggerKeepsStateAndData) {
   Log out;
@@ -1323,6 +1315,7 @@ TEST(StateMachineCopy, ConversionBetweenEqualDataSpecs) {
 
 static_assert(Logger::isLogger<QuietLogger>);
 static_assert(Logger::isLogger<Logger::Cout>);
+static_assert(Logger::isLogger<Logger::None>);
 static_assert(!Logger::isLogger<Sink>);
 static_assert(ext::SM::isDataSpec<ext::SM::Data<>>);
 static_assert(ext::SM::isDataSpec<ext::SM::DeducedData>);
@@ -1346,6 +1339,137 @@ TEST(StateMachineCopy, OptionsInAnyOrder) {
   sm.start();
   EXPECT_TRUE(sm.process(E1{}));
   EXPECT_EQ(out.front(), "guard 3");
+}
+
+//------------------------------------------------------------------------------
+// Logger
+//------------------------------------------------------------------------------
+
+// Hooks of some notices only, and not for Idle: the others are skipped.
+struct StepLogger : Logger::Tag {
+  template<int n>
+  void on(Logger::Enter<S<n>> notice) const {
+    note("log enter " + name<S<n>>() + "=" +
+         std::to_string(notice.state.value));
+  }
+  template<int n>
+  static void on(Logger::Exit<S<n>>) {
+    note("log exit " + name<S<n>>());
+  }
+  static void on(Logger::Guard guard) {
+    note(guard == Logger::Guard::Passed ? "log pass" : "log reject");
+  }
+};
+
+TEST(StateMachineLogger, CallsOnlyTheHooksOfTheLogger) {
+  g_log.clear();
+  {
+    StateMachine<PingTable, StepLogger> sm;
+    sm.start();
+    EXPECT_TRUE(sm.process(E1{}));
+    StateMachine<PingTable, StepLogger> other;
+    other = std::move(sm);
+  }
+  EXPECT_EQ(take(), (Log{"log enter S1=0", "enter S1", "log pass",
+                         "log exit S1", "exit S1", "log enter S2=0",
+                         "enter S2", "log exit S2", "exit S2"}));
+}
+
+class CoutCapture {
+public:
+  CoutCapture() : saved_(std::cout.rdbuf(out_.rdbuf())) {
+  }
+  CoutCapture(const CoutCapture&) = delete;
+  CoutCapture& operator=(const CoutCapture&) = delete;
+  ~CoutCapture() {
+    std::cout.rdbuf(saved_);
+  }
+
+  std::string text() const {
+    return out_.str();
+  }
+
+private:
+  std::ostringstream out_;
+  std::streambuf* saved_;
+};
+
+struct GuardedTable {
+  constexpr auto operator()() const noexcept {
+    return transition(*state<S1> + event<E1>[fail<S1>] == state<S2>,
+                      state<S1> + event<E1> / stay<S1>,
+                      state<S1> + event<E2> == state<S2>,
+                      state<S2> == state<S3>);
+  }
+};
+
+TEST(StateMachineLogger, CoutPrintsTheNotices) {
+  CoutCapture capture;
+  {
+    StateMachine<GuardedTable, Logger::Cout> sm;
+    sm.start();
+    sm.process(E1{});
+    auto copy = sm;
+    sm.process(E2{});
+    copy = sm;
+  }
+  take();
+  EXPECT_EQ(capture.text(), "SM()\n"
+                            "start(S<1>)\n"
+                            "  Force: IdleState -> S<1>\n"
+                            "    Exiting: IdleState\n"
+                            "    Entering: S<1>\n"
+                            "process(E<1>)\n"
+                            "  Try: S<1> -> S<2>\n"
+                            "    guard: rejected\n"
+                            "  Try: S<1> -> S<1>\n"
+                            "    guard: passed\n"
+                            "    action\n"
+                            "SM(const SM&)\n"
+                            "process(E<2>)\n"
+                            "  Try: S<1> -> S<2>\n"
+                            "    guard: passed\n"
+                            "    Exiting: S<1>\n"
+                            "    action\n"
+                            "    Entering: S<2>\n"
+                            "  Try: S<2> -> S<3>\n"
+                            "    guard: passed\n"
+                            "    Exiting: S<2>\n"
+                            "    action\n"
+                            "    Entering: S<3>\n"
+                            "op=(const SM&)\n"
+                            "  Force: S<1> -> IdleState\n"
+                            "    Exiting: S<1>\n"
+                            "    Entering: IdleState\n"
+                            "~SM()\n"
+                            "  Force: S<3> -> IdleState\n"
+                            "    Exiting: S<3>\n"
+                            "    Entering: IdleState\n"
+                            "~SM()\n"
+                            "  Force: S<3> -> IdleState\n"
+                            "    Exiting: S<3>\n"
+                            "    Entering: IdleState\n");
+}
+
+TEST(StateMachineLogger, CoutPrintsTheConversions) {
+  Ping quiet;
+  quiet.start();
+  CoutCapture capture;
+  {
+    StateMachine<PingTable, Logger::Cout> copy(quiet);
+    StateMachine<PingTable, Logger::Cout> moved(std::move(quiet));
+  }
+  take();
+  EXPECT_EQ(capture.text(), "SM(const SM<other logger>&)\n"
+                            "SM(SM<other logger>&&)\n"
+                            "~SM()\n"
+                            "  Force: S<1> -> IdleState\n"
+                            "    Exiting: S<1>\n"
+                            "    Entering: IdleState\n"
+                            "~SM()\n"
+                            "  Force: S<1> -> IdleState\n"
+                            "    Exiting: S<1>\n"
+                            "    Entering: IdleState\n");
 }
 
 TEST(StateMachineCopy, MachineIsNotConvertibleFromAnything) {
