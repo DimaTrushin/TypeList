@@ -19,7 +19,7 @@ struct IsFinalAt;
 
 template<class StatesExt, template<class...> class List, class... Finals>
 struct IsFinalAt<StatesExt, List<Finals...>> {
-  static bool exec(std::size_t index) noexcept {
+  static bool exec([[maybe_unused]] std::size_t index) noexcept {
     return (... || (int(index) == TL::fast::IndexOfFirst<StatesExt, Finals>));
   }
 };
