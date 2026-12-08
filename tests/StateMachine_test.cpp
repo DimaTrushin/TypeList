@@ -1445,17 +1445,37 @@ struct InternalThrowTable {
   }
 };
 
-// Needs decision: an internal action that throws also sends the machine to
-// Idle, without on_exit.
-TEST(StateMachineExceptions, InternalActionThrowGoesIdle) {
+// An internal transition does not leave its state, so a throwing action
+// keeps the machine there.
+TEST(StateMachineExceptions, InternalActionThrowKeepsState) {
   {
     StateMachine<InternalThrowTable> sm;
     sm.start();
     g_log.clear();
     EXPECT_THROW(sm.process(E1{}), std::runtime_error);
-    EXPECT_FALSE(sm.isStarted());
+    EXPECT_TRUE(sm.isAt<S1>());
+    EXPECT_TRUE(sm.process(E2{}));
+    EXPECT_TRUE(sm.isAt<S2>());
   }
-  EXPECT_EQ(take(), (Log{"action throws"}));
+  EXPECT_EQ(take(), (Log{"action throws", "exit S1"}));
+}
+
+struct AnonymousInternalThrowTable {
+  constexpr auto operator()() const noexcept {
+    return transition(*state<S2> + event<E1> == state<S1>,
+                      state<S1> / throwing_action, state<S1> >>= leave<S1>);
+  }
+};
+
+TEST(StateMachineExceptions, AnonymousInternalActionThrowKeepsState) {
+  {
+    StateMachine<AnonymousInternalThrowTable> sm;
+    sm.start();
+    g_log.clear();
+    EXPECT_THROW(sm.process(E1{}), std::runtime_error);
+    EXPECT_TRUE(sm.isAt<S1>());
+  }
+  EXPECT_EQ(take(), (Log{"action throws", "exit S1"}));
 }
 
 struct ChainThrowTable {

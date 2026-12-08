@@ -1038,19 +1038,16 @@ struct Transitions {
     NLog() << "guard -> " << isEnabled << '\n';
     if (!isEnabled)
       return Fired::No;
-    constexpr bool isNothrowAction = isNothrowCallable<action>;
     if constexpr (EdgeOp::isInternal<Edge>) {
       NLog() << "action\n";
-      IdleOnThrow<isNothrowAction> idleOnThrow(current);
       invoke<action, DataList>(data, source, event...);
-      idleOnThrow.done();
       return Fired::Done;
     } else {
       Target target{};
       exit(source, data);
       NLog() << "action\n";
-      IdleOnThrow<isNothrowAction && isNothrowEntry<Target>> idleOnThrow(
-          current);
+      IdleOnThrow<isNothrowCallable<action> && isNothrowEntry<Target>>
+          idleOnThrow(current);
       if constexpr (EdgeOp::isLoop<Edge>) {
         From<Source> from{source};
         To<Target> to{target};
