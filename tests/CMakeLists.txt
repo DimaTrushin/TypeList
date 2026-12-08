@@ -53,3 +53,5 @@ target_compile_definitions(typelist_tests_no_builtins PRIVATE EXT_NO_BUILTINS)
 
 gtest_discover_tests(typelist_tests)
 gtest_discover_tests(typelist_tests_no_builtins TEST_PREFIX "no_builtins.")
+
+add_subdirectory(compile_fail)
