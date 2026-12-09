@@ -1045,6 +1045,173 @@ struct TableChecks {
 
   using type = TL::fast::Merge<FormChecks, GraphChecks, FunctionChecks>;
 };
+//------------------------------------------------------------------------------
+// DataChecks
+//------------------------------------------------------------------------------
+
+// T is not decayed, or is a state or an event.
+template<class T>
+struct CheckListedDataType_t {
+  static constexpr bool isDecayed = EXT_IS_SAME(T, std::remove_cvref_t<T>);
+  static_assert(isDecayed, "The types in SM2::Data<...> MUST NOT be "
+                           "references or cv-qualified!");
+  static_assert(!isDecayed,
+                "The types in SM2::Data<...> MUST NOT be states or events!");
+  using type = TL::List<>;
+};
+
+template<class T>
+struct CheckListedOnce_t {
+  static constexpr bool isListedOnce = False<T>;
+  static_assert(isListedOnce,
+                "Each type MUST be listed in SM2::Data<...> only once!");
+  using type = TL::List<>;
+};
+
+template<class Use, class P>
+struct CheckDataListed_t {
+  static constexpr bool isInit = Use::kind == FunctionKind::Init;
+  static_assert(isInit,
+                "Every internal data type in the parameters of a guard, "
+                "action, on_entry, on_exit or factory MUST be in the "
+                "SM2::Data<...> list of the State Machine!");
+  static_assert(!isInit, "The result of init(f) MUST be in the "
+                         "SM2::Data<...> list of the State Machine!");
+  using type = TL::List<>;
+};
+
+template<class Dep, class Derived>
+struct CheckDeducedNotBase_t {
+  static constexpr bool isNotBase = False<Dep>;
+  static_assert(isNotBase,
+                "A deduced internal data type MUST NOT be a base class of a "
+                "state or event: take the state or event itself, or list the "
+                "type in SM2::Data<...> if it is internal data!");
+  using type = TL::List<>;
+};
+
+template<class T, class DataSpec>
+struct DataSpecOf_t {
+  using ListChecks = TL::List<>;
+  using Listed = void;
+};
+
+template<class T, class... Ts>
+struct DataSpecOf_t<T, Data<Ts...>> {
+  template<class D>
+  static constexpr bool isStateOrEvent =
+      roleIn<T, std::remove_cvref_t<D>> != TableRole::None;
+  template<class D>
+  using isInvalid_t =
+      Bool_t<!EXT_IS_SAME(D, std::remove_cvref_t<D>) || isStateOrEvent<D>>;
+  template<class D>
+  using isRepeated_t = Bool_t<(0 + ... + int(EXT_IS_SAME(D, Ts))) != 1>;
+  template<class D>
+  using isData_t = Bool_t<!isStateOrEvent<D>>;
+
+  using ListChecks = TL::fast::Merge2<
+      DeferEach<CheckListedDataType_t,
+                TL::fast::Filter<isInvalid_t, TL::List<Ts...>>>,
+      DeferEach<CheckListedOnce_t,
+                TL::fast::Filter<isRepeated_t, TL::List<Ts...>>>>;
+  using Listed = TL::fast::Filter<
+      isData_t, TL::fast::NoDuplicates<TL::List<std::remove_cvref_t<Ts>...>>>;
+};
+
+template<class T, class... Options>
+struct DataChecks {
+  using Checked = TableChecks<T>;
+  using Opts = OptionChecks<Options...>;
+  using Spec = DataSpecOf_t<T, typename Opts::DataSpec>;
+  using ContextTypes = typename Opts::ContextTypes;
+
+  template<class P>
+  using isData_t = Bool_t<roleIn<T, P> == TableRole::None &&
+                          !TL::fast::Contains<ContextTypes, P>>;
+
+  template<class Params>
+  using DataOf = TL::fast::Filter<
+      isData_t,
+      TL::fast::NoDuplicates<TL::fast::Map<std::remove_cvref_t, Params>>>;
+
+  template<class Use>
+  using FunctionOf = typename Use::Function;
+
+  // The functions of the table are fewer than their uses.
+  using DataParams = DataOf<TL::fast::Join<TL::fast::Map<
+      Fun::ArgsOf, TL::fast::NoDuplicates<TL::fast::Map<
+                       FunctionOf, typename Checked::FunctionUses>>>>>;
+
+  template<class Use>
+  using DecayedResultOf = std::remove_cvref_t<ResultOfUse<Use>>;
+
+  using InitResults =
+      TL::fast::Map<DecayedResultOf, typename Checked::InitUses>;
+
+  // The checks of the uses of the functions that take data out of the list.
+  struct UnlistedUses {
+    using Listed = typename Spec::Listed;
+    template<class Use>
+    using Unlisted = TL::fast::Diff<DataOf<ParamsOfUse<Use>>, Listed>;
+    template<class Use>
+    using hasUnlisted_t = Bool_t<!TL::fast::isEmpty<Unlisted<Use>>>;
+    template<class Use>
+    using Deferred =
+        Type_t<CheckDataListed_t<Use, TL::fast::Front<Unlisted<Use>>>>;
+    using type = TL::fast::Map<
+        Deferred,
+        TL::fast::Filter<hasUnlisted_t, typename Checked::FunctionUses>>;
+  };
+
+  // The data types of the explicit list: the checks of the functions that
+  // take a type out of it, and of init(f) returning one.
+  struct Explicit {
+    using Listed = typename Spec::Listed;
+    template<class Use>
+    using isUnlistedInit_t =
+        Bool_t<!TL::fast::Contains<Listed, DecayedResultOf<Use>>>;
+    template<class Use>
+    using DeferredInit = Type_t<CheckDataListed_t<Use, DecayedResultOf<Use>>>;
+
+    using Checks = TL::fast::Merge2<
+        typename IfElse<TL::fast::isEmpty<TL::fast::Diff<DataParams, Listed>>,
+                        Type_t<TL::List<>>, UnlistedUses>::type,
+        TL::fast::Map<
+            DeferredInit,
+            TL::fast::Filter<isUnlistedInit_t, typename Checked::InitUses>>>;
+    using type = Listed;
+  };
+
+  // The data types deduced from the functions and init(f): the checks of
+  // the ones that are bases of a state or an event.
+  struct Deduced {
+    using type = TL::fast::NoDuplicates<
+        TL::fast::Merge2<DataParams, TL::fast::EraseAll<InitResults, void>>>;
+    using StatesEvents =
+        TL::fast::Merge2<typename Checked::States, typename Checked::Events>;
+    template<class D>
+    struct DerivedOf {
+      template<class S>
+      using isDerived_t = Bool_t<EXT_IS_BASE_OF(D, S)>;
+      using type = TL::fast::Filter<isDerived_t, StatesEvents>;
+    };
+    template<class D>
+    using hasDerived_t =
+        Bool_t<!TL::fast::isEmpty<typename DerivedOf<D>::type>>;
+    template<class D>
+    using Deferred = Type_t<
+        CheckDeducedNotBase_t<D, TL::fast::Front<typename DerivedOf<D>::type>>>;
+
+    using Checks =
+        TL::fast::Map<Deferred, TL::fast::Filter<hasDerived_t, type>>;
+  };
+
+  using Data =
+      IfElse<EXT_IS_SAME(typename Spec::Listed, void), Deduced, Explicit>;
+  using type =
+      TL::fast::Merge2<typename Spec::ListChecks, typename Data::Checks>;
+  using DataTypes = typename Data::type;
+};
 } // namespace detail
 //------------------------------------------------------------------------------
 // Checks
@@ -1052,17 +1219,20 @@ struct TableChecks {
 
 // The checks of the machine of the table T with the Options, in the order:
 // a part rejected by the DSL (reported already), the options, the form of
-// the table, its types, roles and graph, its functions. Only the first
-// failed check is reported, so that a machine gives one error.
+// the table, its types, roles and graph, its functions, the data. Only the
+// first failed check is reported, so that a machine gives one error.
 template<class T, class... Options>
 struct Checks {
+  using DataChecks = detail::DataChecks<T, Options...>;
   using Chain = TL::fast::Merge<
       detail::DeferUnless<!Table<T>::hasRejected, detail::CheckNoRejected_t<T>>,
       typename detail::OptionChecks<Options...>::type,
-      typename detail::TableChecks<T>::type>;
+      typename detail::TableChecks<T>::type, typename DataChecks::type>;
   static_assert(TL::isList<typename detail::ReportFirstCheck<Chain>::type>);
   static constexpr CheckResult result =
       TL::fast::isEmpty<Chain> ? CheckResult::Passed : CheckResult::Failed;
+  // The internal data types: the listed ones, or the deduced ones.
+  using DataTypes = typename DataChecks::DataTypes;
 };
 } // namespace SM2
 } // namespace ext

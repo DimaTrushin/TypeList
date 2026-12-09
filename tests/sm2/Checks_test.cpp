@@ -16,6 +16,8 @@ using ext::SM2::QueueCapacity;
 using ext::SM2::state;
 using ext::SM2::transition;
 
+namespace TL = ext::TL;
+
 namespace {
 
 template<int n>
@@ -48,6 +50,10 @@ struct Device {
 
 template<class T, class... Options>
 constexpr bool isChecked = Checks<T, Options...>::result == CheckResult::Passed;
+
+template<class T, class Expected, class... Options>
+constexpr bool hasData =
+    std::is_same_v<typename Checks<T, Options...>::DataTypes, Expected>;
 
 bool isBelow(const S1& s, const E1& e, const Limit& limit) {
   return s.value + e.payload < limit.max;
@@ -84,8 +90,13 @@ struct Flat {
 
 TEST(SM2Checks, FlatTable) {
   static_assert(isChecked<Flat>);
+  static_assert(hasData<Flat, TL::List<Counter, Limit>>);
   static_assert(isChecked<Flat, DeducedData, QueueCapacity<4>>);
   static_assert(isChecked<Flat, QueueCapacity<1>, Data<Limit, Counter>>);
+  static_assert(hasData<Flat, TL::List<Limit, Counter>, Data<Limit, Counter>>);
+  static_assert(hasData<Flat, TL::List<Counter>, Context<Limit>>);
+  static_assert(
+      hasData<Flat, TL::List<Counter>, Context<Limit>, Data<Counter>>);
 }
 
 S1 makeS1(const Device& device) {
@@ -115,7 +126,10 @@ struct WithFactories {
 
 TEST(SM2Checks, Factories) {
   static_assert(isChecked<WithFactories>);
+  static_assert(hasData<WithFactories, TL::List<Limit, Device>>);
   static_assert(isChecked<WithFactories, Context<Limit>, Data<Device>>);
+  static_assert(
+      hasData<WithFactories, TL::List<Device>, Context<Limit>, Data<Device>>);
 }
 
 // Not default constructible.
@@ -141,6 +155,7 @@ struct NoDefault {
 TEST(SM2Checks, StateWithoutDefaultConstructor) {
   static_assert(!std::is_default_constructible_v<Port>);
   static_assert(isChecked<NoDefault>);
+  static_assert(hasData<NoDefault, TL::List<Device>>);
 }
 
 struct Named {
@@ -175,5 +190,6 @@ struct Loops {
 TEST(SM2Checks, LoopsAndSourceFactory) {
   static_assert(std::is_nothrow_move_constructible_v<Named>);
   static_assert(isChecked<Loops>);
+  static_assert(hasData<Loops, TL::List<>>);
 }
 } // namespace
