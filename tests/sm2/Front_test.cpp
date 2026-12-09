@@ -5,6 +5,9 @@
 #include <type_traits>
 
 using ext::SM2::event;
+using ext::SM2::init;
+using ext::SM2::parallel;
+using ext::SM2::region;
 using ext::SM2::state;
 using ext::SM2::transition;
 
@@ -255,6 +258,34 @@ TEST(SM2Dsl, FunctionObjectsWithConstants) {
   S2 s{1};
   entry.on_entry(s);
   EXPECT_EQ(s.value, 11);
+}
+
+int openDevice() {
+  return 3;
+}
+
+TEST(SM2Dsl, InitAndRegions) {
+  using Open = decltype(&openDevice);
+  constexpr auto data = init(openDevice);
+  static_assert(is<DSL::Init<Open>>(data));
+  static_assert(data.init == &openDevice);
+
+  constexpr auto rows = transition(init(openDevice), *state<S1>);
+  static_assert(is<Values::Tuple<DSL::Init<Open>, Initial1>>(rows));
+
+  constexpr auto regions =
+      parallel(init(openDevice), region<S1>(), region<S2>(makeS2),
+               region<S2>([] { return S2{4}; }));
+  using First = DSL::Region<S1, Core::NoFactory>;
+  using Second = DSL::Region<S2, Make2>;
+  using Fourth = Values::TypeAt<decltype(regions)::TupleType, 3>;
+  static_assert(
+      is<DSL::Regions<DSL::Init<Open>, First, Second, Fourth>>(regions));
+  static_assert(Values::Get<2>(regions).init == &makeS2);
+  static_assert(Values::Get<3>(regions).init().value == 4);
+  static_assert(DSL::isRegions<std::remove_cv_t<decltype(regions)>>);
+  static_assert(!DSL::isRegions<std::remove_cv_t<decltype(rows)>>);
+  static_assert(!DSL::hasRejected<std::remove_cv_t<decltype(regions)>>);
 }
 
 TEST(SM2Dsl, Transition) {

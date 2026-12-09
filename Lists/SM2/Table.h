@@ -7,7 +7,7 @@
 namespace ext {
 namespace SM2 {
 //------------------------------------------------------------------------------
-// Rows of a table: Edge, Mention, OnEntry, OnExit
+// Rows of a table: Edge, Mention, OnEntry, OnExit, Init
 //------------------------------------------------------------------------------
 // The functions of the rows are Values::Value_t<F, f>; a state and an event
 // are the types without cv and reference.
@@ -46,6 +46,11 @@ template<class S, class A>
 struct OnExit {
   using State = S;
   using Action = A;
+};
+
+template<class F>
+struct Init {
+  using Function = F;
 };
 } // namespace Row
 //------------------------------------------------------------------------------
@@ -104,6 +109,7 @@ struct NoRows {
   using TargetMention = void;
   using OnEntry = void;
   using OnExit = void;
+  using Init = void;
   using Unsupported = void;
 };
 
@@ -145,6 +151,11 @@ struct Pack<T, i, DSL::StateEntryExit<St, En, Ex>>
       entryOf<T, i, DSL::StateEntryExit<St, En, Ex>>;
   using OnEntry = Row::OnEntry<StateOfNode<St>, Value_t<En, entry.on_entry>>;
   using OnExit = Row::OnExit<StateOfNode<St>, Value_t<Ex, entry.on_exit>>;
+};
+
+template<class T, int i, class F>
+struct Pack<T, i, DSL::Init<F>> : NoRows {
+  using Init = Row::Init<Value_t<F, entryOf<T, i, DSL::Init<F>>.init>>;
 };
 
 template<class T, int i, class Src, class E, class G, class A>
@@ -193,6 +204,7 @@ struct RowsAt<T, List<int, is...>, Entries...> {
                            typename Pack<T, is, Entries>::TargetMention...>;
   using OnEntries = Present<typename Pack<T, is, Entries>::OnEntry...>;
   using OnExits = Present<typename Pack<T, is, Entries>::OnExit...>;
+  using Inits = Present<typename Pack<T, is, Entries>::Init...>;
   using Unsupported = Present<typename Pack<T, is, Entries>::Unsupported...>;
 };
 
@@ -209,6 +221,7 @@ struct NoTable {
   using Mentions = TL::List<>;
   using OnEntries = TL::List<>;
   using OnExits = TL::List<>;
+  using Inits = TL::List<>;
   using Unsupported = TL::List<>;
 };
 //------------------------------------------------------------------------------
@@ -256,14 +269,16 @@ struct isRowOf {
 //------------------------------------------------------------------------------
 
 // The lists of the table T, a class whose operator()() returns the entries
-// made by transition(...). The lists are empty if T is not a table or holds
-// a part rejected by a check of the DSL: the checks of the table report it.
+// made by transition(...). The lists are empty if T is not such a table (a
+// region table included) or holds a part rejected by a check of the DSL: the
+// checks of the table report it.
 template<class T>
 struct Table {
   using Result =
       typename detail::IfElse<Fun::isNullaryCallable<T>, std::invoke_result<T>,
                               detail::Type_t<void>>::type;
   static constexpr bool isTable = Values::isTuple<Result>;
+  static constexpr bool isRegionTable = DSL::isRegions<Result>;
   static constexpr bool hasRejected = DSL::hasRejected<Result>;
   using AllRows = detail::IfElse<isTable && !hasRejected,
                                  detail::Rows<T, Result>, detail::NoTable>;
@@ -301,8 +316,10 @@ struct Table {
   // The Mentions of the factories on the sources of edges without the
   // initial marker: a check of the table rejects them.
   using SourceFactories = TL::fast::Filter<detail::isSourceFactory_t, Mentions>;
-  // The entries that are not an edge or a state: a check of the table
-  // rejects them.
+  // The initializers init(f) of the data: a check allows at most one.
+  using Inits = typename AllRows::Inits;
+  // The entries that are not an edge, a state or init(f): a check of the
+  // table rejects them.
   using Unsupported = typename AllRows::Unsupported;
 };
 } // namespace SM2

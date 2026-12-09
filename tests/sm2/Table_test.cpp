@@ -5,6 +5,9 @@
 #include <type_traits>
 
 using ext::SM2::event;
+using ext::SM2::init;
+using ext::SM2::parallel;
+using ext::SM2::region;
 using ext::SM2::state;
 using ext::SM2::Table;
 using ext::SM2::transition;
@@ -397,6 +400,38 @@ TEST(SM2Table, NotATableAndUnsupportedEntries) {
   using Unsupported = Table<WithUnsupported>::Unsupported;
   static_assert(TL::fast::Size<Unsupported> == 1);
   static_assert(hasStates<WithUnsupported, TL::List<S1, S2>>);
+}
+
+int openDevice() {
+  return 3;
+}
+
+struct InitTable {
+  constexpr auto operator()() const noexcept {
+    return transition(init(openDevice), *state<S1> + event<E1> == state<S2>,
+                      region<S2>());
+  }
+};
+
+struct RegionTable {
+  constexpr auto operator()() const noexcept {
+    return parallel(init(openDevice), region<S1>(), region<S2>(makeS2));
+  }
+};
+
+TEST(SM2Table, InitAndRegionEntries) {
+  using Lists = Table<InitTable>;
+  static_assert(Lists::isTable && !Lists::isRegionTable);
+  static_assert(
+      std::is_same_v<Lists::Inits, TL::List<Row::Init<W<&openDevice>>>>);
+  static_assert(TL::fast::Size<Lists::Unsupported> == 1);
+  static_assert(hasStates<InitTable, TL::List<S1, S2>>);
+
+  using Regions = Table<RegionTable>;
+  static_assert(Regions::isRegionTable && !Regions::isTable);
+  static_assert(!Regions::hasRejected);
+  static_assert(std::is_same_v<Regions::Edges, TL::List<>>);
+  static_assert(std::is_same_v<Regions::Inits, TL::List<>>);
 }
 
 struct EmptyTable {

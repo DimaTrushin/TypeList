@@ -3,6 +3,9 @@
 #include "Lists/SM2/Table.h"
 
 using ext::SM2::event;
+using ext::SM2::init;
+using ext::SM2::parallel;
+using ext::SM2::region;
 using ext::SM2::state;
 using ext::SM2::transition;
 

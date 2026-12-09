@@ -32,6 +32,7 @@ using Values::Bool_t;
 //   on_entry >>= state<A> >>= on_exit                   both
 //   *state<A>, !state<A>                                A initial, final
 //   state<A>(make_a)                                    the factory of A
+//   init(f)                                             the initializer
 // The guard and the action of an edge MAY be omitted. The unary * binds
 // weaker than [] and than a call: (*state<A>)[guard] / action == state<B>.
 //
@@ -40,9 +41,14 @@ using Values::Bool_t;
 // the start, and in an entry of its own at every other entry into B. A source
 // of an edge MAY carry a factory only on the initial marker.
 //
-// A guard, action or factory MUST be a function, a function pointer, a
-// capture-less lambda or a function object with one non-template const
-// operator(); a guard MUST return bool. A function object is a template
+// init(f) builds the data of the machine of the table. A region table is a
+// class whose operator()() returns parallel(entries...) of region<R>() or
+// region<R>(init_r), the region R with the initializer of its values, and
+// init(f).
+//
+// A guard, action, factory or initializer MUST be a function, a function
+// pointer, a capture-less lambda or a function object with one non-template
+// const operator(); a guard MUST return bool. A function object is a template
 // argument of the table, so it MAY hold constants in public members
 // (event<E>[Above{5}]) but MUST be a structural type that is constexpr
 // value-initializable or trivially copyable without pointers. Pointers to
@@ -51,16 +57,17 @@ using Values::Bool_t;
 // they enter the table.
 //------------------------------------------------------------------------------
 // Checks of the functions:
-// Rejected, FunctionCheck, CheckedGuard, CheckedAction, CheckedFactory
+// Rejected, FunctionCheck, CheckedGuard, CheckedAction, CheckedFactory,
+// CheckedInit
 //------------------------------------------------------------------------------
 
-// Replaces a guard, action, factory or entry that failed a check of the DSL,
+// Replaces a function or an entry that failed a check of the DSL,
 // so that the table adds no errors: Table<T> does not evaluate a table that
 // holds it (clang cannot after the failed check). Its type is not TGuard, so
 // that an edge with a rejected guard does not count as unguarded.
 struct Rejected {};
 
-enum class FunctionRole { Guard, Action, Factory };
+enum class FunctionRole { Guard, Action, Factory, Initializer };
 
 enum class FunctionShape {
   Valid,
@@ -134,19 +141,20 @@ consteval FunctionShape shapeOf() {
 template<FunctionShape shape>
 struct CheckFunctionShape_t {
   static_assert(shape != FunctionShape::MemberPointer,
-                "A guard, action or factory MUST NOT be a pointer to member: "
-                "call the member function from a function or a lambda!");
+                "A guard, action, factory or initializer MUST NOT be a "
+                "pointer to member: call the member function from a function "
+                "or a lambda!");
   static_assert(shape != FunctionShape::NoUniqueSignature,
-                "A guard, action or factory MUST be a function, a "
-                "capture-less lambda or a function object with one "
+                "A guard, action, factory or initializer MUST be a function, "
+                "a capture-less lambda or a function object with one "
                 "non-template operator()!");
   static_assert(shape != FunctionShape::NotTemplateArgument,
-                "A function object used as a guard, action or factory MUST "
-                "be usable as a template argument: no lambda captures and "
-                "only public members!");
+                "A function object used as a guard, action, factory or "
+                "initializer MUST be usable as a template argument: no lambda "
+                "captures and only public members!");
   static_assert(shape != FunctionShape::NonConstCall,
-                "The operator() of a function object used as a guard, action "
-                "or factory MUST be const!");
+                "The operator() of a function object used as a guard, "
+                "action, factory or initializer MUST be const!");
   static_assert(shape != FunctionShape::NonBoolGuard,
                 "A guard MUST return bool!");
   using type = TL::List<>;
@@ -186,14 +194,20 @@ using FactoryFunction = FunctionCheck<FunctionRole::Factory, F>;
 
 template<class F>
 using CheckedFactory = typename FactoryFunction<F>::type;
+
+template<class F>
+using InitFunction = FunctionCheck<FunctionRole::Initializer, F>;
+
+template<class F>
+using CheckedInit = typename InitFunction<F>::type;
 //------------------------------------------------------------------------------
 // Entries of the table and their parts:
 // State, StateEntry, StateExit, StateEntryExit,
 // Event, EventGuard, EventGuardAction, StateEvent, StateEventGuard,
-// InternalEdge, Edge
+// InternalEdge, Edge, Init, Region, Regions
 //
 // Public:
-// state, event, transition
+// state, event, transition, init, region, parallel
 //------------------------------------------------------------------------------
 
 // Fy is the type of the factory of S, Core::NoFactory if there is none.
@@ -460,6 +474,48 @@ template<class... Entries>
 constexpr Values::Tuple<Entries...> transition(Entries... entries) noexcept {
   return Values::Tuple<Entries...>(entries...);
 }
+
+template<class F>
+struct Init {
+  F init;
+};
+
+template<class F>
+constexpr Init<CheckedInit<F>> init(F f) noexcept {
+  return {InitFunction<F>::pick(f)};
+}
+
+// In is the type of the initializer of R, Core::NoFactory if there is none.
+template<class R, class In>
+struct Region {
+  In init;
+};
+
+template<class R>
+constexpr Region<R, Core::NoFactory> region() noexcept {
+  return {};
+}
+
+template<class R, class F>
+constexpr Region<R, CheckedInit<F>> region(F init_r) noexcept {
+  return {InitFunction<F>::pick(init_r)};
+}
+
+// The result of a region table: a Tuple of another type, so that the type
+// of the result tells the kind of the table.
+template<class... Entries>
+struct Regions : Values::Tuple<Entries...> {};
+
+template<class Result>
+constexpr bool isRegions = false;
+
+template<class... Entries>
+constexpr bool isRegions<Regions<Entries...>> = true;
+
+template<class... Entries>
+constexpr Regions<Entries...> parallel(Entries... entries) noexcept {
+  return {Values::Tuple<Entries...>(entries...)};
+}
 //------------------------------------------------------------------------------
 // hasRejected
 //------------------------------------------------------------------------------
@@ -478,8 +534,7 @@ template<template<class...> class Entry, class... Parts>
 struct holdsRejected_t<Entry<Parts...>> : Bool_t<(isRejected<Parts> || ...)> {};
 } // namespace detail
 
-// Whether the result of a table, a Tuple of entries, holds a part rejected
-// by a check of the DSL.
+// Whether the result of a table holds a part rejected by a check of the DSL.
 template<class Result>
 struct hasRejected_t : Bool_t<false> {};
 
@@ -487,11 +542,18 @@ template<class... Entries>
 struct hasRejected_t<Values::Tuple<Entries...>>
     : Bool_t<(detail::holdsRejected_t<Entries>::value || ...)> {};
 
+template<class... Entries>
+struct hasRejected_t<Regions<Entries...>>
+    : hasRejected_t<Values::Tuple<Entries...>> {};
+
 template<class Result>
 constexpr bool hasRejected = hasRejected_t<Result>::value;
 } // namespace DSL
 
 using DSL::event;
+using DSL::init;
+using DSL::parallel;
+using DSL::region;
 using DSL::state;
 using DSL::transition;
 } // namespace SM2
