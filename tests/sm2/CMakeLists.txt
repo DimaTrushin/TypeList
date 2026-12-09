@@ -20,6 +20,7 @@ set(TYPELIST_SM2_HEADERS
 set(TYPELIST_SM2_TEST_SOURCES
     Front_test.cpp
     Table_test.cpp
+    Checks_test.cpp
 )
 
 # One translation unit per header, the header first: it MUST compile alone.

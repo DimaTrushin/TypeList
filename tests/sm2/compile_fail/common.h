@@ -1,6 +1,6 @@
 #pragma once
 
-#include "Lists/SM2/Table.h"
+#include "Lists/SM2/Checks.h"
 
 using ext::SM2::event;
 using ext::SM2::init;
@@ -48,6 +48,24 @@ struct Counter {
   int n = 0;
 };
 
+struct Name {
+  const char* text = "";
+};
+
+// Uses both internal data types.
+inline void use_data(Counter& c, Name&) {
+  ++c.n;
+}
+
+// S1 -E1-> S2 -E2-> S1 with entry/exit actions and internal data.
+struct BasicTable {
+  constexpr auto operator()() const noexcept {
+    return transition(*state<S1> + event<E1> / use_data == state<S2>,
+                      state<S2> + event<E2> == state<S1>,
+                      state<S1> >>= leave<S1>, state<S2> <<= enter<S2>);
+  }
+};
+
 template<int n>
 S<n> make() {
   return S<n>{n};
@@ -65,6 +83,11 @@ template<class T>
 constexpr bool isParsed = Lists<T>::isTable && !Lists<T>::hasRejected &&
                           TL::fast::isEmpty<typename Lists<T>::Unsupported> &&
                           !TL::fast::isEmpty<typename Lists<T>::States>;
+
+// The machine of the table T with the Options passes all the checks.
+template<class T, class... Options>
+constexpr bool isChecked =
+    ext::SM2::Checks<T, Options...>::result == ext::SM2::CheckResult::Passed;
 
 // The table T holds a part rejected by a check of the DSL, and its lists
 // are empty: the table adds no error of its own.
