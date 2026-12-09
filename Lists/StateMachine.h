@@ -659,13 +659,50 @@ using DeducedDataChecks =
                                        hasDerived_t,
                                    Deps>>;
 
+struct CallName {
+  void operator()();
+};
+
+template<class T>
+struct CallNameProbe : T, CallName {};
+
+// The name operator() is ambiguous in CallNameProbe<T> if T declares one.
+template<class T>
+concept declaresCallOperator = std::is_class_v<T> && !std::is_final_v<T> &&
+                               !requires { &CallNameProbe<T>::operator(); };
+
+enum class TableDiagnostic { Library, Compiler };
+
+// The operator() of a class that is not callable without arguments, and not
+// one non-template function, is overloaded, a template or did not compile.
 template<class SmTable>
-struct CheckIsTable_t {
+constexpr TableDiagnostic diagnosticOf =
+    declaresCallOperator<SmTable> && !Fun::isNullaryCallable<SmTable> &&
+            !Fun::hasUniqueCallOperator<SmTable>
+        ? TableDiagnostic::Compiler
+        : TableDiagnostic::Library;
+
+template<class SmTable, TableDiagnostic>
+struct ReportNotTable_t {
   static constexpr bool isTransitionTable = False<SmTable>;
-  static_assert(isTransitionTable, "The first argument of State Machine "
-                                   "template MUST be a transition table!");
+  static_assert(isTransitionTable,
+                "The first argument of State Machine template MUST be a "
+                "transition table: a class whose constexpr operator()() "
+                "returns transition(...)!");
   using type = TL::List<>;
 };
+
+// The call gives the error of the compiler, or none if the compiler has
+// reported the operator() already.
+template<class SmTable>
+struct ReportNotTable_t<SmTable, TableDiagnostic::Compiler> {
+  using Result = decltype(std::declval<SmTable>()());
+  using type = TL::List<>;
+};
+
+template<class SmTable>
+struct CheckIsTable_t
+    : ReportNotTable_t<SmTable, diagnosticOf<SmTable>> {};
 
 // A rejected guard or action has been reported where it entered the table
 // (DSL::FunctionCheck): the check only makes the machine inert.
@@ -724,9 +761,10 @@ struct CheckAnonymousDAG_t {
 // reports each use of a class with a failed static_assert.
 template<class SmTable>
 struct TableLists {
-  static constexpr bool isTable = Fun::isNullaryCallable<SmTable>;
   using Result =
-      typename IfElse<isTable, std::invoke_result<SmTable>, Type_t<void>>::type;
+      typename IfElse<Fun::isNullaryCallable<SmTable>,
+                      std::invoke_result<SmTable>, Type_t<void>>::type;
+  static constexpr bool isTable = Values::isTuple<Result>;
   static constexpr bool hasRejectedFunction = DSL::hasRejectedFunction<Result>;
   using Data = typename IfElse<isTable && !hasRejectedFunction,
                                Convert::ExtractTransitionData_t<SmTable>,
