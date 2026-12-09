@@ -1378,32 +1378,85 @@ struct CheckCommonParam_t {
                 "reference: take T&, const T& or T!");
 };
 
+enum class TableRole { None, State, Event, StateAndEvent };
+
+// The faults take the role instead of the lists: every variable whose
+// template arguments hold the lists costs time in proportion to the table.
+template<class States, class Events, class P>
+struct TableRoleOf_t
+    : Value_t<TableRole,
+              TL::fast::Contains_t<States, P>::value
+                  ? (TL::fast::Contains_t<Events, P>::value
+                         ? TableRole::StateAndEvent
+                         : TableRole::State)
+                  : (TL::fast::Contains_t<Events, P>::value
+                         ? TableRole::Event
+                         : TableRole::None)> {};
+
+template<TableRole role>
+constexpr bool isStateRole =
+    role == TableRole::State || role == TableRole::StateAndEvent;
+
+template<TableRole role>
+constexpr bool isEventRole =
+    role == TableRole::Event || role == TableRole::StateAndEvent;
+
+// ParamOf<Function, Param, Params, role>::fault is the fault of Param among
+// the parameters Params of Function, given the role of Param.
+template<template<class, class, class, TableRole> class ParamOf,
+         class Function, class Param, class Params, class States,
+         class Events>
+using ParamFaultOf = ParamOf<
+    Function, Param, Params,
+    TableRoleOf_t<States, Events, std::remove_cvref_t<Param>>::value>;
+
+template<template<class, class, class, TableRole> class ParamOf,
+         class Function, class States, class Events, class Params>
+struct hasRejectedParamImpl;
+
+template<template<class, class, class, TableRole> class ParamOf,
+         class Function, class States, class Events,
+         template<class...> class List, class... Params>
+struct hasRejectedParamImpl<ParamOf, Function, States, Events,
+                            List<Params...>>
+    : Bool_t<(... || (ParamFaultOf<ParamOf, Function, Params,
+                                   List<Params...>, States, Events>::fault !=
+                      ParamFault::None))> {};
+
+// Whether a parameter of F is rejected, without the checks: the checks of
+// every parameter of a large valid table cost much more.
+template<template<class, class, class, TableRole> class ParamOf,
+         class Function, class F, class States, class Events>
+using hasRejectedParam_t =
+    hasRejectedParamImpl<ParamOf, Function, States, Events, Fun::ArgsOf<F>>;
+
 // The deferred checks of the rejected parameters of F, in their order.
-// FaultOf<Param, Params>::fault is the fault of Param among Params.
-template<template<class, class> class FaultOf,
+template<template<class, class, class, TableRole> class ParamOf,
+         class Function, class States, class Events,
          template<class, ParamFault> class CheckAt, class F>
 struct ParamChecksOf {
   using Params = Fun::ArgsOf<F>;
   template<class Param>
-  static constexpr ParamFault faultOf = FaultOf<Param, Params>::fault;
+  using FaultOf =
+      ParamFaultOf<ParamOf, Function, Param, Params, States, Events>;
   template<class Param>
-  using isRejected_t = Bool_t<faultOf<Param> != ParamFault::None>;
+  using isRejected_t = Bool_t<FaultOf<Param>::fault != ParamFault::None>;
   template<class Param>
-  using Deferred = Type_t<CheckAt<Param, faultOf<Param>>>;
+  using Deferred = Type_t<CheckAt<Param, FaultOf<Param>::fault>>;
   using type =
       TL::fast::Map<Deferred, TL::fast::Filter<isRejected_t, Params>>;
 };
 
-template<class St, class Param, class Params, class States, class Events>
+template<class St, class Param, class Params, TableRole role>
 struct EntryExitParam {
   using P = std::remove_cvref_t<Param>;
   static constexpr bool isOtherState =
-      !areSame2<St, P> && TL::fast::Contains<States, P>;
+      !EXT_IS_SAME(St, P) && isStateRole<role>;
   static constexpr ParamFault fault =
-      TL::fast::Contains<Events, P> ? ParamFault::Event
-      : isOtherState                ? ParamFault::OtherState
-      : Core::isStateRef<P>         ? ParamFault::StateRef
-                                    : commonFault<Param, Params>;
+      isEventRole<role>     ? ParamFault::Event
+      : isOtherState        ? ParamFault::OtherState
+      : Core::isStateRef<P> ? ParamFault::StateRef
+                            : commonFault<Param, Params>;
 };
 
 template<EntryExitKind kind, class St, class Param, ParamFault fault>
@@ -1437,13 +1490,21 @@ template<class EnExList, class States, class Events>
 struct EntryExitParamChecksImpl {
   template<EntryExitKind kind, class St>
   struct At {
-    template<class Param, class Params>
-    using FaultOf = EntryExitParam<St, Param, Params, States, Events>;
     template<class Param, ParamFault fault>
     using CheckAt = CheckEntryExitParamAt_t<kind, St, Param, fault>;
     template<class F>
-    using ChecksOf = typename ParamChecksOf<FaultOf, CheckAt, F>::type;
+    using ChecksOf = typename ParamChecksOf<EntryExitParam, St, States,
+                                            Events, CheckAt, F>::type;
   };
+
+  template<class Node>
+  using hasRejected_t =
+      Bool_t<hasRejectedParam_t<EntryExitParam, StateOp::State<Node>,
+                                StateOp::OnEntryType<Node>, States,
+                                Events>::value ||
+             hasRejectedParam_t<EntryExitParam, StateOp::State<Node>,
+                                StateOp::OnExitType<Node>, States,
+                                Events>::value>;
 
   template<class Node>
   using DeferredOfNode = TL::fast::Merge2<
@@ -1452,7 +1513,8 @@ struct EntryExitParamChecksImpl {
       typename At<EntryExitKind::OnExit, StateOp::State<Node>>::
           template ChecksOf<StateOp::OnExitType<Node>>>;
 
-  using type = TL::fast::Join<TL::fast::Map<DeferredOfNode, EnExList>>;
+  using type = TL::fast::Join<TL::fast::Map<
+      DeferredOfNode, TL::fast::Filter<hasRejected_t, EnExList>>>;
 };
 } // namespace detail
 
@@ -1464,36 +1526,41 @@ using EntryExitParamChecks =
     typename detail::EntryExitParamChecksImpl<EnExList, States, Events>::type;
 
 namespace detail {
-template<EdgeFunctionKind kind, class Edge, class Param, class Params,
-         class States, class Events>
-struct EdgeParam {
-  using P = std::remove_cvref_t<Param>;
+// What the parameters of a guard or action depend on in its edge.
+template<EdgeFunctionKind kind, class Edge>
+struct EdgeFunction {
   using Source = EdgeOp::Source<Edge>;
   using Target = EdgeOp::Target<Edge>;
+  using Event = std::remove_cvref_t<EdgeOp::Event<Edge>>;
   static constexpr bool isAction = kind == EdgeFunctionKind::Action;
   static constexpr bool isLoopAction =
       isAction && !EdgeOp::isInternal<Edge> && EdgeOp::isLoop<Edge>;
-  static constexpr bool isStateRef = Core::isStateRef<P>;
-  static constexpr bool isOtherStateRef =
-      isStateRef && !areSame2<P, From<Source>> && !areSame2<P, To<Target>>;
-  static constexpr bool isRejectedLoop =
-      EdgeOp::isAnonymous<Edge> &&
-      areSame2<EdgeOp::GuardW<Edge>, Core::NoGuard>;
-  static constexpr bool isForeignState =
-      TL::fast::Contains<States, P> && !areSame2<P, Source> &&
-      !(isAction && areSame2<P, Target>);
-  static constexpr bool isForeignEvent =
-      TL::fast::Contains<Events, P> &&
-      !areSame2<P, std::remove_cvref_t<EdgeOp::Event<Edge>>>;
   static constexpr ParamFault loopFault =
-      isRejectedLoop ? ParamFault::RejectedLoop : ParamFault::SelfLoopState;
+      EdgeOp::isAnonymous<Edge> &&
+              areSame2<EdgeOp::GuardW<Edge>, Core::NoGuard>
+          ? ParamFault::RejectedLoop
+          : ParamFault::SelfLoopState;
+};
+
+template<class Function, class Param, class Params, TableRole role>
+struct EdgeParam {
+  using P = std::remove_cvref_t<Param>;
+  using Source = typename Function::Source;
+  using Target = typename Function::Target;
   static constexpr ParamFault fault =
-      isStateRef && !isLoopAction           ? ParamFault::MisplacedRef
-      : isLoopAction && isOtherStateRef     ? ParamFault::OtherStateRef
-      : isLoopAction && areSame2<P, Source> ? loopFault
-      : isForeignState                      ? ParamFault::ForeignState
-      : isForeignEvent                      ? ParamFault::ForeignEvent
-                                            : commonFault<Param, Params>;
+      Core::isStateRef<P> && !Function::isLoopAction
+          ? ParamFault::MisplacedRef
+      : Function::isLoopAction && Core::isStateRef<P> &&
+              !EXT_IS_SAME(P, From<Source>) && !EXT_IS_SAME(P, To<Target>)
+          ? ParamFault::OtherStateRef
+      : Function::isLoopAction && EXT_IS_SAME(P, Source)
+          ? Function::loopFault
+      : isStateRole<role> && !EXT_IS_SAME(P, Source) &&
+              !(Function::isAction && EXT_IS_SAME(P, Target))
+          ? ParamFault::ForeignState
+      : isEventRole<role> && !EXT_IS_SAME(P, typename Function::Event)
+          ? ParamFault::ForeignEvent
+          : commonFault<Param, Params>;
 };
 
 template<EdgeFunctionKind kind, class Edge, class Param, ParamFault fault>
@@ -1529,13 +1596,22 @@ template<class Edges, class States, class Events>
 struct EdgeParamChecksImpl {
   template<EdgeFunctionKind kind, class Edge>
   struct At {
-    template<class Param, class Params>
-    using FaultOf = EdgeParam<kind, Edge, Param, Params, States, Events>;
     template<class Param, ParamFault fault>
     using CheckAt = CheckEdgeParamAt_t<kind, Edge, Param, fault>;
     template<class F>
-    using ChecksOf = typename ParamChecksOf<FaultOf, CheckAt, F>::type;
+    using ChecksOf =
+        typename ParamChecksOf<EdgeParam, EdgeFunction<kind, Edge>, States,
+                               Events, CheckAt, F>::type;
   };
+
+  template<class Edge>
+  using hasRejected_t = Bool_t<
+      hasRejectedParam_t<EdgeParam,
+                         EdgeFunction<EdgeFunctionKind::Guard, Edge>,
+                         EdgeOp::GuardType<Edge>, States, Events>::value ||
+      hasRejectedParam_t<EdgeParam,
+                         EdgeFunction<EdgeFunctionKind::Action, Edge>,
+                         EdgeOp::ActionType<Edge>, States, Events>::value>;
 
   template<class Edge>
   using DeferredOfEdge = TL::fast::Merge2<
@@ -1544,7 +1620,8 @@ struct EdgeParamChecksImpl {
       typename At<EdgeFunctionKind::Action, Edge>::template ChecksOf<
           EdgeOp::ActionType<Edge>>>;
 
-  using type = TL::fast::Join<TL::fast::Map<DeferredOfEdge, Edges>>;
+  using type = TL::fast::Join<TL::fast::Map<
+      DeferredOfEdge, TL::fast::Filter<hasRejected_t, Edges>>>;
 };
 } // namespace detail
 
