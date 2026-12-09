@@ -247,6 +247,10 @@ private:
   template<class Spec2, class TLog2>
   friend class SmData;
 
+  static constexpr bool isCopyable =
+      std::is_copy_constructible_v<AState> &&
+      std::is_copy_constructible_v<Data>;
+
   // Copy and move from the machine with any logger.
   struct Transfer {};
 
@@ -292,14 +296,18 @@ public:
       Logger::notify<Log>(Logger::Construct<Args...>{});
   }
 
-  SmData(const SmData& other) : SmData(other, Transfer{}) {
+  SmData(const SmData& other)
+    requires(isCopyable)
+      : SmData(other, Transfer{}) {
   }
 
   SmData(SmData&& other) noexcept : SmData(std::move(other), Transfer{}) {
   }
 
   template<class TLog2>
-  SmData(const SmData<Spec, TLog2>& other) : SmData(other, Transfer{}) {
+  SmData(const SmData<Spec, TLog2>& other)
+    requires(isCopyable)
+      : SmData(other, Transfer{}) {
   }
 
   template<class TLog2>
@@ -307,7 +315,9 @@ public:
       : SmData(std::move(other), Transfer{}) {
   }
 
-  SmData& operator=(const SmData& other) {
+  SmData& operator=(const SmData& other)
+    requires(isCopyable)
+  {
     if constexpr (Logger::isOn<Log>)
       Logger::notify<Log>(Logger::Lifetime::CopyAssign);
     replaceBy(other.state_, other.data_);

@@ -3,6 +3,7 @@
 
 #include <gtest/gtest.h>
 #include <iostream>
+#include <memory>
 #include <sstream>
 #include <stdexcept>
 #include <string>
@@ -1356,6 +1357,59 @@ TEST(StateMachineCopy, ConversionBetweenEqualDataSpecs) {
   StateMachine<DataTable, ext::SM::Data<Counter, Sink>, QuietLogger> copy(sm);
   EXPECT_TRUE(copy.process(E1{}));
   EXPECT_EQ(out.front(), "guard 10");
+}
+
+struct MoveOnlyState {
+  std::unique_ptr<int> p;
+};
+
+struct MoveOnlyData {
+  std::unique_ptr<int> p;
+};
+
+void keep(MoveOnlyData&) {
+}
+
+struct MoveOnlyStateTable {
+  constexpr auto operator()() const noexcept {
+    return transition(*state<S1> + event<E1> == state<MoveOnlyState>);
+  }
+};
+
+struct MoveOnlyDataTable {
+  constexpr auto operator()() const noexcept {
+    return transition(*state<S1> + event<E1> / keep == state<S2>);
+  }
+};
+
+// A machine has copy operations only if its states and data are copyable;
+// it is movable anyway.
+TEST(StateMachineCopy, CopyOperationsNeedCopyableStatesAndData) {
+  using StateMoveOnly = StateMachine<MoveOnlyStateTable>;
+  using DataMoveOnly = StateMachine<MoveOnlyDataTable>;
+  EXPECT_FALSE((std::is_copy_constructible_v<StateMoveOnly>));
+  EXPECT_FALSE((std::is_copy_assignable_v<StateMoveOnly>));
+  EXPECT_FALSE(
+      (std::is_constructible_v<StateMachine<MoveOnlyStateTable, QuietLogger>,
+                               const StateMoveOnly&>));
+  EXPECT_FALSE((std::is_copy_constructible_v<DataMoveOnly>));
+  EXPECT_FALSE((std::is_copy_assignable_v<DataMoveOnly>));
+  EXPECT_FALSE(
+      (std::is_constructible_v<StateMachine<MoveOnlyDataTable, QuietLogger>,
+                               const DataMoveOnly&>));
+  EXPECT_TRUE((std::is_copy_constructible_v<Ping>));
+  EXPECT_TRUE((std::is_copy_assignable_v<Ping>));
+
+  StateMoveOnly a;
+  a.start();
+  EXPECT_TRUE(a.process(E1{}));
+  StateMoveOnly b(std::move(a));
+  EXPECT_TRUE(b.isAt<MoveOnlyState>());
+  a = std::move(b);
+  EXPECT_TRUE(a.isAt<MoveOnlyState>());
+  StateMachine<MoveOnlyStateTable, QuietLogger> c(std::move(a));
+  EXPECT_TRUE(c.isAt<MoveOnlyState>());
+  EXPECT_FALSE(a.isStarted());
 }
 
 static_assert(Logger::isLogger<QuietLogger>);
