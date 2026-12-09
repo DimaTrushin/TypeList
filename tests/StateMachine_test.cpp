@@ -1586,18 +1586,17 @@ TEST(StateMachineLogger, CoutPrintsTheNotices) {
   take();
   EXPECT_EQ(capture.text(), "SM()\n"
                             "start(S<1>)\n"
-                            "  Force: IdleState -> S<1>\n"
-                            "    Exiting: IdleState\n"
+                            "  Force: (idle) -> S<1>\n"
                             "    Entering: S<1>\n"
                             "process(E<1>)\n"
-                            "  Try: S<1> -> S<2>\n"
+                            "  Try: S<1> + E<1> -> S<2>\n"
                             "    guard: rejected\n"
-                            "  Try: S<1> -> S<1>\n"
+                            "  Try: S<1> + E<1> -> S<1>\n"
                             "    guard: passed\n"
                             "    action\n"
                             "SM(const SM&)\n"
                             "process(E<2>)\n"
-                            "  Try: S<1> -> S<2>\n"
+                            "  Try: S<1> + E<2> -> S<2>\n"
                             "    guard: passed\n"
                             "    Exiting: S<1>\n"
                             "    action\n"
@@ -1608,17 +1607,14 @@ TEST(StateMachineLogger, CoutPrintsTheNotices) {
                             "    action\n"
                             "    Entering: S<3>\n"
                             "op=(const SM&)\n"
-                            "  Force: S<1> -> IdleState\n"
+                            "  Force: S<1> -> (idle)\n"
                             "    Exiting: S<1>\n"
-                            "    Entering: IdleState\n"
                             "~SM()\n"
-                            "  Force: S<3> -> IdleState\n"
+                            "  Force: S<3> -> (idle)\n"
                             "    Exiting: S<3>\n"
-                            "    Entering: IdleState\n"
                             "~SM()\n"
-                            "  Force: S<3> -> IdleState\n"
-                            "    Exiting: S<3>\n"
-                            "    Entering: IdleState\n");
+                            "  Force: S<3> -> (idle)\n"
+                            "    Exiting: S<3>\n");
 }
 
 TEST(StateMachineLogger, CoutPrintsTheConversions) {
@@ -1633,13 +1629,69 @@ TEST(StateMachineLogger, CoutPrintsTheConversions) {
   EXPECT_EQ(capture.text(), "SM(const SM<other logger>&)\n"
                             "SM(SM<other logger>&&)\n"
                             "~SM()\n"
-                            "  Force: S<1> -> IdleState\n"
+                            "  Force: S<1> -> (idle)\n"
                             "    Exiting: S<1>\n"
-                            "    Entering: IdleState\n"
                             "~SM()\n"
-                            "  Force: S<1> -> IdleState\n"
-                            "    Exiting: S<1>\n"
-                            "    Entering: IdleState\n");
+                            "  Force: S<1> -> (idle)\n"
+                            "    Exiting: S<1>\n");
+}
+
+namespace door {
+struct Closed {};
+struct Opened {};
+struct Locked {};
+struct Push {};
+struct Lock {};
+} // namespace door
+
+struct DoorTable {
+  constexpr auto operator()() const noexcept {
+    using door::Closed, door::Opened;
+    return transition(*state<Closed> + event<door::Push> == state<Opened>,
+                      state<Opened> == state<Closed>,
+                      state<Closed> + event<door::Lock> == state<door::Locked>);
+  }
+};
+
+TEST(StateMachineLogger, CoutPrintsARunWithNamespacedTypes) {
+  CoutCapture capture;
+  {
+    StateMachine<DoorTable, Logger::Cout> sm;
+    sm.start();
+    sm.process(door::Push{});
+    sm.process(door::Lock{});
+    sm.start();
+    sm.reset();
+  }
+  EXPECT_EQ(capture.text(), "SM()\n"
+                            "start(Closed)\n"
+                            "  Force: (idle) -> Closed\n"
+                            "    Entering: Closed\n"
+                            "process(Push)\n"
+                            "  Try: Closed + Push -> Opened\n"
+                            "    guard: passed\n"
+                            "    Exiting: Closed\n"
+                            "    action\n"
+                            "    Entering: Opened\n"
+                            "  Try: Opened -> Closed\n"
+                            "    guard: passed\n"
+                            "    Exiting: Opened\n"
+                            "    action\n"
+                            "    Entering: Closed\n"
+                            "process(Lock)\n"
+                            "  Try: Closed + Lock -> Locked\n"
+                            "    guard: passed\n"
+                            "    Exiting: Closed\n"
+                            "    action\n"
+                            "    Entering: Locked\n"
+                            "start(Closed)\n"
+                            "  Force: Locked -> Closed\n"
+                            "    Exiting: Locked\n"
+                            "    Entering: Closed\n"
+                            "reset()\n"
+                            "  Force: Closed -> (idle)\n"
+                            "    Exiting: Closed\n"
+                            "~SM()\n");
 }
 
 TEST(StateMachineCopy, MachineIsNotConvertibleFromAnything) {

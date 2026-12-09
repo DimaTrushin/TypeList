@@ -1,5 +1,6 @@
 #pragma once
 
+#include "SMBack.h"
 #include "SMLogger.h"
 #include "TypeName.h"
 
@@ -13,7 +14,9 @@ namespace Logger {
 // Cout
 //--------------------------------------------------------------------------------
 
-// Prints the notices, the steps of a transition indented.
+// Prints the notices, the steps of a transition indented. Idle, the state of
+// a machine that is not started, has no entry or exit and is shown as
+// "(idle)", which no type name can be.
 struct Cout : Tag {
   template<class... Args>
   static void on(Construct<Args...>) {
@@ -66,8 +69,10 @@ struct Cout : Tag {
 
   template<class Source, class Event, class Target>
   static void on(Try<Source, Event, Target>) {
-    std::cout << "  Try: " << TypeName::brief<Source>() << " -> "
-              << TypeName::brief<Target>() << '\n';
+    std::cout << "  Try: " << TypeName::brief<Source>();
+    if constexpr (!EXT_IS_SAME(Event, void))
+      std::cout << " + " << TypeName::brief<Event>();
+    std::cout << " -> " << TypeName::brief<Target>() << '\n';
   }
 
   static void on(Guard guard) {
@@ -84,15 +89,33 @@ struct Cout : Tag {
     std::cout << "    Exiting: " << TypeName::brief<State>() << '\n';
   }
 
+  static void on(Exit<Back::IdleState>) {
+  }
+
   template<class State>
   static void on(Enter<State>) {
     std::cout << "    Entering: " << TypeName::brief<State>() << '\n';
   }
 
+  static void on(Enter<Back::IdleState>) {
+  }
+
   template<class Source, class Target>
   static void on(Force<Source, Target>) {
-    std::cout << "  Force: " << TypeName::brief<Source>() << " -> "
-              << TypeName::brief<Target>() << '\n';
+    std::cout << "  Force: " << stateName<Source>() << " -> "
+              << stateName<Target>() << '\n';
+  }
+
+  static void on(Force<Back::IdleState, Back::IdleState>) {
+  }
+
+private:
+  template<class State>
+  static constexpr auto stateName() noexcept {
+    if constexpr (EXT_IS_SAME(State, Back::IdleState))
+      return "(idle)";
+    else
+      return TypeName::brief<State>();
   }
 };
 } // namespace Logger
