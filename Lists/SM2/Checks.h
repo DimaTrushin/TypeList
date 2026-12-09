@@ -3,6 +3,7 @@
 #include "Table.h"
 
 #include <type_traits>
+#include <utility>
 
 namespace ext {
 namespace SM2 {
@@ -152,6 +153,53 @@ struct OptionChecks {
   using ContextTypes = typename ContextTypes_t<TL::fast::Front<
       TL::fast::Append<OfKind<OptionKind::Context>, Context<>>>>::type;
 };
+//------------------------------------------------------------------------------
+// The checks of the form of a table
+//------------------------------------------------------------------------------
+
+struct CallName {
+  void operator()();
+};
+
+template<class T>
+struct CallNameProbe : T, CallName {};
+
+// The name operator() is ambiguous in CallNameProbe<T> if T declares one.
+template<class T>
+concept declaresCallOperator = std::is_class_v<T> && !std::is_final_v<T> &&
+                               !requires { &CallNameProbe<T>::operator(); };
+
+enum class TableDiagnostic { Library, Compiler };
+
+// The operator() of a class that is not callable without arguments, and not
+// one non-template function, is overloaded, a template or did not compile.
+template<class T>
+constexpr TableDiagnostic diagnosticOf =
+    declaresCallOperator<T> && !Fun::isNullaryCallable<T> &&
+            !Fun::hasUniqueCallOperator<T>
+        ? TableDiagnostic::Compiler
+        : TableDiagnostic::Library;
+
+template<class T, TableDiagnostic>
+struct ReportNotTable_t {
+  static constexpr bool isTransitionTable = False<T>;
+  static_assert(isTransitionTable,
+                "The first argument of State Machine template MUST be a "
+                "transition table: a class whose constexpr operator()() "
+                "returns transition(...)!");
+  using type = TL::List<>;
+};
+
+// The call gives the error of the compiler, or none if the compiler has
+// reported the operator() already.
+template<class T>
+struct ReportNotTable_t<T, TableDiagnostic::Compiler> {
+  using Result = decltype(std::declval<T>()());
+  using type = TL::List<>;
+};
+
+template<class T>
+struct CheckIsTable_t : ReportNotTable_t<T, diagnosticOf<T>> {};
 
 // A part rejected by a check of the DSL has been reported where it entered
 // the table: the check only makes the machine inert.
@@ -159,19 +207,859 @@ template<class T>
 struct CheckNoRejected_t {
   using type = TL::List<>;
 };
+
+enum class UnsupportedEntry {
+  InternalWithoutAction,
+  WithoutSource,
+  Region,
+  Other
+};
+
+template<class Entry>
+constexpr UnsupportedEntry unsupportedOf = UnsupportedEntry::Other;
+
+template<class Src, class E>
+constexpr UnsupportedEntry unsupportedOf<DSL::StateEvent<Src, E>> =
+    UnsupportedEntry::InternalWithoutAction;
+
+template<class Src, class E, class G>
+constexpr UnsupportedEntry unsupportedOf<DSL::StateEventGuard<Src, E, G>> =
+    UnsupportedEntry::InternalWithoutAction;
+
+template<class E>
+constexpr UnsupportedEntry unsupportedOf<DSL::Event<E>> =
+    UnsupportedEntry::WithoutSource;
+
+template<class E, class G>
+constexpr UnsupportedEntry unsupportedOf<DSL::EventGuard<E, G>> =
+    UnsupportedEntry::WithoutSource;
+
+template<class E, class G, class A>
+constexpr UnsupportedEntry unsupportedOf<DSL::EventGuardAction<E, G, A>> =
+    UnsupportedEntry::WithoutSource;
+
+template<class R, class In>
+constexpr UnsupportedEntry unsupportedOf<DSL::Region<R, In>> =
+    UnsupportedEntry::Region;
+
+template<class Entry>
+struct CheckSupportedEntry_t {
+  static constexpr UnsupportedEntry kind = unsupportedOf<Entry>;
+  static_assert(kind != UnsupportedEntry::InternalWithoutAction,
+                "Cannot define an internal transition without action!");
+  static_assert(kind != UnsupportedEntry::WithoutSource,
+                "Cannot define a transition without source!");
+  static_assert(kind != UnsupportedEntry::Region,
+                "region<R> MUST be an entry of parallel(...), not of "
+                "transition(...)!");
+  static_assert(kind != UnsupportedEntry::Other,
+                "Unsupported entry of transition table!");
+  using type = TL::List<>;
+};
+
+template<class Inits>
+struct CheckOneInit_t {
+  static constexpr bool isOneInit = False<Inits>;
+  static_assert(isOneInit, "A transition table MUST have at most one init(f)!");
+  using type = TL::List<>;
+};
+
+template<class Edge>
+struct CheckGuardedAnonymousInternal_t {
+  static constexpr bool isGuarded = False<Edge>;
+  static_assert(isGuarded,
+                "Cannot define an unguarded anonymous internal transition: "
+                "state<A> / action would run without end, give it a guard!");
+  using type = TL::List<>;
+};
+//------------------------------------------------------------------------------
+// The checks of the types, the roles and the graph of a table
+//------------------------------------------------------------------------------
+
+template<class T>
+struct CheckStateNotEvent_t {
+  static constexpr bool isEitherStateOrEvent = False<T>;
+  static_assert(isEitherStateOrEvent,
+                "There MUST be no common type in States and Events!");
+  using type = TL::List<>;
+};
+
+template<class InitialStates>
+struct CheckOneInitial_t {
+  static constexpr bool isOneInitial = False<InitialStates>;
+  static_assert(isOneInitial, "There MUST be only one initial state!");
+  using type = TL::List<>;
+};
+
+template<class State>
+struct CheckInitialNotFinal_t {
+  static constexpr bool isEitherInitialOrFinal = False<State>;
+  static_assert(isEitherInitialOrFinal,
+                "A state can not be initial and final at the same time!");
+  using type = TL::List<>;
+};
+
+template<class State>
+struct CheckFinalNoOutEdges_t {
+  static constexpr bool hasNoOutEdges = False<State>;
+  static_assert(hasNoOutEdges, "There MUST be no out edges for final states!");
+  using type = TL::List<>;
+};
+
+template<class Edge>
+using SourceOfEdge = typename Edge::Source;
+
+template<class Edge>
+using TargetOfEdge = typename Edge::Target;
+
+template<class Edge>
+using SourceEvent = TL::List<typename Edge::Source, typename Edge::Event>;
+
+template<class Edge>
+using isUnguarded_t = Bool_t<EXT_IS_SAME(typename Edge::Guard, Core::NoGuard)>;
+
+template<class EdgesAt>
+constexpr bool hasNoDeadEdges =
+    TL::fast::CountIf<isUnguarded_t, TL::fast::PopBack<EdgesAt>> == 0;
+
+template<class Source, class Event, class EdgesAt>
+struct CheckNoDeadEdgesAt_t {
+  static_assert(
+      hasNoDeadEdges<EdgesAt>,
+      "Among the edges with the same source and event (or the anonymous "
+      "edges of a source) only the last one MAY be without a guard: the "
+      "edges after it are never tried!");
+  using type = TL::List<Source, Event>;
+};
+
+enum class EdgeGuard { Present, Absent };
+
+// keys[i] is the index of the first edge with the key of edge i. Returns the
+// first key with an unguarded edge followed by an edge of the same key, or -1.
+template<std::size_t size>
+constexpr int firstDeadKey(const int (&keys)[size],
+                           const EdgeGuard (&guards)[size]) noexcept {
+  int dead = -1;
+  for (std::size_t i = 0; i < size; ++i) {
+    if (guards[i] == EdgeGuard::Present || (dead != -1 && keys[i] >= dead))
+      continue;
+    for (std::size_t j = i + 1; j < size; ++j) {
+      if (keys[j] == keys[i]) {
+        dead = keys[i];
+        break;
+      }
+    }
+  }
+  return dead;
+}
+
+template<class Edges, int deadKey>
+struct DeadKeyCheck {
+  using Key = SourceEvent<TL::fast::At<Edges, deadKey>>;
+
+  template<class Edge>
+  using isAt_t = Bool_t<EXT_IS_SAME(Key, SourceEvent<Edge>)>;
+
+  using type = TL::List<
+      Type_t<CheckNoDeadEdgesAt_t<TL::fast::Front<Key>, TL::fast::Back<Key>,
+                                  TL::fast::Filter<isAt_t, Edges>>>>;
+};
+
+template<class Edges>
+struct DeadKeyCheck<Edges, -1> : Type_t<TL::List<>> {};
+
+template<class Edges>
+struct DeadEdgeChecks_t;
+
+// The check of the first (source, event) pair with dead edges;
+// CheckNoDeadEdgesAt_t names the source and the event.
+template<template<class...> class List, class... Edges>
+struct DeadEdgeChecks_t<List<Edges...>> {
+  using Keys = TL::List<SourceEvent<Edges>...>;
+  // Inert last elements: an array can not be empty.
+  static constexpr int keys[] = {
+      TL::fast::IndexOfFirst<Keys, SourceEvent<Edges>>..., -1};
+  static constexpr EdgeGuard guards[] = {
+      (isUnguarded_t<Edges>::value ? EdgeGuard::Absent : EdgeGuard::Present)...,
+      EdgeGuard::Present};
+
+  using type =
+      typename DeadKeyCheck<List<Edges...>, firstDeadKey(keys, guards)>::type;
+};
+
+// The keys are compared only if some edges share one.
+template<class Edges>
+using DeadEdgeChecks = typename IfElse<
+    TL::fast::Size<TL::fast::NoDuplicates<TL::fast::Map<SourceEvent, Edges>>> ==
+        TL::fast::Size<Edges>,
+    Type_t<TL::List<>>, DeadEdgeChecks_t<Edges>>::type;
+
+template<class State>
+struct CheckAnonymousDAG_t {
+  static constexpr bool isWithoutLoops = False<State>;
+  static_assert(isWithoutLoops, "Anonymous transitions MUST be without loops!");
+  using type = TL::List<>;
+};
+
+enum class Visit { New, Open, Done };
+
+// Edge i goes from state sources[i] to state targets[i], both below nStates.
+// Returns a state on a cycle, or -1.
+template<std::size_t nStates, std::size_t nEdges>
+constexpr int stateOnCycle(const int (&sources)[nEdges],
+                           const int (&targets)[nEdges]) noexcept {
+  // The targets of the edges from state s are outTargets[outBegin[s]] up to
+  // outTargets[outBegin[s + 1]] exclusive.
+  int outBegin[nStates + 1] = {};
+  for (std::size_t i = 0; i < nEdges; ++i)
+    ++outBegin[sources[i]];
+  for (std::size_t s = 1; s <= nStates; ++s)
+    outBegin[s] += outBegin[s - 1];
+  int outTargets[nEdges] = {};
+  for (std::size_t i = 0; i < nEdges; ++i)
+    outTargets[--outBegin[sources[i]]] = targets[i];
+
+  // A depth-first search: the states on the path are Open, nextOut[s] is
+  // the next edge of s to follow.
+  int nextOut[nStates] = {};
+  for (std::size_t s = 0; s < nStates; ++s)
+    nextOut[s] = outBegin[s];
+  Visit visits[nStates] = {};
+  int path[nStates] = {};
+  for (std::size_t root = 0; root < nStates; ++root) {
+    if (visits[root] != Visit::New)
+      continue;
+    visits[root] = Visit::Open;
+    path[0] = int(root);
+    int depth = 0;
+    while (depth >= 0) {
+      const int s = path[depth];
+      if (nextOut[s] == outBegin[s + 1]) {
+        visits[s] = Visit::Done;
+        --depth;
+        continue;
+      }
+      const int target = outTargets[nextOut[s]++];
+      if (visits[target] == Visit::Open)
+        return target;
+      if (visits[target] == Visit::New) {
+        visits[target] = Visit::Open;
+        path[++depth] = target;
+      }
+    }
+  }
+  return -1;
+}
+
+template<class States, int state>
+struct StateAt : Type_t<TL::List<TL::fast::At<States, state>>> {};
+
+template<class States>
+struct StateAt<States, -1> : Type_t<TL::List<>> {};
+
+// A state on a cycle of Edges as a list of one state, or an empty list.
+// States contains the sources and the targets of Edges.
+template<class Edges, class States>
+struct StateOnCycle_t;
+
+template<template<class...> class List, class States>
+struct StateOnCycle_t<List<>, States> : Type_t<TL::List<>> {};
+
+template<template<class...> class List, class... Edges, class States>
+struct StateOnCycle_t<List<Edges...>, States> {
+  static constexpr int sources[] = {
+      TL::fast::IndexOfFirst<States, typename Edges::Source>...};
+  static constexpr int targets[] = {
+      TL::fast::IndexOfFirst<States, typename Edges::Target>...};
+
+  using type = typename StateAt<States, stateOnCycle<TL::fast::Size<States>>(
+                                            sources, targets)>::type;
+};
+//------------------------------------------------------------------------------
+// The checks of the functions of a table
+//------------------------------------------------------------------------------
+
+template<class State>
+struct CheckOneOnEntry_t {
+  static constexpr bool isOneOnEntry = False<State>;
+  static_assert(isOneOnEntry, "A state MUST have at most one on_entry action!");
+  using type = TL::List<>;
+};
+
+template<class State>
+struct CheckOneOnExit_t {
+  static constexpr bool isOneOnExit = False<State>;
+  static_assert(isOneOnExit, "A state MUST have at most one on_exit action!");
+  using type = TL::List<>;
+};
+
+template<class State>
+struct CheckOneMarkerFactory_t {
+  static constexpr bool isOneMarkerFactory = False<State>;
+  static_assert(isOneMarkerFactory,
+                "The initial state MUST have at most one factory on the "
+                "initial marker *state<A>(make_a)!");
+  using type = TL::List<>;
+};
+
+template<class State>
+struct CheckOneStateFactory_t {
+  static constexpr bool isOneStateFactory = False<State>;
+  static_assert(isOneStateFactory,
+                "A state MUST have at most one factory in an entry of its "
+                "own, state<A>(make_a)!");
+  using type = TL::List<>;
+};
+
+template<class State>
+struct CheckFactoryOfUsedState_t {
+  static constexpr bool isUsedState = False<State>;
+  static_assert(isUsedState,
+                "A state with a factory in an entry of its own, "
+                "state<A>(make_a), MUST be the initial state or the source "
+                "or the target of an edge!");
+  using type = TL::List<>;
+};
+
+// The states that are in more than one of Rows, in their order.
+template<class Rows>
+struct RepeatedStates_t {
+  using States = TL::fast::Map<StateOfRow, Rows>;
+  template<class S>
+  using isRepeated_t = Bool_t<(TL::fast::Count<States, S> > 1)>;
+  using type = TL::fast::Filter<isRepeated_t, TL::fast::NoDuplicates<States>>;
+};
+
+template<class Rows>
+using RepeatedStates = typename IfElse<
+    TL::fast::Size<TL::fast::NoDuplicates<TL::fast::Map<StateOfRow, Rows>>> ==
+        TL::fast::Size<Rows>,
+    Type_t<TL::List<>>, RepeatedStates_t<Rows>>::type;
+
+template<class S, class Fy>
+struct FactoryRow {
+  using State = S;
+  using Factory = Fy;
+};
+
+template<class Mention>
+using FactoryRowOf =
+    FactoryRow<typename Mention::State, typename Mention::Factory>;
+
+// The states with more than one factory among the Mentions.
+template<class Mentions>
+using StatesWithFactories = RepeatedStates<
+    TL::fast::NoDuplicates<TL::fast::Map<FactoryRowOf, Mentions>>>;
+
+enum class FunctionKind {
+  OnEntry,
+  OnExit,
+  Guard,
+  Action,
+  Factory,
+  StartFactory,
+  Init
+};
+
+// A function F of a table at its place: the source, the event and the target
+// of its edge, the state of on_entry and on_exit, the initial state built by
+// the start factory; void where there is none.
+template<FunctionKind what, class Src, class Ev, class Tgt, class F>
+struct FunctionUse {
+  static constexpr FunctionKind kind = what;
+  using Source = Src;
+  using Event = Ev;
+  using Target = Tgt;
+  using Function = F;
+};
+
+template<class R>
+using OnEntryUse = FunctionUse<FunctionKind::OnEntry, typename R::State, void,
+                               void, typename R::Action::value_type>;
+
+template<class R>
+using OnExitUse = FunctionUse<FunctionKind::OnExit, typename R::State, void,
+                              void, typename R::Action::value_type>;
+
+template<class Edge>
+using GuardUse = FunctionUse<FunctionKind::Guard, typename Edge::Source,
+                             typename Edge::Event, typename Edge::Target,
+                             typename Edge::Guard::value_type>;
+
+template<class Edge>
+using ActionUse = FunctionUse<FunctionKind::Action, typename Edge::Source,
+                              typename Edge::Event, typename Edge::Target,
+                              typename Edge::Action::value_type>;
+
+template<class R>
+using InitUse = FunctionUse<FunctionKind::Init, void, void, void,
+                            typename R::Function::value_type>;
+
+template<class Use>
+using ParamsOfUse = Fun::ArgsOf<typename Use::Function>;
+
+template<class Use>
+using ResultOfUse = Fun::ReturnOf<typename Use::Function>;
+
+// The factories of a table that has one: the factory of each edge (its own,
+// else the factory of its target in an entry of its own) and of the start.
+template<class T>
+struct Factories {
+  using Lists = Table<T>;
+  static constexpr bool hasStateFactories =
+      !TL::fast::isEmpty<typename Lists::StateFactories>;
+
+  template<class Mention>
+  using FactoryOfMention = typename Mention::Factory;
+
+  template<class S>
+  struct StateFactoryOf_t
+      : Type_t<TL::fast::Front<TL::fast::Append<
+            TL::fast::Map<FactoryOfMention,
+                          TL::fast::Filter<isRowOf<S>::template type,
+                                           typename Lists::StateFactories>>,
+            Core::NoFactory>>> {};
+
+  template<class Fy, class S>
+  using EffectiveFactory =
+      typename IfElse<EXT_IS_SAME(Fy, Core::NoFactory) && hasStateFactories,
+                      StateFactoryOf_t<S>, Type_t<Fy>>::type;
+
+  template<class Edge>
+  using FactoryOfEdge =
+      EffectiveFactory<typename Edge::Factory, typename Edge::Target>;
+
+  template<class Edge>
+  using hasFactory_t =
+      Bool_t<!EXT_IS_SAME(FactoryOfEdge<Edge>, Core::NoFactory)>;
+
+  template<class Edge>
+  using FactoryUse = FunctionUse<FunctionKind::Factory, typename Edge::Source,
+                                 typename Edge::Event, typename Edge::Target,
+                                 typename FactoryOfEdge<Edge>::value_type>;
+
+  using Initial =
+      TL::fast::Front<TL::fast::Append<typename Lists::InitialStates, void>>;
+  using StartFactory = EffectiveFactory<
+      TL::fast::Front<TL::fast::Append<
+          TL::fast::Map<FactoryOfMention, typename Lists::MarkerFactories>,
+          Core::NoFactory>>,
+      Initial>;
+};
+
+template<class Initial, class Fy>
+struct StartUses_t
+    : Type_t<TL::List<FunctionUse<FunctionKind::StartFactory, void, void,
+                                  Initial, typename Fy::value_type>>> {};
+
+template<class Initial>
+struct StartUses_t<Initial, Core::NoFactory> : Type_t<TL::List<>> {};
+
+template<class T>
+struct FactoryUses_t {
+  using Fs = Factories<T>;
+  using Edges =
+      TL::fast::Filter<Fs::template hasFactory_t, typename Table<T>::Edges>;
+  using type =
+      TL::fast::Merge2<TL::fast::Map<Fs::template FactoryUse, Edges>,
+                       typename StartUses_t<typename Fs::Initial,
+                                            typename Fs::StartFactory>::type>;
+};
+
+template<class S>
+using isNotDefaultConstructible_t = Bool_t<!std::is_default_constructible_v<S>>;
+
+// The states that are built without a factory and are not default
+// constructible: the targets of the edges without a factory and the initial
+// state if the start has none.
+template<class T>
+struct NotBuiltByDefault_t {
+  using Fs = Factories<T>;
+  template<class Edge>
+  using hasNoFactory_t = Bool_t<!Fs::template hasFactory_t<Edge>::value>;
+  using type = TL::fast::Filter<
+      isNotDefaultConstructible_t,
+      TL::fast::NoDuplicates<TL::fast::EraseAll<
+          TL::fast::Append<
+              TL::fast::Map<
+                  TargetOfEdge,
+                  TL::fast::Filter<hasNoFactory_t, typename Table<T>::Edges>>,
+              IfElse<EXT_IS_SAME(typename Fs::StartFactory, Core::NoFactory),
+                     typename Fs::Initial, void>>,
+          void>>>;
+};
+
+// The first reason why a parameter of a function is rejected.
+enum class ParamFault {
+  None,
+  Event,
+  OtherState,
+  Target,
+  ForeignState,
+  ForeignEvent,
+  AtStart,
+  Repeated,
+  RvalueRef
+};
+
+enum class TableRole { None, State, Event, StateAndEvent };
+
+// The type of the Use that a parameter is.
+enum class ParamMatch { Source, Target, Event, Other };
+
+template<class Use, class P>
+constexpr ParamMatch matchOf =
+    EXT_IS_SAME(P, typename Use::Source)   ? ParamMatch::Source
+    : EXT_IS_SAME(P, typename Use::Target) ? ParamMatch::Target
+    : EXT_IS_SAME(P, typename Use::Event)  ? ParamMatch::Event
+                                           : ParamMatch::Other;
+
+// The fault of a parameter by its role in the table: on_entry and on_exit
+// see only their state, a guard, an action and the factory of an edge see
+// only its source and event (the target is not built yet), the start factory
+// sees no state or event, init(f) sees its explicit values.
+constexpr ParamFault faultOfRole(FunctionKind kind, TableRole role,
+                                 ParamMatch match) noexcept {
+  const bool isState =
+      role == TableRole::State || role == TableRole::StateAndEvent;
+  const bool isEvent =
+      role == TableRole::Event || role == TableRole::StateAndEvent;
+  switch (kind) {
+  case FunctionKind::OnEntry:
+  case FunctionKind::OnExit:
+    return isEvent                                  ? ParamFault::Event
+           : isState && match != ParamMatch::Source ? ParamFault::OtherState
+                                                    : ParamFault::None;
+  case FunctionKind::StartFactory:
+    return isState || isEvent ? ParamFault::AtStart : ParamFault::None;
+  case FunctionKind::Init:
+    return ParamFault::None;
+  default:
+    if (isState && match != ParamMatch::Source)
+      return match == ParamMatch::Target && kind != FunctionKind::Guard
+                 ? ParamFault::Target
+                 : ParamFault::ForeignState;
+    return isEvent && !isState && match != ParamMatch::Event
+               ? ParamFault::ForeignEvent
+               : ParamFault::None;
+  }
+}
+
+constexpr ParamFault firstFault(ParamFault fault, ParamFault next) noexcept {
+  return fault != ParamFault::None ? fault : next;
+}
+
+template<class P, class Params>
+constexpr int decayedCount = 0;
+
+template<class P, template<class...> class List, class... Params>
+constexpr int decayedCount<P, List<Params...>> =
+    (0 + ... + int(EXT_IS_SAME(P, std::remove_cvref_t<Params>)));
+
+// The faults that any parameter of a function may have.
+template<class Param, class Params>
+constexpr ParamFault commonFault =
+    decayedCount<std::remove_cvref_t<Param>, Params> > 1
+        ? ParamFault::Repeated
+        : (std::is_rvalue_reference_v<Param> ? ParamFault::RvalueRef
+                                             : ParamFault::None);
+
+template<class T, class P>
+constexpr TableRole roleIn =
+    TL::fast::Contains<typename Table<T>::States, P>
+        ? (TL::fast::Contains<typename Table<T>::Events, P>
+               ? TableRole::StateAndEvent
+               : TableRole::State)
+        : (TL::fast::Contains<typename Table<T>::Events, P> ? TableRole::Event
+                                                            : TableRole::None);
+
+// The first fault of Param among the parameters Params of the Use in the
+// table T.
+template<class T, class Use, class Param, class Params>
+constexpr ParamFault paramFault =
+    firstFault(faultOfRole(Use::kind, roleIn<T, std::remove_cvref_t<Param>>,
+                           matchOf<Use, std::remove_cvref_t<Param>>),
+               commonFault<Param, Params>);
+
+// The faults are found without the checks: the checks of every parameter
+// of a large valid table cost much more.
+template<class T, class Use, class Params = ParamsOfUse<Use>>
+constexpr bool hasFaultyParam = false;
+
+template<class T, class Use, template<class...> class List, class... Params>
+constexpr bool hasFaultyParam<T, Use, List<Params...>> =
+    (... || (paramFault<T, Use, Params, List<Params...>> != ParamFault::None));
+
+template<class Use, class Param, ParamFault fault>
+struct CheckParam_t {
+  static constexpr FunctionKind kind = Use::kind;
+  static constexpr bool isOnEntry = kind == FunctionKind::OnEntry;
+  static constexpr bool isFactory = kind == FunctionKind::Factory;
+  static_assert(fault != ParamFault::Repeated,
+                "A guard, action, on_entry, on_exit, factory or init(f) MUST "
+                "NOT take two parameters of the same type!");
+  static_assert(fault != ParamFault::RvalueRef,
+                "A guard, action, on_entry, on_exit, factory or init(f) MUST "
+                "NOT take an rvalue reference: take T&, const T& or T!");
+  static_assert(!(isOnEntry && fault == ParamFault::Event),
+                "on_entry MUST NOT take an event: it gets only its own state "
+                "and internal data!");
+  static_assert(!(!isOnEntry && fault == ParamFault::Event),
+                "on_exit MUST NOT take an event: it gets only its own state "
+                "and internal data!");
+  static_assert(!(isOnEntry && fault == ParamFault::OtherState),
+                "on_entry MUST NOT take another state: it gets only its own "
+                "state and internal data!");
+  static_assert(!(!isOnEntry && fault == ParamFault::OtherState),
+                "on_exit MUST NOT take another state: it gets only its own "
+                "state and internal data!");
+  static_assert(!(!isFactory && fault == ParamFault::Target),
+                "An action MUST NOT take the target of its edge: the target "
+                "is not built yet; build it by a factory, == state<B>(make_b), "
+                "or use its on_entry!");
+  static_assert(!(isFactory && fault == ParamFault::Target),
+                "A factory MUST NOT take the state that it builds!");
+  static_assert(!(kind == FunctionKind::Guard &&
+                  fault == ParamFault::ForeignState),
+                "A guard MUST NOT take a state other than the source of its "
+                "edge (the target does not exist yet)!");
+  static_assert(!(kind == FunctionKind::Action &&
+                  fault == ParamFault::ForeignState),
+                "An action MUST NOT take a state other than the source of its "
+                "edge!");
+  static_assert(!(isFactory && fault == ParamFault::ForeignState),
+                "A factory MUST NOT take a state other than the source of its "
+                "edge!");
+  static_assert(!(!isFactory && fault == ParamFault::ForeignEvent),
+                "A guard or action MUST NOT take an event other than the "
+                "event of its edge (an anonymous edge has none)!");
+  static_assert(!(isFactory && fault == ParamFault::ForeignEvent),
+                "A factory MUST NOT take an event other than the event of its "
+                "edge (an anonymous edge has none)!");
+  static_assert(fault != ParamFault::AtStart,
+                "The factory of the initial state MUST NOT take a state or an "
+                "event: at the start there are only internal data!");
+  using type = std::remove_cvref_t<Param>;
+};
+
+// The checks of the faulty parameters of the Use in the table T.
+template<class T, class Use, class Params = ParamsOfUse<Use>>
+struct ParamChecks_t;
+
+template<class T, class Use, template<class...> class List, class... Params>
+struct ParamChecks_t<T, Use, List<Params...>> {
+  template<class Param>
+  static constexpr ParamFault faultOf =
+      paramFault<T, Use, Param, List<Params...>>;
+  template<class Param>
+  using isFaulty_t = Bool_t<faultOf<Param> != ParamFault::None>;
+  template<class Param>
+  using Deferred = Type_t<CheckParam_t<Use, Param, faultOf<Param>>>;
+  using type =
+      TL::fast::Map<Deferred, TL::fast::Filter<isFaulty_t, List<Params...>>>;
+};
+
+template<class Use>
+struct CheckReturnsVoid_t {
+  static constexpr bool returnsVoid = False<Use>;
+  static_assert(returnsVoid,
+                "An action, on_entry or on_exit MUST return void: to build a "
+                "state with a value, give the state a factory!");
+  using type = TL::List<>;
+};
+
+template<class Use>
+struct CheckFactoryResult_t {
+  static constexpr bool returnsTarget = False<Use>;
+  static_assert(returnsTarget,
+                "A factory MUST return the state that it builds, by value!");
+  using type = TL::List<>;
+};
+
+template<class Use>
+struct CheckNothrowTarget_t {
+  static constexpr bool isNothrowMovable = False<Use>;
+  static_assert(isNothrowMovable,
+                "A factory that takes the source of its edge MUST build a "
+                "nothrow move constructible state: the state is built while "
+                "the source lives, then moved into place!");
+  using type = TL::List<>;
+};
+
+template<class Use>
+struct CheckInitResult_t {
+  static constexpr bool returnsData = False<Use>;
+  static_assert(returnsData,
+                "init(f) MUST return the internal data: not void, a state or "
+                "an event!");
+  using type = TL::List<>;
+};
+
+template<class State>
+struct CheckDefaultConstructible_t {
+  static constexpr bool isDefaultConstructible = False<State>;
+  static_assert(isDefaultConstructible,
+                "A state without a factory MUST be default constructible: "
+                "give it a factory, == state<A>(make_a), *state<A>(make_a) "
+                "or state<A>(make_a)!");
+  using type = TL::List<>;
+};
+//------------------------------------------------------------------------------
+// TableChecks
+//------------------------------------------------------------------------------
+
+template<class T>
+struct TableChecks {
+  using Lists = Table<T>;
+  using Edges = typename Lists::Edges;
+  using States = typename Lists::States;
+  using Events = typename Lists::Events;
+  using InitialStates = typename Lists::InitialStates;
+  using FinalStates = typename Lists::FinalStates;
+  using Sources = TL::fast::NoDuplicates<TL::fast::Map<SourceOfEdge, Edges>>;
+
+  template<class Edge>
+  using isUnguardedAnonymousInternal_t =
+      Bool_t<EXT_IS_SAME(typename Edge::Event, void) &&
+             EXT_IS_SAME(typename Edge::Target, void) &&
+             isUnguarded_t<Edge>::value>;
+
+  using FormChecks = TL::fast::Merge<
+      DeferUnless<Lists::isTable, CheckIsTable_t<T>>,
+      DeferEach<CheckSupportedEntry_t, typename Lists::Unsupported>,
+      DeferUnless<TL::fast::Size<typename Lists::Inits> <= 1,
+                  CheckOneInit_t<typename Lists::Inits>>,
+      DeferEach<CheckGuardedAnonymousInternal_t,
+                TL::fast::Filter<isUnguardedAnonymousInternal_t, Edges>>>;
+
+  template<class Edge>
+  using changesState_t =
+      Bool_t<EXT_IS_SAME(typename Edge::Event, void) &&
+             !EXT_IS_SAME(typename Edge::Target, void) &&
+             !EXT_IS_SAME(typename Edge::Target, typename Edge::Source)>;
+
+  using GraphChecks = TL::fast::Merge<
+      DeferEach<CheckStateNotEvent_t, TL::fast::Intersect2<States, Events>>,
+      DeferUnless<TL::fast::Size<InitialStates> == 1,
+                  CheckOneInitial_t<InitialStates>>,
+      DeferEach<CheckInitialNotFinal_t,
+                TL::fast::Intersect2<InitialStates, FinalStates>>,
+      DeferEach<CheckFinalNoOutEdges_t,
+                TL::fast::Intersect2<FinalStates, Sources>>,
+      DeadEdgeChecks<Edges>,
+      DeferEach<CheckAnonymousDAG_t,
+                typename StateOnCycle_t<TL::fast::Filter<changesState_t, Edges>,
+                                        States>::type>>;
+
+  // The states of a factory in an entry of its own that no edge or initial
+  // marker builds.
+  struct UnusedFactoryStates_t {
+    using Used = TL::fast::Merge<InitialStates, Sources,
+                                 TL::fast::Map<TargetOfEdge, Edges>>;
+    template<class S>
+    using isUnused_t = Bool_t<!TL::fast::Contains<Used, S>>;
+    using type =
+        TL::fast::Filter<isUnused_t,
+                         TL::fast::NoDuplicates<TL::fast::Map<
+                             StateOfRow, typename Lists::StateFactories>>>;
+  };
+
+  // A factory of an edge is in a Mention of its target.
+  template<class Mention>
+  using hasFactory_t =
+      Bool_t<!EXT_IS_SAME(typename Mention::Factory, Core::NoFactory)>;
+  static constexpr bool hasFactories =
+      TL::fast::CountIf<hasFactory_t, typename Lists::Mentions> != 0;
+
+  using FactoryUses =
+      typename IfElse<hasFactories, FactoryUses_t<T>, Type_t<TL::List<>>>::type;
+  using InitUses = TL::fast::Map<InitUse, typename Lists::Inits>;
+  using ActionUses =
+      TL::fast::Merge<TL::fast::Map<OnEntryUse, typename Lists::OnEntries>,
+                      TL::fast::Map<OnExitUse, typename Lists::OnExits>,
+                      TL::fast::Map<ActionUse, Edges>>;
+  // The functions of the table but init(f), in the order of the checks.
+  using FunctionUses =
+      TL::fast::Merge<TL::fast::Map<OnEntryUse, typename Lists::OnEntries>,
+                      TL::fast::Map<OnExitUse, typename Lists::OnExits>,
+                      TL::fast::Map<GuardUse, Edges>,
+                      TL::fast::Map<ActionUse, Edges>, FactoryUses>;
+
+  template<class Use>
+  using hasFaultyParam_t = Bool_t<hasFaultyParam<T, Use>>;
+
+  template<class Use>
+  using ParamChecksOf = typename ParamChecks_t<T, Use>::type;
+
+  template<class Use>
+  using returnsValue_t = Bool_t<!EXT_IS_SAME(ResultOfUse<Use>, void)>;
+
+  template<class Use>
+  using buildsOther_t = Bool_t<!EXT_IS_SAME(std::remove_cv_t<ResultOfUse<Use>>,
+                                            typename Use::Target)>;
+
+  template<class Use>
+  using takesSource_t =
+      Bool_t<Use::kind == FunctionKind::Factory &&
+             decayedCount<typename Use::Source, ParamsOfUse<Use>> != 0>;
+
+  template<class Use>
+  using isThrowingMove_t =
+      Bool_t<!std::is_nothrow_move_constructible_v<typename Use::Target>>;
+
+  template<class Use>
+  using isNotData_t = Bool_t<EXT_IS_SAME(ResultOfUse<Use>, void) ||
+                             roleIn<T, std::remove_cvref_t<ResultOfUse<Use>>> !=
+                                 TableRole::None>;
+
+  using NotDefaultConstructible =
+      TL::fast::Filter<isNotDefaultConstructible_t, States>;
+
+  using FunctionChecks = TL::fast::Merge<
+      DeferEach<CheckOneOnEntry_t, RepeatedStates<typename Lists::OnEntries>>,
+      DeferEach<CheckOneOnExit_t, RepeatedStates<typename Lists::OnExits>>,
+      DeferEach<CheckOneMarkerFactory_t,
+                StatesWithFactories<typename Lists::MarkerFactories>>,
+      DeferEach<CheckOneStateFactory_t,
+                StatesWithFactories<typename Lists::StateFactories>>,
+      DeferEach<
+          CheckFactoryOfUsedState_t,
+          typename IfElse<TL::fast::isEmpty<typename Lists::StateFactories>,
+                          Type_t<TL::List<>>, UnusedFactoryStates_t>::type>,
+      TL::fast::Join<TL::fast::Map<
+          ParamChecksOf,
+          TL::fast::Filter<hasFaultyParam_t,
+                           TL::fast::Merge2<FunctionUses, InitUses>>>>,
+      DeferEach<CheckReturnsVoid_t,
+                TL::fast::Filter<returnsValue_t, ActionUses>>,
+      DeferEach<CheckFactoryResult_t,
+                TL::fast::Filter<buildsOther_t, FactoryUses>>,
+      DeferEach<CheckNothrowTarget_t,
+                TL::fast::Filter<isThrowingMove_t,
+                                 TL::fast::Filter<takesSource_t, FactoryUses>>>,
+      DeferEach<CheckInitResult_t, TL::fast::Filter<isNotData_t, InitUses>>,
+      DeferEach<
+          CheckDefaultConstructible_t,
+          typename IfElse<TL::fast::isEmpty<NotDefaultConstructible>,
+                          Type_t<TL::List<>>, NotBuiltByDefault_t<T>>::type>>;
+
+  using type = TL::fast::Merge<FormChecks, GraphChecks, FunctionChecks>;
+};
 } // namespace detail
 //------------------------------------------------------------------------------
 // Checks
 //------------------------------------------------------------------------------
 
 // The checks of the machine of the table T with the Options, in the order:
-// a part rejected by the DSL (reported already), the options. Only the first
+// a part rejected by the DSL (reported already), the options, the form of
+// the table, its types, roles and graph, its functions. Only the first
 // failed check is reported, so that a machine gives one error.
 template<class T, class... Options>
 struct Checks {
-  using Chain = TL::fast::Merge2<
+  using Chain = TL::fast::Merge<
       detail::DeferUnless<!Table<T>::hasRejected, detail::CheckNoRejected_t<T>>,
-      typename detail::OptionChecks<Options...>::type>;
+      typename detail::OptionChecks<Options...>::type,
+      typename detail::TableChecks<T>::type>;
   static_assert(TL::isList<typename detail::ReportFirstCheck<Chain>::type>);
   static constexpr CheckResult result =
       TL::fast::isEmpty<Chain> ? CheckResult::Passed : CheckResult::Failed;

@@ -51,8 +51,9 @@ class Probe:
         if self.lib == "master" and (self.shape != "flat" or self.queue or
                                      self.factories):
             sys.exit(f"{name}: master has only flat machines")
-        if self.lib == "sm2" and self.use == "check":
-            sys.exit(f"{name}: the SM2 checks come with stage C")
+        if self.lib == "sm2" and self.use == "check" and self.shape != "flat":
+            sys.exit(f"{name}: the SM2 checks of composite states come with "
+                     "stage F")
 
     def target(self, k, m):
         if self.factories and m % 4 == 1:
@@ -94,7 +95,8 @@ class Probe:
             src = '#include "Lists/StateMachine.h"\n'
             src += "using namespace ext::SM;\n"
         else:
-            header = {"parse": "Table", "machine": "Object"}[self.use]
+            header = {"parse": "Table", "check": "Checks",
+                      "machine": "Object"}[self.use]
             src = f'#include "Lists/SM2/{header}.h"\n'
             if self.shape == "parallel" and self.use == "machine":
                 src += '#include "Lists/SM2/Parallel.h"\n'
@@ -132,6 +134,9 @@ static_assert(ext::TL::isList<Lists::EnExListT>);
 """
 
     def use_checks(self, table):
+        if self.lib == "sm2":
+            return (f"static_assert(Checks<{table}>::result == "
+                    "CheckResult::Passed);\n")
         return ("static_assert(ext::SM::Implementation::SmFromTable_t<"
                 f"{table}>::result ==\n"
                 "              ext::SM::Implementation::CheckResult::Passed);"
