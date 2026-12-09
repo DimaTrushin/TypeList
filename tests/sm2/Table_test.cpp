@@ -407,13 +407,13 @@ int openDevice() {
 struct InitTable {
   constexpr auto operator()() const noexcept {
     return transition(init(openDevice), *state<S1> + event<E1> == state<S2>,
-                      region<S2>());
+                      region<S2>);
   }
 };
 
 struct RegionTable {
   constexpr auto operator()() const noexcept {
-    return parallel(init(openDevice), region<S1>(), region<S2>(makeS2));
+    return parallel(init(openDevice), region<S1>, region<S2>(makeS2));
   }
 };
 

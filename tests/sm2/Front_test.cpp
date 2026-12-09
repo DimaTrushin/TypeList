@@ -273,6 +273,9 @@ int openDevice() {
   return 3;
 }
 
+template<class Rg>
+concept acceptsInit = requires(Rg region) { region(makeS2); };
+
 TEST(SM2Dsl, InitAndRegions) {
   using Open = decltype(&openDevice);
   constexpr auto data = init(openDevice);
@@ -283,15 +286,16 @@ TEST(SM2Dsl, InitAndRegions) {
   static_assert(is<Values::Tuple<DSL::Init<Open>, Initial1>>(rows));
 
   constexpr auto regions =
-      parallel(init(openDevice), region<S1>(), region<S2>(makeS2),
+      parallel(init(openDevice), region<S1>, region<S2>(makeS2),
                region<S2>([] { return S2{4}; }));
-  using First = DSL::Region<S1, Core::NoFactory>;
+  using First = DSL::Region<S1, Core::NoInit>;
   using Second = DSL::Region<S2, Make2>;
   using Fourth = Values::TypeAt<decltype(regions)::TupleType, 3>;
   static_assert(
       is<DSL::Regions<DSL::Init<Open>, First, Second, Fourth>>(regions));
   static_assert(Values::Get<2>(regions).init == &makeS2);
   static_assert(Values::Get<3>(regions).init().value == 4);
+  static_assert(acceptsInit<First> && !acceptsInit<Second>);
   static_assert(DSL::isRegions<std::remove_cv_t<decltype(regions)>>);
   static_assert(!DSL::isRegions<std::remove_cv_t<decltype(rows)>>);
   static_assert(!DSL::hasRejected<std::remove_cv_t<decltype(regions)>>);

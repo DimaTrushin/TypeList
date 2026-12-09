@@ -42,9 +42,12 @@ using Values::Bool_t;
 // source of an edge MUST NOT carry a factory, except on the initial marker.
 //
 // init(f) builds the data of the machine of the table. A region table is a
-// class whose operator()() returns parallel(entries...) of region<R>() or
+// class whose operator()() returns parallel(entries...) of region<R> or
 // region<R>(init_r), the region R with the initializer of its values, and
-// init(f).
+// init(f): parallel(region<Sound>, region<Light>(init_light), init(f)).
+//
+// What names a type is a variable (state<A>, event<E>, region<R>), what
+// takes values is a call (transition(...), parallel(...), init(f)).
 //
 // A guard, action, factory or initializer MUST be a function, a function
 // pointer, a capture-less lambda or a function object with one non-template
@@ -514,21 +517,19 @@ constexpr Init<CheckedInit<F>> init(F f) noexcept {
   return {InitFunction<F>::pick(f)};
 }
 
-// In is the type of the initializer of R, Core::NoFactory if there is none.
+// In is the type of the initializer of R, Core::NoInit if there is none.
 template<class R, class In>
 struct Region {
+  template<class F>
+    requires(EXT_IS_SAME(In, Core::NoInit))
+  constexpr Region<R, CheckedInit<F>> operator()(F init_r) const noexcept {
+    return {InitFunction<F>::pick(init_r)};
+  }
   In init;
 };
 
 template<class R>
-constexpr Region<R, Core::NoFactory> region() noexcept {
-  return {};
-}
-
-template<class R, class F>
-constexpr Region<R, CheckedInit<F>> region(F init_r) noexcept {
-  return {InitFunction<F>::pick(init_r)};
-}
+constexpr Region<R, Core::NoInit> region = {};
 
 // The result of a region table: a Tuple of another type, so that the type
 // of the result tells the kind of the table.

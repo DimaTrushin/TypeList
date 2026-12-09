@@ -5,7 +5,7 @@
 
 struct Regions {
   constexpr auto operator()() const noexcept {
-    return parallel(region<S1>([](auto...) { return 1; }), region<S2>());
+    return parallel(region<S1>([](auto...) { return 1; }), region<S2>);
   }
 };
 

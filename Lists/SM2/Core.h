@@ -6,7 +6,7 @@ namespace ext {
 namespace SM2 {
 namespace Core {
 //------------------------------------------------------------------------------
-// Trivial guard, action and factory: NoGuard, NoAction, NoFactory
+// Trivial functions: NoGuard, NoAction, NoFactory, NoInit
 //------------------------------------------------------------------------------
 
 constexpr bool always_true() noexcept {
@@ -25,6 +25,11 @@ using NoAction = Values::Value_t<TAction, do_nothing>;
 
 // The factory of a state without one: the library builds the state by S{}.
 struct NoFactory {};
+
+// The initializer of the data where there is none: an explicit value of
+// exactly the type of a datum becomes that datum, the other data are built
+// by T{}. A region without an initializer gets no explicit values.
+struct NoInit {};
 //------------------------------------------------------------------------------
 // Marks of a state: Initial, Final, Regular
 //------------------------------------------------------------------------------

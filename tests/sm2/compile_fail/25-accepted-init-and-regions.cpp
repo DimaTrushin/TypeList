@@ -22,7 +22,7 @@ struct Table {
 
 struct Regions {
   constexpr auto operator()() const noexcept {
-    return parallel(init([] { return 1; }), region<S1>(Level{2}), region<S2>(),
+    return parallel(init([] { return 1; }), region<S1>(Level{2}), region<S2>,
                     region<S2>(&open_device));
   }
 };
