@@ -705,7 +705,7 @@ struct TableLists {
   using InitStates = Convert::ExtractInitialStates<Data>;
   using FinalStates = Convert::ExtractFinalStates<Data>;
   using Events = Convert::ExtractEvents<EdgeList>;
-  using Edges = Convert::TrimEdges<EdgeList>;
+  using Edges = TL::fast::NoDuplicates<Convert::TrimEdges<EdgeList>>;
   using EnExListT = Convert::ExtractEntryExit<EnExList, States>;
 
   using AEdges = TL::fast::Filter<

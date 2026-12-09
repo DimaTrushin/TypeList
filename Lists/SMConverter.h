@@ -144,8 +144,8 @@ struct ExtractTransitionData_t {
 
   using EnExList = TL::fast::NoDuplicates<TL::fast::ConvertToList<
       TL::RemoveCVRec<Apply_t<PackStateInType_t, s_data>>>>;
-  using EdgeList = TL::fast::NoDuplicates<TL::fast::ConvertToList<
-      TL::RemoveCVRec<Apply_t<PackEdgeInType_t, e_data>>>>;
+  using EdgeList = TL::fast::ConvertToList<
+      TL::RemoveCVRec<Apply_t<PackEdgeInType_t, e_data>>>;
   using type = TL::List<EnExList, EdgeList>;
 };
 

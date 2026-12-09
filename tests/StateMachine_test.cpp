@@ -379,6 +379,25 @@ TEST(StateMachineOrder, FirstPassingEdgeInTableOrderWins) {
   EXPECT_EQ(take(), (Log{"fail S1#3"}));
 }
 
+struct MarkedDuplicateTable {
+  constexpr auto operator()() const noexcept {
+    return transition(*state<S1> + event<E1>[fail<S1>] == state<S2>,
+                      state<S1> + event<E1>[fail<S1>] == !state<S2>,
+                      state<S1> + event<E2> == state<S2>);
+  }
+};
+
+TEST(StateMachineOrder, RowsDifferingInMarkersAreOneEdge) {
+  StateMachine<MarkedDuplicateTable> sm;
+  sm.start();
+  EXPECT_TRUE(sm.isAt<S1>());
+  g_log.clear();
+  EXPECT_FALSE(sm.process(E1{}));
+  EXPECT_EQ(take(), (Log{"fail S1"}));
+  EXPECT_TRUE(sm.process(E2{}));
+  EXPECT_TRUE(sm.isComplete());
+}
+
 struct InternalCountTable {
   constexpr auto operator()() const noexcept {
     return transition(*state<S1> + event<E1> / count<S1>,
