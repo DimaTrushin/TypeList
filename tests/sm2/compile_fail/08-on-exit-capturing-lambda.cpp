@@ -11,7 +11,7 @@ struct Table {
   }
 };
 
-static_assert(!isAccepted<Table>);
+static_assert(hasNoRows<Table>);
 
 int main() {
 }

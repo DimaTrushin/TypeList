@@ -26,7 +26,7 @@ struct Table {
   }
 };
 
-static_assert(isAccepted<Table>);
+static_assert(isParsed<Table>);
 
 int main() {
   return rows<Table>.size;

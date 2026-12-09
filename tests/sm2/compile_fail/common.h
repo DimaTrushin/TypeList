@@ -1,12 +1,12 @@
 #pragma once
 
-#include "Lists/SM2/Front.h"
+#include "Lists/SM2/Table.h"
 
 using ext::SM2::event;
 using ext::SM2::state;
 using ext::SM2::transition;
 
-namespace DSL = ext::SM2::DSL;
+namespace TL = ext::TL;
 
 template<int n>
 struct S {
@@ -54,6 +54,23 @@ S<n> make() {
 template<class T>
 constexpr auto rows = T{}();
 
-// Whether the table T holds no part rejected by a check of the DSL.
 template<class T>
-constexpr bool isAccepted = !DSL::hasRejected<decltype(T{}())>;
+using Lists = ext::SM2::Table<T>;
+
+// The table T is accepted and all its entries are supported.
+template<class T>
+constexpr bool isParsed = Lists<T>::isTable && !Lists<T>::hasRejected &&
+                          TL::fast::isEmpty<typename Lists<T>::Unsupported> &&
+                          !TL::fast::isEmpty<typename Lists<T>::States>;
+
+// The table T holds a part rejected by a check of the DSL, and its lists
+// are empty: the table adds no error of its own.
+template<class T>
+constexpr bool hasNoRows =
+    Lists<T>::hasRejected && TL::fast::isEmpty<typename Lists<T>::Edges> &&
+    TL::fast::isEmpty<typename Lists<T>::States> &&
+    TL::fast::isEmpty<typename Lists<T>::Events> &&
+    TL::fast::isEmpty<typename Lists<T>::Mentions> &&
+    TL::fast::isEmpty<typename Lists<T>::OnEntries> &&
+    TL::fast::isEmpty<typename Lists<T>::OnExits> &&
+    TL::fast::isEmpty<typename Lists<T>::Unsupported>;

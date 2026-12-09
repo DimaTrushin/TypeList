@@ -104,8 +104,14 @@ class Probe:
 
     def use_lists(self, table):
         if self.lib == "sm2":
-            return (f"static_assert(ext::TL::isList<Table<{table}>::Edges>);"
-                    "\n")
+            lists = ("Edges", "States", "InitialStates", "FinalStates",
+                     "Events", "OnEntries", "OnExits", "MarkerFactories",
+                     "StateFactories", "SourceFactories", "Unsupported")
+            uses = " &&\n".join(f"              ext::TL::isList<Lists::{name}>"
+                                for name in lists)
+            return (f"using Lists = Table<{table}>;\n"
+                    "static_assert(Lists::isTable && !Lists::hasRejected);\n"
+                    f"static_assert(\n{uses});\n")
         return f"""struct Lists {{
   using Result = decltype({table}{{}}());
   static constexpr bool isTable = ext::Values::isTuple<Result>;
