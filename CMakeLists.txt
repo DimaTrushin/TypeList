@@ -38,6 +38,20 @@ if(PROJECT_IS_TOP_LEVEL)
         Lists/Loop.h
         Lists/Print.h
         Lists/Signature.h
+        Lists/SM2/Any.h
+        Lists/SM2/Checks.h
+        Lists/SM2/Core.h
+        Lists/SM2/Cout.h
+        Lists/SM2/Front.h
+        Lists/SM2/Layout.h
+        Lists/SM2/Logger.h
+        Lists/SM2/Node.h
+        Lists/SM2/Object.h
+        Lists/SM2/Parallel.h
+        Lists/SM2/Queue.h
+        Lists/SM2/StateMachine.h
+        Lists/SM2/Table.h
+        Lists/SM2/Variant.h
         Lists/SMBack.h
         Lists/SMConverter.h
         Lists/SMCout.h
