@@ -38,8 +38,8 @@ using Values::Bool_t;
 //
 // state<B>(make_b) is B with the factory that builds it: in the target of an
 // edge it builds B on that edge, on the initial marker *state<B>(make_b) at
-// the start, and in an entry of its own at every other entry into B. A source
-// of an edge MAY carry a factory only on the initial marker.
+// the start, and in an entry of its own at every other entry into B. The
+// source of an edge MUST NOT carry a factory, except on the initial marker.
 //
 // init(f) builds the data of the machine of the table. A region table is a
 // class whose operator()() returns parallel(entries...) of region<R>() or
@@ -229,9 +229,22 @@ struct Edge {
 };
 
 namespace detail {
+template<class T>
+constexpr bool isRejected = EXT_IS_SAME(T, Rejected);
+
+template<class S, class Mark, class Fy>
+constexpr bool isRejected<State<S, Mark, Fy>> = EXT_IS_SAME(Fy, Rejected);
+
+// A factory of the source of an edge that is not the initial marker.
+template<class Mark, class Fy>
+constexpr bool isRejectedSourceFactory =
+    !EXT_IS_SAME(Fy, Core::NoFactory) && !EXT_IS_SAME(Fy, Rejected) &&
+    !EXT_IS_SAME(Mark, Core::Initial);
+
 template<class E, class Src, class G, class A, class Tgt>
 constexpr auto makeEdge(Src source, G guard, A action, Tgt target) noexcept {
   constexpr bool isUnguardedAnonymousLoop =
+      !isRejected<Src> && !isRejected<A> && !isRejected<Tgt> &&
       EXT_IS_SAME(E, void) && EXT_IS_SAME(G, Core::TGuard) &&
       EXT_IS_SAME(std::remove_cv_t<typename Src::StateType>,
                   std::remove_cv_t<typename Tgt::StateType>);
@@ -367,6 +380,22 @@ struct StateExit {
 template<class S, class Mark, class Fy>
 struct State {
   using StateType = S;
+  static constexpr bool isRejectedSource =
+      detail::isRejectedSourceFactory<Mark, Fy>;
+  // The state as the source of an edge.
+  using Source =
+      Logic::IfElse<isRejectedSource, State<S, Mark, Rejected>, State>;
+
+  constexpr Source source() const noexcept {
+    static_assert(!isRejectedSource,
+                  "The source of an edge MUST NOT have a factory, except on "
+                  "the initial marker *state<A>(make_a): give the factory of "
+                  "A in an entry of its own, state<A>(make_a)!");
+    if constexpr (isRejectedSource)
+      return {};
+    else
+      return *this;
+  }
 
   constexpr State<S, Core::Initial, Fy> operator*() const noexcept {
     return {factory};
@@ -398,37 +427,37 @@ struct State {
   }
 
   template<class E, class G, class A>
-  constexpr InternalEdge<State, E, G, A>
+  constexpr InternalEdge<Source, E, G, A>
   operator+(EventGuardAction<E, G, A> part) const noexcept {
-    return {*this, part.guard, part.action};
+    return {source(), part.guard, part.action};
   }
 
   template<class E, class G>
-  constexpr StateEventGuard<State, E, G>
+  constexpr StateEventGuard<Source, E, G>
   operator+(EventGuard<E, G> part) const noexcept {
-    return {*this, part.guard};
+    return {source(), part.guard};
   }
 
   template<class E>
-  constexpr StateEvent<State, E> operator+(Event<E>) const noexcept {
-    return {*this};
+  constexpr StateEvent<Source, E> operator+(Event<E>) const noexcept {
+    return {source()};
   }
 
   template<class G>
-  constexpr StateEventGuard<State, void, CheckedGuard<G>>
+  constexpr StateEventGuard<Source, void, CheckedGuard<G>>
   operator[](G guard) const noexcept {
-    return {*this, GuardFunction<G>::pick(guard)};
+    return {source(), GuardFunction<G>::pick(guard)};
   }
 
   template<class A>
-  constexpr InternalEdge<State, void, Core::TGuard, CheckedAction<A>>
+  constexpr InternalEdge<Source, void, Core::TGuard, CheckedAction<A>>
   operator/(A action) const noexcept {
-    return {*this, Core::always_true, ActionFunction<A>::pick(action)};
+    return {source(), Core::always_true, ActionFunction<A>::pick(action)};
   }
 
   template<class T, class TM, class TFy>
   constexpr auto operator==(State<T, TM, TFy> target) const noexcept {
-    return detail::makeEdge<void>(*this, Core::always_true, Core::do_nothing,
+    return detail::makeEdge<void>(source(), Core::always_true, Core::do_nothing,
                                   target);
   }
 
@@ -521,12 +550,6 @@ constexpr Regions<Entries...> parallel(Entries... entries) noexcept {
 //------------------------------------------------------------------------------
 
 namespace detail {
-template<class T>
-constexpr bool isRejected = EXT_IS_SAME(T, Rejected);
-
-template<class S, class Mark, class Fy>
-constexpr bool isRejected<State<S, Mark, Fy>> = EXT_IS_SAME(Fy, Rejected);
-
 template<class Entry>
 struct holdsRejected_t : Bool_t<isRejected<Entry>> {};
 

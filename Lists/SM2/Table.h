@@ -251,10 +251,6 @@ template<class Mention>
 using isStateFactory_t = Bool_t<!isInitial_t<Mention>::value &&
                                 isFactoryAt<Mention, Row::Place::Entry>>;
 
-template<class Mention>
-using isSourceFactory_t = Bool_t<!isInitial_t<Mention>::value &&
-                                 isFactoryAt<Mention, Row::Place::Source>>;
-
 template<class S>
 struct isRowOf {
   template<class R>
@@ -310,9 +306,6 @@ struct Table {
   using MarkerFactories = TL::fast::Filter<detail::isMarkerFactory_t, Mentions>;
   // The Mentions of the factories in entries of their own: state<S>(make).
   using StateFactories = TL::fast::Filter<detail::isStateFactory_t, Mentions>;
-  // The Mentions of the factories on the sources of edges without the
-  // initial marker: a check of the table rejects them.
-  using SourceFactories = TL::fast::Filter<detail::isSourceFactory_t, Mentions>;
   // The initializers init(f) of the data: a check allows at most one.
   using Inits = typename AllRows::Inits;
   // The entries that are not an edge, a state or init(f): a check of the

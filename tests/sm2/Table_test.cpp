@@ -318,8 +318,8 @@ struct FactoryTable {
   constexpr auto operator()() const noexcept {
     return transition(*state<S1>(makeS1) + event<E1> == state<S2>(makeS2),
                       state<S2> + event<E1> == state<S3>,
-                      state<S3>(makeS3) + event<E2> == state<S1>,
-                      state<S2>(otherS2), !state<S3>);
+                      state<S3> + event<E2> == state<S1>, state<S2>(otherS2),
+                      !state<S3>(makeS3));
   }
 };
 
@@ -330,13 +330,11 @@ TEST(SM2Table, Factories) {
                      TL::List<Row::Mention<S1, Core::Initial, W<&makeS1>,
                                            Row::Place::Source>>>);
   static_assert(
-      std::is_same_v<Lists::StateFactories,
-                     TL::List<Row::Mention<S2, Core::Regular, W<&otherS2>,
-                                           Row::Place::Entry>>>);
-  static_assert(
-      std::is_same_v<Lists::SourceFactories,
-                     TL::List<Row::Mention<S3, Core::Regular, W<&makeS3>,
-                                           Row::Place::Source>>>);
+      std::is_same_v<
+          Lists::StateFactories,
+          TL::List<
+              Row::Mention<S2, Core::Regular, W<&otherS2>, Row::Place::Entry>,
+              Row::Mention<S3, Core::Final, W<&makeS3>, Row::Place::Entry>>>);
   static_assert(
       std::is_same_v<TL::fast::Front<Lists::Edges>,
                      Edge<S1, E1, NoGuard, NoAction, S2, W<&makeS2>>>);

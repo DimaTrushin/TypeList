@@ -106,7 +106,7 @@ class Probe:
         if self.lib == "sm2":
             lists = ("Edges", "States", "InitialStates", "FinalStates",
                      "Events", "OnEntries", "OnExits", "MarkerFactories",
-                     "StateFactories", "SourceFactories", "Unsupported")
+                     "StateFactories", "Unsupported")
             uses = " &&\n".join(f"              ext::TL::isList<Lists::{name}>"
                                 for name in lists)
             return (f"using Lists = Table<{table}>;\n"

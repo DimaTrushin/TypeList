@@ -194,6 +194,15 @@ TEST(SM2Dsl, MarkerFactory) {
   static_assert(is<Source>(*state<S1>(makeS1)));
   static_assert(is<At<S1, Core::Final, Make1>>(!state<S1>(makeS1)));
   EXPECT_EQ(edge.source.factory().value, 1);
+
+  constexpr auto guarded = (*state<S1>(makeS1))[pass<S1>] == state<S2>;
+  static_assert(is<DSL::Edge<Source, void, Guard1, TAction, At<S2>>>(guarded));
+  constexpr auto acting = *state<S1>(makeS1) / act<S1, S2> == state<S2>;
+  static_assert(is<DSL::Edge<Source, void, TGuard, Act12, At<S2>>>(acting));
+  constexpr auto internal = *state<S1>(makeS1) + event<E1> / stay<S1>;
+  static_assert(is<DSL::InternalEdge<Source, E1, TGuard, Stay1>>(internal));
+  static_assert(
+      areSameTypes(edge, state<S2> <= *state<S1>(makeS1) + event<E1>));
 }
 
 TEST(SM2Dsl, StandaloneFactory) {
