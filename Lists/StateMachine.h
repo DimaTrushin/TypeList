@@ -250,13 +250,15 @@ private:
   static constexpr bool isCopyable =
       std::is_copy_constructible_v<AState> &&
       std::is_copy_constructible_v<Data>;
+  static constexpr bool isNothrowMovable =
+      std::is_nothrow_move_constructible_v<Data>;
 
   // Copy and move from the machine with any logger.
   struct Transfer {};
 
   template<class TLog2>
   SmData(const SmData<Spec, TLog2>& other, Transfer)
-      : state_(other.state_), data_(other.data_) {
+      : data_(other.data_), state_(other.state_) {
     if constexpr (Logger::isOn<Log>)
       Logger::notify<Log>(EXT_IS_SAME(TLog2, Log)
                               ? Logger::Lifetime::Copy
@@ -264,20 +266,25 @@ private:
   }
 
   template<class TLog2>
-  SmData(SmData<Spec, TLog2>&& other, Transfer) noexcept
-      : state_(std::exchange(other.state_, Idle{})),
-        data_(std::move(other.data_)) {
+  SmData(SmData<Spec, TLog2>&& other, Transfer)
+      : data_(std::move(other.data_)),
+        state_(std::exchange(other.state_, Idle{})) {
     if constexpr (Logger::isOn<Log>)
       Logger::notify<Log>(EXT_IS_SAME(TLog2, Log)
                               ? Logger::Lifetime::Move
                               : Logger::Lifetime::MoveFromOtherLogger);
   }
 
-  // An on_exit that throws here terminates the program.
-  void replaceBy(AState state, Data data) noexcept {
+  // Takes state, leaving it in Idle, and data. The machine is in Idle if an
+  // on_exit or the assignment of the data throws.
+  void replaceBy(AState&& state, Data&& data) {
+    using IdleOnThrow =
+        typename Steps::template IdleOnThrow<Steps::areNothrowExits_t::value>;
+    IdleOnThrow idleOnThrow(state_);
     forceMoveTo(Idle{});
-    state_ = std::move(state);
+    idleOnThrow.done();
     data_ = std::move(data);
+    state_ = std::exchange(state, Idle{});
   }
 
 public:
@@ -301,7 +308,8 @@ public:
       : SmData(other, Transfer{}) {
   }
 
-  SmData(SmData&& other) noexcept : SmData(std::move(other), Transfer{}) {
+  SmData(SmData&& other) noexcept(isNothrowMovable)
+      : SmData(std::move(other), Transfer{}) {
   }
 
   template<class TLog2>
@@ -311,7 +319,7 @@ public:
   }
 
   template<class TLog2>
-  SmData(SmData<Spec, TLog2>&& other) noexcept
+  SmData(SmData<Spec, TLog2>&& other) noexcept(isNothrowMovable)
       : SmData(std::move(other), Transfer{}) {
   }
 
@@ -320,14 +328,17 @@ public:
   {
     if constexpr (Logger::isOn<Log>)
       Logger::notify<Log>(Logger::Lifetime::CopyAssign);
-    replaceBy(other.state_, other.data_);
+    replaceBy(auto(other.state_), auto(other.data_));
     return *this;
   }
 
-  SmData& operator=(SmData&& other) noexcept {
+  SmData& operator=(SmData&& other) noexcept(
+      std::is_nothrow_move_assignable_v<Data> &&
+      Steps::areNothrowExits_t::value) {
     if constexpr (Logger::isOn<Log>)
       Logger::notify<Log>(Logger::Lifetime::MoveAssign);
-    replaceBy(std::exchange(other.state_, Idle{}), std::move(other.data_));
+    if (this != EXT_ADDRESSOF(other))
+      replaceBy(std::move(other.state_), std::move(other.data_));
     return *this;
   }
 
@@ -394,8 +405,10 @@ protected:
     std::visit(Visitor{state_, data_, target}, state_);
   }
 
-  AState state_ = Idle{};
+  // The data first: a throwing move of the data leaves the state of the
+  // source machine in place.
   Data data_;
+  AState state_ = Idle{};
 };
 
 // A machine with a failed check accepts any type, so that it adds no errors.

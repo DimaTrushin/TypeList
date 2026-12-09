@@ -1027,6 +1027,12 @@ struct Transitions {
       isNothrowInvoke_t<StateOp::OnEntry<NodeOf<State>>, DataList,
                         State>::value;
 
+  template<class Node>
+  struct isNothrowExit_t : isNothrowInvoke_t<StateOp::OnExit<Node>, DataList,
+                                             StateOp::State<Node>> {};
+
+  using areNothrowExits_t = TL::fast::ifAll_t<isNothrowExit_t, EnExListExt>;
+
   template<bool isNothrow>
   using IdleOnThrow =
       detail::IdleOnThrow<AState, isNothrow ? MayThrow::No : MayThrow::Yes>;

@@ -1320,6 +1320,10 @@ TEST(StateMachineCopy, AssignmentExitsOldStateOfTarget) {
   b = alias;
   EXPECT_TRUE(b.isAt<S1>());
   EXPECT_EQ(take(), (Log{"exit S1"}));
+
+  b = std::move(alias);
+  EXPECT_TRUE(b.isAt<S1>());
+  EXPECT_EQ(take(), (Log{}));
 }
 
 TEST(StateMachineCopy, ConversionFromOtherLoggerKeepsState) {
@@ -1410,6 +1414,29 @@ TEST(StateMachineCopy, CopyOperationsNeedCopyableStatesAndData) {
   StateMachine<MoveOnlyStateTable, QuietLogger> c(std::move(a));
   EXPECT_TRUE(c.isAt<MoveOnlyState>());
   EXPECT_FALSE(a.isStarted());
+}
+
+void quiet_leave(S2&) noexcept {
+}
+
+struct NothrowExitTable {
+  constexpr auto operator()() const noexcept {
+    return transition(*state<S1> + event<E1> == state<S2>,
+                      state<S2> >>= quiet_leave);
+  }
+};
+
+// A move is noexcept if the data are nothrow movable; a move assignment also
+// exits the old state, so it is noexcept only if no on_exit throws.
+TEST(StateMachineCopy, MoveIsNoexceptIfDataAndExitsAre) {
+  using NothrowExit = StateMachine<NothrowExitTable>;
+  EXPECT_TRUE(std::is_nothrow_move_constructible_v<NothrowExit>);
+  EXPECT_TRUE(std::is_nothrow_move_assignable_v<NothrowExit>);
+  EXPECT_TRUE(std::is_nothrow_move_constructible_v<Ping>);
+  EXPECT_FALSE(std::is_nothrow_move_assignable_v<Ping>);
+  EXPECT_TRUE(
+      (std::is_nothrow_constructible_v<StateMachine<PingTable, QuietLogger>,
+                                       Ping&&>));
 }
 
 static_assert(Logger::isLogger<QuietLogger>);
@@ -1681,6 +1708,83 @@ TEST(StateMachineExceptions, ExitThrowKeepsSource) {
     EXPECT_TRUE(sm.isAt<S1>());
     g_exit_throws = false;
     EXPECT_EQ(take(), (Log{"exit S1", "exit S1"}));
+  }
+  EXPECT_EQ(take(), (Log{"exit S1"}));
+}
+
+// An assignment exits the old state of the target first: if its on_exit
+// throws, the target is left in Idle and the source is unchanged.
+TEST(StateMachineExceptions, AssignmentExitThrowLeavesTargetIdle) {
+  using Machine = StateMachine<ExitThrowTable>;
+  for (auto assign :
+       {+[](Machine& target, Machine& source) { target = source; },
+        +[](Machine& target, Machine& source) {
+          target = std::move(source);
+        }}) {
+    {
+      Machine source;
+      Machine target;
+      source.start();
+      target.start();
+      g_log.clear();
+      g_exit_throws = true;
+      EXPECT_THROW(assign(target, source), std::runtime_error);
+      g_exit_throws = false;
+      EXPECT_FALSE(target.isStarted());
+      EXPECT_TRUE(source.isAt<S1>());
+      EXPECT_EQ(take(), (Log{"exit S1"}));
+    }
+    EXPECT_EQ(take(), (Log{"exit S1"}));
+  }
+}
+
+bool g_move_throws = false;
+
+struct ThrowingMove {
+  ThrowingMove() = default;
+  ThrowingMove(const ThrowingMove&) = default;
+  ThrowingMove(ThrowingMove&&) {
+    if (g_move_throws)
+      throw std::runtime_error("move");
+  }
+  ThrowingMove& operator=(const ThrowingMove&) = default;
+  ThrowingMove& operator=(ThrowingMove&&) {
+    if (g_move_throws)
+      throw std::runtime_error("move");
+    return *this;
+  }
+};
+
+void use_throwing_move(ThrowingMove&) {
+}
+
+struct ThrowingMoveTable {
+  constexpr auto operator()() const noexcept {
+    return transition(*state<S1> + event<E1> / use_throwing_move == state<S2>,
+                      state<S1> >>= leave<S1>);
+  }
+};
+
+// A throwing move of the data propagates: the move constructor leaves the
+// source as it was, the move assignment leaves the target in Idle.
+TEST(StateMachineExceptions, ThrowingMoveOfDataPropagates) {
+  using Machine = StateMachine<ThrowingMoveTable>;
+  EXPECT_FALSE(std::is_nothrow_move_constructible_v<Machine>);
+  EXPECT_FALSE(std::is_nothrow_move_assignable_v<Machine>);
+  {
+    Machine source;
+    Machine target;
+    source.start();
+    target.start();
+    g_log.clear();
+    g_move_throws = true;
+    EXPECT_THROW(Machine{std::move(source)}, std::runtime_error);
+    EXPECT_TRUE(source.isAt<S1>());
+    EXPECT_THROW(target = std::move(source), std::runtime_error);
+    g_move_throws = false;
+    EXPECT_FALSE(target.isStarted());
+    EXPECT_TRUE(source.isAt<S1>());
+    EXPECT_EQ(take(), (Log{"exit S1"}));
   }
   EXPECT_EQ(take(), (Log{"exit S1"}));
 }
