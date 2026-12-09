@@ -143,6 +143,10 @@ struct AutoCallInvoke;
 
 template<int... inds, class... Args>
 struct AutoCallInvoke<std::integer_sequence<int, inds...>, Args...> {
+  template<auto f>
+  static constexpr bool isNothrowCall =
+      noexcept(f(std::declval<builtin::PackAt<inds, Args...>>()...));
+
 #ifdef EXT_HAS_PACK_INDEXING
   EXT_PACK_INDEXING_BEGIN
   template<class F>
@@ -177,6 +181,9 @@ struct AutoCallInvoke<std::integer_sequence<int, inds...>, Args...> {
 // adds no errors of its own.
 template<class... Args>
 struct AutoCallNoInvoke {
+  template<auto f>
+  static constexpr bool isNothrowCall = true;
+
   template<class F>
   constexpr static ReturnOf<F> apply(F&& f, Args&&... args);
 
@@ -236,6 +243,18 @@ constexpr decltype(auto) auto_call(Args&&... args) {
                                     ArgsOf<decltype(f)>>;
   return Impl::Invoke::template call<f>(static_cast<Args&&>(args)...);
 }
+//--------------------------------------------------------------------------------
+// isNothrowAutoCall<f, Args...>
+//--------------------------------------------------------------------------------
+// Whether auto_call<f>(args...), with Args as deduced by that call, throws
+// nothing, the initialization of the parameters of f included: a parameter
+// taken by value is copied by the caller, outside a noexcept f.
+
+template<auto f, class... Args>
+constexpr bool isNothrowAutoCall =
+    detail::AutoCallImpl<detail::AutoCallValues<Args...>,
+                         ArgsOf<decltype(f)>>::Invoke::
+        template isNothrowCall<f>;
 //--------------------------------------------------------------------------------
 // auto_call_first_unused
 //--------------------------------------------------------------------------------

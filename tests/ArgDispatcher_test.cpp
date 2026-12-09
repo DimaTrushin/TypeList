@@ -9,6 +9,7 @@ using ext::Fun::auto_call;
 using ext::Fun::auto_call_first_unused;
 using ext::Fun::auto_call_since;
 using ext::Fun::Dispatcher;
+using ext::Fun::isNothrowAutoCall;
 using ext::Values::Get;
 
 namespace {
@@ -58,6 +59,26 @@ const int& cref_i(const int& x) {
   return x;
 }
 
+struct ThrowingCopy {
+  ThrowingCopy() = default;
+  ThrowingCopy(const ThrowingCopy&) noexcept(false) {
+  }
+};
+
+void take_copy(ThrowingCopy, int) noexcept {
+}
+
+void take_ref(const ThrowingCopy&, int) noexcept {
+}
+
+void may_throw(int) {
+}
+
+struct ConstRefQualified {
+  void operator()(int&) const& noexcept {
+  }
+};
+
 } // namespace
 
 TEST(ArgDispatcher, AutoCallReordersAndDropsExtra) {
@@ -85,6 +106,18 @@ TEST(ArgDispatcher, AutoCallMutatesLvalueRef) {
   EXPECT_EQ(x, 2);
   auto_call<bump>(x);
   EXPECT_EQ(x, 3);
+}
+
+// The copy of a parameter taken by value is a part of the call.
+TEST(ArgDispatcher, IsNothrowAutoCallCountsParameterCopies) {
+  static_assert(!isNothrowAutoCall<take_copy, int&, ThrowingCopy&>);
+  static_assert(!isNothrowAutoCall<take_copy, int, ThrowingCopy>);
+  static_assert(isNothrowAutoCall<take_ref, int&, ThrowingCopy&>);
+  static_assert(!isNothrowAutoCall<may_throw, int&>);
+  static_assert(isNothrowAutoCall<ConstRefQualified{}, char, int&>);
+  int x = 1;
+  auto_call<ConstRefQualified{}>('a', x);
+  EXPECT_EQ(x, 1);
 }
 
 TEST(ArgDispatcher, AutoCallFirstUnusedTakesNthOfType) {

@@ -903,41 +903,35 @@ struct InvokeImpl<List<Deps...>> {
   static decltype(auto) call(Data& data, Vals&... vals) {
     return Fun::auto_call<f>(vals..., Values::Get<Deps>(data)...);
   }
+
+  template<auto f, class... Vals>
+  static constexpr bool isNothrowCall =
+      Fun::isNothrowAutoCall<f, Vals&..., Deps&...>;
 };
+
+// The types of the internal data (with the element types DataList) that the
+// parameters of f name.
+template<auto f, class DataList>
+using DataTakenBy = TL::fast::Intersect2<
+    TL::fast::Map<std::remove_cvref_t, Fun::ArgsOf<decltype(f)>>, DataList>;
 } // namespace detail
 
 // Calls f with those of vals and of the internal data (the Tuple data with
 // the element types DataList) that its parameters name by type.
 template<auto f, class DataList, class Data, class... Vals>
 decltype(auto) invoke(Data& data, Vals&... vals) {
-  using Params = TL::fast::Map<std::remove_cvref_t, Fun::ArgsOf<decltype(f)>>;
-  using FromData = TL::fast::Intersect2<Params, DataList>;
-  return detail::InvokeImpl<FromData>::template call<f>(data, vals...);
+  using Impl = detail::InvokeImpl<detail::DataTakenBy<f, DataList>>;
+  return Impl::template call<f>(data, vals...);
 }
+
+// Whether invoke<f, DataList>(data, vals...) throws nothing.
+template<auto f, class DataList, class... Vals>
+struct isNothrowInvoke_t
+    : Bool_t<detail::InvokeImpl<detail::DataTakenBy<f, DataList>>::
+                 template isNothrowCall<f, Vals...>> {};
 //--------------------------------------------------------------------------------
 // Transitions
 //--------------------------------------------------------------------------------
-
-namespace detail {
-template<class F>
-struct isNothrowCallable_t : isNothrowCallable_t<decltype(&F::operator())> {};
-
-template<class R, class... Args, bool isNothrow>
-struct isNothrowCallable_t<R (*)(Args...) noexcept(isNothrow)>
-    : Bool_t<isNothrow> {};
-
-template<class R, class C, class... Args, bool isNothrow>
-struct isNothrowCallable_t<R (C::*)(Args...) noexcept(isNothrow)>
-    : Bool_t<isNothrow> {};
-
-template<class R, class C, class... Args, bool isNothrow>
-struct isNothrowCallable_t<R (C::*)(Args...) const noexcept(isNothrow)>
-    : Bool_t<isNothrow> {};
-} // namespace detail
-
-template<auto f>
-constexpr bool isNothrowCallable =
-    detail::isNothrowCallable_t<decltype(f)>::value;
 
 enum class Fired { No, Done, Reentered };
 
@@ -1030,7 +1024,8 @@ struct Transitions {
 
   template<class State>
   static constexpr bool isNothrowEntry =
-      isNothrowCallable<StateOp::OnEntry<NodeOf<State>>>;
+      isNothrowInvoke_t<StateOp::OnEntry<NodeOf<State>>, DataList,
+                        State>::value;
 
   template<bool isNothrow>
   using IdleOnThrow =
@@ -1064,7 +1059,12 @@ struct Transitions {
       exit(source, data);
       if constexpr (Logger::isOn<Log>)
         Logger::notify<Log>(Logger::Action{});
-      IdleOnThrow<isNothrowCallable<action> && isNothrowEntry<Target>>
+      using isNothrowAction = IfElse<
+          EdgeOp::isLoop<Edge>,
+          isNothrowInvoke_t<action, DataList, From<Source>, To<Target>,
+                            Event...>,
+          isNothrowInvoke_t<action, DataList, Source, Target, Event...>>;
+      IdleOnThrow<isNothrowAction::value && isNothrowEntry<Target>>
           idleOnThrow(current);
       if constexpr (EdgeOp::isLoop<Edge>) {
         From<Source> from{source};

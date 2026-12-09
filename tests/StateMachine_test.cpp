@@ -1739,6 +1739,70 @@ TEST(StateMachineExceptions, AnonymousInternalActionThrowKeepsState) {
   EXPECT_EQ(take(), (Log{"action throws", "exit S1"}));
 }
 
+bool g_copy_throws = false;
+
+template<int n>
+struct ThrowingCopy {
+  ThrowingCopy() = default;
+  ThrowingCopy(const ThrowingCopy&) {
+    if (g_copy_throws)
+      throw std::runtime_error("copy");
+  }
+  ThrowingCopy(ThrowingCopy&&) noexcept = default;
+};
+
+using CopiedData = ThrowingCopy<0>;
+using CopiedEvent = ThrowingCopy<1>;
+using CopiedState = ThrowingCopy<2>;
+
+void act_on_data_copy(S1&, CopiedData) noexcept {
+}
+
+void act_on_event_copy(CopiedEvent) noexcept {
+}
+
+void enter_with_data_copy(S3&, CopiedData) noexcept {
+}
+
+void enter_state_copy(CopiedState) noexcept {
+}
+
+struct ByValueTable {
+  constexpr auto operator()() const noexcept {
+    return transition(
+        *state<S1> + event<E1> / act_on_data_copy == state<S2>,
+        state<S1> + event<CopiedEvent> / act_on_event_copy == state<S2>,
+        state<S1> + event<E2> == state<S3>,
+        state<S1> + event<E3> == state<CopiedState>, state<S1> >>= leave<S1>,
+        state<S3> <<= enter_with_data_copy,
+        state<CopiedState> <<= enter_state_copy);
+  }
+};
+
+// A noexcept action or on_entry taking data, the event or the state by value
+// throws where the parameter is copied: after on_exit, the machine goes to
+// Idle as with any throwing action or on_entry.
+TEST(StateMachineExceptions, ThrowingCopyOfByValueParameterGoesIdle) {
+  using Machine = StateMachine<ByValueTable>;
+  for (auto run : {+[](Machine& sm) { sm.process(E1{}); },
+                   +[](Machine& sm) { sm.process(CopiedEvent{}); },
+                   +[](Machine& sm) { sm.process(E2{}); },
+                   +[](Machine& sm) { sm.process(E3{}); },
+                   +[](Machine& sm) { sm.start<S3>(); }}) {
+    {
+      Machine sm;
+      sm.start();
+      g_log.clear();
+      g_copy_throws = true;
+      EXPECT_THROW(run(sm), std::runtime_error);
+      g_copy_throws = false;
+      EXPECT_FALSE(sm.isStarted());
+      EXPECT_EQ(take(), (Log{"exit S1"}));
+    }
+    EXPECT_EQ(take(), (Log{}));
+  }
+}
+
 struct ChainThrowTable {
   constexpr auto operator()() const noexcept {
     return transition(*state<S1> + event<E1> == state<S2>,
