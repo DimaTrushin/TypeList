@@ -1,5 +1,6 @@
 #pragma once
 
+#include "Builtins.h"
 #include "LContainers.h"
 #include "ValuesBasic.h"
 
@@ -39,7 +40,8 @@ using StateStatusList = TL::List<Initial, Final, Regular>;
 template<class S>
 class StateRef {
 public:
-  constexpr explicit StateRef(S& state) noexcept : state_(&state) {
+  constexpr explicit StateRef(S& state) noexcept
+      : state_(EXT_ADDRESSOF(state)) {
   }
 
   constexpr S& get() const noexcept {
