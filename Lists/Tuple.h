@@ -148,30 +148,33 @@ constexpr Tuple<Args&&...> ForwardAsTuple(Args&&... args) noexcept {
   return T(static_cast<Args&&>(args)...);
 }
 //--------------------------------------------------------------------------------
-// Get
+// GetAs, Get
 //--------------------------------------------------------------------------------
 
-namespace detail {
+// GetAs<ind, T>: the element ind, of type T. With T given, the element is
+// not looked up among all the elements of the Tuple, as Get<ind> does at
+// every call, and the type of the Tuple is not a template parameter.
 template<int ind, class T>
-constexpr T& Get_Impl(Node<ind, T>& t) noexcept {
+constexpr T& GetAs(detail::Node<ind, T>& t) noexcept {
   return t.data;
 }
 
 template<int ind, class T>
-constexpr const T& Get_Impl(const Node<ind, T>& t) noexcept {
+constexpr const T& GetAs(const detail::Node<ind, T>& t) noexcept {
   return t.data;
 }
 
 template<int ind, class T>
-constexpr T&& Get_Impl(Node<ind, T>&& t) noexcept {
+constexpr T&& GetAs(detail::Node<ind, T>&& t) noexcept {
   return static_cast<T&&>(t.data);
 }
 
 template<int ind, class T>
-constexpr const T&& Get_Impl(const Node<ind, T>&& t) noexcept {
+constexpr const T&& GetAs(const detail::Node<ind, T>&& t) noexcept {
   return static_cast<const T&&>(t.data);
 }
 
+namespace detail {
 template<class T, int ind>
 constexpr T& Get_Impl(Node<ind, T>& t) noexcept {
   return t.data;
@@ -207,7 +210,7 @@ constexpr decltype(auto) Get(Tup&& t) noexcept {
   static_assert(0 <= ind, "The index of Get MUST be non-negative!");
   static_assert(ind < std::remove_cvref_t<Tup>::size,
                 "The index of Get MUST be in range of the Tuple!");
-  return detail::Get_Impl<ind>(static_cast<Tup&&>(t));
+  return GetAs<ind>(static_cast<Tup&&>(t));
 }
 
 template<class T, class Tup>
@@ -224,7 +227,7 @@ template<std::size_t ind, class Tup>
 constexpr decltype(auto) get(Tup&& t) noexcept {
   static_assert(ind < std::remove_cvref_t<Tup>::size,
                 "The index of get MUST be in range of the Tuple!");
-  return detail::Get_Impl<static_cast<int>(ind)>(static_cast<Tup&&>(t));
+  return GetAs<static_cast<int>(ind)>(static_cast<Tup&&>(t));
 }
 //--------------------------------------------------------------------------------
 // Apply

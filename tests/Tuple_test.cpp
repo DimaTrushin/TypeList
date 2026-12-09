@@ -15,6 +15,7 @@ using ext::Values::Forward;
 using ext::Values::ForwardAsTuple;
 using ext::Values::Get;
 using ext::Values::get;
+using ext::Values::GetAs;
 using ext::Values::Int_t;
 using ext::Values::isTuple;
 using ext::Values::isTuple_t;
@@ -52,6 +53,12 @@ struct Always {
 
 template<auto t>
 constexpr auto nttp_first = Get<0>(t);
+
+template<auto t>
+constexpr const auto& nttp_second = GetAs<1, char>(t);
+
+template<class Tup>
+concept hasCharAt0 = requires(Tup t) { GetAs<0, char>(t); };
 
 constexpr Tuple<int, int, int> nums(1, 2, 3);
 constexpr Tuple<int, char> pair(7, 'z');
@@ -186,6 +193,42 @@ TEST(Tuple, TypeAtAndGet) {
   EXPECT_EQ(Get<0>(d), 6);
   EXPECT_EQ(Get<char>(std::as_const(d)), 'd');
   EXPECT_TRUE((std::is_same_v<decltype(get<1>(std::move(d))), char&&>));
+}
+
+TEST(Tuple, GetAs) {
+  Tuple<int, double, int> z(1, 2.5, 3);
+  EXPECT_TRUE((std::is_same_v<decltype(GetAs<0, int>(z)), int&>));
+  EXPECT_EQ((GetAs<0, int>(z)), 1);
+  EXPECT_EQ((GetAs<1, double>(z)), 2.5);
+  EXPECT_EQ((GetAs<2, int>(z)), 3);
+  GetAs<2, int>(z) = 8;
+  EXPECT_EQ(Get<2>(z), 8);
+
+  const auto& cz = z;
+  EXPECT_TRUE((std::is_same_v<decltype(GetAs<1, double>(cz)), const double&>));
+  EXPECT_TRUE(
+      (std::is_same_v<decltype(GetAs<1, double>(std::move(z))), double&&>));
+
+  int w = 4;
+  Tuple<int&> yr{w};
+  GetAs<0, int&>(yr) = 5;
+  EXPECT_EQ(w, 5);
+
+  Tuple<std::string> ts("hi");
+  std::string out = GetAs<0, std::string>(std::move(ts));
+  EXPECT_EQ(out, "hi");
+
+  struct Derived : Tuple<int, char> {
+    using Tuple::Tuple;
+  };
+  const Derived d(6, 'd');
+  EXPECT_EQ((GetAs<1, char>(d)), 'd');
+
+  static_assert(GetAs<1, char>(pair) == 'z');
+  EXPECT_EQ(nttp_second<pair>, 'z');
+  EXPECT_TRUE((hasCharAt0<Tuple<char, int>>));
+  EXPECT_FALSE((hasCharAt0<Tuple<int, char>>));
+  EXPECT_FALSE((hasCharAt0<Tuple<>>));
 }
 
 TEST(Tuple, AdlGet) {

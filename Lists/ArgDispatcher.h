@@ -35,25 +35,25 @@ struct ApplyInds<L<int, Es...>> {
     using Refs = typename Values::Tuple<Args&&...>::Base;
     [[maybe_unused]] Refs refs{static_cast<Args&&>(args)...};
     return static_cast<F&&>(f)(
-        Values::detail::Get_Impl<Es>(static_cast<Refs&&>(refs))...);
+        Values::GetAs<Es>(static_cast<Refs&&>(refs))...);
   }
 
   template<auto f, class... Args>
   constexpr static decltype(auto) from_pack(Args&&... args) {
     using Refs = typename Values::Tuple<Args&&...>::Base;
     [[maybe_unused]] Refs refs{static_cast<Args&&>(args)...};
-    return f(Values::detail::Get_Impl<Es>(static_cast<Refs&&>(refs))...);
+    return f(Values::GetAs<Es>(static_cast<Refs&&>(refs))...);
   }
 #endif
 
   template<class F, class Tuple>
   constexpr static decltype(auto) from_tuple(F&& f, Tuple& data) {
-    return static_cast<F&&>(f)(Values::detail::Get_Impl<Es>(data)...);
+    return static_cast<F&&>(f)(Values::GetAs<Es>(data)...);
   }
 
   template<auto f, class Tuple>
   constexpr static decltype(auto) from_tuple(Tuple& data) {
-    return f(Values::detail::Get_Impl<Es>(data)...);
+    return f(Values::GetAs<Es>(data)...);
   }
 };
 
@@ -166,13 +166,13 @@ struct AutoCallInvoke<std::integer_sequence<int, inds...>, Args...> {
   constexpr static decltype(auto) apply(F&& f, Args&&... args) {
     [[maybe_unused]] Refs refs{static_cast<Args&&>(args)...};
     return static_cast<F&&>(f)(
-        Values::detail::Get_Impl<inds>(static_cast<Refs&&>(refs))...);
+        Values::GetAs<inds>(static_cast<Refs&&>(refs))...);
   }
 
   template<auto f>
   constexpr static decltype(auto) call(Args&&... args) {
     [[maybe_unused]] Refs refs{static_cast<Args&&>(args)...};
-    return f(Values::detail::Get_Impl<inds>(static_cast<Refs&&>(refs))...);
+    return f(Values::GetAs<inds>(static_cast<Refs&&>(refs))...);
   }
 #endif
 };

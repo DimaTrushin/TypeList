@@ -67,11 +67,8 @@ using Values::Value_t;
 template<class T>
 constexpr auto entriesOf = T{}();
 
-// Values::Get deduces its base among all the bases of the Tuple at every
-// call; the type of the entry is known, so the base is named.
 template<class T, int i, class Entry>
-constexpr const Entry& entryOf =
-    static_cast<const Values::detail::Node<i, Entry>&>(entriesOf<T>).data;
+constexpr const Entry& entryOf = Values::GetAs<i, Entry>(entriesOf<T>);
 
 template<class S>
 using StateOf = std::remove_cvref_t<S>;
