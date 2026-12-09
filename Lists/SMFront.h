@@ -2,7 +2,10 @@
 
 #include "SMCore.h"
 
+#include "Signature.h"
 #include "TListBasic.h"
+
+#include <bit>
 
 namespace ext {
 namespace SM {
@@ -78,12 +81,22 @@ using Values::Value_t;
 // be a function with distinct arguments (up to std::remove_cvrev) otherwise
 // the delivery mechanism will not work.
 //
+// Each guard and action (also on_entry and on_exit) MUST be a function, a
+// function pointer, a capture-less lambda or a function object with one
+// non-template const operator(); a guard MUST return bool. A function object
+// is a template argument of the table, so it MAY hold constants in public
+// members (event<E>[Above{5}]) but MUST be a structural type that is
+// constexpr value-initializable or trivially copyable without pointers.
+// Pointers to members, generic lambdas, lambdas with captures, function
+// objects with private or mutable members and overloaded functions are
+// rejected where they enter the table.
+//
 // (II) Entry/Exit actions.
 // 1) Set on_entry action.
 // There are two different forms:
 //   state<S1> <<= on_entry
 //   on_entry >>= state<S1>
-// Any method obtaining S1 (and probably other data) is allowed.
+// Any action taking S1 (and probably other data) is allowed.
 // The same action can be specified several times provided it is
 // exactly the same function in each case.
 //
@@ -91,7 +104,7 @@ using Values::Value_t;
 // There are two different forms:
 //   state<S1> >>= on_exit
 //   on_exit <<= state<S1>
-// Any method obtaining S1 (and probably other data) is allowed.
+// Any action taking S1 (and probably other data) is allowed.
 // The same action can be specified several times provided it is
 // exactly the same function in each case.
 //
@@ -165,6 +178,161 @@ using Values::Value_t;
 // if the event was not accepted and Machine did not make any actions.
 //
 //--------------------------------------------------------------------------------
+// Guard and action checks:
+// RejectedFunction, GuardFunction, ActionFunction, hasRejectedFunction
+//--------------------------------------------------------------------------------
+
+// Replaces a rejected guard or action in the node types, so that the table
+// adds no errors: the State Machine does not evaluate a table with it (clang
+// cannot after the failed check) and has no transitions. Its type is not
+// TGuard, so that the edge does not count as unguarded.
+struct RejectedFunction {
+  constexpr bool operator()() const noexcept {
+    return false;
+  }
+};
+
+enum class FunctionRole { Guard, Action };
+
+enum class FunctionShape {
+  Valid,
+  MemberPointer,
+  NoUniqueSignature,
+  NotTemplateArgument,
+  NonConstCall,
+  NonBoolGuard
+};
+
+namespace detail {
+template<class Callee, class... Params>
+concept isCallableAs = requires(Callee f, Params&&... params) {
+  f(static_cast<Params&&>(params)...);
+};
+
+template<class T, T>
+struct ValueProbe {};
+
+template<class T>
+struct ZeroBytes {
+  unsigned char bytes[sizeof(T)];
+};
+
+// g++ checks the type of a template argument only on a value: a constant of
+// T is made by T{} or, if T is trivially copyable, from zero bytes. A lambda
+// with captures has no default constructor, is not an aggregate and is not
+// copy assignable; g++ accepts it as a template argument.
+template<class T>
+concept isValueInitArgument = requires { typename ValueProbe<T, T{}>; };
+
+template<class T>
+concept mayBeLambdaWithCaptures =
+    !std::is_aggregate_v<T> && !std::is_copy_assignable_v<T>;
+
+template<class T>
+concept isZeroBytesArgument =
+    std::is_trivially_copyable_v<T> && !mayBeLambdaWithCaptures<T> &&
+    requires { typename ValueProbe<T, std::bit_cast<T>(ZeroBytes<T>{})>; };
+
+template<class T>
+concept isTemplateArgument = isValueInitArgument<T> || isZeroBytesArgument<T>;
+
+template<class F, class Params>
+struct isNonConstCall_t;
+
+template<class F, template<class...> class List, class... Params>
+struct isNonConstCall_t<F, List<Params...>>
+    : Bool_t<!isCallableAs<const F&, Params...> &&
+             isCallableAs<F&, Params...>> {};
+
+template<FunctionRole role, class F>
+consteval FunctionShape shapeOf() {
+  if constexpr (std::is_member_pointer_v<F>)
+    return FunctionShape::MemberPointer;
+  else if constexpr (!Fun::hasUniqueCallSignature<F>)
+    return FunctionShape::NoUniqueSignature;
+  else if constexpr (std::is_class_v<F> && !isTemplateArgument<F>)
+    return FunctionShape::NotTemplateArgument;
+  else if constexpr (std::is_class_v<F> &&
+                     isNonConstCall_t<F, Fun::ArgsOf<F>>::value)
+    return FunctionShape::NonConstCall;
+  else if constexpr (role == FunctionRole::Guard &&
+                     !areSame2<std::remove_cv_t<Fun::ReturnOf<F>>, bool>)
+    return FunctionShape::NonBoolGuard;
+  else
+    return FunctionShape::Valid;
+}
+} // namespace detail
+
+template<FunctionShape shape>
+struct CheckFunctionShape_t {
+  static_assert(shape != FunctionShape::MemberPointer,
+                "A guard or action MUST NOT be a pointer to member: call the "
+                "member function from a function or a lambda!");
+  static_assert(shape != FunctionShape::NoUniqueSignature,
+                "A guard or action MUST be a function, a capture-less lambda "
+                "or a function object with one non-template operator()!");
+  static_assert(shape != FunctionShape::NotTemplateArgument,
+                "A function object used as a guard or action MUST be usable "
+                "as a template argument: no lambda captures and only public "
+                "members!");
+  static_assert(shape != FunctionShape::NonConstCall,
+                "The operator() of a function object used as a guard or "
+                "action MUST be const!");
+  static_assert(shape != FunctionShape::NonBoolGuard,
+                "A guard MUST return bool!");
+  using type = TL::List<>;
+};
+
+// The type and the value stored for the guard or action f of the DSL: f
+// itself, or RejectedFunction after a failed check.
+template<FunctionRole role, class F>
+struct FunctionCheck {
+  static constexpr FunctionShape shape = detail::shapeOf<role, F>();
+  static constexpr bool isValid = shape == FunctionShape::Valid;
+  using type = IfElse<isValid, F, RejectedFunction>;
+
+  static constexpr type pick(F f) noexcept {
+    static_assert(TL::isList<typename CheckFunctionShape_t<shape>::type>);
+    if constexpr (isValid)
+      return f;
+    else
+      return RejectedFunction{};
+  }
+};
+
+template<class G>
+using GuardFunction = FunctionCheck<FunctionRole::Guard, G>;
+
+template<class G>
+using CheckedGuard = typename GuardFunction<G>::type;
+
+template<class A>
+using ActionFunction = FunctionCheck<FunctionRole::Action, A>;
+
+template<class A>
+using CheckedAction = typename ActionFunction<A>::type;
+
+namespace detail {
+template<class Node>
+struct holdsRejectedFunction_t : Bool_t<false> {};
+
+template<template<class...> class Node, class... Args>
+struct holdsRejectedFunction_t<Node<Args...>>
+    : Bool_t<(EXT_IS_SAME(Args, RejectedFunction) || ...)> {};
+} // namespace detail
+
+// Whether the result type of a table, a Tuple of nodes, holds a rejected
+// guard or action.
+template<class Table>
+struct hasRejectedFunction_t : Bool_t<false> {};
+
+template<template<class...> class Tuple, class... Nodes>
+struct hasRejectedFunction_t<Tuple<Nodes...>>
+    : Bool_t<(detail::holdsRejectedFunction_t<Nodes>::value || ...)> {};
+
+template<class Table>
+constexpr bool hasRejectedFunction = hasRejectedFunction_t<Table>::value;
+//--------------------------------------------------------------------------------
 // DSL Nodes:
 // State, StateExit, StateEntry, StateEntryExit,
 // StateEvent, StateEventGuard,
@@ -201,7 +369,8 @@ struct EventGuardAction {
 template<class E, class G>
 struct EventGuard {
   template<class A>
-  constexpr EventGuardAction<E, G, A> operator/(A action) const noexcept;
+  constexpr EventGuardAction<E, G, CheckedAction<A>>
+  operator/(A action) const noexcept;
 
   template<class T, class ST>
   constexpr Edge<void, void, E, G, Core::TAction, T, ST>
@@ -215,7 +384,8 @@ struct EventGuard {
 template<class F, class S, class E, class G>
 struct StateEventGuard {
   template<class A>
-  constexpr InternalEdge<F, S, E, G, A> operator/(A action) const noexcept;
+  constexpr InternalEdge<F, S, E, G, CheckedAction<A>>
+  operator/(A action) const noexcept;
 
   template<class T, class ST>
   constexpr Edge<F, S, E, G, Core::TAction, T, ST>
@@ -237,12 +407,12 @@ struct StateEvent {
 template<class E>
 struct Event {
   template<class G>
-  constexpr EventGuard<E, G> operator[](G guard) const noexcept {
-    return {guard};
+  constexpr EventGuard<E, CheckedGuard<G>> operator[](G guard) const noexcept {
+    return {GuardFunction<G>::pick(guard)};
   }
 
   template<class A>
-  constexpr EventGuardAction<E, Core::TGuard, A>
+  constexpr EventGuardAction<E, Core::TGuard, CheckedAction<A>>
   operator/(A action) const noexcept;
 
   template<class T, class ST>
@@ -266,21 +436,21 @@ template<class F, class S, class Ex>
 struct StateExit;
 
 template<class F, class S, class En, class Ex>
-constexpr StateEntryExit<F, S, En, Ex>
+constexpr StateEntryExit<F, S, CheckedAction<En>, Ex>
 operator>>=(En on_entry, StateExit<F, S, Ex> s) noexcept;
 
 template<class F, class S, class En>
 struct StateEntry {
   template<class Ex>
-  constexpr StateEntryExit<F, S, En, Ex>
+  constexpr StateEntryExit<F, S, En, CheckedAction<Ex>>
   operator>>=(Ex on_exit) const noexcept {
-    return {on_entry, on_exit};
+    return {on_entry, ActionFunction<Ex>::pick(on_exit)};
   }
   En on_entry;
 };
 
 template<class F, class S, class En, class Ex>
-constexpr StateEntryExit<F, S, En, Ex>
+constexpr StateEntryExit<F, S, En, CheckedAction<Ex>>
 operator<<=(Ex on_exit, StateEntry<F, S, En> s) noexcept {
   return s >>= on_exit;
 }
@@ -288,7 +458,7 @@ operator<<=(Ex on_exit, StateEntry<F, S, En> s) noexcept {
 template<class F, class S, class Ex>
 struct StateExit {
   template<class En>
-  constexpr StateEntryExit<F, S, En, Ex>
+  constexpr StateEntryExit<F, S, CheckedAction<En>, Ex>
   operator<<=(En on_entry) const noexcept {
     return on_entry >>= *this;
   }
@@ -296,9 +466,9 @@ struct StateExit {
 };
 
 template<class F, class S, class En, class Ex>
-constexpr StateEntryExit<F, S, En, Ex>
+constexpr StateEntryExit<F, S, CheckedAction<En>, Ex>
 operator>>=(En on_entry, StateExit<F, S, Ex> s) noexcept {
-  return {on_entry, s.on_exit};
+  return {ActionFunction<En>::pick(on_entry), s.on_exit};
 }
 
 template<class F, class S>
@@ -313,13 +483,15 @@ struct State {
 
   template<class Ex>
     requires(!areSame2<State<F, S>, std::remove_cv_t<Ex>>)
-  constexpr StateExit<F, S, Ex> operator>>=(Ex on_exit) const noexcept {
-    return {on_exit};
+  constexpr StateExit<F, S, CheckedAction<Ex>>
+  operator>>=(Ex on_exit) const noexcept {
+    return {ActionFunction<Ex>::pick(on_exit)};
   }
 
   template<class En>
     requires(!areSame2<State<F, S>, std::remove_cv_t<En>>)
-  constexpr StateEntry<F, S, En> operator<<=(En on_entry) const noexcept {
+  constexpr StateEntry<F, S, CheckedAction<En>>
+  operator<<=(En on_entry) const noexcept {
     return on_entry >>= *this;
   }
 
@@ -341,12 +513,13 @@ struct State {
   }
 
   template<class G>
-  constexpr StateEventGuard<F, S, void, G> operator[](G guard) const noexcept {
-    return {guard};
+  constexpr StateEventGuard<F, S, void, CheckedGuard<G>>
+  operator[](G guard) const noexcept {
+    return {GuardFunction<G>::pick(guard)};
   }
 
   template<class A>
-  constexpr InternalEdge<F, S, void, Core::TGuard, A>
+  constexpr InternalEdge<F, S, void, Core::TGuard, CheckedAction<A>>
   operator/(A action) const noexcept;
 
   template<class T, class ST>
@@ -401,13 +574,15 @@ constexpr State<F, Core::Regular> state = {};
 
 template<class F, class S, class En>
   requires(!areSame2<State<F, S>, std::remove_cv_t<En>>)
-constexpr StateEntry<F, S, En> operator>>=(En on_entry, State<F, S>) noexcept {
-  return {on_entry};
+constexpr StateEntry<F, S, CheckedAction<En>>
+operator>>=(En on_entry, State<F, S>) noexcept {
+  return {ActionFunction<En>::pick(on_entry)};
 }
 
 template<class F, class S, class Ex>
   requires(!areSame2<State<F, S>, std::remove_cv_t<Ex>>)
-constexpr StateExit<F, S, Ex> operator<<=(Ex on_exit, State<F, S> s) noexcept {
+constexpr StateExit<F, S, CheckedAction<Ex>>
+operator<<=(Ex on_exit, State<F, S> s) noexcept {
   return s >>= on_exit;
 }
 
@@ -466,16 +641,16 @@ InternalEdge(State<F, S>)
 
 template<class E, class G>
 template<class A>
-constexpr EventGuardAction<E, G, A>
+constexpr EventGuardAction<E, G, CheckedAction<A>>
 EventGuard<E, G>::operator/(A action) const noexcept {
-  return {guard, action};
+  return {guard, ActionFunction<A>::pick(action)};
 }
 
 template<class E>
 template<class A>
-constexpr EventGuardAction<E, Core::TGuard, A>
+constexpr EventGuardAction<E, Core::TGuard, CheckedAction<A>>
 Event<E>::operator/(A action) const noexcept {
-  return {Core::always_true, action};
+  return {Core::always_true, ActionFunction<A>::pick(action)};
 }
 
 // template<class F, class S, class E>
@@ -487,16 +662,16 @@ Event<E>::operator/(A action) const noexcept {
 
 template<class F, class S, class E, class G>
 template<class A>
-constexpr InternalEdge<F, S, E, G, A>
+constexpr InternalEdge<F, S, E, G, CheckedAction<A>>
 StateEventGuard<F, S, E, G>::operator/(A action) const noexcept {
-  return {guard, action};
+  return {guard, ActionFunction<A>::pick(action)};
 }
 
 template<class F, class S>
 template<class A>
-constexpr InternalEdge<F, S, void, Core::TGuard, A>
+constexpr InternalEdge<F, S, void, Core::TGuard, CheckedAction<A>>
 State<F, S>::operator/(A action) const noexcept {
-  return {Core::always_true, action};
+  return {Core::always_true, ActionFunction<A>::pick(action)};
 }
 //--------------------------------------------------------------------------------
 // Node checks: isEdge, isInternalEdge, isAnyState

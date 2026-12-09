@@ -322,6 +322,50 @@ TEST(StateMachineDsl, StandaloneInitialAndFinalEntries) {
   EXPECT_EQ(take(), (Log{"enter S1", "enter S3"}));
 }
 
+struct Above {
+  int limit;
+
+  bool operator()(const E1& e) const {
+    note("above " + std::to_string(limit) + "?");
+    return e.payload > limit;
+  }
+};
+
+struct Add {
+  constexpr explicit Add(int s) : step(s) {}
+
+  int step;
+
+  void operator()(S2& s) const {
+    s.value += step;
+    note("add " + std::to_string(step) + " S2=" + std::to_string(s.value));
+  }
+};
+
+struct ParameterizedTable {
+  constexpr auto operator()() const noexcept {
+    return transition(*state<S1> + event<E1>[Above{5}] / Add{10} == state<S2>,
+                      state<S1> + event<E1>[Above{2}] / Add(20) == state<S2>,
+                      state<S2> + event<E2> == state<S1>,
+                      Add{1} >>= state<S2>);
+  }
+};
+
+TEST(StateMachineDsl, FunctionObjectsWithConstants) {
+  StateMachine<ParameterizedTable> sm;
+  sm.start();
+  g_log.clear();
+  EXPECT_FALSE(sm.process(E1{1}));
+  EXPECT_EQ(take(), (Log{"above 5?", "above 2?"}));
+  EXPECT_TRUE(sm.process(E1{3}));
+  EXPECT_TRUE(sm.isAt<S2>());
+  EXPECT_EQ(take(),
+            (Log{"above 5?", "above 2?", "add 20 S2=20", "add 1 S2=21"}));
+  EXPECT_TRUE(sm.process(E2{}));
+  EXPECT_TRUE(sm.process(E1{6}));
+  EXPECT_EQ(take(), (Log{"above 5?", "add 10 S2=10", "add 1 S2=11"}));
+}
+
 //------------------------------------------------------------------------------
 // Order of calls
 //------------------------------------------------------------------------------

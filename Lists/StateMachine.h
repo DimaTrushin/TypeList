@@ -667,6 +667,13 @@ struct CheckIsTable_t {
   using type = TL::List<>;
 };
 
+// A rejected guard or action has been reported where it entered the table
+// (DSL::FunctionCheck): the check only makes the machine inert.
+template<class SmTable>
+struct CheckNoRejectedFunction_t {
+  using type = TL::List<>;
+};
+
 template<class InitStates>
 struct CheckOneInitial_t {
   static constexpr bool isOneInitial = False<InitStates>;
@@ -718,7 +725,10 @@ struct CheckAnonymousDAG_t {
 template<class SmTable>
 struct TableLists {
   static constexpr bool isTable = Fun::isNullaryCallable<SmTable>;
-  using Data = typename IfElse<isTable,
+  using Result =
+      typename IfElse<isTable, std::invoke_result<SmTable>, Type_t<void>>::type;
+  static constexpr bool hasRejectedFunction = DSL::hasRejectedFunction<Result>;
+  using Data = typename IfElse<isTable && !hasRejectedFunction,
                                Convert::ExtractTransitionData_t<SmTable>,
                                Type_t<TL::List<TL::List<>, TL::List<>>>>::type;
 
@@ -738,6 +748,8 @@ struct TableLists {
   using hasOutEdges_t = Bool_t<!Back::hasNoOutEdges<Edges, State>>;
   template<class State>
   using isThrowing_t = Bool_t<!std::is_nothrow_move_constructible_v<State>>;
+  using RejectedFunctionChecks =
+      DeferUnless<!hasRejectedFunction, CheckNoRejectedFunction_t<SmTable>>;
   // In this order; only the first failed check is reported.
   using TableChecks = TL::fast::Merge<
       DeferUnless<isTable, CheckIsTable_t<SmTable>>,
@@ -815,9 +827,11 @@ struct SmFromTable_t {
   using DataChecks = typename IfElse<
       DataSpec::isExplicit, Back::DataListedChecks_t<Edges, EnExListT, Listed>,
       Type_t<DeducedDataChecks<SignatureDepList, StatesEvents>>>::type;
-  // In this order; only the first failed check is reported.
+  // In this order; only the first failed check is reported. A rejected guard
+  // or action comes first: it has been reported already.
   using Checks =
-      TL::fast::Merge<typename SmOpts::Checks, typename Table::TableChecks,
+      TL::fast::Merge<typename Table::RejectedFunctionChecks,
+                      typename SmOpts::Checks, typename Table::TableChecks,
                       typename DataSpec::Checks, DataChecks>;
   static_assert(TL::isList<typename Back::ReportFirstCheck<Checks>::type>);
   static constexpr CheckResult result =
