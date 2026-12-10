@@ -1,4 +1,4 @@
-#include "Lists/SM2/StateMachine.h"
+#include "Lists/SM2/Object.h"
 
 #include <gtest/gtest.h>
 
@@ -15,8 +15,7 @@ using ext::SM2::transition;
 namespace {
 
 template<class Table, class... Options>
-using Machine =
-    ext::SM2::detail::Node<ext::SM2::StateMachine<Table, Options...>>;
+using Machine = ext::SM2::Object<ext::SM2::StateMachine<Table, Options...>>;
 
 using Log = std::vector<std::string>;
 

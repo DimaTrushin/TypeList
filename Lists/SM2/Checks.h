@@ -136,13 +136,14 @@ template<class T>
 concept declaresCallOperator = std::is_class_v<T> && !std::is_final_v<T> &&
                                !requires { &CallNameProbe<T>::operator(); };
 
-enum class TableDiagnostic { Library, Compiler };
+enum class TableDiagnostic { Library, Compiler, Regions };
 
 // The operator() of a class that is not callable without arguments, and not
 // one non-template function, is overloaded, a template or did not compile.
 template<class T>
 constexpr TableDiagnostic diagnosticOf =
-    declaresCallOperator<T> && !Fun::isNullaryCallable<T> &&
+    Table<T>::isRegionTable ? TableDiagnostic::Regions
+    : declaresCallOperator<T> && !Fun::isNullaryCallable<T> &&
             !Fun::hasUniqueCallOperator<T>
         ? TableDiagnostic::Compiler
         : TableDiagnostic::Library;
@@ -162,6 +163,15 @@ struct ReportNotTable_t {
 template<class T>
 struct ReportNotTable_t<T, TableDiagnostic::Compiler> {
   using Result = decltype(std::declval<T>()());
+  using type = TL::List<>;
+};
+
+template<class T>
+struct ReportNotTable_t<T, TableDiagnostic::Regions> {
+  static constexpr bool isParallelIncluded = False<T>;
+  static_assert(isParallelIncluded,
+                "A region table, whose operator()() returns parallel(...), "
+                "MUST be used with Lists/SM2/Parallel.h included!");
   using type = TL::List<>;
 };
 
@@ -862,6 +872,32 @@ struct CheckInitResult_t {
   using type = TL::List<>;
 };
 
+template<class Use>
+struct CheckInitValues_t {
+  static constexpr bool returnsData = False<Use>;
+  static_assert(returnsData,
+                "The types of SM2::Values<...> that init(f) returns MUST be "
+                "internal data, each once: not a state, an event, a "
+                "reference or cv-qualified!");
+  using type = TL::List<>;
+};
+
+// The data types of a result of init(f): R, or the elements of Values.
+template<class R>
+struct InitResultTypes_t : Type_t<TL::List<R>> {};
+
+template<class... Rs>
+struct InitResultTypes_t<Values<Rs...>> : Type_t<TL::List<Rs...>> {};
+
+template<class T, class R>
+constexpr bool hasInvalidValues = false;
+
+template<class T, class... Rs>
+constexpr bool hasInvalidValues<T, Values<Rs...>> =
+    Logic::detail::anyOf({false, (!EXT_IS_SAME(Rs, std::remove_cvref_t<Rs>) ||
+                                  roleIn<T, Rs> != TableRole::None ||
+                                  decayedCount<Rs, TL::List<Rs...>> != 1)...});
+
 template<class State>
 struct CheckDefaultConstructible_t {
   static constexpr bool isDefaultConstructible = False<State>;
@@ -978,6 +1014,10 @@ struct TableChecks {
                              roleIn<T, std::remove_cvref_t<ResultOfUse<Use>>> !=
                                  TableRole::None>;
 
+  template<class Use>
+  using hasInvalidValues_t =
+      Bool_t<hasInvalidValues<T, std::remove_cvref_t<ResultOfUse<Use>>>>;
+
   using NotDefaultConstructible =
       TL::fast::Filter<isNotDefaultConstructible_t, States>;
 
@@ -1004,6 +1044,8 @@ struct TableChecks {
                 TL::fast::Filter<isThrowingMove_t,
                                  TL::fast::Filter<takesSource_t, FactoryUses>>>,
       DeferEach<CheckInitResult_t, TL::fast::Filter<isNotData_t, InitUses>>,
+      DeferEach<CheckInitValues_t,
+                TL::fast::Filter<hasInvalidValues_t, InitUses>>,
       DeferEach<
           CheckDefaultConstructible_t,
           typename IfElse<TL::fast::isEmpty<NotDefaultConstructible>,
@@ -1109,10 +1151,11 @@ struct DataChecks {
                        FunctionOf, typename Checked::FunctionUses>>>>>;
 
   template<class Use>
-  using DecayedResultOf = std::remove_cvref_t<ResultOfUse<Use>>;
+  using ResultTypesOf =
+      typename InitResultTypes_t<std::remove_cvref_t<ResultOfUse<Use>>>::type;
 
   using InitResults =
-      TL::fast::Map<DecayedResultOf, typename Checked::InitUses>;
+      TL::fast::Join<TL::fast::Map<ResultTypesOf, typename Checked::InitUses>>;
 
   // The checks of the uses of the functions that take data out of the list.
   struct UnlistedUses {
@@ -1134,10 +1177,12 @@ struct DataChecks {
   struct Explicit {
     using Listed = typename Spec::Listed;
     template<class Use>
-    using isUnlistedInit_t =
-        Bool_t<!TL::fast::Contains<Listed, DecayedResultOf<Use>>>;
+    using UnlistedResults = TL::fast::Diff<ResultTypesOf<Use>, Listed>;
     template<class Use>
-    using DeferredInit = Type_t<CheckDataListed_t<Use, DecayedResultOf<Use>>>;
+    using isUnlistedInit_t = Bool_t<!TL::fast::isEmpty<UnlistedResults<Use>>>;
+    template<class Use>
+    using DeferredInit =
+        Type_t<CheckDataListed_t<Use, TL::fast::Front<UnlistedResults<Use>>>>;
 
     using Checks = TL::fast::Merge2<
         typename IfElse<TL::fast::isEmpty<TL::fast::Diff<DataParams, Listed>>,

@@ -1,7 +1,8 @@
 #pragma once
 
-#include "Lists/SM2/StateMachine.h"
+#include "Lists/SM2/Object.h"
 
+using ext::SM2::Create;
 using ext::SM2::event;
 using ext::SM2::init;
 using ext::SM2::parallel;
@@ -83,6 +84,10 @@ template<class T>
 constexpr bool isParsed = Lists<T>::isTable && !Lists<T>::hasRejected &&
                           TL::fast::isEmpty<typename Lists<T>::Unsupported> &&
                           !TL::fast::isEmpty<typename Lists<T>::States>;
+
+// The description of the machine of the table T with the Options.
+template<class T, class... Options>
+using Description = ext::SM2::StateMachine<T, Options...>;
 
 // The machine of the table T with the Options passes all the checks.
 template<class T, class... Options>

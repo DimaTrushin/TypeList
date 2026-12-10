@@ -9,8 +9,8 @@ namespace SM2 {
 //------------------------------------------------------------------------------
 // Rows of a table: Edge, Mention, OnEntry, OnExit, Init
 //------------------------------------------------------------------------------
-// The functions of the rows are Values::Value_t<F, f>; a state and an event
-// are the types without cv and reference.
+// The functions of the rows are ext::Values::Value_t<F, f>; a state and an
+// event are the types without cv and reference.
 
 namespace Row {
 template<class Src, class Ev, class G, class A, class Tgt, class Fy>
@@ -60,15 +60,15 @@ struct Init {
 namespace detail {
 using Logic::IfElse;
 
-using Values::Bool_t;
-using Values::Type_t;
-using Values::Value_t;
+using ext::Values::Bool_t;
+using ext::Values::Type_t;
+using ext::Values::Value_t;
 
 template<class T>
 constexpr auto entriesOf = T{}();
 
 template<class T, int i, class Entry>
-constexpr const Entry& entryOf = Values::GetAs<i, Entry>(entriesOf<T>);
+constexpr const Entry& entryOf = ext::Values::GetAs<i, Entry>(entriesOf<T>);
 
 template<class S>
 using StateOf = std::remove_cvref_t<S>;
@@ -209,7 +209,7 @@ template<class T, class Result>
 struct Rows;
 
 template<class T, class... Entries>
-struct Rows<T, Values::Tuple<Entries...>>
+struct Rows<T, ext::Values::Tuple<Entries...>>
     : RowsAt<T, EL::fast::MakeList0<int, sizeof...(Entries)>, Entries...> {};
 
 struct NoTable {
@@ -270,7 +270,7 @@ struct Table {
   using Result =
       typename detail::IfElse<Fun::isNullaryCallable<T>, std::invoke_result<T>,
                               detail::Type_t<void>>::type;
-  static constexpr bool isTable = Values::isTuple<Result>;
+  static constexpr bool isTable = ext::Values::isTuple<Result>;
   static constexpr bool isRegionTable = DSL::isRegions<Result>;
   static constexpr bool hasRejected = DSL::hasRejected<Result>;
   using AllRows = detail::IfElse<isTable && !hasRejected,

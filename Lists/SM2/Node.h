@@ -31,11 +31,35 @@ constexpr bool hasFactoriesIn = false;
 template<class T>
 constexpr bool hasFactoriesIn<true, T> = TableChecks<T>::hasFactories;
 
+// The level of a type that is not a description: no states, edges or data,
+// so that its use adds no error to the one of its check.
 template<class Machine>
-struct Level;
+struct Level {
+  static constexpr bool isValid = false;
+  using States = TL::List<>;
+  using Edges = TL::List<>;
+  using Events = TL::List<>;
+  using FinalStates = TL::List<>;
+  using OnExits = TL::List<>;
+  using DataTypes = TL::List<>;
+  using ContextTypes = TL::List<>;
+  using Initial = void;
+  using Init = void;
 
-// A machine that fails a check is inert: no states, edges or data, so that
-// its use adds no error to the one of the check.
+  template<class S>
+  using OnEntryOf = void;
+
+  template<class S>
+  using OnExitOf = void;
+
+  template<class Edge>
+  using FactoryOfEdge = Core::NoFactory;
+
+  using StartFactory = Core::NoFactory;
+};
+
+// A machine that fails a check is inert, as the level of a type that is not
+// a description.
 template<class T, class... Options>
 struct Level<StateMachine<T, Options...>> {
   using Checked = Checks<T, Options...>;
@@ -44,11 +68,17 @@ struct Level<StateMachine<T, Options...>> {
   using Fs = IfElse<hasFactoriesIn<isValid, T>, Factories<T>, NoFactories>;
   using States = IfElse<isValid, typename Lists::States, TL::List<>>;
   using Edges = IfElse<isValid, typename Lists::Edges, TL::List<>>;
+  using Events = IfElse<isValid, typename Lists::Events, TL::List<>>;
   using FinalStates = IfElse<isValid, typename Lists::FinalStates, TL::List<>>;
   using OnExits = IfElse<isValid, typename Lists::OnExits, TL::List<>>;
   using DataTypes = IfElse<isValid, typename Checked::DataTypes, TL::List<>>;
+  using ContextTypes =
+      IfElse<isValid, typename Checked::DataChecks::ContextTypes, TL::List<>>;
   using Initial = TL::fast::Front<TL::fast::Append<
       IfElse<isValid, typename Lists::InitialStates, TL::List<>>, void>>;
+  // The Row::Init of the table, void without init(f).
+  using Init = TL::fast::Front<TL::fast::Append<
+      IfElse<isValid, typename Lists::Inits, TL::List<>>, void>>;
 
   template<class S>
   using OnEntryOf = TL::fast::Front<
@@ -177,16 +207,30 @@ struct EventEdges<Table, States, EdgeIndices<is...>> {
   using From = FromIndex<States::template indexOf<S>>;
 };
 //------------------------------------------------------------------------------
-// The calls of the functions of a table: NoEvent, valueOf, Call
+// The calls of the functions of a table: NoEvent, Datum, valueOf, Call
 //------------------------------------------------------------------------------
 
 // The event of an anonymous edge: no function takes it.
 struct NoEvent {};
 
+// A datum of a node. g++ copies a prvalue that initializes a potentially
+// overlapping subobject, so only an empty datum is one: a datum that can be
+// neither copied nor moved is built in place.
+template<class T>
+struct Datum {
+  T value;
+};
+
+template<class T>
+  requires(std::is_empty_v<T>)
+struct Datum<T> {
+  [[no_unique_address]] T value;
+};
+
 // The value of type P among the values of the call, else the datum P.
 template<class P, class Data>
 constexpr P& valueOf(Data& data) noexcept {
-  return Values::Get<P>(data);
+  return static_cast<Datum<P>&>(data).value;
 }
 
 template<class P, class Data, class V, class... Vs>
@@ -197,7 +241,7 @@ constexpr auto& valueOf(Data& data, V& value, Vs&... values) noexcept {
     return valueOf<P>(data, values...);
 }
 
-// Calls the function Fn, a Values::Value_t, with the values of its
+// Calls the function Fn, a ext::Values::Value_t, with the values of its
 // parameters picked by type.
 template<class Fn, class Params = Fun::ArgsOf<typename Fn::value_type>>
 struct Call;
@@ -265,19 +309,121 @@ struct NodeOps {
 // internal edge enters nothing: after it the completion stops.
 enum class Fired { No, Done, Again };
 
-template<class TupleList>
-struct TupleOf_t;
+//------------------------------------------------------------------------------
+// The data of a node: SpecOf_t, Default, InitCall, datumOf, NodeData
+//------------------------------------------------------------------------------
 
-template<template<class...> class List, class... Ts>
-struct TupleOf_t<List<Ts...>> : Type_t<Values::Tuple<Ts...>> {};
-
-// The internal data of the machine D.
+// D::MachineSpec of a description D, else D, whose level is inert.
 template<class D>
-struct NodeData
-    : TupleOf_t<typename Level<typename D::MachineSpec>::DataTypes>::type {
-  using Base = typename TupleOf_t<
-      typename Level<typename D::MachineSpec>::DataTypes>::type;
-  using Base::Base;
+struct SpecOf_t : Type_t<D> {};
+
+template<class D>
+  requires requires { typename D::MachineSpec; }
+struct SpecOf_t<D> : Type_t<typename D::MachineSpec> {};
+
+template<class D>
+using LevelOf = Level<typename SpecOf_t<D>::type>;
+
+// Converts to T{}, the datum without an explicit value.
+template<class T>
+struct Default {
+  operator T() const noexcept(std::is_nothrow_default_constructible_v<T>) {
+    return T{};
+  }
+};
+
+// Calls init(f), the ext::Values::Value_t Fn, with the explicit values by
+// type: a parameter by value gets the value as it was passed.
+template<class Fn, class... Args>
+struct InitCall {
+  using Result = std::remove_cv_t<Fun::ReturnOf<typename Fn::value_type>>;
+
+  ext::Values::Tuple<Args&&...> values;
+
+  Result operator()() const {
+    return call(Fun::ArgsOf<typename Fn::value_type>{});
+  }
+
+private:
+  template<template<class...> class List, class... Ps>
+  Result call(List<Ps...>) const {
+    return Fn::value(argOf<Ps>()...);
+  }
+
+  template<class P>
+  decltype(auto) argOf() const noexcept {
+    constexpr int i = Logic::detail::indexOfFirst(
+        {EXT_IS_SAME(std::remove_cvref_t<P>, std::remove_cvref_t<Args>)...,
+         false});
+    using Arg = typename builtin::PackIndexer<Args...>::template at<i>;
+    if constexpr (std::is_lvalue_reference_v<P>)
+      return ext::Values::GetAs<i, Arg&&>(values);
+    else
+      return static_cast<Arg&&>(ext::Values::GetAs<i, Arg&&>(values));
+  }
+};
+
+template<class R>
+constexpr bool isValues = false;
+
+template<class... Rs>
+constexpr bool isValues<Values<Rs...>> = true;
+
+// The explicit values of the data: the arguments, or the call of init(f),
+// made at once if it returns several data.
+template<class Init, class... Args>
+auto explicitValues(Args&&... args) {
+  if constexpr (EXT_IS_SAME(Init, void)) {
+    return ext::Values::ForwardAsTuple(static_cast<Args&&>(args)...);
+  } else {
+    using Call = InitCall<typename Init::Function, Args...>;
+    if constexpr (isValues<typename Call::Result>)
+      return Call{ext::Values::ForwardAsTuple(static_cast<Args&&>(args)...)}();
+    else
+      return Call{ext::Values::ForwardAsTuple(static_cast<Args&&>(args)...)};
+  }
+}
+
+// The value of the datum T among explicit values: the element of exactly
+// its type, moved or forwarded, else T{}.
+template<class T, class... Es>
+constexpr decltype(auto) datumOf(ext::Values::Tuple<Es...>& values) noexcept {
+  constexpr int i = Logic::detail::indexOfFirst(
+      {EXT_IS_SAME(T, std::remove_cvref_t<Es>)..., true});
+  if constexpr (i == int(sizeof...(Es))) {
+    return Default<T>{};
+  } else {
+    using E = typename builtin::PackIndexer<Es...>::template at<i>;
+    return static_cast<E&&>(ext::Values::GetAs<i, E>(values));
+  }
+}
+
+// The datum T made by the call of init(f) if it returns T, else T{}.
+template<class T, class Fn, class... Args>
+constexpr auto datumOf(InitCall<Fn, Args...>& call) noexcept {
+  using Call = InitCall<Fn, Args...>;
+  if constexpr (EXT_IS_SAME(T, typename Call::Result))
+    return MadeBy<T, Call>{call};
+  else
+    return Default<T>{};
+}
+
+// The tag of the construction of a node from the explicit values of its
+// data.
+struct FromValues {};
+
+// The internal data of the machine D. Each datum is built in place from its
+// explicit value or by T{}.
+template<class D, class DataTypes = typename LevelOf<D>::DataTypes>
+struct NodeData;
+
+template<class D, template<class...> class List, class... Ts>
+struct NodeData<D, List<Ts...>> : Datum<Ts>... {
+  NodeData() = default;
+
+  template<class Explicit>
+  NodeData(FromValues, Explicit&& values) : Datum<Ts>{datumOf<Ts>(values)}... {
+  }
 };
 
 // The level of the machine D: the variant of its states and its data. The
@@ -286,7 +432,7 @@ struct NodeData
 // target, completion.
 template<class D>
 class Node {
-  using Spec = Level<typename D::MachineSpec>;
+  using Spec = LevelOf<D>;
 
   struct StateList {
     using type = typename Spec::States;
@@ -307,6 +453,14 @@ public:
   // The destruction, the copy and the move call no on_exit: destroying a
   // machine leaves no state.
   Node() = default;
+
+  // The data from the explicit values: the arguments of init(f), else each
+  // argument the datum of its type; the other data T{}. Idle.
+  template<class... Args>
+  explicit Node(FromValues tag, Args&&... args)
+      : data_(tag, explicitValues<typename Spec::Init>(
+                       static_cast<Args&&>(args)...)) {
+  }
 
   // Resets, then enters the initial state.
   void start() {

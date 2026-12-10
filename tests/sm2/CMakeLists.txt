@@ -23,6 +23,7 @@ set(TYPELIST_SM2_TEST_SOURCES
     Checks_test.cpp
     Variant_test.cpp
     Flat_test.cpp
+    Object_test.cpp
 )
 
 # One translation unit per header, the header first: it MUST compile alone.

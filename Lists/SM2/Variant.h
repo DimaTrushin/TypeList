@@ -67,11 +67,11 @@ struct Alternatives<List<Ts...>> {
       Logic::detail::allOf({true, std::is_move_constructible_v<Ts>...});
 
   struct NothrowCopyable
-      : Values::Bool_t<Logic::detail::allOf(
+      : ext::Values::Bool_t<Logic::detail::allOf(
             {true, std::is_nothrow_copy_constructible_v<Ts>...})> {};
 
   struct NothrowMovable
-      : Values::Bool_t<Logic::detail::allOf(
+      : ext::Values::Bool_t<Logic::detail::allOf(
             {true, std::is_nothrow_move_constructible_v<Ts>...})> {};
 
   template<bool... keeps>
