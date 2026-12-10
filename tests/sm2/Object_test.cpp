@@ -390,6 +390,10 @@ TEST(SM2Object, StateIfGivesCurrentState) {
   take();
 }
 
+// The flag of a running call takes the tail padding of the node.
+static_assert(sizeof(Restart) ==
+              sizeof(ext::SM2::detail::Node<Description<RestartTable>>));
+
 #ifndef NDEBUG
 // The call of the object from a function of its own table.
 void (*g_hook)() = nullptr;

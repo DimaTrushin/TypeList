@@ -31,11 +31,6 @@ constexpr std::size_t maxOf(const std::size_t (&xs)[n]) noexcept {
   return max;
 }
 
-// Idle holds no alternative; the alternative at position i of the list has
-// index firstAlternative + i.
-inline constexpr int idleIndex = 0;
-inline constexpr int firstAlternative = idleIndex + 1;
-
 template<class Alts>
 struct Alternatives;
 
@@ -46,16 +41,19 @@ struct Alternatives<List<Ts...>> {
   static constexpr std::size_t alignment =
       maxOf({std::size_t(1), alignof(Ts)...});
 
-  // idleIndex if T is not an alternative.
+  // Idle holds no alternative. It is past the alternatives, so that the index
+  // of the alternative at position i is i.
+  static constexpr int idle = static_cast<int>(count);
+
+  // idle if T is not an alternative.
   template<class T>
   static constexpr int indexOf =
-      firstAlternative +
-      Logic::detail::indexOfFirst({EXT_IS_SAME(T, Ts)..., false});
+      Logic::detail::indexOfFirst({EXT_IS_SAME(T, Ts)..., true});
 
   using Indexer = builtin::PackIndexer<Ts...>;
 
   template<int index>
-  using At = typename Indexer::template at<index - firstAlternative>;
+  using At = typename Indexer::template at<index>;
 
   static constexpr bool areTriviallyDestructible =
       Logic::detail::allOf({true, std::is_trivially_destructible_v<Ts>...});
@@ -75,8 +73,8 @@ struct Alternatives<List<Ts...>> {
             {true, std::is_nothrow_move_constructible_v<Ts>...})> {};
 
   template<bool... keeps>
-  using IndicesWhere = typename Logic::detail::Kept<Logic::detail::MaskOf<
-      false, keeps...>::value>::template Apply<VariantIndices>;
+  using IndicesWhere = typename Logic::detail::Kept<
+      Logic::detail::MaskOf<keeps...>::value>::template Apply<VariantIndices>;
 
   // The alternatives that a dispatch destroys: the others need no call.
   struct Destroyed {
@@ -95,7 +93,7 @@ struct Alternatives<List<Ts...>> {
 template<class Alts, class T>
 struct AlternativeIndex {
   static constexpr int value = Alts::template indexOf<T>;
-  static_assert(value != idleIndex,
+  static_assert(value != Alts::idle,
                 "The type MUST be an alternative of the variant");
 };
 
@@ -109,9 +107,14 @@ struct IndicesOf<Alts, List<Ts...>> {
 
 // The storage first: it is at least as aligned as the index, unless the index
 // is wider, and then the order does not change the size. One struct, so that
-// a copy of bytes takes the alternative and the index at once.
-template<std::size_t size, std::size_t alignment, class Index>
+// a copy of bytes takes the alternative and the index at once. Not an
+// aggregate, so that the class that holds a variant may place members in its
+// tail padding.
+template<std::size_t size, std::size_t alignment, class Index, Index idle>
 struct VariantFields {
+  VariantFields() noexcept : index(idle) {
+  }
+
   alignas(alignment) std::byte storage[size];
   Index index;
 };
@@ -187,14 +190,12 @@ public:
   using Index = detail::IndexFor<Alts::count>;
 
   static constexpr std::size_t count = Alts::count;
-  static constexpr Index idle = detail::idleIndex;
+  static constexpr Index idle = Alts::idle;
 
   template<class T>
   static constexpr Index indexOf = detail::AlternativeIndex<Alts, T>::value;
 
-  Variant() noexcept {
-    fields_.index = idle;
-  }
+  Variant() noexcept = default;
 
   Variant(const Variant&)
     requires(Alts::areTriviallyCopyable && Alts::areCopyable)
@@ -423,14 +424,21 @@ private:
         !Transferred::hasBytes) {
       fields_.index = other.fields_.index;
     } else {
-      std::memcpy(&fields_, &other.fields_, sizeof fields_);
+      std::memcpy(&fields_, &other.fields_, fieldBytes);
     }
     if constexpr (transfer == detail::Transfer::Move) {
       other.fields_.index = idle;
     }
   }
 
-  detail::VariantFields<Alts::size, Alts::alignment, Index> fields_;
+  using Fields =
+      detail::VariantFields<Alts::size, Alts::alignment, Index, idle>;
+
+  // Without the tail padding, where the enclosing class may place members.
+  static constexpr std::size_t fieldBytes =
+      offsetof(Fields, index) + sizeof(Index);
+
+  [[no_unique_address]] Fields fields_;
 };
 } // namespace SM2
 } // namespace ext

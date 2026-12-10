@@ -387,7 +387,7 @@ private:
       return static_cast<State*>(nullptr);
   }
 
-  Node node_;
+  [[no_unique_address]] Node node_;
   detail::StepFlag step_;
 };
 //------------------------------------------------------------------------------

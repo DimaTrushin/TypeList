@@ -167,7 +167,8 @@ TEST(SM2Variant, IndexWidthForManyAlternatives) {
   static_assert(sizeof(ManyVariant<256>) == 4);
   ManyVariant<300> many;
   many.emplace<Many<299>>();
-  EXPECT_EQ(many.index(), many.idle + 300);
+  EXPECT_EQ(many.index(), 299);
+  EXPECT_EQ(many.idle, 300);
   EXPECT_TRUE(many.holds<Many<299>>());
   int visited = 0;
   EXPECT_TRUE((many.visit<TL::List<Many<0>, Many<299>>>(
@@ -182,8 +183,9 @@ TEST(SM2Variant, StartsIdle) {
   EXPECT_FALSE(variant.holds<Plain>());
   EXPECT_FALSE((variant.holdsAnyOf<TL::List<Plain, Text>>()));
   using PlainOrText = Variant<Plain, Text>;
-  static_assert(PlainOrText::indexOf<Plain> == PlainOrText::idle + 1);
-  static_assert(PlainOrText::indexOf<Text> == PlainOrText::idle + 2);
+  static_assert(PlainOrText::indexOf<Plain> == 0);
+  static_assert(PlainOrText::indexOf<Text> == 1);
+  static_assert(PlainOrText::idle == 2);
 }
 
 TEST(SM2Variant, EmplaceBuildsByBraces) {
