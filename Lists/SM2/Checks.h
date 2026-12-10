@@ -974,16 +974,15 @@ struct TableChecks {
   using FactoryUses =
       typename IfElse<hasFactories, FactoryUses_t<T>, Type_t<TL::List<>>>::type;
   using InitUses = TL::fast::Map<InitUse, typename Lists::Inits>;
-  using ActionUses =
-      TL::fast::Merge<TL::fast::Map<OnEntryUse, typename Lists::OnEntries>,
-                      TL::fast::Map<OnExitUse, typename Lists::OnExits>,
-                      TL::fast::Map<ActionUse, Edges>>;
+  using StateActionUses =
+      TL::fast::Merge2<TL::fast::Map<OnEntryUse, typename Lists::OnEntries>,
+                       TL::fast::Map<OnExitUse, typename Lists::OnExits>>;
+  using EdgeActionUses = TL::fast::Map<ActionUse, Edges>;
+  using ActionUses = TL::fast::Merge2<StateActionUses, EdgeActionUses>;
   // The functions of the table but init(f), in the order of the checks.
   using FunctionUses =
-      TL::fast::Merge<TL::fast::Map<OnEntryUse, typename Lists::OnEntries>,
-                      TL::fast::Map<OnExitUse, typename Lists::OnExits>,
-                      TL::fast::Map<GuardUse, Edges>,
-                      TL::fast::Map<ActionUse, Edges>, FactoryUses>;
+      TL::fast::Merge<StateActionUses, TL::fast::Map<GuardUse, Edges>,
+                      EdgeActionUses, FactoryUses>;
 
   template<class Use>
   using hasFaultyParam_t = Bool_t<hasFaultyParam<T, Use>>;
