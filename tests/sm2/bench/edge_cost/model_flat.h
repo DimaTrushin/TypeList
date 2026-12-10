@@ -1,9 +1,9 @@
 #pragma once
-// Model (2): a stand-in for the flat node of SM2 (DESIGN.md §2.3, stage D)
-// until Lists/SM2/Node.h exists. The current state lives in a variant with
-// a minimal index; an edge runs in the order A1: guard, on_exit, action,
-// destroy the source, build the target in place with T{}, on_entry.
-// Replace this header by one that wraps the real node (run.sh MODELS).
+// Model (2'): a stand-in for the flat node of SM2 (DESIGN.md §2.3), written
+// before the node; model_sm2.h is the real one. The current state lives in
+// a variant with a minimal index; an edge runs in the order A1: guard,
+// on_exit, action, destroy the source, build the target in place with T{},
+// on_entry.
 
 #include <algorithm>
 #include <cstddef>
@@ -25,8 +25,7 @@ class Variant {
 
 public:
   static constexpr std::size_t idle = sizeof...(States);
-  using Index =
-      std::conditional_t<(idle < 256), std::uint8_t, std::uint16_t>;
+  using Index = std::conditional_t<(idle < 256), std::uint8_t, std::uint16_t>;
 
   Variant() noexcept = default;
   Variant(const Variant&) = delete;
@@ -97,8 +96,7 @@ public:
     const int index = int(states_.index());
     bool isFired = false;
     static_cast<void>(
-        ((index == indices && (isFired = fire<indices>(tick), true)) ||
-         ...));
+        ((index == indices && (isFired = fire<indices>(tick), true)) || ...));
     return isFired;
   }
 

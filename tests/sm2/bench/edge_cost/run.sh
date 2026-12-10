@@ -4,8 +4,9 @@
 # TREE: the source tree (Lists/ and tests/sm2/bench/edge_cost/); OUT: the
 # output folder. Environment (defaults in brackets):
 #   CXXS   [clang++-21 g++-13]
-#   MODELS [old flat sml]  model M is model_M.h; to measure the real SM2
-#          node add a header model_sm2.h and run with MODELS="old sm2 sml"
+#   MODELS [old flat sml]  model M is model_M.h; model_sm2.h is the real
+#          SM2 node: MODELS="old sm2 sml", or "old flat sm2 sml" with the
+#          stand-in
 #   KINDS  [Empty Trivial OpaqueNothrow OpaqueThrow LongText EmptyText]
 #   SHAPES [8:0 32:0 8:1]  states:guarded
 #   JOBS   [16]  parallel builds and callgrind runs
