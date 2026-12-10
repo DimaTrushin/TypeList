@@ -17,7 +17,7 @@ namespace DSL {
 
 using Logic::False;
 
-using ext::Values::Bool_t;
+using Values::Bool_t;
 //------------------------------------------------------------------------------
 // DSL Description
 //------------------------------------------------------------------------------
@@ -503,9 +503,8 @@ operator<<=(Ex on_exit, StateEntry<St, En> part) noexcept {
 }
 
 template<class... Entries>
-constexpr ext::Values::Tuple<Entries...>
-transition(Entries... entries) noexcept {
-  return ext::Values::Tuple<Entries...>(entries...);
+constexpr Values::Tuple<Entries...> transition(Entries... entries) noexcept {
+  return Values::Tuple<Entries...>(entries...);
 }
 
 template<class F>
@@ -535,7 +534,7 @@ constexpr Region<R, Core::NoInit> region = {};
 // The result of a region table: a Tuple of another type, so that the type
 // of the result tells the kind of the table.
 template<class... Entries>
-struct Regions : ext::Values::Tuple<Entries...> {};
+struct Regions : Values::Tuple<Entries...> {};
 
 template<class Result>
 constexpr bool isRegions = false;
@@ -545,7 +544,7 @@ constexpr bool isRegions<Regions<Entries...>> = true;
 
 template<class... Entries>
 constexpr Regions<Entries...> parallel(Entries... entries) noexcept {
-  return {ext::Values::Tuple<Entries...>(entries...)};
+  return {Values::Tuple<Entries...>(entries...)};
 }
 //------------------------------------------------------------------------------
 // hasRejected
@@ -564,12 +563,12 @@ template<class Result>
 struct hasRejected_t : Bool_t<false> {};
 
 template<class... Entries>
-struct hasRejected_t<ext::Values::Tuple<Entries...>>
+struct hasRejected_t<Values::Tuple<Entries...>>
     : Bool_t<(detail::holdsRejected_t<Entries>::value || ...)> {};
 
 template<class... Entries>
 struct hasRejected_t<Regions<Entries...>>
-    : hasRejected_t<ext::Values::Tuple<Entries...>> {};
+    : hasRejected_t<Values::Tuple<Entries...>> {};
 
 template<class Result>
 constexpr bool hasRejected = hasRejected_t<Result>::value;

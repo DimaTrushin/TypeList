@@ -1,14 +1,14 @@
 // EXPECT: compile
-// init(f) returns all or some of the data as SM2::Values<...>, in any order;
+// init(f) returns all or some of the data as SM2::InitData<...>, in any order;
 // the machine is made by Create with the arguments of init(f).
 #include "common.h"
 
-ext::SM2::Values<Name, Counter> all(int n) {
-  return ext::SM2::Values<Name, Counter>{Name{"all"}, Counter{n}};
+ext::SM2::InitData<Name, Counter> all(int n) {
+  return ext::SM2::InitData<Name, Counter>{Name{"all"}, Counter{n}};
 }
 
-ext::SM2::Values<Name> some() {
-  return ext::SM2::Values<Name>{Name{"some"}};
+ext::SM2::InitData<Name> some() {
+  return ext::SM2::InitData<Name>{Name{"some"}};
 }
 
 struct AllTable {

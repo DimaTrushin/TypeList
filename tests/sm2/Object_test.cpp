@@ -275,11 +275,11 @@ TEST(SM2Create, NonMovableDataBuiltInPlaceByInit) {
   EXPECT_EQ(take(), (Log{"acquire 3", "use 3", "release 3"}));
 }
 
-ext::SM2::Values<Counter, Sink> counter_and_sink(Log& out, int n) {
-  return ext::SM2::Values<Counter, Sink>{Counter{n}, Sink{&out}};
+ext::SM2::InitData<Counter, Sink> counter_and_sink(Log& out, int n) {
+  return ext::SM2::InitData<Counter, Sink>{Counter{n}, Sink{&out}};
 }
 
-struct InitValuesTable {
+struct InitDataTable {
   constexpr auto operator()() const noexcept {
     return transition(*state<S1> + event<E1>[data_guard] / data_action ==
                           state<S2>,
@@ -287,10 +287,10 @@ struct InitValuesTable {
   }
 };
 
-// init(f) returns several data as SM2::Values; the others are T{}.
+// init(f) returns several data as SM2::InitData; the others are T{}.
 TEST(SM2Create, InitReturnsSeveralData) {
   Log out;
-  auto sm = Create<Description<InitValuesTable>>(out, 20);
+  auto sm = Create<Description<InitDataTable>>(out, 20);
   sm.start();
   EXPECT_TRUE(sm.process(E1{}));
   EXPECT_EQ(out, (Log{"guard 20", "action 21"}));

@@ -873,27 +873,27 @@ struct CheckInitResult_t {
 };
 
 template<class Use>
-struct CheckInitValues_t {
+struct CheckInitData_t {
   static constexpr bool returnsData = False<Use>;
   static_assert(returnsData,
-                "The types of SM2::Values<...> that init(f) returns MUST be "
+                "The types of SM2::InitData<...> that init(f) returns MUST be "
                 "internal data, each once: not a state, an event, a "
                 "reference or cv-qualified!");
   using type = TL::List<>;
 };
 
-// The data types of a result of init(f): R, or the elements of Values.
+// The data types of a result of init(f): R, or the elements of InitData.
 template<class R>
 struct InitResultTypes_t : Type_t<TL::List<R>> {};
 
 template<class... Rs>
-struct InitResultTypes_t<Values<Rs...>> : Type_t<TL::List<Rs...>> {};
+struct InitResultTypes_t<InitData<Rs...>> : Type_t<TL::List<Rs...>> {};
 
 template<class T, class R>
-constexpr bool hasInvalidValues = false;
+constexpr bool hasInvalidInitData = false;
 
 template<class T, class... Rs>
-constexpr bool hasInvalidValues<T, Values<Rs...>> =
+constexpr bool hasInvalidInitData<T, InitData<Rs...>> =
     Logic::detail::anyOf({false, (!EXT_IS_SAME(Rs, std::remove_cvref_t<Rs>) ||
                                   roleIn<T, Rs> != TableRole::None ||
                                   decayedCount<Rs, TL::List<Rs...>> != 1)...});
@@ -1015,8 +1015,8 @@ struct TableChecks {
                                  TableRole::None>;
 
   template<class Use>
-  using hasInvalidValues_t =
-      Bool_t<hasInvalidValues<T, std::remove_cvref_t<ResultOfUse<Use>>>>;
+  using hasInvalidInitData_t =
+      Bool_t<hasInvalidInitData<T, std::remove_cvref_t<ResultOfUse<Use>>>>;
 
   using NotDefaultConstructible =
       TL::fast::Filter<isNotDefaultConstructible_t, States>;
@@ -1044,8 +1044,8 @@ struct TableChecks {
                 TL::fast::Filter<isThrowingMove_t,
                                  TL::fast::Filter<takesSource_t, FactoryUses>>>,
       DeferEach<CheckInitResult_t, TL::fast::Filter<isNotData_t, InitUses>>,
-      DeferEach<CheckInitValues_t,
-                TL::fast::Filter<hasInvalidValues_t, InitUses>>,
+      DeferEach<CheckInitData_t,
+                TL::fast::Filter<hasInvalidInitData_t, InitUses>>,
       DeferEach<
           CheckDefaultConstructible_t,
           typename IfElse<TL::fast::isEmpty<NotDefaultConstructible>,

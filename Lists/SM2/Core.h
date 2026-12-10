@@ -21,8 +21,8 @@ constexpr void do_nothing() noexcept {
 
 using TAction = decltype(&do_nothing);
 
-using NoGuard = ext::Values::Value_t<TGuard, always_true>;
-using NoAction = ext::Values::Value_t<TAction, do_nothing>;
+using NoGuard = Values::Value_t<TGuard, always_true>;
+using NoAction = Values::Value_t<TAction, do_nothing>;
 
 // The factory of a state without one: the library builds the state by S{}.
 struct NoFactory {};
@@ -40,14 +40,14 @@ struct Final;
 struct Regular;
 } // namespace Core
 //------------------------------------------------------------------------------
-// Values
+// InitData
 //------------------------------------------------------------------------------
 
 // Several internal data, the result of init(f): each element becomes the
 // datum of its type, moved in.
 template<class... Ts>
-struct Values : ext::Values::Tuple<Ts...> {
-  using ext::Values::Tuple<Ts...>::Tuple;
+struct InitData : Values::Tuple<Ts...> {
+  using Values::Tuple<Ts...>::Tuple;
 };
 } // namespace SM2
 } // namespace ext

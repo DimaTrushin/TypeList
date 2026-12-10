@@ -276,6 +276,33 @@ T rejected() noexcept;
 // Object
 //------------------------------------------------------------------------------
 
+// The object of a machine and its nodes, e.g. Player with the data Name
+// and Health, whose state Combat is a machine with the data Ammo:
+//
+//   Object<Player>                       what the user holds
+//   +-------------------------------------------------------------+
+//   | Node<Player>                      the level: data and state |
+//   | +---------------------------------------------------------+ |
+//   | | data:  Name  Health                                     | |
+//   | | state: Variant, one of Idle, Walking, Combat, Dead      | |
+//   | |   +-------------------------------------------------+   | |
+//   | |   | Node<Combat>: the same box for Combat           |   | |
+//   | |   |   data:  Ammo                                   |   | |
+//   | |   |   state: Aiming or Firing                       |   | |
+//   | |   +-------------------------------------------------+   | |
+//   | | index                          tail padding: [flag]     | |
+//   | +---------------------------------------------------------+ |
+//   +-------------------------------------------------------------+
+//
+// Values all the way down: no pointers, no heap; a copy copies the
+// current state of every level. A node is the same box at every level.
+// Only the object has what the root needs: the checks of Create and of
+// the calls, the logger and the queue, which a child gets with each call
+// and never keeps, and the flag of a call in progress, which lies in the
+// tail padding of the root node. Functions of a table see a nested machine
+// only through StateRef, which has no step methods, so every reentry goes
+// through the object and its flag.
+
 // The object of the machine D, made by Create<D, Params...>. A copy is exact;
 // a moved-from object is Idle, its data moved from. The destruction, the copy
 // and the move call no on_exit.

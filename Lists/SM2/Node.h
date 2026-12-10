@@ -65,7 +65,8 @@ struct Level<StateMachine<T, Options...>> {
   using Checked = Checks<T, Options...>;
   static constexpr bool isValid = Checked::result == CheckResult::Passed;
   using Lists = Table<T>;
-  using Fs = IfElse<hasFactoriesIn<isValid, T>, Factories<T>, NoFactories>;
+  using FactoryLists =
+      IfElse<hasFactoriesIn<isValid, T>, Factories<T>, NoFactories>;
   using States = IfElse<isValid, typename Lists::States, TL::List<>>;
   using Edges = IfElse<isValid, typename Lists::Edges, TL::List<>>;
   using Events = IfElse<isValid, typename Lists::Events, TL::List<>>;
@@ -90,11 +91,11 @@ struct Level<StateMachine<T, Options...>> {
 
   // The factory of the edge, else of its target in an entry of its own.
   template<class Edge>
-  using FactoryOfEdge = typename Fs::template FactoryOfEdge<Edge>;
+  using FactoryOfEdge = typename FactoryLists::template FactoryOfEdge<Edge>;
 
   // The factory of the initial marker, else of the initial state in an entry
   // of its own.
-  using StartFactory = typename Fs::StartFactory;
+  using StartFactory = typename FactoryLists::StartFactory;
 };
 //------------------------------------------------------------------------------
 // The edges of a level by their indices: EdgeIndices, EdgeTable
@@ -241,7 +242,7 @@ constexpr auto& valueOf(Data& data, V& value, Vs&... values) noexcept {
     return valueOf<P>(data, values...);
 }
 
-// Calls the function Fn, a ext::Values::Value_t, with the values of its
+// Calls the function Fn, a Values::Value_t, with the values of its
 // parameters picked by type.
 template<class Fn, class Params = Fun::ArgsOf<typename Fn::value_type>>
 struct Call;
@@ -261,21 +262,28 @@ struct Call<Fn, List<Ps...>> {
 template<class Fn>
 constexpr bool isNothrowCall = Call<Fn>::isNothrow;
 
-// Calls the factory Fy with the source, if given, the event and the data.
-template<class Fy, class Data, class E>
-struct Make {
+// Calls the factory with the source, if given, the event and the data.
+template<class Factory, class Data, class E>
+struct MakeByFactory {
   Data& data;
   E& event;
 
   template<class... Source>
-  auto operator()(Source&... source) const noexcept(isNothrowCall<Fy>)
-      -> std::remove_cv_t<Fun::ReturnOf<typename Fy::value_type>> {
-    return Call<Fy>::call(data, source..., event);
+  auto operator()(Source&... source) const noexcept(isNothrowCall<Factory>)
+      -> std::remove_cv_t<Fun::ReturnOf<typename Factory::value_type>> {
+    return Call<Factory>::call(data, source..., event);
   }
 };
 //------------------------------------------------------------------------------
-// The guards of a variant against an exception: NoReset, ResetIfThrows
+// The guards of a variant against an exception: exceptionsOn, NoReset,
+// ResetIfThrows
 //------------------------------------------------------------------------------
+
+#ifdef __cpp_exceptions
+inline constexpr bool exceptionsOn = true;
+#else
+inline constexpr bool exceptionsOn = false;
+#endif
 
 // Stands for a reset on throw where the guarded call does not throw.
 template<class V>
@@ -286,8 +294,10 @@ struct NoReset {
   }
 };
 
+// Without exceptions nothing throws: no guard.
 template<class V, class From, bool isNothrow>
-using ResetIfThrows = IfElse<isNothrow, NoReset<V>, ResetOnThrow<V, From>>;
+using ResetIfThrows =
+    IfElse<isNothrow || !exceptionsOn, NoReset<V>, ResetOnThrow<V, From>>;
 //------------------------------------------------------------------------------
 // NodeOps
 //------------------------------------------------------------------------------
@@ -332,13 +342,13 @@ struct Default {
   }
 };
 
-// Calls init(f), the ext::Values::Value_t Fn, with the explicit values by
+// Calls init(f), the Values::Value_t Fn, with the explicit values by
 // type: a parameter by value gets the value as it was passed.
 template<class Fn, class... Args>
 struct InitCall {
   using Result = std::remove_cv_t<Fun::ReturnOf<typename Fn::value_type>>;
 
-  ext::Values::Tuple<Args&&...> values;
+  Values::Tuple<Args&&...> values;
 
   Result operator()() const {
     return call(Fun::ArgsOf<typename Fn::value_type>{});
@@ -357,44 +367,44 @@ private:
          false});
     using Arg = typename builtin::PackIndexer<Args...>::template at<i>;
     if constexpr (std::is_lvalue_reference_v<P>)
-      return ext::Values::GetAs<i, Arg&&>(values);
+      return Values::GetAs<i, Arg&&>(values);
     else
-      return static_cast<Arg&&>(ext::Values::GetAs<i, Arg&&>(values));
+      return static_cast<Arg&&>(Values::GetAs<i, Arg&&>(values));
   }
 };
 
 template<class R>
-constexpr bool isValues = false;
+constexpr bool isInitData = false;
 
 template<class... Rs>
-constexpr bool isValues<Values<Rs...>> = true;
+constexpr bool isInitData<InitData<Rs...>> = true;
 
 // The explicit values of the data: the arguments, or the call of init(f),
 // made at once if it returns several data.
 template<class Init, class... Args>
 auto explicitValues(Args&&... args) {
   if constexpr (EXT_IS_SAME(Init, void)) {
-    return ext::Values::ForwardAsTuple(static_cast<Args&&>(args)...);
+    return Values::ForwardAsTuple(static_cast<Args&&>(args)...);
   } else {
     using Call = InitCall<typename Init::Function, Args...>;
-    if constexpr (isValues<typename Call::Result>)
-      return Call{ext::Values::ForwardAsTuple(static_cast<Args&&>(args)...)}();
+    if constexpr (isInitData<typename Call::Result>)
+      return Call{Values::ForwardAsTuple(static_cast<Args&&>(args)...)}();
     else
-      return Call{ext::Values::ForwardAsTuple(static_cast<Args&&>(args)...)};
+      return Call{Values::ForwardAsTuple(static_cast<Args&&>(args)...)};
   }
 }
 
 // The value of the datum T among explicit values: the element of exactly
 // its type, moved or forwarded, else T{}.
 template<class T, class... Es>
-constexpr decltype(auto) datumOf(ext::Values::Tuple<Es...>& values) noexcept {
+constexpr decltype(auto) datumOf(Values::Tuple<Es...>& values) noexcept {
   constexpr int i = Logic::detail::indexOfFirst(
       {EXT_IS_SAME(T, std::remove_cvref_t<Es>)..., true});
   if constexpr (i == int(sizeof...(Es))) {
     return Default<T>{};
   } else {
     using E = typename builtin::PackIndexer<Es...>::template at<i>;
-    return static_cast<E&&>(ext::Values::GetAs<i, E>(values));
+    return static_cast<E&&>(Values::GetAs<i, E>(values));
   }
 }
 
@@ -522,16 +532,21 @@ public:
   }
 
 private:
+  // Calls Fn with the values; destroys S, the current state, and leaves
+  // Idle if it throws.
+  template<class Fn, class S, class... Vs>
+  void callOrReset(Vs&... values) {
+    ResetIfThrows<States, S, isNothrowCall<Fn>> resetOnThrow(states_);
+    Call<Fn>::call(data_, values...);
+    resetOnThrow.dismiss();
+  }
+
   // Calls the on_exit of S; destroys S and leaves Idle if it throws.
   template<class S>
   void exit(S& state) {
     using OnExit = typename Spec::template OnExitOf<S>;
-    if constexpr (!EXT_IS_SAME(OnExit, void)) {
-      using Action = typename OnExit::Action;
-      ResetIfThrows<States, S, isNothrowCall<Action>> resetOnThrow(states_);
-      Call<Action>::call(data_, state);
-      resetOnThrow.dismiss();
-    }
+    if constexpr (!EXT_IS_SAME(OnExit, void))
+      callOrReset<typename OnExit::Action, S>(state);
   }
 
   // The internal exit: the on_exit of the current state, which is destroyed
@@ -544,15 +559,15 @@ private:
     }
   }
 
-  // MUST be Idle. Builds S by the factory Fy, S{} without one; stays Idle if
-  // that throws.
-  template<class S, class Fy>
+  // MUST be Idle. Builds S by the factory, S{} without one; stays Idle if that
+  // throws.
+  template<class S, class Factory>
   S& build() {
-    if constexpr (EXT_IS_SAME(Fy, Core::NoFactory)) {
+    if constexpr (EXT_IS_SAME(Factory, Core::NoFactory)) {
       return states_.template emplace<S>();
     } else {
       NoEvent none;
-      Make<Fy, NodeData<D>, NoEvent> make{data_, none};
+      MakeByFactory<Factory, NodeData<D>, NoEvent> make{data_, none};
       return states_.template emplace<S>(MadeBy<S, decltype(make)>{make});
     }
   }
@@ -563,12 +578,13 @@ private:
   template<class Edge, class S, class E>
   auto& rebuild(E& event) {
     using Target = typename Edge::Target;
-    using Fy = typename Spec::template FactoryOfEdge<Edge>;
-    if constexpr (EXT_IS_SAME(Fy, Core::NoFactory)) {
+    using Factory = typename Spec::template FactoryOfEdge<Edge>;
+    if constexpr (EXT_IS_SAME(Factory, Core::NoFactory)) {
       return states_.template replace<S, Target>();
     } else {
-      Make<Fy, NodeData<D>, E> make{data_, event};
-      if constexpr (decayedCount<S, Fun::ArgsOf<typename Fy::value_type>> != 0)
+      MakeByFactory<Factory, NodeData<D>, E> make{data_, event};
+      using Params = Fun::ArgsOf<typename Factory::value_type>;
+      if constexpr (decayedCount<S, Params> != 0)
         return states_.template replaceBy<S, Target>(make);
       else
         return states_.template replace<S, Target>(
@@ -580,12 +596,8 @@ private:
   template<class S>
   void enter(S& state) {
     using OnEntry = typename Spec::template OnEntryOf<S>;
-    if constexpr (!EXT_IS_SAME(OnEntry, void)) {
-      using Action = typename OnEntry::Action;
-      ResetIfThrows<States, S, isNothrowCall<Action>> resetOnThrow(states_);
-      Call<Action>::call(data_, state);
-      resetOnThrow.dismiss();
-    }
+    if constexpr (!EXT_IS_SAME(OnEntry, void))
+      callOrReset<typename OnEntry::Action, S>(state);
   }
 
   // Fires the anonymous edges of S while S is final and they fire again.
@@ -624,11 +636,8 @@ private:
       return Fired::Done;
     } else {
       exit(source);
-      if constexpr (!EXT_IS_SAME(Action, Core::NoAction)) {
-        ResetIfThrows<States, S, isNothrowCall<Action>> resetOnThrow(states_);
-        Call<Action>::call(data_, source, event);
-        resetOnThrow.dismiss();
-      }
+      if constexpr (!EXT_IS_SAME(Action, Core::NoAction))
+        callOrReset<Action, S>(source, event);
       enter(rebuild<Edge, S>(event));
       if constexpr (isAnonymous && EXT_IS_SAME(S, Target)) {
         return Fired::Again;
