@@ -1,0 +1,28 @@
+---
+description: How agents may use the shared build servers infra-dev-9 and infra-dev-7
+alwaysApply: true
+---
+
+# Shared servers: other users work there
+
+Every build, ctest, benchmark, valgrind run or script on infra-dev-9 or
+infra-dev-7 goes through `~/projects/bench-agent/bin/heavy`, in the
+foreground:
+
+```
+# ❌ blocked by the hook
+ssh infra-dev-9 '(bash scripts/build.sh wt clang++-21 all &); cmake --build b'
+# ✅
+ssh infra-dev-9 'cd ~/projects/bench-agent/NAME && ~/projects/bench-agent/bin/heavy --mem 40G --time 1800 -- bash scripts/build.sh wt clang++-21 all > var/b1.txt 2>&1; tail var/b1.txt'
+```
+
+- `heavy` puts the job into `agents.slice`: all agents together get at most
+  72 cores and 130G on a server. Scopes started inside stay there.
+- `heavy` refuses (exit 75) when the load is 80 or more or 80 GB or less
+  are available. Then wait with AwaitShell and retry; never work around it.
+- Options: `--mem NG` (default 16G, at most 40G), `--time S` (default 300,
+  at most 1800), `--exclusive` for compile-time measurements (waits until
+  no other heavy job runs).
+- No `&`, `nohup`, `setsid`, `xargs -P`, `parallel`, no direct `systemd-run`,
+  no `systemctl`, no changes to `~/.config/systemd`.
+- Run the compilers one after another, not side by side.

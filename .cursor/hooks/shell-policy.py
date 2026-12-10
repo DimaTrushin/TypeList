@@ -38,12 +38,87 @@ def segments(command):
         yield current
 
 
-def program(words):
-    for word in words:
+SHELL_WORDS = {"if", "then", "else", "elif", "fi", "do", "done", "while",
+               "until", "for", "in", "case", "esac", "{", "}", "!", "[[",
+               "]]"}
+# On a server these run only through ~/projects/bench-agent/bin/heavy,
+# which puts them into agents.slice (the CPU and memory cap of all agents).
+REMOTE_HEAVY = re.compile(
+    r"^(cmake|ninja|make|ctest|c\+\+|cc|gcc(-\d+)?|g\+\+(-\d+)?"
+    r"|clang(-\d+)?|clang\+\+(-\d+)?|ld|lld|valgrind|perf|bash|sh|zsh|dash"
+    r"|python\d*(\.\d+)?|perl|env|nice|ionice|timeout|time|xargs|parallel"
+    r"|systemd-run|nohup|setsid|disown|exec|eval|source|\.|watch|screen"
+    r"|tmux|at|batch|docker|podman|stress|stress-ng)$")
+REMOTE_FORBIDDEN = {"systemctl", "pkill", "killall", "sleep", "crontab"}
+
+HEAVY_HINT = (
+    "On a server, builds, ctest, benchmarks, valgrind and any script run "
+    "only in the foreground through ~/projects/bench-agent/bin/heavy "
+    "[--exclusive] [--mem NG<=40] [--time S<=1800] -- command, which caps "
+    "all agents together (agents.slice) and refuses when load >= 80 or "
+    "available memory <= 80 GB. No '&', nohup, setsid or parallel jobs. If "
+    "heavy refuses, wait (AwaitShell) and retry later; never work around "
+    "it. Other users share these servers.")
+
+
+def program_index(words):
+    for i, word in enumerate(words):
         if re.match(r"^[A-Za-z_][A-Za-z0-9_]*=", word):
             continue
-        return word.rsplit("/", 1)[-1]
-    return ""
+        if word in SHELL_WORDS:
+            continue
+        return i
+    return None
+
+
+def program(words):
+    i = program_index(words)
+    return "" if i is None else words[i].rsplit("/", 1)[-1]
+
+
+def remote_command(words):
+    """The command string that ssh runs on the server, or None."""
+    i = program_index(words)
+    if i is None or words[i].rsplit("/", 1)[-1] != "ssh":
+        return None
+    rest = words[i + 1:]
+    j = 0
+    while j < len(rest) and rest[j].startswith("-"):
+        j += 2 if re.match(r"^-[bcDEeFIiJLlmOopQRSWw]$", rest[j]) else 1
+    return " ".join(rest[j + 1:]) if len(rest) > j + 1 else None
+
+
+def remote_verdict(command):
+    if ".config/systemd" in command or "agents.slice" in command:
+        return "Agents must not touch the systemd setup of the servers."
+    inner = re.findall(r"\$\(([^()]*)\)|`([^`]*)`", command)
+    texts = [command] + [a or b for a, b in inner]
+    for text in texts:
+        try:
+            parts = list(segments(text))
+        except ValueError:
+            return "Cannot parse the remote command. " + HEAVY_HINT
+        lexer = shlex.shlex(text, posix=True, punctuation_chars=True)
+        lexer.whitespace_split = True
+        try:
+            tokens = list(lexer)
+        except ValueError:
+            return "Cannot parse the remote command. " + HEAVY_HINT
+        if "&" in tokens:
+            return "Background '&' on a server is forbidden. " + HEAVY_HINT
+        for words in parts:
+            name = program(words)
+            if name == "heavy":
+                continue
+            if name in REMOTE_FORBIDDEN:
+                return ("'" + name + "' is forbidden on a server. " +
+                        HEAVY_HINT)
+            i = program_index(words)
+            if REMOTE_HEAVY.match(name) or (i is not None and
+                                            "/" in words[i]):
+                return ("'" + name + "' must run through heavy. " +
+                        HEAVY_HINT)
+    return None
 
 
 def verdict(command):
@@ -59,6 +134,12 @@ def verdict(command):
         if bad:
             return ("This server command contains '" + bad[0] + "'. " +
                     SERVER_HINT)
+        for words in parts:
+            remote = remote_command(words)
+            if remote is not None:
+                reason = remote_verdict(remote)
+                if reason is not None:
+                    return reason
 
     for words in parts or []:
         name = program(words)
