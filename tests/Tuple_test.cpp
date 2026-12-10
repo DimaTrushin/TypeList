@@ -171,6 +171,15 @@ TEST(Tuple, TypeAtAndGet) {
   Tuple<int, int> dup(4, 5);
   EXPECT_EQ(Get<0>(dup), 4);
   EXPECT_EQ(Get<1>(dup), 5);
+  Tuple<int, char, int> dupc(4, 'c', 5);
+  EXPECT_TRUE((std::is_same_v<decltype(Get<char>(dupc)), char&>));
+  EXPECT_TRUE(
+      (std::is_same_v<decltype(Get<char>(std::as_const(dupc))), const char&>));
+  EXPECT_TRUE((std::is_same_v<decltype(Get<char>(std::move(dupc))), char&&>));
+  EXPECT_TRUE(
+      (std::is_same_v<decltype(Get<char>(std::move(std::as_const(dupc)))),
+                      const char&&>));
+  EXPECT_EQ(Get<char>(dupc), 'c');
 
   std::string s = "hi";
   Tuple<std::string> ts(std::move(s));

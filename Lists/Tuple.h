@@ -175,25 +175,14 @@ constexpr const T&& GetAs(const detail::Node<ind, T>&& t) noexcept {
 }
 
 namespace detail {
+// The index of the only element of type T, deduced from its base Node, or -1
+// if T is not there or is there more than once. Declared only: it is named
+// in unevaluated operands.
 template<class T, int ind>
-constexpr T& Get_Impl(Node<ind, T>& t) noexcept {
-  return t.data;
-}
+Int_t<ind> IndexOfNode(const Node<ind, T>&) noexcept;
 
-template<class T, int ind>
-constexpr const T& Get_Impl(const Node<ind, T>& t) noexcept {
-  return t.data;
-}
-
-template<class T, int ind>
-constexpr T&& Get_Impl(Node<ind, T>&& t) noexcept {
-  return static_cast<T&&>(t.data);
-}
-
-template<class T, int ind>
-constexpr const T&& Get_Impl(const Node<ind, T>&& t) noexcept {
-  return static_cast<const T&&>(t.data);
-}
+template<class T>
+Int_t<-1> IndexOfNode(...) noexcept;
 
 // A Tuple or a class derived from it, found through the inherited TupleType
 // and not by deducing the pack of the base: Get must not deduce it per call.
@@ -216,10 +205,15 @@ constexpr decltype(auto) Get(Tup&& t) noexcept {
 template<class T, class Tup>
   requires detail::TupleOrDerived<Tup>
 constexpr decltype(auto) Get(Tup&& t) noexcept {
-  static_assert(
-      TL::fast::Contains<typename std::remove_cvref_t<Tup>::TupleType, T>,
-                "The type T MUST be in the tuple!");
-  return detail::Get_Impl<T>(static_cast<Tup&&>(t));
+  constexpr int ind = decltype(detail::IndexOfNode<T>(t))::value;
+  if constexpr (ind >= 0) {
+    return GetAs<ind, T>(static_cast<Tup&&>(t));
+  } else {
+    constexpr bool isInTuple =
+        TL::fast::Contains<typename std::remove_cvref_t<Tup>::TupleType, T>;
+    static_assert(isInTuple, "The type T MUST be in the tuple!");
+    static_assert(!isInTuple, "The type T MUST be in the tuple only once!");
+  }
 }
 
 template<std::size_t ind, class Tup>
