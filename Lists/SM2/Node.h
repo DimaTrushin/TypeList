@@ -17,6 +17,20 @@ namespace detail {
 // The lists of a level: Level
 //------------------------------------------------------------------------------
 
+// The factories of a table without any.
+struct NoFactories {
+  template<class Edge>
+  using FactoryOfEdge = Core::NoFactory;
+
+  using StartFactory = Core::NoFactory;
+};
+
+template<bool isValid, class T>
+constexpr bool hasFactoriesIn = false;
+
+template<class T>
+constexpr bool hasFactoriesIn<true, T> = TableChecks<T>::hasFactories;
+
 template<class Machine>
 struct Level;
 
@@ -27,6 +41,7 @@ struct Level<StateMachine<T, Options...>> {
   using Checked = Checks<T, Options...>;
   static constexpr bool isValid = Checked::result == CheckResult::Passed;
   using Lists = Table<T>;
+  using Fs = IfElse<hasFactoriesIn<isValid, T>, Factories<T>, NoFactories>;
   using States = IfElse<isValid, typename Lists::States, TL::List<>>;
   using Edges = IfElse<isValid, typename Lists::Edges, TL::List<>>;
   using FinalStates = IfElse<isValid, typename Lists::FinalStates, TL::List<>>;
@@ -42,6 +57,14 @@ struct Level<StateMachine<T, Options...>> {
   template<class S>
   using OnExitOf = TL::fast::Front<
       TL::fast::Append<typename Lists::template OnExitsOf<S>, void>>;
+
+  // The factory of the edge, else of its target in an entry of its own.
+  template<class Edge>
+  using FactoryOfEdge = typename Fs::template FactoryOfEdge<Edge>;
+
+  // The factory of the initial marker, else of the initial state in an entry
+  // of its own.
+  using StartFactory = typename Fs::StartFactory;
 };
 //------------------------------------------------------------------------------
 // The edges of a level by their indices: EdgeIndices, EdgeTable
@@ -194,6 +217,18 @@ struct Call<Fn, List<Ps...>> {
 template<class Fn>
 constexpr bool isNothrowCall = Call<Fn>::isNothrow;
 
+// Calls the factory Fy with the source, if given, the event and the data.
+template<class Fy, class Data, class E>
+struct Make {
+  Data& data;
+  E& event;
+
+  template<class... Source>
+  auto operator()(Source&... source) const noexcept(isNothrowCall<Fy>)
+      -> std::remove_cv_t<Fun::ReturnOf<typename Fy::value_type>> {
+    return Call<Fy>::call(data, source..., event);
+  }
+};
 //------------------------------------------------------------------------------
 // The guards of a variant against an exception: NoReset, ResetIfThrows
 //------------------------------------------------------------------------------
@@ -278,7 +313,7 @@ public:
     if constexpr (Spec::isValid) {
       using Initial = typename Spec::Initial;
       reset();
-      enter(states_.template emplace<Initial>());
+      enter(build<Initial, typename Spec::StartFactory>());
       complete<Initial>();
     }
   }
@@ -355,6 +390,38 @@ private:
     }
   }
 
+  // MUST be Idle. Builds S by the factory Fy, S{} without one; stays Idle if
+  // that throws.
+  template<class S, class Fy>
+  S& build() {
+    if constexpr (EXT_IS_SAME(Fy, Core::NoFactory)) {
+      return states_.template emplace<S>();
+    } else {
+      NoEvent none;
+      Make<Fy, NodeData<D>, NoEvent> make{data_, none};
+      return states_.template emplace<S>(MadeBy<S, decltype(make)>{make});
+    }
+  }
+
+  // Destroys the source S and builds the target of the edge in its place; a
+  // factory that takes the source builds the target before that. Idle if the
+  // factory or the constructor throws.
+  template<class Edge, class S, class E>
+  auto& rebuild(E& event) {
+    using Target = typename Edge::Target;
+    using Fy = typename Spec::template FactoryOfEdge<Edge>;
+    if constexpr (EXT_IS_SAME(Fy, Core::NoFactory)) {
+      return states_.template replace<S, Target>();
+    } else {
+      Make<Fy, NodeData<D>, E> make{data_, event};
+      if constexpr (decayedCount<S, Fun::ArgsOf<typename Fy::value_type>> != 0)
+        return states_.template replaceBy<S, Target>(make);
+      else
+        return states_.template replace<S, Target>(
+            MadeBy<Target, decltype(make)>{make});
+    }
+  }
+
   // Calls the on_entry of S; destroys S and leaves Idle if it throws.
   template<class S>
   void enter(S& state) {
@@ -408,7 +475,7 @@ private:
         Call<Action>::call(data_, source, event);
         resetOnThrow.dismiss();
       }
-      enter(states_.template replace<S, Target>());
+      enter(rebuild<Edge, S>(event));
       if constexpr (isAnonymous && EXT_IS_SAME(S, Target)) {
         return Fired::Again;
       } else {

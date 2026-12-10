@@ -836,4 +836,278 @@ TEST(SM2FlatExceptions, ThrowInAnonymousChainGoesIdle) {
   }
   EXPECT_EQ(take(), (Log{"exit S2", "entry throws"}));
 }
+//------------------------------------------------------------------------------
+// Order of calls
+//------------------------------------------------------------------------------
+
+// A state that notes its default construction, its move and its destruction.
+template<int n>
+struct L {
+  static constexpr const char* prefix = "L";
+  static constexpr int id = n;
+  int value = 0;
+
+  L() {
+    note("construct " + name<L>());
+  }
+  explicit L(int v) : value(v) {
+  }
+  L(L&& other) noexcept : value(other.value) {
+    note("move " + name<L>());
+  }
+  ~L() {
+    note("destroy " + name<L>());
+  }
+};
+
+using L1 = L<1>;
+using L2 = L<2>;
+
+struct OrderTable {
+  constexpr auto operator()() const noexcept {
+    return transition(*state<L1> + event<E1>[pass<L1>] / act<L1> == state<L2>,
+                      state<L1> + event<E2>[fail<L1>] / act<L1> == state<L2>,
+                      state<L1> >>= leave<L1>, state<L2> <<= enter<L2>);
+  }
+};
+
+// The source is destroyed before the target is built.
+TEST(SM2FlatOrder, GuardExitActionSourceTargetEntry) {
+  {
+    Machine<OrderTable> sm;
+    sm.start();
+    EXPECT_EQ(take(), (Log{"construct L1"}));
+    EXPECT_TRUE(sm.process(E1{}));
+    EXPECT_TRUE(sm.isAt<L2>());
+    EXPECT_EQ(take(), (Log{"pass L1", "exit L1", "action L1", "destroy L1",
+                           "construct L2", "enter L2"}));
+  }
+  EXPECT_EQ(take(), (Log{"destroy L2"}));
+}
+
+TEST(SM2FlatOrder, FalseGuardMakesNoCalls) {
+  {
+    Machine<OrderTable> sm;
+    sm.start();
+    take();
+    EXPECT_FALSE(sm.process(E2{}));
+    EXPECT_TRUE(sm.isAt<L1>());
+    EXPECT_EQ(take(), (Log{"fail L1"}));
+  }
+  EXPECT_EQ(take(), (Log{"destroy L1"}));
+}
+
+L2 carry(const L1& from, E1& e) {
+  note("make L2");
+  return L2{from.value + e.payload};
+}
+
+L2 from_event(const E2& e) {
+  note("make L2");
+  return L2{e.payload};
+}
+
+struct FactoryOrderTable {
+  constexpr auto operator()() const noexcept {
+    return transition(*state<L1> + event<E1> / act<L1> == state<L2>(carry),
+                      state<L1> + event<E2> / act<L1> == state<L2>(from_event),
+                      state<L1> >>= leave<L1>, state<L2> <<= enter_v<L2>);
+  }
+};
+
+// A factory that takes the source builds the target in a temporary while the
+// source lives; another factory builds it in place after the source is
+// destroyed.
+TEST(SM2FlatOrder, FactoryOfTarget) {
+  {
+    Machine<FactoryOrderTable> sm;
+    sm.start();
+    EXPECT_TRUE(sm.process(E1{7}));
+    EXPECT_EQ(take(),
+              (Log{"construct L1", "exit L1", "action L1", "make L2",
+                   "destroy L1", "move L2", "destroy L2", "enter L2=7"}));
+  }
+  EXPECT_EQ(take(), (Log{"destroy L2"}));
+  {
+    Machine<FactoryOrderTable> sm;
+    sm.start();
+    EXPECT_TRUE(sm.process(E2{5}));
+    EXPECT_EQ(take(), (Log{"construct L1", "exit L1", "action L1", "destroy L1",
+                           "make L2", "enter L2=5"}));
+  }
+  EXPECT_EQ(take(), (Log{"destroy L2"}));
+}
+
+L1 next(const L1& from) {
+  note("make L1");
+  return L1{from.value + 1};
+}
+
+struct SelfLoopFactoryTable {
+  constexpr auto operator()() const noexcept {
+    return transition(*state<L1> + event<E1> == state<L1>(next),
+                      state<L1> <<= enter_v<L1>, state<L1> >>= leave_v<L1>);
+  }
+};
+
+// An external self-loop builds the new state from the old one by a factory.
+TEST(SM2FlatOrder, ExternalSelfLoopMakesStateFromOldOne) {
+  {
+    Machine<SelfLoopFactoryTable> sm;
+    sm.start();
+    EXPECT_TRUE(sm.process(E1{}));
+    EXPECT_TRUE(sm.process(E1{}));
+    EXPECT_EQ(take(), (Log{"construct L1", "enter L1=0", "exit L1=0", "make L1",
+                           "destroy L1", "move L1", "destroy L1", "enter L1=1",
+                           "exit L1=1", "make L1", "destroy L1", "move L1",
+                           "destroy L1", "enter L1=2"}));
+  }
+  EXPECT_EQ(take(), (Log{"destroy L1"}));
+}
+//------------------------------------------------------------------------------
+// Factories
+//------------------------------------------------------------------------------
+
+S1 marker_s1() {
+  return S1{1};
+}
+
+S1 standalone_s1() {
+  return S1{2};
+}
+
+S2 standalone_s2() {
+  return S2{20};
+}
+
+S2 edge_s2() {
+  return S2{30};
+}
+
+struct PriorityTable {
+  constexpr auto operator()() const noexcept {
+    return transition(*state<S1>(marker_s1) + event<E1> == state<S2>,
+                      state<S1> + event<E2> == state<S2>(edge_s2),
+                      state<S2> + event<E1> == state<S3>,
+                      state<S2> + event<E2> == state<S1>,
+                      state<S1>(standalone_s1), state<S2>(standalone_s2),
+                      state<S1> <<= enter_v<S1>, state<S2> <<= enter_v<S2>,
+                      state<S3> <<= enter_v<S3>);
+  }
+};
+
+// The factory of an edge or of the initial marker comes first, then the
+// factory of the state in an entry of its own, then T{}.
+TEST(SM2FlatFactories, EdgeOrMarkerThenStandaloneThenDefault) {
+  Machine<PriorityTable> sm;
+  sm.start();
+  EXPECT_TRUE(sm.process(E1{}));
+  EXPECT_TRUE(sm.process(E2{}));
+  EXPECT_TRUE(sm.process(E2{}));
+  EXPECT_TRUE(sm.process(E1{}));
+  EXPECT_EQ(take(), (Log{"enter S1=1", "enter S2=20", "enter S1=2",
+                         "enter S2=30", "enter S3=0"}));
+}
+
+S2 hand_over(const S1& from, E1& e, Counter& c) {
+  ++c.n;
+  return S2{from.value + e.payload + 100 * c.n};
+}
+
+S3 settle(const S2& from, const Counter& c) {
+  return S3{from.value + c.n};
+}
+
+S1 restart(E2& e) {
+  return S1{e.payload};
+}
+
+struct FactoryValuesTable {
+  constexpr auto operator()() const noexcept {
+    return transition(*state<S1> + event<E1> == state<S2>(hand_over),
+                      state<S2> == state<S3>(settle),
+                      state<S3> + event<E2> == state<S1>(restart),
+                      state<S2> <<= enter_v<S2>, state<S3> <<= enter_v<S3>,
+                      state<S1> <<= enter_v<S1>);
+  }
+};
+
+// A factory takes the source, the event and the data by type, also on an
+// anonymous edge.
+TEST(SM2FlatFactories, FactoryTakesSourceEventAndData) {
+  Machine<FactoryValuesTable> sm;
+  sm.start();
+  EXPECT_TRUE(sm.process(E1{5}));
+  EXPECT_TRUE(sm.process(E2{4}));
+  EXPECT_TRUE(sm.process(E1{1}));
+  EXPECT_TRUE(sm.isAt<S3>());
+  EXPECT_EQ(take(), (Log{"enter S1=0", "enter S2=105", "enter S3=106",
+                         "enter S1=4", "enter S2=205", "enter S3=207"}));
+}
+
+bool g_make_throws = false;
+
+void make_or_throw(const char* what) {
+  note(what);
+  if (g_make_throws)
+    throw std::runtime_error("make");
+}
+
+L1 make_l1() {
+  make_or_throw("make L1");
+  return L1{1};
+}
+
+L2 make_l2(const E1&) {
+  make_or_throw("make L2");
+  return L2{1};
+}
+
+L2 make_l2_from(const L1& from) {
+  make_or_throw("make L2");
+  return L2{from.value};
+}
+
+struct FactoryThrowTable {
+  constexpr auto operator()() const noexcept {
+    return transition(*state<L1>(make_l1) + event<E1> == state<L2>(make_l2),
+                      state<L1> + event<E2> == state<L2>(make_l2_from),
+                      state<L1> >>= leave<L1>);
+  }
+};
+
+// A throwing factory leaves the machine Idle; the source is destroyed once.
+TEST(SM2FlatFactories, ThrowingFactoryGoesIdle) {
+  {
+    Machine<FactoryThrowTable> sm;
+    sm.start();
+    g_make_throws = true;
+    EXPECT_THROW(sm.process(E1{}), std::runtime_error);
+    g_make_throws = false;
+    EXPECT_FALSE(sm.isStarted());
+    EXPECT_EQ(take(), (Log{"make L1", "exit L1", "destroy L1", "make L2"}));
+  }
+  {
+    Machine<FactoryThrowTable> sm;
+    sm.start();
+    g_make_throws = true;
+    EXPECT_THROW(sm.process(E2{}), std::runtime_error);
+    g_make_throws = false;
+    EXPECT_FALSE(sm.isStarted());
+    EXPECT_EQ(take(), (Log{"make L1", "exit L1", "make L2", "destroy L1"}));
+  }
+  EXPECT_EQ(take(), (Log{}));
+}
+
+TEST(SM2FlatFactories, ThrowingStartFactoryStaysIdle) {
+  {
+    Machine<FactoryThrowTable> sm;
+    g_make_throws = true;
+    EXPECT_THROW(sm.start(), std::runtime_error);
+    g_make_throws = false;
+    EXPECT_FALSE(sm.isStarted());
+    EXPECT_EQ(take(), (Log{"make L1"}));
+  }
+  EXPECT_EQ(take(), (Log{}));
+}
 } // namespace
