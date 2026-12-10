@@ -11,6 +11,8 @@ LIB-include, or LIB-SHAPE-USE-KxM[-queue][-factories]:
          states;
   USE    parse: the lists of the table; check: the checks of the table;
          machine: a machine that starts and processes four events;
+         node (sm2 only): the same with the node of the machine, without
+         the object;
   queue: the guarded actions post an event; factories: every fourth
          target of a group is built by a factory (sm2 only).
 
@@ -54,6 +56,8 @@ class Probe:
         if self.lib == "sm2" and self.use == "check" and self.shape != "flat":
             sys.exit(f"{name}: the SM2 checks of composite states come with "
                      "stage F")
+        if self.lib == "master" and self.use == "node":
+            sys.exit(f"{name}: master has no node")
 
     def target(self, k, m):
         if self.factories and m % 4 == 1:
@@ -96,7 +100,7 @@ class Probe:
             src += "using namespace ext::SM;\n"
         else:
             header = {"parse": "Table", "check": "Checks",
-                      "machine": "Object"}[self.use]
+                      "node": "StateMachine", "machine": "Object"}[self.use]
             src = f'#include "Lists/SM2/{header}.h"\n'
             if self.shape == "parallel" and self.use == "machine":
                 src += '#include "Lists/SM2/Parallel.h"\n'
@@ -146,6 +150,8 @@ static_assert(ext::TL::isList<Lists::EnExListT>);
         calls = "".join(f"  r += s.process(Ev<{e}>{{}});\n" for e in events)
         if self.lib == "master":
             create = f"  {machine} s;\n"
+        elif self.use == "node":
+            create = f"  ext::SM2::detail::Node<{machine}> s;\n"
         else:
             create = f"  auto s = Create<{machine}>();\n"
         return (f"int use() {{\n{create}  s.start();\n  int r = 0;\n{calls}"

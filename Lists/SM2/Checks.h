@@ -7,26 +7,6 @@
 
 namespace ext {
 namespace SM2 {
-//------------------------------------------------------------------------------
-// Options of a machine: Data, DeducedData, Context, QueueCapacity
-//------------------------------------------------------------------------------
-
-// The internal data of a machine: the types listed, or, by DeducedData (the
-// default), the types that its functions take and that are not states,
-// events or context, and the result of its init(f).
-template<class... Ts>
-struct Data {};
-
-struct DeducedData {};
-
-// The types that the parent of a machine gives by reference at every call.
-template<class... Ts>
-struct Context {};
-
-// The number of events that the queue of a level holds.
-template<int capacity>
-struct QueueCapacity {};
-
 enum class CheckResult { Passed, Failed };
 //------------------------------------------------------------------------------
 // The chain of checks: ReportFirstCheck, DeferEach, DeferUnless
@@ -59,30 +39,20 @@ using DeferUnless = IfElse<isValid, TL::List<>, TL::List<Type_t<Check>>>;
 //------------------------------------------------------------------------------
 // The checks of the options: OptionChecks
 //------------------------------------------------------------------------------
+// The options are defined, and these templates specialized for them, with
+// the description of a machine in StateMachine.h.
 
 enum class OptionKind { Data, Context, QueueCapacity, Unknown };
 
 template<class Option>
 constexpr OptionKind optionKind = OptionKind::Unknown;
 
-template<class... Ts>
-constexpr OptionKind optionKind<Data<Ts...>> = OptionKind::Data;
-
-template<>
-inline constexpr OptionKind optionKind<DeducedData> = OptionKind::Data;
-
-template<class... Ts>
-constexpr OptionKind optionKind<Context<Ts...>> = OptionKind::Context;
-
-template<int capacity>
-constexpr OptionKind optionKind<QueueCapacity<capacity>> =
-    OptionKind::QueueCapacity;
-
 template<class Option>
 constexpr bool hasNoCapacity = false;
 
-template<int capacity>
-constexpr bool hasNoCapacity<QueueCapacity<capacity>> = capacity < 1;
+// The types that an option lists; void for DeducedData and for no option.
+template<class Option>
+struct ListedTypes_t : Type_t<void> {};
 
 template<class Option>
 struct CheckOptionKind_t {
@@ -117,12 +87,6 @@ struct CheckCapacity_t {
   using type = TL::List<>;
 };
 
-template<class Spec>
-struct ContextTypes_t : Type_t<TL::List<>> {};
-
-template<class... Ts>
-struct ContextTypes_t<Context<Ts...>> : Type_t<TL::List<Ts...>> {};
-
 template<class... Options>
 struct OptionChecks {
   template<OptionKind kind>
@@ -148,10 +112,13 @@ struct OptionChecks {
                 TL::fast::Filter<hasNoCapacity_t,
                                  OfKind<OptionKind::QueueCapacity>>>>;
 
-  using DataSpec =
-      TL::fast::Front<TL::fast::Append<OfKind<OptionKind::Data>, DeducedData>>;
-  using ContextTypes = typename ContextTypes_t<TL::fast::Front<
-      TL::fast::Append<OfKind<OptionKind::Context>, Context<>>>>::type;
+  // The listed data types, void if they are deduced.
+  using DataListed = typename ListedTypes_t<
+      TL::fast::Front<TL::fast::Append<OfKind<OptionKind::Data>, void>>>::type;
+  using ContextTypes = typename IfElse<
+      TL::fast::isEmpty<OfKind<OptionKind::Context>>, Type_t<TL::List<>>,
+      ListedTypes_t<TL::fast::Front<
+          TL::fast::Append<OfKind<OptionKind::Context>, void>>>>::type;
 };
 //------------------------------------------------------------------------------
 // The checks of the form of a table
@@ -1089,14 +1056,14 @@ struct CheckDeducedNotBase_t {
   using type = TL::List<>;
 };
 
-template<class T, class DataSpec>
+template<class T, class DataListed>
 struct DataSpecOf_t {
   using ListChecks = TL::List<>;
   using Listed = void;
 };
 
-template<class T, class... Ts>
-struct DataSpecOf_t<T, Data<Ts...>> {
+template<class T, template<class...> class List, class... Ts>
+struct DataSpecOf_t<T, List<Ts...>> {
   template<class D>
   static constexpr bool isStateOrEvent =
       roleIn<T, std::remove_cvref_t<D>> != TableRole::None;
@@ -1121,7 +1088,7 @@ template<class T, class... Options>
 struct DataChecks {
   using Checked = TableChecks<T>;
   using Opts = OptionChecks<Options...>;
-  using Spec = DataSpecOf_t<T, typename Opts::DataSpec>;
+  using Spec = DataSpecOf_t<T, typename Opts::DataListed>;
   using ContextTypes = typename Opts::ContextTypes;
 
   template<class P>

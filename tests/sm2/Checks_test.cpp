@@ -1,4 +1,4 @@
-#include "Lists/SM2/Checks.h"
+#include "Lists/SM2/StateMachine.h"
 
 #include <gtest/gtest.h>
 

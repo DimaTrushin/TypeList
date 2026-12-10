@@ -186,6 +186,7 @@ class Variant {
 public:
   using Index = detail::IndexFor<Alts::count>;
 
+  static constexpr std::size_t count = Alts::count;
   static constexpr Index idle = detail::idleIndex;
 
   template<class T>
@@ -297,6 +298,19 @@ public:
     return visitAt(*this, f, IndicesOf<Subset>{});
   }
 
+  // f(alternative) if the variant holds an alternative of Subset, a type
+  // list, else R{}. f is taken by value, so that a small closure is passed
+  // in registers to a dispatch that is not inlined.
+  template<class Subset, class R, class F>
+  R visitOrDefault(F f) {
+    return resultAt<R>(*this, f, IndicesOf<Subset>{});
+  }
+
+  template<class Subset, class R, class F>
+  R visitOrDefault(F f) const {
+    return resultAt<R>(*this, f, IndicesOf<Subset>{});
+  }
+
   // MUST be Idle. Builds T from args, T{} without them; stays Idle if that
   // throws.
   template<class T, class... Args>
@@ -364,11 +378,23 @@ private:
   }
 
   // Self is Variant or const Variant. The fold stops at the held alternative.
-  template<class Self, class F, int... indices>
-  static bool visitAt(Self& self, F& f, detail::VariantIndices<indices...>) {
+  template<class R, class Self, class F, int... indices>
+  static R resultAt(Self& self, F f, detail::VariantIndices<indices...>) {
     const int index = self.fields_.index;
-    return ((index == indices && (f(self.template get<At<indices>>()), true)) ||
-            ...);
+    R result{};
+    static_cast<void>(((index == indices &&
+                        (result = f(self.template get<At<indices>>()), true)) ||
+                       ...));
+    return result;
+  }
+
+  template<class Self, class F, class Indices>
+  static bool visitAt(Self& self, F& f, Indices indices) {
+    const auto called = [&f](auto& alternative) {
+      f(alternative);
+      return true;
+    };
+    return resultAt<bool>(self, called, indices);
   }
 
   void destroy() noexcept {

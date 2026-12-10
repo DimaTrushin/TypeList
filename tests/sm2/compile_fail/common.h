@@ -1,6 +1,6 @@
 #pragma once
 
-#include "Lists/SM2/Checks.h"
+#include "Lists/SM2/StateMachine.h"
 
 using ext::SM2::event;
 using ext::SM2::init;
