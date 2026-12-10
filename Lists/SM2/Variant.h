@@ -31,7 +31,11 @@ constexpr std::size_t maxOf(const std::size_t (&xs)[n]) noexcept {
   return max;
 }
 
-// Index 0 is Idle, the alternative at position i of the list is at i + 1.
+// Idle holds no alternative; the alternative at position i of the list has
+// index firstAlternative + i.
+inline constexpr int idleIndex = 0;
+inline constexpr int firstAlternative = idleIndex + 1;
+
 template<class Alts>
 struct Alternatives;
 
@@ -42,13 +46,16 @@ struct Alternatives<List<Ts...>> {
   static constexpr std::size_t alignment =
       maxOf({std::size_t(1), alignof(Ts)...});
 
-  // -1 if T is not an alternative.
+  // idleIndex if T is not an alternative.
   template<class T>
   static constexpr int indexOf =
-      Logic::detail::indexOfFirst({false, EXT_IS_SAME(T, Ts)..., false});
+      firstAlternative +
+      Logic::detail::indexOfFirst({EXT_IS_SAME(T, Ts)..., false});
+
+  using Indexer = builtin::PackIndexer<Ts...>;
 
   template<int index>
-  using At = typename builtin::PackIndexer<Ts...>::template at<index - 1>;
+  using At = typename Indexer::template at<index - firstAlternative>;
 
   static constexpr bool areTriviallyDestructible =
       Logic::detail::allOf({true, std::is_trivially_destructible_v<Ts>...});
@@ -88,7 +95,8 @@ struct Alternatives<List<Ts...>> {
 template<class Alts, class T>
 struct AlternativeIndex {
   static constexpr int value = Alts::template indexOf<T>;
-  static_assert(value > 0, "The type MUST be an alternative of the variant");
+  static_assert(value != idleIndex,
+                "The type MUST be an alternative of the variant");
 };
 
 template<class Alts, class Subset>
@@ -160,7 +168,7 @@ struct MadeBy {
 // of the alternatives: the name of the variant is that of WAlternatives, so a
 // node passes a short class of its own.
 //
-// Idle (index 0) holds no alternative; a default constructed variant is
+// Idle (index idle) holds no alternative; a default constructed variant is
 // Idle. There is no valueless state: a construction that throws leaves Idle.
 // A moved-from variant is Idle. A dispatch by index (visit, the destructor,
 // the copy and the move) compares the index only with the alternatives that
@@ -178,7 +186,7 @@ class Variant {
 public:
   using Index = detail::IndexFor<Alts::count>;
 
-  static constexpr Index idle = 0;
+  static constexpr Index idle = detail::idleIndex;
 
   template<class T>
   static constexpr Index indexOf = detail::AlternativeIndex<Alts, T>::value;
