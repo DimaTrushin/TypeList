@@ -433,6 +433,41 @@ TEST(SM2Object, CopyMadeInCallIsNotInCall) {
   EXPECT_TRUE(sm.process(E1{}));
   EXPECT_EQ(take(), (Log{"copy reset"}));
 }
+
+struct Named {
+  std::string name = "named";
+};
+
+// Named makes the copy of the variant a call, which copies the bytes of S1.
+struct HookNamedTable {
+  constexpr auto operator()() const noexcept {
+    return transition(*state<S1> + event<E1> / run_hook == state<S2>,
+                      state<S2> + event<E2> == state<Named>);
+  }
+};
+
+using HookedNamed = Machine<HookNamedTable>;
+
+static_assert(sizeof(HookedNamed) ==
+              sizeof(ext::SM2::detail::Node<Description<HookNamedTable>>));
+
+HookedNamed* g_named = nullptr;
+
+// The flag of the target, in the tail padding of the node, stays.
+TEST(SM2Object, CopyIntoObjectKeepsItsFlag) {
+  HookedNamed sm;
+  g_named = &sm;
+  g_hook = +[] {
+    HookedNamed copy;
+    copy.start();
+    copy = *g_named;
+    copy.reset();
+    note("copy reset");
+  };
+  sm.start();
+  EXPECT_TRUE(sm.process(E1{}));
+  EXPECT_EQ(take(), (Log{"copy reset"}));
+}
 #endif
 //------------------------------------------------------------------------------
 // Data

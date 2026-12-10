@@ -419,6 +419,30 @@ TEST(SM2Variant, MoveOfBytesLeavesIdle) {
   EXPECT_EQ(variant.get<Plain>().count, 8);
 }
 
+// A member in the tail padding of the variant, as the flag of an object.
+struct WithTail {
+  [[no_unique_address]] Variant<Plain, Text> variant;
+  char tail = 0;
+};
+
+static_assert(sizeof(WithTail) == sizeof(Variant<Plain, Text>));
+
+TEST(SM2Variant, CopyOfBytesKeepsTheTailOfTheTarget) {
+  WithTail source;
+  source.variant.emplace<Plain>().count = 5;
+  source.tail = 's';
+  WithTail target;
+  target.tail = 't';
+  target.variant = source.variant;
+  EXPECT_EQ(target.variant.get<Plain>().count, 5);
+  EXPECT_EQ(target.tail, 't');
+  target.variant.reset();
+  target.variant = std::move(source.variant);
+  EXPECT_EQ(target.variant.get<Plain>().count, 5);
+  EXPECT_EQ(target.tail, 't');
+  EXPECT_EQ(source.tail, 's');
+}
+
 TEST_F(SM2VariantCounts, MoveDestroysTheMovedAlternative) {
   TrackedVariant variant;
   variant.emplace<Tracked<1>>(3);

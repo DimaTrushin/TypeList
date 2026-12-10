@@ -4,7 +4,6 @@
 
 #include <cstddef>
 #include <cstdint>
-#include <cstring>
 #include <new>
 #include <type_traits>
 #include <utility>
@@ -424,7 +423,7 @@ private:
         !Transferred::hasBytes) {
       fields_.index = other.fields_.index;
     } else {
-      std::memcpy(&fields_, &other.fields_, fieldBytes);
+      fields_ = other.fields_;
     }
     if constexpr (transfer == detail::Transfer::Move) {
       other.fields_.index = idle;
@@ -433,10 +432,6 @@ private:
 
   using Fields =
       detail::VariantFields<Alts::size, Alts::alignment, Index, idle>;
-
-  // Without the tail padding, where the enclosing class may place members.
-  static constexpr std::size_t fieldBytes =
-      offsetof(Fields, index) + sizeof(Index);
 
   [[no_unique_address]] Fields fields_;
 };
