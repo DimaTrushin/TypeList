@@ -1,6 +1,7 @@
 #pragma once
 
 #include "Checks.h"
+#include "Logger.h"
 #include "Variant.h"
 
 #include <cstddef>
@@ -412,13 +413,58 @@ struct NodeData<D, List<Ts...>> : Datum<Ts>... {
   }
 };
 
+// Which notices of the node of D the logger Log has hooks for, by kind.
+template<class D, class Log, class States = typename LevelOf<D>::States,
+         class Events = typename LevelOf<D>::Events,
+         class Edges = typename LevelOf<D>::Edges>
+struct WantedNotices;
+
+template<class D, class Log, template<class...> class SL, class... Ss,
+         template<class...> class EL, class... Es, template<class...> class GL,
+         class... Gs>
+struct WantedNotices<D, Log, SL<Ss...>, EL<Es...>, GL<Gs...>> {
+  template<class Notice>
+  static constexpr bool is = Logger::wants<Log, Notice>;
+
+  template<class Target>
+  static constexpr bool force = (is<Logger::Force<D, Ss, Target>> || ... ||
+                                 is<Logger::Force<D, Logger::Idle, Target>>);
+  static constexpr bool exit = (is<Logger::Exit<D, Ss>> || ...);
+  static constexpr bool step =
+      exit || (is<Logger::Enter<D, Ss>> || ...) || is<Logger::Guard<D>> ||
+      is<Logger::Action<D>> ||
+      (is<Logger::Try<D, typename Gs::Source, typename Gs::Event,
+                      typename Gs::Target>> ||
+       ...);
+  static constexpr bool any =
+      step || is<Logger::Start<D>> || is<Logger::Reset<D>> ||
+      force<typename LevelOf<D>::Initial> || force<Logger::Idle> ||
+      (is<Logger::Process<D, Es>> || ...);
+};
+
+// Whether the node of D gets the logging of Log: the logger has a hook for
+// one of its notices.
+template<class D, class Log>
+constexpr bool isLoggedBy = WantedNotices<D, Log>::any;
+
+template<class D>
+constexpr bool isLoggedBy<D, Logger::None> = false;
+
 // The level of the machine D: the variant of its states and its data. The
 // transitions go in the order A1: guard, on_exit of the source, action,
 // destruction of the source, construction of the target, on_entry of the
 // target, completion.
+//
+// The calls take the logging of the tree as Env... env: one Logging, or
+// nothing if the logger has no hook for a notice of the node, so that then
+// nothing of the logging is passed, captured or instantiated. A notice is a
+// fold over env, and is built only if the logger has a hook for it.
 template<class D>
 class Node {
   using Spec = LevelOf<D>;
+
+  template<class Env>
+  using Wanted = WantedNotices<D, typename Env::Log>;
 
   struct StateList {
     using type = typename Spec::States;
@@ -449,34 +495,43 @@ public:
   }
 
   // Resets, then enters the initial state.
-  void start() {
+  template<class... Env>
+  void start(Env... env) {
     if constexpr (Spec::isValid) {
       using Initial = typename Spec::Initial;
-      reset();
-      enter(build<Initial, typename Spec::StartFactory>());
-      complete<Initial>();
+      (notifyForce<Logger::Start<D>, Initial>(env), ...);
+      clear(env...);
+      enter(build<Initial, typename Spec::StartFactory>(), env...);
+      complete<Initial>(env...);
     }
   }
 
   // Exits the current state, if any, and destroys it; Idle even if its
   // on_exit throws.
-  void reset() {
-    exitCurrent();
-    states_.reset();
+  template<class... Env>
+  void reset(Env... env) {
+    (notifyForce<Logger::Reset<D>, Logger::Idle>(env), ...);
+    clear(env...);
   }
 
   // Fires the first enabled edge of the event from the current state. The
   // functions get the event as the lvalue given.
-  template<class E>
-  bool process(E&& event) {
-    using On = EdgesOn<std::remove_cvref_t<E>>;
-    const auto fireFrom = [this, &event](auto& source) {
-      using S = std::remove_reference_t<decltype(source)>;
-      return this->fireFirst(typename On::template From<S>{}, source, event) !=
-             Fired::No;
-    };
-    return states_.template visitOrDefault<typename On::Sources, bool>(
-        fireFrom);
+  template<class E, class... Env>
+  bool process(E&& event, Env... env) {
+    using Event = std::remove_cvref_t<E>;
+    using On = EdgesOn<Event>;
+    (tell<Logger::Process<D, Event>>(env, event), ...);
+    return withSteps(
+        [this, &event](auto... steps) {
+          const auto fireFrom = [this, &event, steps...](auto& source) {
+            using S = std::remove_reference_t<decltype(source)>;
+            return this->fireFirst(typename On::template From<S>{}, source,
+                                   event, steps...) != Fired::No;
+          };
+          return states_.template visitOrDefault<typename On::Sources, bool>(
+              fireFrom);
+        },
+        env...);
   }
 
   // S MUST be a state of the level.
@@ -517,21 +572,61 @@ private:
     resetOnThrow.dismiss();
   }
 
+  // Calls f with env if the logger wants a notice of a step (an edge, an exit
+  // or an entry), else with nothing.
+  template<class F, class... Env>
+  static decltype(auto) withSteps(F f, Env... env) {
+    if constexpr ((Wanted<Env>::step || ...))
+      return f(env...);
+    else
+      return f();
+  }
+
+  // Notifies the call, then the move from the current state to Target
+  // without an edge, if anything moves.
+  template<class Call, class Target, class Env>
+  void notifyForce(Env env) {
+    tell<Call>(env);
+    if constexpr (Wanted<Env>::template force<Target>) {
+      const bool isMoved =
+          states_.template visit<typename Spec::States>([env](auto& state) {
+            using S = std::remove_reference_t<decltype(state)>;
+            tell<Logger::Force<D, S, Target>>(env);
+          });
+      if constexpr (!EXT_IS_SAME(Target, Logger::Idle)) {
+        if (!isMoved)
+          tell<Logger::Force<D, Logger::Idle, Target>>(env);
+      }
+    }
+  }
+
+  // Exits the current state, if any, and destroys it.
+  template<class... Env>
+  void clear(Env... env) {
+    exitCurrent(env...);
+    states_.reset();
+  }
+
   // Calls the on_exit of S; destroys S and leaves Idle if it throws.
-  template<class S>
-  void exit(S& state) {
+  template<class S, class... Env>
+  void exit(S& state, Env... env) {
     using OnExit = typename Spec::template OnExitOf<S>;
+    (tell<Logger::Exit<D, S>>(env, state), ...);
     if constexpr (!EXT_IS_SAME(OnExit, void))
       callOrReset<typename OnExit::Action, S>(state);
   }
 
   // The internal exit: the on_exit of the current state, which is destroyed
   // only if that throws. A parent that leaves a composite state calls it on
-  // the child and then destroys the child with the state.
-  void exitCurrent() {
-    if constexpr (hasExits) {
-      states_.template visit<ExitStates>(
-          [this](auto& state) { this->exit(state); });
+  // the child and then destroys the child with the state. A logger with a
+  // hook for Exit is told of every exit.
+  template<class... Env>
+  void exitCurrent(Env... env) {
+    constexpr bool isLogged = (Wanted<Env>::exit || ...);
+    if constexpr (hasExits || isLogged) {
+      using Exited = IfElse<isLogged, typename Spec::States, ExitStates>;
+      states_.template visit<Exited>(
+          [this, env...](auto& state) { this->exit(state, env...); });
     }
   }
 
@@ -569,56 +664,73 @@ private:
   }
 
   // Calls the on_entry of S; destroys S and leaves Idle if it throws.
-  template<class S>
-  void enter(S& state) {
+  template<class S, class... Env>
+  void enter(S& state, Env... env) {
     using OnEntry = typename Spec::template OnEntryOf<S>;
+    (tell<Logger::Enter<D, S>>(env, state), ...);
     if constexpr (!EXT_IS_SAME(OnEntry, void))
       callOrReset<typename OnEntry::Action, S>(state);
   }
 
   // Fires the anonymous edges of S while S is final and they fire again.
-  template<class S>
-  void complete() {
+  template<class S, class... Env>
+  void complete(Env... env) {
     using Anonymous = typename EdgesOn<void>::template From<S>;
     if constexpr (!EXT_IS_SAME(Anonymous, EdgeIndices<>)) {
       NoEvent none;
       while (NodeOps<S>::isFinal(states_.template get<S>()) &&
-             fireFirst(Anonymous{}, states_.template get<S>(), none) ==
+             fireFirst(Anonymous{}, states_.template get<S>(), none, env...) ==
                  Fired::Again) {
       }
     }
   }
 
-  template<int... is, class S, class E>
-  Fired fireFirst(EdgeIndices<is...>, S& source, E& event) {
+  template<int... is, class S, class E, class... Env>
+  Fired fireFirst(EdgeIndices<is...>, S& source, E& event, Env... env) {
     Fired fired = Fired::No;
     static_cast<void>(
-        (((fired = fire<is>(source, event)) != Fired::No) || ...));
+        (((fired = fire<is>(source, event, env...)) != Fired::No) || ...));
     return fired;
   }
 
-  template<int i, class S, class E>
-  Fired fire(S& source, E& event) {
+  // A logger is told of the guard and the action of every edge, also of
+  // those that have none.
+  template<int i, class S, class E, class... Env>
+  Fired fire(S& source, E& event, Env... env) {
     using Edge = EdgeAt<i>;
     using Target = typename Edge::Target;
     using Action = typename Edge::Action;
+    using GuardNotice = Logger::Guard<D>;
     constexpr bool isAnonymous = EXT_IS_SAME(E, NoEvent);
-    if constexpr (!EXT_IS_SAME(typename Edge::Guard, Core::NoGuard)) {
-      if (!Call<typename Edge::Guard>::call(data_, source, event))
+    constexpr bool isGuarded =
+        !EXT_IS_SAME(typename Edge::Guard, Core::NoGuard);
+    using Event = IfElse<isAnonymous, void, std::remove_cv_t<E>>;
+    (tell<Logger::Try<D, S, Event, Target>>(env), ...);
+    if constexpr (isGuarded) {
+      const bool isPassed =
+          Call<typename Edge::Guard>::call(data_, source, event);
+      (tell<GuardNotice>(env, isPassed ? Logger::GuardResult::Passed
+                                       : Logger::GuardResult::Rejected),
+       ...);
+      if (!isPassed)
         return Fired::No;
+    } else {
+      (tell<GuardNotice>(env, Logger::GuardResult::Passed), ...);
     }
     if constexpr (EXT_IS_SAME(Target, void)) {
+      (tell<Logger::Action<D>>(env), ...);
       Call<Action>::call(data_, source, event);
       return Fired::Done;
     } else {
-      exit(source);
+      exit(source, env...);
+      (tell<Logger::Action<D>>(env), ...);
       if constexpr (!EXT_IS_SAME(Action, Core::NoAction))
         callOrReset<Action, S>(source, event);
-      enter(rebuild<Edge, S>(event));
+      enter(rebuild<Edge, S>(event), env...);
       if constexpr (isAnonymous && EXT_IS_SAME(S, Target)) {
         return Fired::Again;
       } else {
-        complete<Target>();
+        complete<Target>(env...);
         return Fired::Done;
       }
     }

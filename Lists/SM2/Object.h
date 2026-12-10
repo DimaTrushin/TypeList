@@ -1,5 +1,6 @@
 #pragma once
 
+#include "Logger.h"
 #include "StateMachine.h"
 
 #include <cassert>
@@ -32,16 +33,73 @@ struct CheckObjectParam_t {
   static_assert(isObjectParam,
                 "The arguments of SM2::Create<D, Params...> and "
                 "SM2::Object<D, Params...> after the description MUST be "
-                "parameters of the object: a logger or a queue storage!");
+                "parameters of the object: a logger (derived from "
+                "SM2::Logger::Tag) or a queue storage!");
   using type = TL::List<>;
+};
+
+template<class Log>
+struct CheckOneLogger_t {
+  static constexpr bool isOneLogger = False<Log>;
+  static_assert(isOneLogger,
+                "SM2::Create<D, Params...> and SM2::Object<D, Params...> "
+                "MUST get at most one logger!");
+  using type = TL::List<>;
+};
+
+template<class Log>
+struct CheckLoggerDefault_t {
+  static constexpr bool isDefaultConstructible = False<Log>;
+  static_assert(isDefaultConstructible,
+                "A logger MUST be default constructible: the object builds "
+                "it!");
+  using type = TL::List<>;
+};
+
+template<class Param>
+using isNotObjectParam_t = Bool_t<!Logger::isLogger<Param>>;
+
+template<class Param>
+using isLogger_t = Bool_t<Logger::isLogger<Param>>;
+
+template<class Log>
+using isNotDefaultLogger_t = Bool_t<!std::is_default_constructible_v<Log>>;
+
+template<class... Params>
+struct ParamChecks {
+  using Loggers = TL::fast::Filter<isLogger_t, TL::List<Params...>>;
+  using type = TL::fast::Merge<
+      DeferEach<CheckObjectParam_t,
+                TL::fast::Filter<isNotObjectParam_t, TL::List<Params...>>>,
+      DeferEach<CheckOneLogger_t,
+                TL::fast::PopFront<Loggers, !TL::fast::isEmpty<Loggers>>>,
+      DeferEach<CheckLoggerDefault_t,
+                TL::fast::Filter<isNotDefaultLogger_t, Loggers>>>;
 };
 
 template<class D, class... Params>
 struct ObjectChecks {
-  using type =
-      TL::fast::Merge2<DeferUnless<isDescription<D>, CheckDescription_t<D>>,
-                       DeferEach<CheckObjectParam_t, TL::List<Params...>>>;
+  using type = TL::fast::Merge2<
+      DeferUnless<isDescription<D>, CheckDescription_t<D>>,
+      typename IfElse<sizeof...(Params) == 0, Type_t<TL::List<>>,
+                      ParamChecks<Params...>>::type>;
 };
+
+// The logger among the parameters of an object that passes the checks, else
+// None.
+template<bool isValid, class... Params>
+struct LoggerOf_t : Type_t<Logger::None> {};
+
+template<class... Params>
+struct LoggerOf_t<true, Params...>
+    : Type_t<TL::fast::Front<TL::fast::Append<
+          typename ParamChecks<Params...>::Loggers, Logger::None>>> {};
+
+template<class D, class... Params>
+using LoggerOf = typename LoggerOf_t<
+    sizeof...(Params) != 0 &&
+        TL::fast::isEmpty<typename ObjectChecks<D, Params...>::type>,
+    Params...>::type;
 //------------------------------------------------------------------------------
 // The checks of Create: CreateChecks
 //------------------------------------------------------------------------------
@@ -267,6 +325,58 @@ public:
 };
 #endif
 
+//------------------------------------------------------------------------------
+// ObjectLogger
+//------------------------------------------------------------------------------
+
+// The logger of an object of the machine D; it tells the logger of the
+// copies, moves, assignments and the destruction of the object. A copy or
+// an assignment of the object copies its logger.
+template<class D, class Log>
+struct ObjectLogger {
+  ObjectLogger() = default;
+
+  ObjectLogger(const ObjectLogger& other)
+    requires(std::is_copy_constructible_v<Log>)
+      : logger(other.logger) {
+    tell(Logger::Special::Copy);
+  }
+
+  ObjectLogger(ObjectLogger&& other) noexcept(
+      std::is_nothrow_move_constructible_v<Log>)
+      : logger(static_cast<Log&&>(other.logger)) {
+    tell(Logger::Special::Move);
+  }
+
+  ObjectLogger& operator=(const ObjectLogger& other)
+    requires(std::is_copy_assignable_v<Log>)
+  {
+    logger = other.logger;
+    tell(Logger::Special::CopyAssign);
+    return *this;
+  }
+
+  ObjectLogger& operator=(ObjectLogger&& other) noexcept(
+      std::is_nothrow_move_assignable_v<Log>) {
+    logger = static_cast<Log&&>(other.logger);
+    tell(Logger::Special::MoveAssign);
+    return *this;
+  }
+
+  ~ObjectLogger() {
+    tell(Logger::Special::Destroy);
+  }
+
+  void tell(Logger::Special member) {
+    Logger::notify(logger, Logger::Lifetime<D>{member, 0});
+  }
+
+  [[no_unique_address]] Log logger;
+};
+
+template<class D>
+struct ObjectLogger<D, Logger::None> {};
+
 // The result of a Create that failed a check, which has been reported: it is
 // never called.
 template<class T>
@@ -292,6 +402,7 @@ T rejected() noexcept;
 //   | |   +-------------------------------------------------+   | |
 //   | | index                          tail padding: [flag]     | |
 //   | +---------------------------------------------------------+ |
+//   | logger: Log of Create<Player, Log>; none takes no byte      |
 //   +-------------------------------------------------------------+
 //
 // Values all the way down: no pointers, no heap; a copy copies the
@@ -316,6 +427,7 @@ class Object {
 
 public:
   using Description = D;
+  using Log = detail::LoggerOf<D, Params...>;
 
   template<class State>
   static constexpr bool isValidState =
@@ -329,18 +441,22 @@ public:
   Object()
     requires(detail::isCreatable<D>)
       : node_(detail::FromValues{}) {
+    if constexpr (Logger::isOn<Log>)
+      Logger::notify(log_.logger, Logger::Construct<D>{0});
   }
 
   // Made by Create, which checks the values.
   template<class... Args>
   explicit Object(detail::FromValues tag, Args&&... args)
       : node_(tag, static_cast<Args&&>(args)...) {
+    if constexpr (Logger::isOn<Log>)
+      Logger::notify(log_.logger, Logger::Construct<D, Args...>{0});
   }
 
   // Resets, then enters the initial state.
   void start() {
     detail::Running running(step_.step);
-    node_.start();
+    callNode([this](auto... env) { node_.start(env...); });
   }
 
   // Fires the first enabled edge of the event from the current state; the
@@ -352,7 +468,8 @@ public:
         TL::isList<typename detail::CheckEventInTable_t<Event, Spec>::type>);
     if constexpr (accepts<Event>) {
       detail::Running running(step_.step);
-      return node_.process(event);
+      return callNode(
+          [this, &event](auto... env) { return node_.process(event, env...); });
     } else {
       return false;
     }
@@ -362,7 +479,20 @@ public:
   // on_exit throws.
   void reset() {
     detail::Running running(step_.step);
-    node_.reset();
+    callNode([this](auto... env) { node_.reset(env...); });
+  }
+
+  // The logger, built by its default constructor with the object.
+  Log& logger() noexcept
+    requires(Logger::isOn<Log>)
+  {
+    return log_.logger;
+  }
+
+  const Log& logger() const noexcept
+    requires(Logger::isOn<Log>)
+  {
+    return log_.logger;
   }
 
   template<class S>
@@ -402,6 +532,16 @@ public:
   }
 
 private:
+  // Calls the node with the logging of the root: one Logging if the logger
+  // has a hook for a notice of the node, else none.
+  template<class NodeCall>
+  decltype(auto) callNode(NodeCall call) {
+    if constexpr (detail::isLoggedBy<D, Log>)
+      return call(detail::Logging<Log>{log_.logger, 0});
+    else
+      return call();
+  }
+
   template<class S, class N>
   static auto stateIn(N& node) noexcept {
     using State = std::remove_cvref_t<S>;
@@ -416,6 +556,7 @@ private:
 
   [[no_unique_address]] Node node_;
   detail::StepFlag step_;
+  [[no_unique_address]] detail::ObjectLogger<D, Log> log_;
 };
 //------------------------------------------------------------------------------
 // Create

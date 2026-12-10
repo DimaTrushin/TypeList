@@ -60,7 +60,8 @@ struct CheckOptionKind_t {
   static_assert(isKnownOption,
                 "The arguments of State Machine template after the transition "
                 "table MUST be SM2::Data<...>, SM2::DeducedData, "
-                "SM2::Context<...> or SM2::QueueCapacity<N>!");
+                "SM2::Context<...> or SM2::QueueCapacity<N> (a logger is a "
+                "parameter of the object: SM2::Create<D, Logger>)!");
   using type = TL::List<>;
 };
 
