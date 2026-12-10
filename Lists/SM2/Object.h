@@ -453,6 +453,23 @@ public:
       Logger::notify(log_.logger, Logger::Construct<D, Args...>{0});
   }
 
+  // From an object of D with other parameters: a copy or a move of the node,
+  // with a logger of its own.
+  template<class... Others>
+  explicit Object(const Object<D, Others...>& other)
+    requires(std::is_copy_constructible_v<Node>)
+      : node_(other.node_) {
+    tellConverted(Logger::Special::CopyFromOtherLogger);
+  }
+
+  template<class... Others>
+  explicit Object(Object<D, Others...>&& other) noexcept(
+      std::is_nothrow_move_constructible_v<Node>)
+    requires(std::is_move_constructible_v<Node>)
+      : node_(static_cast<Node&&>(other.node_)) {
+    tellConverted(Logger::Special::MoveFromOtherLogger);
+  }
+
   // Resets, then enters the initial state.
   void start() {
     detail::Running running(step_.step);
@@ -532,6 +549,14 @@ public:
   }
 
 private:
+  template<class, class...>
+  friend class Object;
+
+  void tellConverted(Logger::Special member) {
+    if constexpr (Logger::isOn<Log>)
+      log_.tell(member);
+  }
+
   // Calls the node with the logging of the root: one Logging if the logger
   // has a hook for a notice of the node, else none.
   template<class NodeCall>

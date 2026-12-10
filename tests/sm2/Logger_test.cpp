@@ -1,7 +1,11 @@
+#include "Lists/SM2/Cout.h"
 #include "Lists/SM2/Object.h"
 
 #include <gtest/gtest.h>
 
+#include <iostream>
+#include <memory>
+#include <sstream>
 #include <string>
 #include <type_traits>
 #include <utility>
@@ -407,7 +411,8 @@ struct Port {
   int number = 0;
 };
 
-void use_port(Port&) {
+void use_port(Port& port) {
+  note("port " + std::to_string(port.number));
 }
 
 struct PortTable {
@@ -436,5 +441,250 @@ TEST(SM2Logger, ConstructGetsTheArgumentsOfCreate) {
             (Log{"Port&"}));
   ext::SM2::Object<PortMachine, ArgsLogger> plain;
   EXPECT_EQ(plain.logger().args, Log{});
+}
+//------------------------------------------------------------------------------
+// Conversions
+//------------------------------------------------------------------------------
+
+template<class D, class... Params>
+using Object = ext::SM2::Object<D, Params...>;
+
+// Only explicit, between objects of one description.
+static_assert(
+    std::is_constructible_v<Object<Ping, QuietLogger>, Object<Ping>&>);
+static_assert(!std::is_convertible_v<Object<Ping>&, Object<Ping, QuietLogger>>);
+static_assert(!std::is_constructible_v<Object<Guarded, QuietLogger>,
+                                       const Object<Ping>&>);
+static_assert(
+    std::is_nothrow_constructible_v<Object<Ping, QuietLogger>, Object<Ping>&&>);
+
+// Keeps the special members told.
+struct LifetimeLogger : Logger::Tag {
+  template<class Level>
+  void on(Logger::Lifetime<Level> notice) {
+    members.push_back(notice.member);
+  }
+
+  std::vector<Logger::Special> members;
+};
+
+// The new object gets a logger of its own, which is told of the conversion.
+TEST(SM2Conversion, CopyAndMoveKeepTheStateAndTheData) {
+  using Members = std::vector<Logger::Special>;
+  auto sm = Create<PortMachine>(Port{80});
+  sm.start();
+  Object<PortMachine, LifetimeLogger> copy(sm);
+  EXPECT_TRUE(copy.isAt<S1>());
+  EXPECT_TRUE(copy.process(E1{}));
+  Object<PortMachine, LifetimeLogger> moved(std::move(sm));
+  EXPECT_FALSE(sm.isStarted());
+  EXPECT_TRUE(moved.process(E1{}));
+  EXPECT_EQ(take(), (Log{"port 80", "port 80"}));
+  EXPECT_EQ(copy.logger().members,
+            (Members{Logger::Special::CopyFromOtherLogger}));
+  EXPECT_EQ(moved.logger().members,
+            (Members{Logger::Special::MoveFromOtherLogger}));
+  Object<PortMachine> back(std::move(copy));
+  EXPECT_TRUE(back.isAt<S2>());
+}
+
+struct MoveOnlyState {
+  std::unique_ptr<int> p;
+};
+
+struct MoveOnlyStateTable {
+  constexpr auto operator()() const noexcept {
+    return transition(*state<S1> + event<E1> == state<MoveOnlyState>);
+  }
+};
+
+struct MoveOnly : Description<MoveOnlyStateTable> {};
+
+// A conversion copies only if the states and the data are copyable.
+TEST(SM2Conversion, CopyNeedsCopyableStatesAndData) {
+  static_assert(!std::is_constructible_v<Object<MoveOnly, QuietLogger>,
+                                         const Object<MoveOnly>&>);
+  auto sm = Create<MoveOnly>();
+  sm.start();
+  EXPECT_TRUE(sm.process(E1{}));
+  Object<MoveOnly, QuietLogger> moved(std::move(sm));
+  EXPECT_TRUE(moved.isAt<MoveOnlyState>());
+}
+//------------------------------------------------------------------------------
+// Cout
+//------------------------------------------------------------------------------
+
+class CoutCapture {
+public:
+  CoutCapture() : saved_(std::cout.rdbuf(out_.rdbuf())) {
+  }
+  CoutCapture(const CoutCapture&) = delete;
+  CoutCapture& operator=(const CoutCapture&) = delete;
+  ~CoutCapture() {
+    std::cout.rdbuf(saved_);
+  }
+
+  std::string text() const {
+    return out_.str();
+  }
+
+private:
+  std::ostringstream out_;
+  std::streambuf* saved_;
+};
+
+static_assert(Logger::isLogger<Logger::Cout>);
+static_assert(Logger::isLogger<Logger::CoutFull>);
+
+// The destruction and the assignments exit nothing, so they print one line.
+TEST(SM2Cout, PrintsTheNotices) {
+  CoutCapture capture;
+  {
+    auto sm = Create<Guarded, Logger::Cout>();
+    sm.start();
+    sm.process(E1{});
+    auto copy = sm;
+    sm.process(E2{});
+    copy = sm;
+  }
+  take();
+  EXPECT_EQ(capture.text(), "Guarded()\n"
+                            "Guarded::start()\n"
+                            "  Force: (idle) -> S<1>\n"
+                            "    Entering: S<1>\n"
+                            "Guarded::process(E<1>)\n"
+                            "  Try: S<1> + E<1> -> S<2>\n"
+                            "    guard: rejected\n"
+                            "  Try: S<1> + E<1> (internal)\n"
+                            "    guard: passed\n"
+                            "    action\n"
+                            "Guarded(const Guarded&)\n"
+                            "Guarded::process(E<2>)\n"
+                            "  Try: S<1> + E<2> -> S<2>\n"
+                            "    guard: passed\n"
+                            "    Exiting: S<1>\n"
+                            "    action\n"
+                            "    Entering: S<2>\n"
+                            "  Try: S<2> -> S<3>\n"
+                            "    guard: passed\n"
+                            "    Exiting: S<2>\n"
+                            "    action\n"
+                            "    Entering: S<3>\n"
+                            "op=(const Guarded&)\n"
+                            "~Guarded()\n"
+                            "~Guarded()\n");
+}
+
+TEST(SM2Cout, PrintsTheMovesAndTheConversions) {
+  auto quiet = Create<Ping>();
+  quiet.start();
+  CoutCapture capture;
+  {
+    Object<Ping, Logger::Cout> copy(quiet);
+    Object<Ping, Logger::Cout> moved(std::move(quiet));
+    auto other = std::move(moved);
+    moved = std::move(other);
+    EXPECT_TRUE(copy.isAt<S1>());
+    EXPECT_TRUE(moved.isAt<S1>());
+  }
+  take();
+  EXPECT_EQ(capture.text(), "Ping(const Ping<other logger>&)\n"
+                            "Ping(Ping<other logger>&&)\n"
+                            "Ping(Ping&&)\n"
+                            "op=(Ping&&)\n"
+                            "~Ping()\n"
+                            "~Ping()\n"
+                            "~Ping()\n");
+}
+
+TEST(SM2Cout, PrintsTheArgumentsOfCreate) {
+  CoutCapture capture;
+  {
+    auto sm = Create<PortMachine, Logger::Cout>(Port{80});
+  }
+  EXPECT_EQ(capture.text(), "PortMachine(Port)\n"
+                            "~PortMachine()\n");
+}
+} // namespace
+
+// Outside the anonymous namespace, which the full names would show.
+namespace door {
+struct Closed {};
+struct Opened {};
+struct Locked {};
+struct Push {};
+struct Lock {};
+
+struct DoorTable {
+  constexpr auto operator()() const noexcept {
+    return transition(*state<Closed> + event<Push> == state<Opened>,
+                      state<Opened> == state<Closed>,
+                      state<Closed> + event<Lock> == state<Locked>);
+  }
+};
+
+struct Door : ext::SM2::StateMachine<DoorTable> {};
+} // namespace door
+
+namespace {
+TEST(SM2Cout, PrintsARunWithNamespacedTypes) {
+  CoutCapture capture;
+  {
+    auto sm = Create<door::Door, Logger::Cout>();
+    sm.start();
+    sm.process(door::Push{});
+    sm.process(door::Lock{});
+    sm.start();
+    sm.reset();
+  }
+  EXPECT_EQ(capture.text(), "Door()\n"
+                            "Door::start()\n"
+                            "  Force: (idle) -> Closed\n"
+                            "    Entering: Closed\n"
+                            "Door::process(Push)\n"
+                            "  Try: Closed + Push -> Opened\n"
+                            "    guard: passed\n"
+                            "    Exiting: Closed\n"
+                            "    action\n"
+                            "    Entering: Opened\n"
+                            "  Try: Opened -> Closed\n"
+                            "    guard: passed\n"
+                            "    Exiting: Opened\n"
+                            "    action\n"
+                            "    Entering: Closed\n"
+                            "Door::process(Lock)\n"
+                            "  Try: Closed + Lock -> Locked\n"
+                            "    guard: passed\n"
+                            "    Exiting: Closed\n"
+                            "    action\n"
+                            "    Entering: Locked\n"
+                            "Door::start()\n"
+                            "  Force: Locked -> Closed\n"
+                            "    Exiting: Locked\n"
+                            "    Entering: Closed\n"
+                            "Door::reset()\n"
+                            "  Force: Closed -> (idle)\n"
+                            "    Exiting: Closed\n"
+                            "~Door()\n");
+}
+
+TEST(SM2Cout, CoutFullPrintsTheFullNames) {
+  CoutCapture capture;
+  {
+    auto sm = Create<door::Door, Logger::CoutFull>();
+    sm.start();
+    sm.process(door::Lock{});
+  }
+  EXPECT_EQ(capture.text(), "door::Door()\n"
+                            "door::Door::start()\n"
+                            "  Force: (idle) -> door::Closed\n"
+                            "    Entering: door::Closed\n"
+                            "door::Door::process(door::Lock)\n"
+                            "  Try: door::Closed + door::Lock -> door::Locked\n"
+                            "    guard: passed\n"
+                            "    Exiting: door::Closed\n"
+                            "    action\n"
+                            "    Entering: door::Locked\n"
+                            "~door::Door()\n");
 }
 } // namespace
