@@ -55,10 +55,10 @@ HEAVY_HINT = (
     "On a server, builds, ctest, benchmarks, valgrind and any script run "
     "only in the foreground through ~/projects/bench-agent/bin/heavy "
     "[--exclusive] [--mem NG<=40] [--time S<=1800] -- command, which caps "
-    "all agents together (agents.slice) and refuses when load >= 80 or "
-    "available memory <= 80 GB. No '&', nohup, setsid or parallel jobs. If "
-    "heavy refuses, wait (AwaitShell) and retry later; never work around "
-    "it. Other users share these servers.")
+    "all agents together (agents.slice); parallel builds inside a heavy job "
+    "are fine. No '&', nohup, setsid or parallel jobs in the ssh command. "
+    "heavy waits for room by itself; if it refuses, retry later; never work "
+    "around it. Other users share these servers.")
 
 
 def program_index(words):
