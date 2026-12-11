@@ -28,7 +28,11 @@ clearly better; then they say so in the report.
 - No `reinterpret_cast`.
 - Never write bare `unsigned`: spell the type in full, `unsigned int`
   (also in casts: `static_cast<unsigned int>(x)`, not `unsigned(x)`).
-- Specific, full names; no terse ones like `Fs` or `Fy`.
+- Specific, full names; no terse ones like `Fs` or `Fy`. A name never
+  repeats a namespace of the library (`TL`, `EL`, `AL`, ...). When a
+  short name is needed (mangled length), abbreviate words (`StLt`), never
+  ALL CAPS: that is for macros only. Template parameter names are not
+  mangled; the names of class templates and their arguments are.
 - No `[&]` lambdas: capture explicitly.
 - No unreachable code and no duplicated logic: one helper or one named
   constant instead of repeated branches or conditions.
