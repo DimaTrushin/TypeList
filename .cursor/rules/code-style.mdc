@@ -11,7 +11,9 @@ alwaysApply: true
 - Built-in functions only through the `EXT_` macros (`EXT_IS_SAME`,
   `EXT_IS_BASE_OF`, ...), so that `EXT_NO_BUILTINS` keeps working.
 - `TL::fast::` wherever the list is known to be valid.
-- A named `enum class` instead of a `bool` parameter, flag or result.
+- A named `enum class` instead of a `bool` parameter or variable. A
+  `bool` result is fine when the name asks a question (`is`/`are`,
+  `has`/`have`: `isStarted()`, `hasFinal<C>`).
 - No `reinterpret_cast`.
 - Never write bare `unsigned`: spell the type in full, `unsigned int`
   (also in casts: `static_cast<unsigned int>(x)`, not `unsigned(x)`).
