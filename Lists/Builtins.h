@@ -15,6 +15,7 @@
 
 //--------------------------------------------------------------------------------
 // EXT_IS_SAME(A, B) EXT_IS_BASE_OF(Base, Derived) EXT_IS_CONVERTIBLE(From, To)
+// EXT_IS_EMPTY(T)
 //--------------------------------------------------------------------------------
 // Macros, not templates: a template costs one more instantiation per query.
 // Variadic, so that the arguments MAY contain commas.
@@ -39,6 +40,12 @@
 #define EXT_IS_CONVERTIBLE(...) __is_convertible(__VA_ARGS__)
 #else
 #define EXT_IS_CONVERTIBLE(...) (std::is_convertible<__VA_ARGS__>::value)
+#endif
+
+#if EXT_HAS_BUILTIN(__is_empty)
+#define EXT_IS_EMPTY(...) __is_empty(__VA_ARGS__)
+#else
+#define EXT_IS_EMPTY(...) (std::is_empty_v<__VA_ARGS__>)
 #endif
 
 //--------------------------------------------------------------------------------

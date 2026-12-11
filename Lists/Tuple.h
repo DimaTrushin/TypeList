@@ -20,8 +20,38 @@ struct Node {
   using value_type = int;
   static constexpr int value = ind;
   using type = T;
-  [[no_unique_address]] type data;
+  T data;
 };
+
+// An empty element takes no space as a [[no_unique_address]] member. g++
+// does not build such a member in place in aggregate init when the element
+// has a user destructor and is converted from another type: it builds a
+// temporary and moves it. So only an empty element is one, and it is built
+// by a constructor.
+template<int ind, class T>
+  requires(EXT_IS_EMPTY(T))
+struct Node<ind, T> {
+  using value_type = int;
+  static constexpr int value = ind;
+  using type = T;
+
+  constexpr Node() = default;
+
+  template<class Arg>
+    requires(!EXT_IS_SAME(std::remove_cvref_t<Arg>, Node))
+  constexpr Node(Arg&& argument) noexcept(
+      std::is_nothrow_constructible_v<T, Arg&&>)
+      : data(static_cast<Arg&&>(argument)) {
+  }
+
+  [[no_unique_address]] T data;
+};
+
+// Whether the Node N is built by the brace init from an Arg: not through an
+// explicit constructor of the element, nor by narrowing.
+template<class N, class Arg>
+concept isBuiltFrom =
+    requires(Arg&& argument) { N{static_cast<Arg&&>(argument)}; };
 
 template<class List, class... Ts>
 struct TupleImpl {
@@ -34,7 +64,7 @@ struct TupleImpl<List<int, inds...>, Ts...> : Node<inds, Ts>... {
 
   template<class... Args>
     requires(sizeof...(Args) == sizeof...(Ts)) &&
-            (std::is_constructible_v<Ts, Args &&> && ...)
+            (isBuiltFrom<Node<inds, Ts>, Args> && ...)
   explicit constexpr TupleImpl(Args&&... args) noexcept(
       (std::is_nothrow_constructible_v<Ts, Args&&> && ...))
       : Node<inds, Ts>{static_cast<Args&&>(args)}... {

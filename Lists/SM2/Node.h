@@ -215,16 +215,18 @@ struct EventEdges<Table, States, EdgeIndices<is...>> {
 // The event of an anonymous edge: no function takes it.
 struct NoEvent {};
 
-// A datum of a node. g++ copies a prvalue that initializes a potentially
-// overlapping subobject, so only an empty datum is one: a datum that can be
-// neither copied nor moved is built in place.
+// A datum of a node. An aggregate: a datum that can be neither copied nor
+// moved is built in place from the prvalue of a conversion function, which a
+// constructor would move.
 template<class T>
 struct Datum {
   T value;
 };
 
+// g++ copies a prvalue that initializes a potentially-overlapping member, so
+// only an empty datum is one.
 template<class T>
-  requires(std::is_empty_v<T>)
+  requires(EXT_IS_EMPTY(T))
 struct Datum<T> {
   [[no_unique_address]] T value;
 };

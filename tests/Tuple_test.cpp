@@ -106,7 +106,7 @@ TEST(Tuple, ConstructAndMake) {
   EXPECT_EQ(Get<0>(y), 2);
   EXPECT_FALSE((std::is_convertible_v<int, Tuple<int>>));
   EXPECT_TRUE((std::is_constructible_v<Tuple<int>, int>));
-  EXPECT_TRUE((std::is_constructible_v<Tuple<int>, double>));
+  EXPECT_FALSE((std::is_constructible_v<Tuple<int>, double>));
   EXPECT_FALSE((std::is_constructible_v<Tuple<int, int>, int>));
   EXPECT_FALSE((std::is_constructible_v<Tuple<int>, std::string>));
 
@@ -132,6 +132,89 @@ TEST(Tuple, ConstructAndMake) {
   auto f = ForwardAsTuple(w, 3);
   EXPECT_TRUE((std::is_same_v<decltype(f), Tuple<int&, int&&>>));
   EXPECT_EQ(Get<0>(f), 9);
+}
+
+namespace {
+struct Bound {
+  int value;
+};
+
+// Neither copied nor moved, with a user destructor: g++ builds it in place
+// only in a member without [[no_unique_address]].
+struct Pinned {
+  Pinned(Bound&& bound) noexcept : value(bound.value) {
+  }
+  Pinned(const Pinned&) = delete;
+  Pinned(Pinned&&) = delete;
+  ~Pinned() {
+  }
+  int value;
+};
+
+struct Converter {
+  int value;
+  operator Pinned() const noexcept {
+    return Pinned(Bound{value});
+  }
+};
+
+struct EmptyPinned {
+  EmptyPinned(Bound&&) noexcept {
+  }
+  EmptyPinned(const EmptyPinned&) = delete;
+  EmptyPinned(EmptyPinned&&) = delete;
+  ~EmptyPinned() {
+  }
+};
+
+struct Explicit {
+  explicit Explicit(int v) : value(v) {
+  }
+  int value;
+};
+
+struct EmptyExplicit {
+  explicit EmptyExplicit(int) {
+  }
+};
+
+struct Tag {};
+struct OtherTag {};
+} // namespace
+
+TEST(Tuple, BuildsElementsInPlace) {
+  Tuple<Pinned, int> fromCtor(Bound{3}, 1);
+  EXPECT_EQ(Get<0>(fromCtor).value, 3);
+  EXPECT_EQ(Get<1>(fromCtor), 1);
+  EXPECT_TRUE(
+      (std::is_nothrow_constructible_v<Tuple<Pinned, int>, Bound, int>));
+
+  Tuple<Pinned, int> fromConversion(Converter{4}, 2);
+  EXPECT_EQ(Get<0>(fromConversion).value, 4);
+  EXPECT_EQ(Get<1>(fromConversion), 2);
+
+  Tuple<EmptyPinned, int> empty(Bound{5}, 6);
+  EXPECT_EQ(Get<1>(empty), 6);
+
+  Tuple<EmptyExplicit, int> emptyExplicit(1, 2);
+  EXPECT_EQ(Get<1>(emptyExplicit), 2);
+  EXPECT_FALSE((std::is_nothrow_constructible_v<Tuple<EmptyExplicit>, int>));
+}
+
+TEST(Tuple, RejectsWhatTheAggregateCannotBuild) {
+  EXPECT_FALSE((std::is_constructible_v<Tuple<Explicit>, int>));
+  EXPECT_TRUE((std::is_constructible_v<Tuple<Explicit>, Explicit>));
+  EXPECT_FALSE((std::is_constructible_v<Tuple<int>, double&>));
+  EXPECT_FALSE((std::is_constructible_v<Tuple<char, int>, int&, int>));
+  EXPECT_TRUE((std::is_constructible_v<Tuple<long, double>, int, float>));
+}
+
+TEST(Tuple, EmptyElementsTakeNoSpace) {
+  EXPECT_EQ(sizeof(Tuple<Tag, int>), sizeof(int));
+  EXPECT_EQ(sizeof(Tuple<int, Tag>), sizeof(int));
+  EXPECT_EQ(sizeof(Tuple<Tag, OtherTag>), 1u);
+  EXPECT_EQ(sizeof(Tuple<Tag, OtherTag, void (*)()>), sizeof(void (*)()));
+  EXPECT_EQ(sizeof(Tuple<EmptyPinned, int>), sizeof(int));
 }
 
 TEST(Tuple, TypeAtAndGet) {
