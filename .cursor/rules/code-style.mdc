@@ -34,6 +34,8 @@ clearly better; then they say so in the report.
   ALL CAPS: that is for macros only. Template parameter names are not
   mangled; the names of class templates and their arguments are.
 - No `[&]` lambdas: capture explicitly.
+- A lambda is written where it is passed. One that needs a name (kept in
+  a variable, used twice) is a function or a function object.
 - No unreachable code and no duplicated logic: one helper or one named
   constant instead of repeated branches or conditions.
 - At most 80 columns; clang-format clean (the repo `.clang-format`).
