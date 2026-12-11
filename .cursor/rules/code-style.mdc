@@ -3,6 +3,17 @@ description: Code style and design principles of the library
 alwaysApply: true
 ---
 
+# How to use these rules
+
+The rules serve better code; they are not absolute. Library code uses
+tricks that speed up compilation on purpose, and a rule may be
+unforeseen or badly worded. When you see a better way that breaks a
+rule, do not silently obey or silently break it: bring it to the author
+as a proposal (in your report, with the reason and, where it matters,
+the numbers), so that the code or the rule changes. Agents that cannot
+wait for an answer follow the rule meanwhile, unless breaking it is
+clearly better; then they say so in the report.
+
 # Code style
 
 - Compile time comes first, but never at the cost of run time: measure
