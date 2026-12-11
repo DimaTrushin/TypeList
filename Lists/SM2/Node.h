@@ -601,13 +601,100 @@ constexpr bool isNothrowEntry<D, Log, List<Edges...>> =
     isNothrowStateEntry<D, typename LevelOf<D>::Initial, Log> &&
     (isNothrowAnonymous<D, Edges, Log> && ...);
 
-enum class ChildStep { Start, Exit };
+// An internal edge that throws leaves the level in its state.
+template<class D, class Edge, class Log, class Target = typename Edge::Target>
+constexpr bool isNothrowFired =
+    isNothrowNotice<Log, Logger::Action<D>> &&
+    isNothrowCall<typename Edge::Action> && isNothrowMove<D, Edge, Log>;
+
+template<class D, class Edge, class Log>
+constexpr bool isNothrowFired<D, Edge, Log, void> = true;
+
+template<class E, class C>
+constexpr bool isAcceptedBy =
+    TL::fast::Contains<typename LevelOf<C>::Events, E>;
+
+template<class E, class... Edges>
+constexpr bool hasTargetOn = ((EXT_IS_SAME(typename Edges::Event, E) &&
+                               !EXT_IS_SAME(typename Edges::Target, void)) ||
+                              ...);
+
+// Whether a step of C on E cannot leave it Idle: a guard that throws leaves
+// the state.
+template<class C, class E, class Log, class Edges = typename LevelOf<C>::Edges,
+         class Composites = typename LevelOf<C>::Composites>
+constexpr bool isNothrowProcess = true;
+
+template<class D, class E, class Log,
+         class Composites = typename LevelOf<D>::Composites>
+constexpr bool isNothrowChildSteps = true;
+
+template<class D, class E, class Log, template<class...> class List,
+         class... Children>
+constexpr bool isNothrowChildSteps<D, E, Log, List<Children...>> =
+    (isNothrowProcess<Children, E, Log> && ...);
+
+template<class C, class E, class Log, template<class...> class EL,
+         class... Edges, template<class...> class CL, class... Children>
+constexpr bool isNothrowProcess<C, E, Log, EL<Edges...>, CL<Children...>> =
+    ((!EXT_IS_SAME(typename Edges::Event, E) ||
+      isNothrowFired<C, Edges, Log>) &&
+     ...) &&
+    isNothrowChildSteps<C, E, Log> &&
+    (!(hasTargetOn<E, Edges...> || (isAcceptedBy<E, Children> || ...)) ||
+     (isNothrowAnonymous<C, Edges, Log> && ...));
+
+template<class E, class T>
+constexpr bool isChildFirst = false;
+
+template<class E, class C>
+constexpr bool isChildFirst<E, Node<C>> = isAcceptedBy<E, C>;
+
+template<class E, class On, class Storage, class Composites>
+struct SourcesOn_t : Type_t<typename On::Sources> {};
+
+template<class E, class On, class Storage, template<class...> class List,
+         class... Cs>
+  requires(sizeof...(Cs) != 0)
+struct SourcesOn_t<E, On, Storage, List<Cs...>> {
+  template<class C>
+  using isAccepting_t = Bool_t<isAcceptedBy<E, C>>;
+  using Accepting = TL::fast::Filter<isAccepting_t, TL::List<Cs...>>;
+  using type = TL::fast::NoDuplicates<TL::fast::Merge2<
+      typename On::Sources, typename Storage::template StoredList<Accepting>>>;
+};
+
+enum class ChildStep { Start, Exit, Process, Close };
 
 template<ChildStep step, class C, class Log>
+  requires(step == ChildStep::Start || step == ChildStep::Exit)
 constexpr bool isNothrowStep = isNothrowEntry<C, Log>;
 
 template<class C, class Log>
 constexpr bool isNothrowStep<ChildStep::Exit, C, Log> = isNothrowExit<C, Log>;
+
+template<class D, ChildStep step, class S, class Log>
+constexpr bool isNothrowCompensate =
+    isNothrowRow<typename LevelOf<D>::template OnExitOf<S>> &&
+    (step == ChildStep::Exit || isNothrowNotice<Log, Logger::Exit<D, S>>);
+
+template<class D, class Log, class Composites = typename LevelOf<D>::Composites>
+constexpr bool isNothrowCloseIdleChildren = true;
+
+template<class D, class Log, template<class...> class List, class... Children>
+constexpr bool isNothrowCloseIdleChildren<D, Log, List<Children...>> =
+    ((isNothrowCompensate<D, ChildStep::Process, Children, Log> &&
+      isNothrowCloseIdleChildren<Children, Log>) &&
+     ...);
+
+// Only the outermost process() cleans up after a throw.
+enum class NodeRole { Outermost, Inner };
+
+template<NodeRole role, class D, class E, class Log>
+constexpr bool hasCleanupAfterThrow = mayThrow<isNothrowChildSteps<D, E, Log>>;
+
+template<class D, class E, class Log>
+constexpr bool hasCleanupAfterThrow<NodeRole::Inner, D, E, Log> = false;
 
 // Whether leaving C calls an on_exit: of a state of C or below it.
 template<class C, class Composites = typename LevelOf<C>::Composites>
@@ -732,11 +819,26 @@ public:
 
   // Fires the first enabled edge of the event from the current state. The
   // functions get the event as the lvalue given.
-  template<class E, class... Env>
+  template<NodeRole role = NodeRole::Outermost, class E, class... Env>
   bool process(E&& event, Env... env) {
     using Event = std::remove_cvref_t<E>;
+    using Log = LogOf<Env...>;
     (tell<Logger::Process<D, Event>>(env, event), ...);
-    return step(event, env...);
+    if constexpr (!hasCleanupAfterThrow<role, D, Event, Log>) {
+      return step(event, env...);
+    } else if constexpr (isNothrowCloseIdleChildren<D, Log>) {
+      CloseOnThrow<Env...> guard(*this, env...);
+      const bool isStepped = step(event, env...);
+      guard.dismiss();
+      return isStepped;
+    } else {
+      try {
+        return step(event, env...);
+      } catch (...) {
+        closeIdleChildren(env...);
+        throw;
+      }
+    }
   }
 
   // S MUST be a state of the level.
@@ -805,6 +907,55 @@ private:
     [[no_unique_address]] Envs env_;
   };
 
+  template<class... Env>
+  class CloseOnThrow {
+  public:
+    CloseOnThrow(Node& node, Env... env) noexcept : node_(&node), env_{env...} {
+    }
+    CloseOnThrow(const CloseOnThrow&) = delete;
+    CloseOnThrow& operator=(const CloseOnThrow&) = delete;
+    ~CloseOnThrow() {
+      if (node_)
+        node_->closeIdleChildren(static_cast<Env&>(env_)...);
+    }
+
+    void dismiss() noexcept {
+      node_ = nullptr;
+    }
+
+  private:
+    struct Envs : Env... {};
+
+    Node* node_;
+    [[no_unique_address]] Envs env_;
+  };
+
+  template<class... Env>
+  void closeIdleChildren(Env... env) {
+    using Composites = typename Spec::Composites;
+    if constexpr (!TL::fast::isEmpty<Composites>) {
+      states_.template visit<typename Storage::template StoredList<Composites>>(
+          [this, env...](auto& state) { this->closeIdleChild(state, env...); });
+    }
+  }
+
+  // T is closed even if closing its children throws.
+  template<class T, class... Env>
+  void closeIdleChild(T& state, Env... env) {
+    if constexpr (isThrowFree<
+                      isNothrowCloseIdleChildren<StateOf<T>, LogOf<Env...>>>) {
+      runChild<ChildStep::Close>(state, env...);
+    } else {
+      try {
+        runChild<ChildStep::Close>(state, env...);
+      } catch (...) {
+        closeAfterThrow<ChildStep::Process>(state, env...);
+        throw;
+      }
+    }
+    closeAfterThrow<ChildStep::Process>(state, env...);
+  }
+
   // Calls Fn with the values; destroys T, the current state, and leaves
   // Idle if it throws.
   template<class Fn, class T, class... Vs>
@@ -835,16 +986,22 @@ private:
       return stepFromCurrent(event);
   }
 
-  // The edges are an alias here, not a template argument: that would be in
-  // the mangled names.
+  // The edges and the sources are aliases here, not template arguments:
+  // those would be in the mangled names.
   template<class E, class... Env>
   bool stepFromCurrent(E& event, Env... env) {
-    using On = EdgesOn<std::remove_cv_t<E>>;
-    return states_.template visitOrDefault<typename On::Sources, bool>(
+    using Event = std::remove_cv_t<E>;
+    using On = EdgesOn<Event>;
+    using Sources = typename SourcesOn_t<Event, On, Storage,
+                                         typename Spec::Composites>::type;
+    return states_.template visitOrDefault<Sources, bool>(
         [this, &event, env...](auto& source) {
           using T = std::remove_reference_t<decltype(source)>;
-          return this->fireFirst(typename On::template From<T>{}, source, event,
-                                 env...) != Fired::No;
+          if constexpr (isChildFirst<Event, T>)
+            return this->processChild(source, event, env...);
+          else
+            return this->fireFirst(typename On::template From<T>{}, source,
+                                   event, env...) != Fired::No;
         });
   }
 
@@ -920,12 +1077,10 @@ private:
   void stepChild(T& state, Env... env) {
     using S = StateOf<T>;
     using OnExit = typename Spec::template OnExitOf<S>;
-    if constexpr (!mayThrow<isNothrowStep<step, S, LogOf<Env...>>> ||
+    if constexpr (isThrowFree<isNothrowStep<step, S, LogOf<Env...>>> ||
                   (step == ChildStep::Exit && EXT_IS_SAME(OnExit, void))) {
       runChild<step>(state, env...);
-    } else if constexpr (isNothrowRow<OnExit> &&
-                         (step == ChildStep::Exit ||
-                          isNothrowNotice<LogOf<Env...>, Logger::Exit<D, S>>)) {
+    } else if constexpr (isNothrowCompensate<D, step, S, LogOf<Env...>>) {
       ExitOnThrow<step, T, Env...> exitOnThrow(*this, state, env...);
       runChild<step>(state, env...);
       exitOnThrow.dismiss();
@@ -957,21 +1112,23 @@ private:
   // for a notice of it or below it.
   template<ChildStep step, class T, class... Env>
   static void runChild(T& child, Env... env) {
-    if constexpr ((isLoggedBy<StateOf<T>, typename Env::Log> || ...)) {
-      if constexpr (step == ChildStep::Start)
-        child.enterInitial(deeper(env)...);
-      else
-        child.exitCurrent(deeper(env)...);
-    } else {
-      if constexpr (step == ChildStep::Start)
-        child.enterInitial();
-      else
-        child.exitCurrent();
-    }
+    if constexpr ((isLoggedBy<StateOf<T>, typename Env::Log> || ...))
+      runOn<step>(child, deeper(env)...);
+    else
+      runOn<step>(child);
   }
 
-  // The on_exit of T after its child has thrown, if any; at the start also
-  // its notice, which exit has sent before the exit of the child.
+  template<ChildStep step, class T, class... Env>
+  static void runOn(T& child, Env... env) {
+    if constexpr (step == ChildStep::Start)
+      child.enterInitial(env...);
+    else if constexpr (step == ChildStep::Exit)
+      child.exitCurrent(env...);
+    else
+      child.closeIdleChildren(env...);
+  }
+
+  // At the exit, exit() has sent the notice before the exit of the child.
   template<ChildStep step, class T, class... Env>
   void compensate(T& state, Env... env) {
     using S = StateOf<T>;
@@ -980,6 +1137,25 @@ private:
       (tell<Logger::Exit<D, S>>(env, RefAccess::make(&state)), ...);
     if constexpr (!EXT_IS_SAME(OnExit, void))
       Call<typename OnExit::Action>::call(data_, state);
+  }
+
+  template<class T, class E, class... Env>
+  bool processChild(T& state, E& event, Env... env) {
+    using On = EdgesOn<std::remove_cv_t<E>>;
+    if (runChildOn(state, event, env...)) {
+      complete<StateOf<T>>(env...);
+      return true;
+    }
+    return fireFirst(typename On::template From<T>{}, state, event, env...) !=
+           Fired::No;
+  }
+
+  template<class T, class E, class... Env>
+  static bool runChildOn(T& child, E& event, Env... env) {
+    if constexpr ((isLoggedBy<StateOf<T>, typename Env::Log> || ...))
+      return child.template process<NodeRole::Inner>(event, deeper(env)...);
+    else
+      return child.template process<NodeRole::Inner>(event);
   }
 
   // The internal exit: the on_exit of the current state, which is destroyed

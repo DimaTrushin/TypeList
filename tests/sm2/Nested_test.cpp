@@ -191,6 +191,104 @@ TEST(SM2Nested, StateRefQueries) {
   take();
 }
 
+static_assert(Object<Player>::accepts<Go>);
+
+TEST(SM2Nested, ChildGetsTheEventFirst) {
+  Object<Player> sm;
+  sm.start();
+  sm.process(Fight{});
+  take();
+  EXPECT_TRUE(sm.process(Go{}));
+  EXPECT_EQ(take(), (Log{"leave Aim", "drop Aim", "make Fire", "enter Fire"}));
+  EXPECT_TRUE(sm.stateIf<Combat>().isAt<Fire>());
+  EXPECT_FALSE(sm.process(Go{}));
+  EXPECT_TRUE(take().empty());
+}
+
+// Charge: Combat -Go-> Walk, which the child takes first while it can.
+struct ChargeTable {
+  constexpr auto operator()() const noexcept {
+    return transition(*state<Combat> + event<Go> == state<Walk>);
+  }
+};
+
+TEST(SM2Nested, ParentEdgeWhenTheChildDoesNotStep) {
+  Object<StateMachine<ChargeTable>> sm;
+  sm.start();
+  EXPECT_TRUE(sm.process(Go{}));
+  EXPECT_TRUE(sm.stateIf<Combat>().isAt<Fire>());
+  take();
+  EXPECT_TRUE(sm.process(Go{}));
+  EXPECT_EQ(take(), (Log{"drop Fire", "make Walk"}));
+  EXPECT_TRUE(sm.isAt<Walk>());
+}
+
+bool g_steady_throws = false;
+
+bool steady(const Aim&) {
+  if (g_steady_throws)
+    throw std::runtime_error("steady");
+  return true;
+}
+
+bool g_misfire_throws = false;
+
+void misfire(Fire&) {
+  note("misfire");
+  if (g_misfire_throws)
+    throw std::runtime_error("misfire");
+}
+
+// Watch: Aim -Go[steady]-> Fire -Go/misfire-> Aim.
+struct WatchTable {
+  constexpr auto operator()() const noexcept {
+    return transition(*state<Aim> + event<Go>[steady] == state<Fire>,
+                      state<Fire> + event<Go> / misfire == state<Aim>,
+                      state<Aim> >>= leave<Aim>);
+  }
+};
+
+struct Watch : StateMachine<WatchTable> {};
+
+void stand_down(StateRef<Watch>) {
+  note("stand down");
+}
+
+struct GuardTable {
+  constexpr auto operator()() const noexcept {
+    return transition(*state<Watch> + event<Flee> == state<Walk>,
+                      state<Watch> >>= stand_down);
+  }
+};
+
+// A child guard that throws leaves every level in its state.
+TEST(SM2Nested, ChildGuardThrows) {
+  Object<StateMachine<GuardTable>> sm;
+  sm.start();
+  take();
+  g_steady_throws = true;
+  EXPECT_THROW(sm.process(Go{}), std::runtime_error);
+  g_steady_throws = false;
+  EXPECT_TRUE(take().empty());
+  EXPECT_TRUE(sm.stateIf<Watch>().isAt<Aim>());
+  EXPECT_TRUE(sm.process(Go{}));
+  EXPECT_TRUE(sm.stateIf<Watch>().isAt<Fire>());
+}
+
+// A child action that throws leaves the child Idle: the parent closes the
+// composite state by its on_exit and is Idle.
+TEST(SM2Nested, ChildActionThrows) {
+  Object<StateMachine<GuardTable>> sm;
+  sm.start();
+  sm.process(Go{});
+  take();
+  g_misfire_throws = true;
+  EXPECT_THROW(sm.process(Go{}), std::runtime_error);
+  g_misfire_throws = false;
+  EXPECT_EQ(take(), (Log{"misfire", "drop Fire", "stand down"}));
+  EXPECT_FALSE(sm.isStarted());
+}
+
 // Combat as the initial state, without an on_exit of its own: leaving it
 // still exits its child.
 struct ArmedTable {
@@ -359,9 +457,15 @@ void aim(StateRef<Scope> scope) {
 
 // The on_exit of each level is noexcept(isNothrow): a flag guard closes
 // the level if it is, a catch otherwise.
+bool g_lower_throws = false;
+
 template<bool isNothrow>
 void lower(StateRef<Scope> scope) noexcept(isNothrow) {
   note("lower " + where(scope));
+  if constexpr (!isNothrow) {
+    if (g_lower_throws)
+      throw std::runtime_error("lower");
+  }
 }
 
 template<bool isNothrow>
@@ -426,12 +530,22 @@ struct DeepPlayer : StateMachine<DeepPlayerTable<isNothrow>> {
 static_assert(!ext::SM2::detail::isNothrowEntry<Scope, void>);
 static_assert(!ext::SM2::detail::isNothrowExit<Scope, void>);
 
+template<ext::SM2::detail::ChildStep step>
+constexpr bool isAskedStep =
+    requires { ext::SM2::detail::isNothrowStep<step, Scope, void>; };
+
+static_assert(isAskedStep<ext::SM2::detail::ChildStep::Start> &&
+              isAskedStep<ext::SM2::detail::ChildStep::Exit> &&
+              !isAskedStep<ext::SM2::detail::ChildStep::Process> &&
+              !isAskedStep<ext::SM2::detail::ChildStep::Close>);
+
 template<class T>
 class SM2NestedThrow : public testing::Test {
 protected:
   void TearDown() override {
     g_zoom_in_throws = false;
     g_zoom_out_throws = false;
+    g_lower_throws = false;
     g_ready = false;
     take();
   }
@@ -476,6 +590,42 @@ TYPED_TEST(SM2NestedThrow, ExitOnThreeLevels) {
   take();
   g_zoom_out_throws = true;
   EXPECT_THROW(sm.process(Flee{}), std::runtime_error);
+  EXPECT_EQ(take(),
+            (Log{"zoom out", "drop Zoom", "lower idle", "disarm idle"}));
+  EXPECT_FALSE(sm.isStarted());
+}
+
+// A child step that throws after its guard leaves the child Idle: each
+// level above it closes by its on_exit and is Idle.
+TYPED_TEST(SM2NestedThrow, ChildStepOnThreeLevels) {
+  Object<DeepPlayer<TypeParam::value>> sm;
+  sm.start();
+  sm.process(Fight{});
+  take();
+  g_zoom_out_throws = true;
+  EXPECT_THROW(sm.process(Go{}), std::runtime_error);
+  EXPECT_EQ(take(),
+            (Log{"zoom out", "drop Zoom", "lower idle", "disarm idle"}));
+  EXPECT_FALSE(sm.isStarted());
+}
+
+// An on_exit that throws while a level closes replaces the exception; the
+// levels above it still close.
+TEST(SM2NestedThrowInClose, LevelsAboveStillClose) {
+  Object<DeepPlayer<false>> sm;
+  sm.start();
+  sm.process(Fight{});
+  take();
+  g_zoom_out_throws = true;
+  g_lower_throws = true;
+  try {
+    sm.process(Go{});
+    ADD_FAILURE();
+  } catch (const std::runtime_error& error) {
+    EXPECT_STREQ(error.what(), "lower");
+  }
+  g_zoom_out_throws = false;
+  g_lower_throws = false;
   EXPECT_EQ(take(),
             (Log{"zoom out", "drop Zoom", "lower idle", "disarm idle"}));
   EXPECT_FALSE(sm.isStarted());
@@ -589,6 +739,20 @@ struct SightTable {
 struct Sight : StateMachine<SightTable> {
   static constexpr const char* name = "Sight";
 };
+
+TEST(SM2NestedLogger, ClosingAfterChildStepSendsExit) {
+  Object<DeepPlayer<true>, Recorder> sm;
+  sm.start();
+  sm.process(Fight{});
+  take();
+  g_zoom_out_throws = true;
+  EXPECT_THROW(sm.process(Go{}), std::runtime_error);
+  g_zoom_out_throws = false;
+  EXPECT_EQ(take(), (Log{"@exit Scope Zoom 2", "zoom out", "drop Zoom",
+                         "@exit Combat Scope 1", "lower idle",
+                         "@exit Player Combat 0", "disarm idle"}));
+  EXPECT_FALSE(sm.isStarted());
+}
 
 TEST(SM2NestedLogger, CompensationWithoutOnExitSendsExit) {
   Object<Sight, Recorder> sm;

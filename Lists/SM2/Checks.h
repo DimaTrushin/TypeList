@@ -1310,6 +1310,19 @@ struct TableChecks {
       typename IfElse<TL::fast::isEmpty<Composites>, Type_t<TL::List<>>,
                       CompositeChecks_t<T, Composites>>::type;
 
+  template<class C>
+  using EventsOfChild = typename LevelOf<C>::Events;
+
+  // Only valid children have a level.
+  struct ChildEventStates_t {
+    using type = TL::fast::Intersect2<
+        States, TL::fast::Join<TL::fast::Map<EventsOfChild, Composites>>>;
+  };
+  using ChildEventStates =
+      typename IfElse<TL::fast::isEmpty<Composites> ||
+                          !TL::fast::isEmpty<CompositeChecks>,
+                      Type_t<TL::List<>>, ChildEventStates_t>::type;
+
   template<class Edge>
   using changesState_t =
       Bool_t<EXT_IS_SAME(typename Edge::Event, void) &&
@@ -1318,6 +1331,7 @@ struct TableChecks {
 
   using GraphChecks = TL::fast::Merge<
       DeferEach<CheckStateNotEvent_t, TL::fast::Intersect2<States, Events>>,
+      DeferEach<CheckStateNotEvent_t, ChildEventStates>,
       DeferUnless<TL::fast::Size<InitialStates> == 1,
                   CheckOneInitial_t<InitialStates>>,
       DeferEach<CheckInitialNotFinal_t,
@@ -1711,6 +1725,16 @@ constexpr bool hasFactoriesIn = false;
 template<class T>
 constexpr bool hasFactoriesIn<true, T> = TableChecks<T>::hasFactories;
 
+// A child gets the events of its level first.
+template<class Own, class Composites>
+struct AllEvents_t : Type_t<Own> {};
+
+template<class Own, template<class...> class List, class C, class... Cs>
+struct AllEvents_t<Own, List<C, Cs...>>
+    : Type_t<TL::fast::NoDuplicates<TL::fast::Merge<
+          Own, typename LevelOf<C>::Events, typename LevelOf<Cs>::Events...>>> {
+};
+
 // The level of a type that is not a description: no states, edges or data,
 // so that its use adds no error to the one of its check.
 template<class Machine>
@@ -1752,7 +1776,9 @@ struct Level<StateMachine<T, Options...>> {
   using Composites =
       IfElse<isValid, typename TableChecks<T>::Composites, TL::List<>>;
   using Edges = IfElse<isValid, typename Lists::Edges, TL::List<>>;
-  using Events = IfElse<isValid, typename Lists::Events, TL::List<>>;
+  using Events =
+      typename IfElse<isValid, AllEvents_t<typename Lists::Events, Composites>,
+                      Type_t<TL::List<>>>::type;
   using FinalStates = IfElse<isValid, typename Lists::FinalStates, TL::List<>>;
   using OnExits = IfElse<isValid, typename Lists::OnExits, TL::List<>>;
   using DataTypes = IfElse<isValid, typename Checked::DataTypes, TL::List<>>;
