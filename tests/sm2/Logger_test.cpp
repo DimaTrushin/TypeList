@@ -233,7 +233,7 @@ struct Guarded : Description<GuardedTable> {};
 // Keeps a line per notice. A notice of another level or depth is marked.
 struct Recorder : Logger::Tag {
   template<class Level>
-  void add(std::string line, unsigned depth) {
+  void add(std::string line, unsigned int depth) {
     if (!std::is_same_v<Level, Guarded> || depth != 0)
       line += " (other level)";
     lines.push_back(std::move(line));

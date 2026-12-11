@@ -59,7 +59,7 @@ constexpr auto elementAt() {
   } else if constexpr (kindAt(i) == Kind::ofColor) {
     return Color(value);
   } else if constexpr (kindAt(i) == Kind::ofUnsigned) {
-    return unsigned(value);
+    return static_cast<unsigned int>(value);
   } else {
     return value != 0;
   }
@@ -75,7 +75,7 @@ constexpr Kind kindOf() {
     return Kind::ofChar;
   } else if constexpr (std::is_same_v<T, Color>) {
     return Kind::ofColor;
-  } else if constexpr (std::is_same_v<T, unsigned>) {
+  } else if constexpr (std::is_same_v<T, unsigned int>) {
     return Kind::ofUnsigned;
   } else {
     static_assert(std::is_same_v<T, bool>);

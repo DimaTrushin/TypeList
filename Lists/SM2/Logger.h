@@ -38,7 +38,7 @@ struct Idle {};
 // references as deduced); no Args for the default constructor.
 template<class Level, class... Args>
 struct Construct {
-  unsigned depth;
+  unsigned int depth;
 };
 
 // The special members and the conversions from an object with other
@@ -56,30 +56,30 @@ enum class Special {
 template<class Level>
 struct Lifetime {
   Special member;
-  unsigned depth;
+  unsigned int depth;
 };
 
 template<class Level>
 struct Start {
-  unsigned depth;
+  unsigned int depth;
 };
 
 template<class Level, class Event>
 struct Process {
   const Event& event;
-  unsigned depth;
+  unsigned int depth;
 };
 
 template<class Level>
 struct Reset {
-  unsigned depth;
+  unsigned int depth;
 };
 
 // An edge is tried; Event is void for an anonymous edge, Target is void for
 // an internal edge.
 template<class Level, class Source, class Event, class Target>
 struct Try {
-  unsigned depth;
+  unsigned int depth;
 };
 
 enum class GuardResult { Rejected, Passed };
@@ -87,30 +87,30 @@ enum class GuardResult { Rejected, Passed };
 template<class Level>
 struct Guard {
   GuardResult result;
-  unsigned depth;
+  unsigned int depth;
 };
 
 template<class Level>
 struct Action {
-  unsigned depth;
+  unsigned int depth;
 };
 
 template<class Level, class State>
 struct Exit {
   const State& state;
-  unsigned depth;
+  unsigned int depth;
 };
 
 template<class Level, class State>
 struct Enter {
   const State& state;
-  unsigned depth;
+  unsigned int depth;
 };
 
 // start() and reset() move from Source to Target without an edge.
 template<class Level, class Source, class Target>
 struct Force {
-  unsigned depth;
+  unsigned int depth;
 };
 
 // Whether Log has a hook for Notice. The notice is passed as an rvalue:
@@ -140,7 +140,7 @@ struct Logging {
   using Log = L;
 
   Log& log;
-  unsigned depth;
+  unsigned int depth;
 };
 
 // Sends Notice{fields..., depth} if the logger wants it; else builds nothing.
