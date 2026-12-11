@@ -146,6 +146,29 @@ private:
   V* variant_;
 };
 
+#ifdef __cpp_exceptions
+inline constexpr bool exceptionsOn = true;
+#else
+inline constexpr bool exceptionsOn = false;
+#endif
+
+// Without exceptions nothing throws.
+template<bool isNothrow>
+inline constexpr bool mayThrow = !isNothrow && exceptionsOn;
+
+// Stands for a reset on throw where the guarded call does not throw.
+template<class V>
+struct NoReset {
+  explicit NoReset(V&) noexcept {
+  }
+  void dismiss() noexcept {
+  }
+};
+
+template<class V, class From, bool isNothrow>
+using ResetIfThrows =
+    Logic::IfElse<mayThrow<isNothrow>, ResetOnThrow<V, From>, NoReset<V>>;
+
 enum class Transfer { Copy, Move };
 } // namespace detail
 //------------------------------------------------------------------------------
@@ -223,7 +246,7 @@ public:
   {
     if (this != &other) {
       destroy();
-      if constexpr (!Alts::NothrowCopyable::value) {
+      if constexpr (detail::mayThrow<Alts::NothrowCopyable::value>) {
         fields_.index = idle;
       }
       transferFrom<detail::Transfer::Copy>(other);
@@ -237,7 +260,7 @@ public:
   {
     if (this != &other) {
       destroy();
-      if constexpr (!Alts::NothrowMovable::value) {
+      if constexpr (detail::mayThrow<Alts::NothrowMovable::value>) {
         fields_.index = idle;
       }
       transferFrom<detail::Transfer::Move>(other);
@@ -327,7 +350,8 @@ public:
   To& replace(Args&&... args) noexcept(
       std::is_nothrow_constructible_v<To, Args...>) {
     get<From>().~From();
-    if constexpr (!std::is_nothrow_constructible_v<To, Args...>) {
+    if constexpr (detail::mayThrow<
+                      std::is_nothrow_constructible_v<To, Args...>>) {
       fields_.index = idle;
     }
     return emplace<To>(static_cast<Args&&>(args)...);
@@ -341,7 +365,8 @@ public:
                   "A state made from the source MUST be nothrow move "
                   "constructible: it is moved in after the source is "
                   "destroyed");
-    detail::ResetOnThrow<Variant, From> resetOnThrow(*this);
+    detail::ResetIfThrows<Variant, From, noexcept(make(get<From>()))>
+        resetOnThrow(*this);
     To made = make(get<From>());
     resetOnThrow.dismiss();
     return replace<From, To>(static_cast<To&&>(made));

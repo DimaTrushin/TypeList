@@ -275,30 +275,6 @@ struct MakeByFactory {
   }
 };
 //------------------------------------------------------------------------------
-// The guards of a variant against an exception: exceptionsOn, NoReset,
-// ResetIfThrows
-//------------------------------------------------------------------------------
-
-#ifdef __cpp_exceptions
-inline constexpr bool exceptionsOn = true;
-#else
-inline constexpr bool exceptionsOn = false;
-#endif
-
-// Stands for a reset on throw where the guarded call does not throw.
-template<class V>
-struct NoReset {
-  explicit NoReset(V&) noexcept {
-  }
-  void dismiss() noexcept {
-  }
-};
-
-// Without exceptions nothing throws: no guard.
-template<class V, class From, bool isNothrow>
-using ResetIfThrows =
-    IfElse<isNothrow || !exceptionsOn, NoReset<V>, ResetOnThrow<V, From>>;
-//------------------------------------------------------------------------------
 // NodeOps
 //------------------------------------------------------------------------------
 
