@@ -305,6 +305,25 @@ struct CheckFinalNoOutEdges_t {
   using type = TL::List<>;
 };
 
+template<class State>
+struct CheckFinalCompositeHasFinal_t {
+  static constexpr bool hasFinal = False<State>;
+  static_assert(hasFinal,
+                "A final composite state MUST have a final state in its State "
+                "Machine: its parent is complete when that machine is!");
+  using type = TL::List<>;
+};
+
+template<class State>
+struct CheckCompletionHasFinal_t {
+  static constexpr bool hasFinal = False<State>;
+  static_assert(hasFinal,
+                "A composite state with anonymous out edges MUST have a final "
+                "state in its State Machine: the edges fire when it is "
+                "complete!");
+  using type = TL::List<>;
+};
+
 template<class Edge>
 using SourceOfEdge = typename Edge::Source;
 
@@ -1310,18 +1329,41 @@ struct TableChecks {
       typename IfElse<TL::fast::isEmpty<Composites>, Type_t<TL::List<>>,
                       CompositeChecks_t<T, Composites>>::type;
 
+  // Only valid children have a level.
+  template<class Lazy>
+  using ForValidChildren =
+      typename IfElse<TL::fast::isEmpty<Composites> ||
+                          !TL::fast::isEmpty<CompositeChecks>,
+                      Type_t<TL::List<>>, Lazy>::type;
+
   template<class C>
   using EventsOfChild = typename LevelOf<C>::Events;
 
-  // Only valid children have a level.
+  template<class C>
+  using hasNoFinal_t =
+      Bool_t<TL::fast::isEmpty<typename LevelOf<C>::FinalStates>>;
+
   struct ChildEventStates_t {
     using type = TL::fast::Intersect2<
         States, TL::fast::Join<TL::fast::Map<EventsOfChild, Composites>>>;
   };
-  using ChildEventStates =
-      typename IfElse<TL::fast::isEmpty<Composites> ||
-                          !TL::fast::isEmpty<CompositeChecks>,
-                      Type_t<TL::List<>>, ChildEventStates_t>::type;
+
+  struct FinalCompositesWithoutFinal_t {
+    using type =
+        TL::fast::Filter<hasNoFinal_t,
+                         TL::fast::Intersect2<Composites, FinalStates>>;
+  };
+
+  template<class Edge>
+  using isAnonymous_t = Bool_t<EXT_IS_SAME(typename Edge::Event, void)>;
+
+  struct CompletionsWithoutFinal_t {
+    using type = TL::fast::Filter<
+        hasNoFinal_t,
+        TL::fast::Intersect2<
+            Composites, TL::fast::Map<SourceOfEdge,
+                                      TL::fast::Filter<isAnonymous_t, Edges>>>>;
+  };
 
   template<class Edge>
   using changesState_t =
@@ -1331,17 +1373,21 @@ struct TableChecks {
 
   using GraphChecks = TL::fast::Merge<
       DeferEach<CheckStateNotEvent_t, TL::fast::Intersect2<States, Events>>,
-      DeferEach<CheckStateNotEvent_t, ChildEventStates>,
+      DeferEach<CheckStateNotEvent_t, ForValidChildren<ChildEventStates_t>>,
       DeferUnless<TL::fast::Size<InitialStates> == 1,
                   CheckOneInitial_t<InitialStates>>,
       DeferEach<CheckInitialNotFinal_t,
                 TL::fast::Intersect2<InitialStates, FinalStates>>,
+      DeferEach<CheckFinalCompositeHasFinal_t,
+                ForValidChildren<FinalCompositesWithoutFinal_t>>,
       DeferEach<CheckFinalNoOutEdges_t,
                 TL::fast::Intersect2<FinalStates, Sources>>,
       DeadEdgeChecks<Edges>,
       DeferEach<CheckAnonymousDAG_t,
                 typename StateOnCycle_t<TL::fast::Filter<changesState_t, Edges>,
-                                        States>::type>>;
+                                        States>::type>,
+      DeferEach<CheckCompletionHasFinal_t,
+                ForValidChildren<CompletionsWithoutFinal_t>>>;
 
   // The states of a factory in an entry of its own that no edge or initial
   // marker builds.
@@ -1408,9 +1454,8 @@ struct TableChecks {
   template<class Use>
   using ChildResultChecksOf = typename ChildResultChecks_t<Use>::type;
 
-  // The explicit values of the composite states, from their factories or
-  // none, as for each of them in a table without factories; only for valid
-  // children, whose levels exist.
+  // A composite state without a factory is checked as in a table without
+  // factories.
   struct ChildValueChecks_t {
     using type = TL::fast::Merge2<
         TL::fast::Join<
@@ -1421,10 +1466,6 @@ struct TableChecks {
             typename IfElse<hasFactories, BuiltByDefault_t<T, isComposite_t>,
                             Type_t<Composites>>::type>>>;
   };
-  using ChildValueChecks =
-      typename IfElse<TL::fast::isEmpty<Composites> ||
-                          !TL::fast::isEmpty<CompositeChecks>,
-                      Type_t<TL::List<>>, ChildValueChecks_t>::type;
 
   template<class Use>
   using isNotData_t = Bool_t<EXT_IS_SAME(ResultOfUse<Use>, void) ||
@@ -1457,7 +1498,7 @@ struct TableChecks {
                 TL::fast::Filter<returnsValue_t, ActionUses>>,
       DeferEach<CheckFactoryResult_t,
                 TL::fast::Filter<buildsOther_t, FactoryUses>>,
-      ChildValueChecks,
+      ForValidChildren<ChildValueChecks_t>,
       DeferEach<CheckNothrowTarget_t,
                 TL::fast::Filter<isThrowingMove_t,
                                  TL::fast::Filter<takesSource_t, FactoryUses>>>,

@@ -266,17 +266,18 @@ struct MakeByFactory {
   }
 };
 //------------------------------------------------------------------------------
-// NodeOps
+// isStateComplete
 //------------------------------------------------------------------------------
 
-// The operations of a node in the variant of a level, the same for a simple
-// state, a machine and a region table. A simple state is final at once.
 template<class S>
-struct NodeOps {
-  static constexpr bool isFinal(const S&) noexcept {
-    return true;
-  }
-};
+constexpr bool isStateComplete(const S&) noexcept {
+  return true;
+}
+
+template<class C>
+bool isStateComplete(const Node<C>& node) noexcept {
+  return node.isComplete();
+}
 //------------------------------------------------------------------------------
 // The result of an edge: Fired
 //------------------------------------------------------------------------------
@@ -867,10 +868,7 @@ public:
   bool isComplete() const noexcept {
     return states_.template visitOrDefault<
         typename Storage::template StoredList<typename Spec::FinalStates>,
-        bool>([](const auto& state) {
-      using T = std::remove_cvref_t<decltype(state)>;
-      return NodeOps<T>::isFinal(state);
-    });
+        bool>([](const auto& state) { return detail::isStateComplete(state); });
   }
 
   bool isStarted() const noexcept {
@@ -1244,7 +1242,7 @@ private:
     using Anonymous = typename EdgesOn<void>::template From<T>;
     if constexpr (!EXT_IS_SAME(Anonymous, EdgeIndices<>)) {
       NoEvent none;
-      while (NodeOps<T>::isFinal(states_.template get<T>()) &&
+      while (detail::isStateComplete(states_.template get<T>()) &&
              fireFirst(Anonymous{}, states_.template get<T>(), none, env...) ==
                  Fired::Again) {
       }

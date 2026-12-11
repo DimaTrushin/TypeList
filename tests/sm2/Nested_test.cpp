@@ -974,6 +974,255 @@ TEST(SM2NestedFactory, StandaloneFactoryGivesInitArguments) {
   EXPECT_TRUE(sm.process(Go{}));
   EXPECT_EQ(take(), (Log{"drop Calm", "fill stock", "make Aim", "load 9"}));
 }
+//------------------------------------------------------------------------------
+// Completion and final composite states
+//------------------------------------------------------------------------------
+
+// Mission: Aim -Go-> !Fire, Aim -Flee-> !Zoom.
+struct MissionTable {
+  constexpr auto operator()() const noexcept {
+    return transition(*state<Aim> + event<Go> == !state<Fire>,
+                      state<Aim> + event<Flee> == !state<Zoom>,
+                      state<Fire> <<= enter<Fire>);
+  }
+};
+
+struct Mission : StateMachine<MissionTable> {};
+
+// Volley: Aim -> !Fire, complete as soon as it starts.
+struct VolleyTable {
+  constexpr auto operator()() const noexcept {
+    return transition(*state<Aim> == !state<Fire>);
+  }
+};
+
+struct Volley : StateMachine<VolleyTable> {};
+
+// Sortie: Calm -Fight-> Mission -> Walk, Calm -Flee-> Volley -> Walk.
+struct SortieTable {
+  constexpr auto operator()() const noexcept {
+    return transition(*state<Calm> + event<Fight> == state<Mission>,
+                      state<Calm> + event<Flee> == state<Volley>,
+                      state<Mission> == state<Walk>,
+                      state<Volley> == state<Walk>);
+  }
+};
+
+TEST(SM2NestedCompletion, CompletionEdgeWaitsForCompleteChildAtEntry) {
+  Object<StateMachine<SortieTable>> sm;
+  sm.start();
+  take();
+  EXPECT_TRUE(sm.process(Fight{}));
+  EXPECT_EQ(take(), (Log{"drop Calm", "make Aim"}));
+  EXPECT_TRUE(sm.isAt<Mission>());
+}
+
+TEST(SM2NestedCompletion, CompletionAtEntryOfCompleteChild) {
+  Object<StateMachine<SortieTable>> sm;
+  sm.start();
+  take();
+  EXPECT_TRUE(sm.process(Flee{}));
+  EXPECT_EQ(take(), (Log{"drop Calm", "make Aim", "drop Aim", "make Fire",
+                         "drop Fire", "make Walk"}));
+  EXPECT_TRUE(sm.isAt<Walk>());
+}
+
+TEST(SM2NestedCompletion, CompletionAfterChildStep) {
+  Object<StateMachine<SortieTable>> sm;
+  sm.start();
+  sm.process(Fight{});
+  take();
+  EXPECT_TRUE(sm.process(Go{}));
+  EXPECT_EQ(take(), (Log{"drop Aim", "make Fire", "enter Fire", "drop Fire",
+                         "make Walk"}));
+  EXPECT_TRUE(sm.isAt<Walk>());
+}
+
+bool hit(StateRef<Mission> mission) {
+  return mission.isAt<Fire>();
+}
+
+// Eject: Calm -Fight-> Mission -[hit]-> Walk, Mission -> Calm.
+struct EjectTable {
+  constexpr auto operator()() const noexcept {
+    return transition(*state<Calm> + event<Fight> == state<Mission>,
+                      state<Mission>[hit] == state<Walk>,
+                      state<Mission> == state<Calm>);
+  }
+};
+
+TEST(SM2NestedCompletion, CompletionGuardsSelectExit) {
+  Object<StateMachine<EjectTable>> sm;
+  sm.start();
+  sm.process(Fight{});
+  EXPECT_TRUE(sm.process(Go{}));
+  EXPECT_TRUE(sm.isAt<Walk>());
+  sm.reset();
+  sm.start();
+  sm.process(Fight{});
+  EXPECT_TRUE(sm.process(Flee{}));
+  EXPECT_TRUE(sm.isAt<Calm>());
+  take();
+}
+
+int g_rounds = 0;
+
+bool again(StateRef<Volley> volley) {
+  note(volley.isAt<Fire>() ? "again Fire" : "again");
+  return --g_rounds > 0;
+}
+
+// Repeat: Calm -Fight-> Volley -[again]-> Volley, an anonymous self-loop on
+// a composite.
+struct RepeatTable {
+  constexpr auto operator()() const noexcept {
+    return transition(*state<Calm> + event<Fight> == state<Volley>,
+                      state<Volley>[again] == state<Volley>);
+  }
+};
+
+TEST(SM2NestedCompletion, CompletionSelfLoopRepeatsWhileGuard) {
+  Object<StateMachine<RepeatTable>> sm;
+  sm.start();
+  take();
+  g_rounds = 3;
+  EXPECT_TRUE(sm.process(Fight{}));
+  EXPECT_EQ(take(), (Log{"drop Calm", "make Aim", "drop Aim", "make Fire",
+                         "again Fire", "drop Fire", "make Aim", "drop Aim",
+                         "make Fire", "again Fire", "drop Fire", "make Aim",
+                         "drop Aim", "make Fire", "again Fire"}));
+  EXPECT_TRUE(sm.isAt<Volley>());
+}
+
+// Strike: Calm -Fight-> !Mission, Calm -Flee-> !Walk.
+struct StrikeTable {
+  constexpr auto operator()() const noexcept {
+    return transition(*state<Calm> + event<Fight> == !state<Mission>,
+                      state<Calm> + event<Flee> == !state<Walk>);
+  }
+};
+
+struct Strike : StateMachine<StrikeTable> {};
+
+TEST(SM2NestedCompletion, FinalCompositeCompletesWithChild) {
+  Object<Strike> sm;
+  sm.start();
+  EXPECT_TRUE(sm.process(Fight{}));
+  EXPECT_FALSE(sm.isComplete());
+  EXPECT_TRUE(sm.process(Go{}));
+  EXPECT_TRUE(sm.isComplete());
+  EXPECT_TRUE(sm.stateIf<Mission>().isAt<Fire>());
+  EXPECT_FALSE(sm.process(Go{}));
+  take();
+}
+
+TEST(SM2NestedCompletion, FinalSimpleStateUnchanged) {
+  Object<Strike> sm;
+  sm.start();
+  EXPECT_TRUE(sm.process(Flee{}));
+  EXPECT_TRUE(sm.isComplete());
+  take();
+}
+
+// Mission: Go -> Walk; Mission takes Go while it can.
+struct PursuitTable {
+  constexpr auto operator()() const noexcept {
+    return transition(*state<Mission> + event<Go> == state<Walk>);
+  }
+};
+
+TEST(SM2NestedCompletion, CompleteChildPassesEventsToParent) {
+  Object<StateMachine<PursuitTable>> sm;
+  sm.start();
+  EXPECT_TRUE(sm.process(Go{}));
+  EXPECT_TRUE(sm.stateIf<Mission>().isComplete());
+  take();
+  EXPECT_TRUE(sm.process(Go{}));
+  EXPECT_EQ(take(), (Log{"drop Fire", "make Walk"}));
+  EXPECT_TRUE(sm.isAt<Walk>());
+}
+
+void shout(StateRef<Combat>) {
+  note("shout");
+}
+
+// Hold: Combat -Go/shout, an internal edge that the child goes before.
+struct HoldTable {
+  constexpr auto operator()() const noexcept {
+    return transition(*state<Combat> + event<Go> / shout);
+  }
+};
+
+TEST(SM2NestedCompletion, InternalEdgeOfParentNotTriedAfterChild) {
+  Object<StateMachine<HoldTable>> sm;
+  sm.start();
+  take();
+  EXPECT_TRUE(sm.process(Go{}));
+  EXPECT_EQ(take(), (Log{"leave Aim", "drop Aim", "make Fire", "enter Fire"}));
+  EXPECT_TRUE(sm.process(Go{}));
+  EXPECT_EQ(take(), (Log{"shout"}));
+}
+
+// Campaign: Strike -> Walk, which waits until Strike is in its final Mission.
+struct CampaignTable {
+  constexpr auto operator()() const noexcept {
+    return transition(*state<Strike> == state<Walk>);
+  }
+};
+
+TEST(SM2NestedCompletion, FinalCompositeInGrandparentCompletion) {
+  Object<StateMachine<CampaignTable>> sm;
+  sm.start();
+  EXPECT_TRUE(sm.process(Fight{}));
+  EXPECT_TRUE(sm.isAt<Strike>());
+  take();
+  EXPECT_TRUE(sm.process(Go{}));
+  EXPECT_EQ(take(), (Log{"drop Aim", "make Fire", "enter Fire", "drop Fire",
+                         "make Walk"}));
+  EXPECT_TRUE(sm.isAt<Walk>());
+}
+
+// Spark: Aim -Go-> !Fire, Aim -[primed]-> !Fire.
+struct SparkTable {
+  constexpr auto operator()() const noexcept {
+    return transition(*state<Aim> + event<Go> == !state<Fire>,
+                      state<Aim>[primed] == !state<Fire>,
+                      state<Aim> <<= enter<Aim>);
+  }
+};
+
+struct Spark : StateMachine<SparkTable> {};
+
+// Relay: Calm -Fight-> Walk -> Spark -> Calm.
+struct RelayTable {
+  constexpr auto operator()() const noexcept {
+    return transition(*state<Calm> + event<Fight> == state<Walk>,
+                      state<Walk> == state<Spark>, state<Spark> == state<Calm>);
+  }
+};
+
+TEST_F(SM2NestedLiveChild, CompletionEntryKeepsComposite) {
+  Object<StateMachine<RelayTable>> sm;
+  sm.start();
+  take();
+  g_primed_throws = true;
+  EXPECT_THROW(sm.process(Fight{}), std::runtime_error);
+  g_primed_throws = false;
+  EXPECT_EQ(take(), (Log{"drop Calm", "make Walk", "drop Walk", "make Aim",
+                         "enter Aim"}));
+  EXPECT_TRUE(sm.stateIf<Spark>().isAt<Aim>());
+  EXPECT_TRUE(sm.process(Go{}));
+  EXPECT_TRUE(sm.isAt<Calm>());
+}
+
+TEST(SM2NestedCompletion, FinalSimpleStateInGrandparentCompletion) {
+  Object<StateMachine<CampaignTable>> sm;
+  sm.start();
+  take();
+  EXPECT_TRUE(sm.process(Flee{}));
+  EXPECT_EQ(take(), (Log{"drop Calm", "make Walk", "drop Walk", "make Walk"}));
+  EXPECT_TRUE(sm.isAt<Walk>());
+}
 
 ext::SM2::InitData<int, Label> spare() noexcept {
   return ext::SM2::InitData<int, Label>{3, Label{}};
