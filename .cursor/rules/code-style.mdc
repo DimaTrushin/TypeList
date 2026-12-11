@@ -1,0 +1,36 @@
+---
+description: Code style and design principles of the library
+alwaysApply: true
+---
+
+# Code style
+
+- Compile time comes first, but never at the cost of run time: measure
+  both (compile time and peak memory; instructions per step, sizeof,
+  .text) before and after a change that may affect them.
+- Built-in functions only through the `EXT_` macros (`EXT_IS_SAME`,
+  `EXT_IS_BASE_OF`, ...), so that `EXT_NO_BUILTINS` keeps working.
+- `TL::fast::` wherever the list is known to be valid.
+- A named `enum class` instead of a `bool` parameter, flag or result.
+- No `reinterpret_cast`.
+- Never write bare `unsigned`: spell the type in full, `unsigned int`
+  (also in casts: `static_cast<unsigned int>(x)`, not `unsigned(x)`).
+- Specific, full names; no terse ones like `Fs` or `Fy`.
+- No `[&]` lambdas: capture explicitly.
+- No unreachable code and no duplicated logic: one helper or one named
+  constant instead of repeated branches or conditions.
+- At most 80 columns; clang-format clean (the repo `.clang-format`).
+- Comments only state a constraint the code itself cannot show; never
+  history, never what the next line does, never why the change is right.
+
+# Design principles
+
+- Nothing obtained by reference at construction is stored. A node keeps
+  nothing from its parent: the logger, the queue and the context reach it
+  as arguments of each call.
+- The state is controlled by the transition rules.
+- No crutch code for exceptions in user code or around single calls: the
+  library automates it (guards selected by `noexcept` and
+  `exceptionsOn`).
+- Never put a `try` block inside a helper that takes a callable: clang
+  stops inlining it.
