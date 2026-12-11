@@ -1,6 +1,7 @@
 #pragma once
 
 #include "../Builtins.h"
+#include "Core.h"
 
 namespace ext {
 namespace SM2 {
@@ -95,15 +96,31 @@ struct Action {
   unsigned int depth;
 };
 
+// What a notice shows of a state: the state, or the StateRef of a composite
+// state.
+template<class State>
+struct View_t {
+  using type = State;
+};
+
+template<class State>
+  requires detail::isDescription<State>
+struct View_t<State> {
+  using type = StateRef<State>;
+};
+
+template<class State>
+using ViewOf = typename View_t<State>::type;
+
 template<class Level, class State>
 struct Exit {
-  const State& state;
+  const ViewOf<State>& state;
   unsigned int depth;
 };
 
 template<class Level, class State>
 struct Enter {
-  const State& state;
+  const ViewOf<State>& state;
   unsigned int depth;
 };
 
@@ -120,8 +137,15 @@ constexpr bool wants = requires(Log& log, Notice&& notice) {
   log.on(static_cast<Notice&&>(notice));
 };
 
+// Whether the hook of Log for Notice, if any, cannot throw.
 template<class Log, class Notice>
-void notify(Log& log, Notice&& notice) {
+constexpr bool isNothrowNotice =
+    !wants<Log, Notice> || requires(Log& log, Notice&& notice) {
+      { log.on(static_cast<Notice&&>(notice)) } noexcept;
+    };
+
+template<class Log, class Notice>
+void notify(Log& log, Notice&& notice) noexcept(isNothrowNotice<Log, Notice>) {
   if constexpr (wants<Log, Notice>)
     log.on(static_cast<Notice&&>(notice));
 }
@@ -148,6 +172,12 @@ template<class Notice, class Log, class... Fields>
 void tell(Logging<Log> logging, const Fields&... fields) {
   if constexpr (Logger::wants<Log, Notice>)
     logging.log.on(Notice{fields..., logging.depth});
+}
+
+// The logging of a child node, one level deeper.
+template<class Log>
+Logging<Log> deeper(Logging<Log> logging) noexcept {
+  return {logging.log, logging.depth + 1};
 }
 } // namespace detail
 } // namespace SM2

@@ -4,6 +4,7 @@
 #include "Logger.h"
 #include "Variant.h"
 
+#include <cassert>
 #include <cstddef>
 #include <type_traits>
 #include <utility>
@@ -14,6 +15,8 @@ template<class T, class... Options>
 struct StateMachine;
 
 namespace detail {
+template<class D>
+class Node;
 //------------------------------------------------------------------------------
 // The lists of a level: Level
 //------------------------------------------------------------------------------
@@ -38,6 +41,7 @@ template<class Machine>
 struct Level {
   static constexpr bool isValid = false;
   using States = TL::List<>;
+  using Composites = TL::List<>;
   using Edges = TL::List<>;
   using Events = TL::List<>;
   using FinalStates = TL::List<>;
@@ -69,6 +73,8 @@ struct Level<StateMachine<T, Options...>> {
   using FactoryLists =
       IfElse<hasFactoriesIn<isValid, T>, Factories<T>, NoFactories>;
   using States = IfElse<isValid, typename Lists::States, TL::List<>>;
+  using Composites =
+      IfElse<isValid, typename TableChecks<T>::Composites, TL::List<>>;
   using Edges = IfElse<isValid, typename Lists::Edges, TL::List<>>;
   using Events = IfElse<isValid, typename Lists::Events, TL::List<>>;
   using FinalStates = IfElse<isValid, typename Lists::FinalStates, TL::List<>>;
@@ -76,19 +82,17 @@ struct Level<StateMachine<T, Options...>> {
   using DataTypes = IfElse<isValid, typename Checked::DataTypes, TL::List<>>;
   using ContextTypes =
       IfElse<isValid, typename Checked::DataChecks::ContextTypes, TL::List<>>;
-  using Initial = TL::fast::Front<TL::fast::Append<
-      IfElse<isValid, typename Lists::InitialStates, TL::List<>>, void>>;
+  using Initial =
+      FrontOr<IfElse<isValid, typename Lists::InitialStates, TL::List<>>, void>;
   // The Row::Init of the table, void without init(f).
-  using Init = TL::fast::Front<TL::fast::Append<
-      IfElse<isValid, typename Lists::Inits, TL::List<>>, void>>;
+  using Init =
+      FrontOr<IfElse<isValid, typename Lists::Inits, TL::List<>>, void>;
 
   template<class S>
-  using OnEntryOf = TL::fast::Front<
-      TL::fast::Append<typename Lists::template OnEntriesOf<S>, void>>;
+  using OnEntryOf = FrontOr<typename Lists::template OnEntriesOf<S>, void>;
 
   template<class S>
-  using OnExitOf = TL::fast::Front<
-      TL::fast::Append<typename Lists::template OnExitsOf<S>, void>>;
+  using OnExitOf = FrontOr<typename Lists::template OnExitsOf<S>, void>;
 
   // The factory of the edge, else of its target in an entry of its own.
   template<class Edge>
@@ -99,45 +103,61 @@ struct Level<StateMachine<T, Options...>> {
   using StartFactory = typename FactoryLists::StartFactory;
 };
 //------------------------------------------------------------------------------
+// The types in the variant of a level: Storage
+//------------------------------------------------------------------------------
+
+template<class S>
+struct Stored_t : Type_t<S> {};
+
+template<class S>
+  requires isDescription<S>
+struct Stored_t<S> : Type_t<Node<S>> {};
+
+template<class T>
+struct StateOf_t : Type_t<T> {};
+
+template<class D>
+struct StateOf_t<Node<D>> : Type_t<D> {};
+
+// The variant of a level with the composite states Composites holds
+// Stored<S> for its state S: the node of a composite state, else S; StateOf
+// maps it back. A level without composite states maps nothing, so that it
+// instantiates nothing.
+template<class Composites>
+struct Storage {
+  template<class S>
+  using Stored = typename Stored_t<S>::type;
+
+  template<class T>
+  using StateOf = typename StateOf_t<T>::type;
+
+  template<class States>
+  using StoredList = TL::fast::Map<Stored, States>;
+};
+
+template<>
+struct Storage<TL::List<>> {
+  template<class S>
+  using Stored = S;
+
+  template<class T>
+  using StateOf = T;
+
+  template<class States>
+  using StoredList = States;
+};
+//------------------------------------------------------------------------------
 // The edges of a level by their indices: EdgeIndices, EdgeTable
 //------------------------------------------------------------------------------
 
 template<int... edges>
 struct EdgeIndices {};
 
-template<std::size_t count, std::size_t n>
-constexpr Logic::detail::Array<int, count>
-keptEdges(const int (&edges)[n], const bool (&keeps)[n]) noexcept {
-  Logic::detail::Array<int, count> kept{};
-  std::size_t k = 0;
-  for (std::size_t i = 0; i < n; ++i) {
-    if (keeps[i]) {
-      kept[k++] = edges[i];
-    }
-  }
-  return kept;
-}
-
-// The edges among `edges` whose `keeps` are true, in their order.
-template<int... edges>
-struct EdgesWhere {
-  template<bool... keeps>
-  struct Kept {
-    static constexpr auto kept =
-        keptEdges<std::size_t(Logic::detail::countOf({false, keeps...}))>(
-            {edges..., -1}, {keeps..., false});
-    using type =
-        typename Logic::detail::KeptAt<kept>::template Apply<EdgeIndices>;
-  };
-};
-
-template<class Edges,
-         class Indices = EL::fast::MakeList0<int, TL::fast::Size<Edges>>>
+template<class Edges>
 struct EdgeTable;
 
-template<template<class...> class List, class... Es,
-         template<class U, U...> class Ints, int... is>
-struct EdgeTable<List<Es...>, Ints<int, is...>> {
+template<template<class...> class List, class... Es>
+struct EdgeTable<List<Es...>> {
   using Indexer = builtin::PackIndexer<Es...>;
 
   template<int i>
@@ -145,8 +165,8 @@ struct EdgeTable<List<Es...>, Ints<int, is...>> {
 
   // The edges of the event E; void gives the anonymous edges.
   template<class E>
-  using On = typename EdgesWhere<is...>::template Kept<EXT_IS_SAME(
-      typename Es::Event, E)...>::type;
+  using On = typename Logic::detail::Kept<Logic::detail::MaskOf<EXT_IS_SAME(
+      typename Es::Event, E)...>::value>::template Apply<EdgeIndices>;
 };
 
 // The edges sorted by group, in their order within a group; the edges of
@@ -176,19 +196,20 @@ groupedEdges(const int (&edges)[n], const int (&groupOf)[n]) noexcept {
 }
 
 // The edges of an event by the variant index of their source, computed
-// once per event, not once per source.
-template<class Table, class States, class Edges>
+// once per event, not once per source. Sources are the stored types.
+template<class Table, class States, class Storage, class Edges>
 struct EventEdges;
 
-template<class Table, class States, int... is>
-struct EventEdges<Table, States, EdgeIndices<is...>> {
-  using Sources = TL::fast::NoDuplicates<
-      TL::List<typename Table::template At<is>::Source...>>;
+template<class Table, class States, class Storage, int... is>
+struct EventEdges<Table, States, Storage, EdgeIndices<is...>> {
+  template<int i>
+  using SourceAt =
+      typename Storage::template Stored<typename Table::template At<i>::Source>;
+
+  using Sources = TL::fast::NoDuplicates<TL::List<SourceAt<is>...>>;
 
   static constexpr auto groups = groupedEdges<sizeof...(is), States::count + 1>(
-      {is..., -1}, {int(States::template indexOf<
-                        typename Table::template At<is>::Source>)...,
-                    0});
+      {is..., -1}, {int(States::template indexOf<SourceAt<is>>)..., 0});
 
   template<std::size_t begin, class Ks>
   struct Slice_t;
@@ -205,8 +226,8 @@ struct EventEdges<Table, States, EdgeIndices<is...>> {
       std::make_index_sequence<std::size_t(groups.begins[index + 1] -
                                            groups.begins[index])>>::type;
 
-  template<class S>
-  using From = FromIndex<States::template indexOf<S>>;
+  template<class T>
+  using From = FromIndex<States::template indexOf<T>>;
 };
 //------------------------------------------------------------------------------
 // The calls of the functions of a table: NoEvent, Datum, valueOf, Call
@@ -231,19 +252,65 @@ struct Datum<T> {
   [[no_unique_address]] T value;
 };
 
-// The value of type P among the values of the call, else the datum P.
+// The only maker of a StateRef.
+struct RefAccess {
+  template<class D>
+  static StateRef<D> make(const Node<D>* node) noexcept {
+    return StateRef<D>(node);
+  }
+};
+
+// The state in a notice of the state that a level holds: a composite state
+// as its StateRef.
+template<class S>
+const S& noticed(const S& state) noexcept {
+  return state;
+}
+
+template<class D>
+StateRef<D> noticed(const Node<D>& node) noexcept {
+  return RefAccess::make(&node);
+}
+
+// The value of type P among the values of the call, else the datum P; a
+// StateRef<C> is made of the node of C.
 template<class P, class Data>
 constexpr P& valueOf(Data& data) noexcept {
   return static_cast<Datum<P>&>(data).value;
 }
 
+template<class P, class Data, class D, class... Vs>
+constexpr decltype(auto) valueOf(Data& data, Node<D>& node,
+                                 Vs&... values) noexcept;
+
 template<class P, class Data, class V, class... Vs>
-constexpr auto& valueOf(Data& data, V& value, Vs&... values) noexcept {
+constexpr decltype(auto) valueOf(Data& data, V& value, Vs&... values) noexcept {
   if constexpr (EXT_IS_SAME(P, std::remove_cv_t<V>))
-    return value;
+    return (value);
   else
     return valueOf<P>(data, values...);
 }
+
+template<class P, class Data, class D, class... Vs>
+constexpr decltype(auto) valueOf(Data& data, Node<D>& node,
+                                 Vs&... values) noexcept {
+  if constexpr (EXT_IS_SAME(P, StateRef<D>))
+    return RefAccess::make(&node);
+  else
+    return valueOf<P>(data, values...);
+}
+
+// An argument of type P in an unevaluated call: an lvalue, a prvalue for a
+// StateRef, which cannot be copied.
+template<class P>
+struct Probe {
+  static P& get() noexcept;
+};
+
+template<class D>
+struct Probe<StateRef<D>> {
+  static StateRef<D> get() noexcept;
+};
 
 // Calls the function Fn, a Values::Value_t, with the values of its
 // parameters picked by type.
@@ -253,7 +320,7 @@ struct Call;
 template<class Fn, template<class...> class List, class... Ps>
 struct Call<Fn, List<Ps...>> {
   static constexpr bool isNothrow =
-      noexcept(Fn::value(std::declval<std::remove_cvref_t<Ps>&>()...));
+      noexcept(Fn::value(Probe<std::remove_cvref_t<Ps>>::get()...));
 
   template<class Data, class... Vs>
   static constexpr decltype(auto) call(Data& data,
@@ -290,7 +357,7 @@ struct NodeOps {
   }
 };
 //------------------------------------------------------------------------------
-// Node
+// The result of an edge: Fired
 //------------------------------------------------------------------------------
 
 // The result of an edge. Again: an anonymous self-loop entered its state
@@ -415,42 +482,181 @@ struct NodeData<D, List<Ts...>> : Datum<Ts>... {
   }
 };
 
-// Which notices of the node of D the logger Log has hooks for, by kind.
+// Which notices of the node of D, or of the nodes below it, the logger Log
+// has hooks for, by kind.
 template<class D, class Log, class States = typename LevelOf<D>::States,
+         class Composites = typename LevelOf<D>::Composites,
          class Events = typename LevelOf<D>::Events,
          class Edges = typename LevelOf<D>::Edges>
 struct WantedNotices;
 
-template<class D, class Log, template<class...> class SL, class... Ss,
-         template<class...> class EL, class... Es, template<class...> class GL,
-         class... Gs>
-struct WantedNotices<D, Log, SL<Ss...>, EL<Es...>, GL<Gs...>> {
-  template<class Notice>
-  static constexpr bool is = Logger::wants<Log, Notice>;
-
-  template<class Target>
-  static constexpr bool force = (is<Logger::Force<D, Ss, Target>> || ... ||
-                                 is<Logger::Force<D, Logger::Idle, Target>>);
-  static constexpr bool exit = (is<Logger::Exit<D, Ss>> || ...);
-  static constexpr bool step =
-      exit || (is<Logger::Enter<D, Ss>> || ...) || is<Logger::Guard<D>> ||
-      is<Logger::Action<D>> ||
-      (is<Logger::Try<D, typename Gs::Source, typename Gs::Event,
-                      typename Gs::Target>> ||
-       ...);
-  static constexpr bool any =
-      step || is<Logger::Start<D>> || is<Logger::Reset<D>> ||
-      force<typename LevelOf<D>::Initial> || force<Logger::Idle> ||
-      (is<Logger::Process<D, Es>> || ...);
-};
-
 // Whether the node of D gets the logging of Log: the logger has a hook for
-// one of its notices.
+// one of its notices or of the notices of a node below it.
 template<class D, class Log>
 constexpr bool isLoggedBy = WantedNotices<D, Log>::any;
 
 template<class D>
 constexpr bool isLoggedBy<D, Logger::None> = false;
+
+// Not spelled inside the specialization below: g++ substitutes the default
+// arguments of WantedNotices there with its packs of the same names.
+template<class D, class Log>
+constexpr bool isExitLoggedBy = WantedNotices<D, Log>::exit;
+
+template<class D, class Log, template<class...> class StateList,
+         class... States, template<class...> class ChildList, class... Children,
+         template<class...> class EventList, class... Events,
+         template<class...> class EdgeList, class... Edges>
+struct WantedNotices<D, Log, StateList<States...>, ChildList<Children...>,
+                     EventList<Events...>, EdgeList<Edges...>> {
+  template<class Notice>
+  static constexpr bool is = Logger::wants<Log, Notice>;
+
+  template<class Target>
+  static constexpr bool force = (is<Logger::Force<D, States, Target>> || ... ||
+                                 is<Logger::Force<D, Logger::Idle, Target>>);
+  // An exit of the node or of a node below it.
+  static constexpr bool exit = (is<Logger::Exit<D, States>> || ...) ||
+                               (isExitLoggedBy<Children, Log> || ...);
+  static constexpr bool step =
+      exit || (is<Logger::Enter<D, States>> || ...) || is<Logger::Guard<D>> ||
+      is<Logger::Action<D>> ||
+      (is<Logger::Try<D, typename Edges::Source, typename Edges::Event,
+                      typename Edges::Target>> ||
+       ...) ||
+      (isLoggedBy<Children, Log> || ...);
+  static constexpr bool any =
+      step || is<Logger::Start<D>> || is<Logger::Reset<D>> ||
+      force<typename LevelOf<D>::Initial> || force<Logger::Idle> ||
+      (is<Logger::Process<D, Events>> || ...);
+};
+//------------------------------------------------------------------------------
+// The steps of a child that may throw: isNothrowEntry, isNothrowExit
+//------------------------------------------------------------------------------
+
+// The logger of Env..., void without one.
+template<class... Env>
+struct LogOf_t : Type_t<void> {};
+
+template<class Log>
+struct LogOf_t<Logging<Log>> : Type_t<Log> {};
+
+template<class... Env>
+using LogOf = typename LogOf_t<Env...>::type;
+
+template<class Log, class Notice>
+constexpr bool isNothrowNotice = Logger::isNothrowNotice<Log, Notice>;
+
+template<class Notice>
+constexpr bool isNothrowNotice<void, Notice> = true;
+
+// The function of a row, if any.
+template<class Row>
+constexpr bool isNothrowRow = isNothrowCall<typename Row::Action>;
+
+template<>
+inline constexpr bool isNothrowRow<void> = true;
+
+template<class S, class Factory>
+constexpr bool isNothrowBuild = isNothrowCall<Factory>;
+
+template<class S>
+constexpr bool isNothrowBuild<S, Core::NoFactory> =
+    std::is_nothrow_default_constructible_v<typename Stored_t<S>::type>;
+
+// The exit of D: the on_exit of each state, of the states below it and the
+// notices; exit visits only some of them.
+template<class D, class Log, class States = typename LevelOf<D>::States>
+constexpr bool isNothrowExit = true;
+
+template<class S, class Log>
+constexpr bool isNothrowChildExit = true;
+
+template<class S, class Log>
+  requires isDescription<S>
+constexpr bool isNothrowChildExit<S, Log> = isNothrowExit<S, Log>;
+
+template<class D, class S, class Log>
+constexpr bool isNothrowStateExit =
+    isNothrowNotice<Log, Logger::Exit<D, S>> &&
+    isNothrowRow<typename LevelOf<D>::template OnExitOf<S>> &&
+    isNothrowChildExit<S, Log>;
+
+template<class D, class Log, template<class...> class List, class... States>
+constexpr bool isNothrowExit<D, Log, List<States...>> =
+    (isNothrowStateExit<D, States, Log> && ...);
+
+// The start of D: the initial state, its entry and every anonymous edge of
+// D, which the completion may fire.
+template<class D, class Log, class Edges = typename LevelOf<D>::Edges>
+constexpr bool isNothrowEntry = true;
+
+template<class S, class Log>
+constexpr bool isNothrowChildEntry = true;
+
+template<class S, class Log>
+  requires isDescription<S>
+constexpr bool isNothrowChildEntry<S, Log> = isNothrowEntry<S, Log>;
+
+template<class D, class S, class Log>
+constexpr bool isNothrowStateEntry =
+    isNothrowNotice<Log, Logger::Enter<D, S>> &&
+    isNothrowRow<typename LevelOf<D>::template OnEntryOf<S>> &&
+    isNothrowChildEntry<S, Log>;
+
+template<class D, class Edge, class Log, class Target = typename Edge::Target>
+constexpr bool isNothrowMove =
+    isNothrowStateExit<D, typename Edge::Source, Log> &&
+    isNothrowBuild<Target, typename LevelOf<D>::template FactoryOfEdge<Edge>> &&
+    isNothrowStateEntry<D, Target, Log>;
+
+template<class D, class Edge, class Log>
+constexpr bool isNothrowMove<D, Edge, Log, void> = true;
+
+template<class D, class Edge, class Log, class Event = typename Edge::Event>
+constexpr bool isNothrowAnonymous = true;
+
+template<class D, class Edge, class Log>
+constexpr bool isNothrowAnonymous<D, Edge, Log, void> =
+    isNothrowNotice<Log, Logger::Try<D, typename Edge::Source, void,
+                                     typename Edge::Target>> &&
+    isNothrowNotice<Log, Logger::Guard<D>> &&
+    isNothrowNotice<Log, Logger::Action<D>> &&
+    isNothrowCall<typename Edge::Guard> &&
+    isNothrowCall<typename Edge::Action> && isNothrowMove<D, Edge, Log>;
+
+template<class D, class Log, template<class...> class List, class... Edges>
+constexpr bool isNothrowEntry<D, Log, List<Edges...>> =
+    isNothrowNotice<Log, Logger::Start<D>> &&
+    isNothrowNotice<
+        Log, Logger::Force<D, Logger::Idle, typename LevelOf<D>::Initial>> &&
+    isNothrowBuild<typename LevelOf<D>::Initial,
+                   typename LevelOf<D>::StartFactory> &&
+    isNothrowStateEntry<D, typename LevelOf<D>::Initial, Log> &&
+    (isNothrowAnonymous<D, Edges, Log> && ...);
+
+enum class ChildStep { Start, Exit };
+
+template<ChildStep step, class C, class Log>
+constexpr bool isNothrowStep = isNothrowEntry<C, Log>;
+
+template<class C, class Log>
+constexpr bool isNothrowStep<ChildStep::Exit, C, Log> = isNothrowExit<C, Log>;
+
+// Whether leaving C calls an on_exit: of a state of C or below it.
+template<class C, class Composites = typename LevelOf<C>::Composites>
+constexpr bool hasExitChain = false;
+
+template<class C, template<class...> class List, class... Children>
+constexpr bool hasExitChain<C, List<Children...>> =
+    !TL::fast::isEmpty<typename LevelOf<C>::OnExits> ||
+    (hasExitChain<Children> || ...);
+
+template<class C>
+using hasExitChain_t = Bool_t<hasExitChain<C>>;
+//------------------------------------------------------------------------------
+// The level of a machine: Node
+//------------------------------------------------------------------------------
 
 // The level of the machine D: the variant of its states and its data. The
 // transitions go in the order A1: guard, on_exit of the source, action,
@@ -461,27 +667,55 @@ constexpr bool isLoggedBy<D, Logger::None> = false;
 // nothing if the logger has no hook for a notice of the node, so that then
 // nothing of the logging is passed, captured or instantiated. A notice is a
 // fold over env, and is built only if the logger has a hook for it.
+//
+// A composite state C is held as Node<C>, the child. The parent calls its
+// on_entry, then starts the child; it exits the child, then calls its
+// on_exit. A child step that throws after the on_entry of C closes it by
+// its on_exit, then C is destroyed and the level is Idle.
 template<class D>
 class Node {
+  template<class>
+  friend class Node;
+
   using Spec = LevelOf<D>;
+  using Storage = detail::Storage<typename Spec::Composites>;
+
+  template<class S>
+  using Stored = typename Storage::template Stored<S>;
+
+  template<class T>
+  using StateOf = typename Storage::template StateOf<T>;
 
   template<class Env>
   using Wanted = WantedNotices<D, typename Env::Log>;
 
   struct StateList {
-    using type = typename Spec::States;
+    using type = typename Storage::template StoredList<typename Spec::States>;
   };
+
+  // The states whose exit calls an on_exit.
+  template<class Composites>
+  struct ExitStates_t
+      : Type_t<typename Storage::template StoredList<TL::fast::NoDuplicates<
+            TL::fast::Merge2<TL::fast::Map<StateOfRow, typename Spec::OnExits>,
+                             TL::fast::Filter<hasExitChain_t, Composites>>>>> {
+  };
+
+  template<template<class...> class List>
+  struct ExitStates_t<List<>>
+      : Type_t<TL::fast::Map<StateOfRow, typename Spec::OnExits>> {};
 
   using States = Variant<StateList>;
   using Table = EdgeTable<typename Spec::Edges>;
-  using ExitStates = TL::fast::Map<StateOfRow, typename Spec::OnExits>;
+  using ExitStates = typename ExitStates_t<typename Spec::Composites>::type;
   static constexpr bool hasExits = !TL::fast::isEmpty<ExitStates>;
 
   template<int i>
   using EdgeAt = typename Table::template At<i>;
 
   template<class E>
-  using EdgesOn = EventEdges<Table, States, typename Table::template On<E>>;
+  using EdgesOn =
+      EventEdges<Table, States, Storage, typename Table::template On<E>>;
 
 public:
   // The destruction, the copy and the move call no on_exit: destroying a
@@ -500,11 +734,9 @@ public:
   template<class... Env>
   void start(Env... env) {
     if constexpr (Spec::isValid) {
-      using Initial = typename Spec::Initial;
-      (notifyForce<Logger::Start<D>, Initial>(env), ...);
+      (notifyForce<Logger::Start<D>, typename Spec::Initial>(env), ...);
       clear(env...);
-      enter(build<Initial, typename Spec::StartFactory>(), env...);
-      complete<Initial>(env...);
+      enterFirst(env...);
     }
   }
 
@@ -528,25 +760,33 @@ public:
   // S MUST be a state of the level.
   template<class S>
   bool isAt() const noexcept {
-    return states_.template holds<S>();
+    return states_.template holds<Stored<S>>();
+  }
+
+  // The node of a composite state S.
+  template<class S>
+  Stored<S>* stateIf() noexcept {
+    return isAt<S>() ? &states_.template get<Stored<S>>() : nullptr;
   }
 
   template<class S>
-  S* stateIf() noexcept {
-    return isAt<S>() ? &states_.template get<S>() : nullptr;
+  const Stored<S>* stateIf() const noexcept {
+    return isAt<S>() ? &states_.template get<Stored<S>>() : nullptr;
   }
 
-  template<class S>
-  const S* stateIf() const noexcept {
-    return isAt<S>() ? &states_.template get<S>() : nullptr;
+  // T MUST be a datum of D.
+  template<class T>
+  const T& data() const noexcept {
+    return static_cast<const Datum<T>&>(data_).value;
   }
 
   bool isComplete() const noexcept {
-    return states_.template visitOrDefault<typename Spec::FinalStates, bool>(
-        [](const auto& state) {
-          using S = std::remove_cvref_t<decltype(state)>;
-          return NodeOps<S>::isFinal(state);
-        });
+    return states_.template visitOrDefault<
+        typename Storage::template StoredList<typename Spec::FinalStates>,
+        bool>([](const auto& state) {
+      using T = std::remove_cvref_t<decltype(state)>;
+      return NodeOps<T>::isFinal(state);
+    });
   }
 
   bool isStarted() const noexcept {
@@ -554,12 +794,51 @@ public:
   }
 
 private:
-  // Calls Fn with the values; destroys S, the current state, and leaves
+  // A guard that closes the composite state T unless dismissed: the step of
+  // its child has thrown.
+  template<ChildStep step, class T, class... Env>
+  class ExitOnThrow {
+  public:
+    ExitOnThrow(Node& node, T& state, Env... env) noexcept
+        : node_(&node), state_(state), env_{env...} {
+    }
+    ExitOnThrow(const ExitOnThrow&) = delete;
+    ExitOnThrow& operator=(const ExitOnThrow&) = delete;
+    ~ExitOnThrow() {
+      if (node_) {
+        node_->template closeAfterThrow<step>(state_,
+                                              static_cast<Env&>(env_)...);
+      }
+    }
+
+    void dismiss() noexcept {
+      node_ = nullptr;
+    }
+
+  private:
+    struct Envs : Env... {};
+
+    Node* node_;
+    T& state_;
+    [[no_unique_address]] Envs env_;
+  };
+
+  // Calls Fn with the values; destroys T, the current state, and leaves
   // Idle if it throws.
-  template<class Fn, class S, class... Vs>
+  template<class Fn, class T, class... Vs>
   void callOrReset(Vs&... values) {
-    ResetIfThrows<States, S, isNothrowCall<Fn>> resetOnThrow(states_);
+    ResetIfThrows<States, T, isNothrowCall<Fn>> resetOnThrow(states_);
     Call<Fn>::call(data_, values...);
+    resetOnThrow.dismiss();
+  }
+
+  // Tells Notice; destroys T, the current state, and leaves Idle if the
+  // hook throws.
+  template<class Notice, class T, class Env, class... Fields>
+  void tellOrReset(Env env, const Fields&... fields) {
+    ResetIfThrows<States, T, isNothrowNotice<typename Env::Log, Notice>>
+        resetOnThrow(states_);
+    tell<Notice>(env, fields...);
     resetOnThrow.dismiss();
   }
 
@@ -581,8 +860,8 @@ private:
     using On = EdgesOn<std::remove_cv_t<E>>;
     return states_.template visitOrDefault<typename On::Sources, bool>(
         [this, &event, env...](auto& source) {
-          using S = std::remove_reference_t<decltype(source)>;
-          return this->fireFirst(typename On::template From<S>{}, source, event,
+          using T = std::remove_reference_t<decltype(source)>;
+          return this->fireFirst(typename On::template From<T>{}, source, event,
                                  env...) != Fired::No;
         });
   }
@@ -594,8 +873,8 @@ private:
     tell<Call>(env);
     if constexpr (Wanted<Env>::template force<Target>) {
       const bool isMoved =
-          states_.template visit<typename Spec::States>([env](auto& state) {
-            using S = std::remove_reference_t<decltype(state)>;
+          states_.template visit<typename StateList::type>([env](auto& state) {
+            using S = StateOf<std::remove_reference_t<decltype(state)>>;
             tell<Logger::Force<D, S, Target>>(env);
           });
       if constexpr (!EXT_IS_SAME(Target, Logger::Idle)) {
@@ -612,24 +891,125 @@ private:
     states_.reset();
   }
 
-  // Calls the on_exit of S; destroys S and leaves Idle if it throws.
-  template<class S, class... Env>
-  void exit(S& state, Env... env) {
+  // MUST be Idle. Enters the initial state; the parent of a new child calls
+  // it, the child being Idle.
+  template<class... Env>
+  void enterInitial(Env... env) {
+    (notifyForce<Logger::Start<D>, typename Spec::Initial>(env), ...);
+    enterFirst(env...);
+  }
+
+  template<class... Env>
+  void enterFirst(Env... env) {
+    using Initial = typename Spec::Initial;
+    enter(build<Initial, typename Spec::StartFactory>(), env...);
+    complete<Initial>(env...);
+  }
+
+  // Calls the on_exit of the state T holds; for a composite state, after
+  // the exit of its child. Destroys T and leaves Idle if that throws.
+  template<class T, class... Env>
+  void exit(T& state, Env... env) {
+    using S = StateOf<T>;
     using OnExit = typename Spec::template OnExitOf<S>;
-    (tell<Logger::Exit<D, S>>(env, state), ...);
+    if constexpr (EXT_IS_SAME(T, S)) {
+      (tell<Logger::Exit<D, S>>(env, state), ...);
+      if constexpr (!EXT_IS_SAME(OnExit, void))
+        callOrReset<typename OnExit::Action, S>(state);
+    } else {
+      (tell<Logger::Exit<D, S>>(env, noticed(state)), ...);
+      ResetIfThrows<States, T,
+                    isNothrowExit<S, LogOf<Env...>> && isNothrowRow<OnExit>>
+          resetOnThrow(states_);
+      stepChild<ChildStep::Exit>(state, env...);
+      if constexpr (!EXT_IS_SAME(OnExit, void))
+        Call<typename OnExit::Action>::call(data_, state);
+      resetOnThrow.dismiss();
+    }
+  }
+
+  // Starts or exits the child of the composite state T; if that throws,
+  // closes T and rethrows. Nothing is added if the step cannot throw or T
+  // is exited and has no on_exit. A flag guard if the on_exit and its notice
+  // cannot throw: a catch costs the clang inliner about 140 of its 225
+  // units, so a function holding one stays out of line. The catch is only
+  // for an on_exit or a notice that may throw: a guard would terminate.
+  template<ChildStep step, class T, class... Env>
+  void stepChild(T& state, Env... env) {
+    using S = StateOf<T>;
+    using OnExit = typename Spec::template OnExitOf<S>;
+    if constexpr (!mayThrow<isNothrowStep<step, S, LogOf<Env...>>> ||
+                  (step == ChildStep::Exit && EXT_IS_SAME(OnExit, void))) {
+      runChild<step>(state, env...);
+    } else if constexpr (isNothrowRow<OnExit> &&
+                         (step == ChildStep::Exit ||
+                          isNothrowNotice<LogOf<Env...>, Logger::Exit<D, S>>)) {
+      ExitOnThrow<step, T, Env...> exitOnThrow(*this, state, env...);
+      runChild<step>(state, env...);
+      exitOnThrow.dismiss();
+    } else {
+      try {
+        runChild<step>(state, env...);
+      } catch (...) {
+        closeAfterThrow<step>(state, env...);
+        throw;
+      }
+    }
+  }
+
+  // After a step of the child of the composite state T has thrown: the
+  // on_exit of T; at the exit, which destroys T itself, nothing else, else T
+  // is destroyed and the level is Idle, also if the on_exit throws. A child
+  // still in a state leaves T as it is.
+  template<ChildStep step, class T, class... Env>
+  void closeAfterThrow(T& state, Env... env) {
+    if constexpr (step == ChildStep::Exit) {
+      compensate<step>(state, env...);
+    } else if (!state.isStarted()) {
+      ResetOnThrow<States, T> resetAfterExit(states_);
+      compensate<step>(state, env...);
+    }
+  }
+
+  // The child gets the logging one level deeper if its logger has a hook
+  // for a notice of it or below it.
+  template<ChildStep step, class T, class... Env>
+  static void runChild(T& child, Env... env) {
+    if constexpr ((isLoggedBy<StateOf<T>, typename Env::Log> || ...)) {
+      if constexpr (step == ChildStep::Start)
+        child.enterInitial(deeper(env)...);
+      else
+        child.exitCurrent(deeper(env)...);
+    } else {
+      if constexpr (step == ChildStep::Start)
+        child.enterInitial();
+      else
+        child.exitCurrent();
+    }
+  }
+
+  // The on_exit of T after its child has thrown, if any; at the start also
+  // its notice, which exit has sent before the exit of the child.
+  template<ChildStep step, class T, class... Env>
+  void compensate(T& state, Env... env) {
+    using S = StateOf<T>;
+    using OnExit = typename Spec::template OnExitOf<S>;
+    if constexpr (step != ChildStep::Exit)
+      (tell<Logger::Exit<D, S>>(env, RefAccess::make(&state)), ...);
     if constexpr (!EXT_IS_SAME(OnExit, void))
-      callOrReset<typename OnExit::Action, S>(state);
+      Call<typename OnExit::Action>::call(data_, state);
   }
 
   // The internal exit: the on_exit of the current state, which is destroyed
   // only if that throws. A parent that leaves a composite state calls it on
-  // the child and then destroys the child with the state. A logger with a
-  // hook for Exit is told of every exit.
+  // the child and then destroys the child with the state, so the current
+  // state of the child lives until then. A logger with a hook for Exit is
+  // told of every exit.
   template<class... Env>
   void exitCurrent(Env... env) {
     constexpr bool isLogged = (Wanted<Env>::exit || ...);
     if constexpr (hasExits || isLogged) {
-      using Exited = IfElse<isLogged, typename Spec::States, ExitStates>;
+      using Exited = IfElse<isLogged, typename StateList::type, ExitStates>;
       states_.template visit<Exited>(
           [this, env...](auto& state) { this->exit(state, env...); });
     }
@@ -638,60 +1018,67 @@ private:
   // MUST be Idle. Builds S by the factory, S{} without one; stays Idle if that
   // throws.
   template<class S, class Factory>
-  S& build() {
+  Stored<S>& build() {
     if constexpr (EXT_IS_SAME(Factory, Core::NoFactory)) {
-      return states_.template emplace<S>();
+      return states_.template emplace<Stored<S>>();
     } else {
       NoEvent none;
       MakeByFactory<Factory, NodeData<D>, NoEvent> make{data_, none};
-      return states_.template emplace<S>(MadeBy<S, decltype(make)>{make});
+      return states_.template emplace<Stored<S>>(
+          MadeBy<Stored<S>, decltype(make)>{make});
     }
   }
 
-  // Destroys the source S and builds the target of the edge in its place; a
+  // Destroys the source T and builds the target of the edge in its place; a
   // factory that takes the source builds the target before that. Idle if the
   // factory or the constructor throws.
-  template<class Edge, class S, class E>
+  template<class Edge, class T, class E>
   auto& rebuild(E& event) {
-    using Target = typename Edge::Target;
+    using Target = Stored<typename Edge::Target>;
     using Factory = typename Spec::template FactoryOfEdge<Edge>;
     if constexpr (EXT_IS_SAME(Factory, Core::NoFactory)) {
-      return states_.template replace<S, Target>();
+      return states_.template replace<T, Target>();
     } else {
       MakeByFactory<Factory, NodeData<D>, E> make{data_, event};
       using Params = Fun::ArgsOf<typename Factory::value_type>;
-      if constexpr (decayedCount<S, Params> != 0)
-        return states_.template replaceBy<S, Target>(make);
+      if constexpr (decayedCount<StateOf<T>, Params> != 0)
+        return states_.template replaceBy<T, Target>(make);
       else
-        return states_.template replace<S, Target>(
+        return states_.template replace<T, Target>(
             MadeBy<Target, decltype(make)>{make});
     }
   }
 
-  // Calls the on_entry of S; destroys S and leaves Idle if it throws.
-  template<class S, class... Env>
-  void enter(S& state, Env... env) {
+  // Calls the on_entry of the state T holds; for a composite state, then
+  // starts its child. Destroys T and leaves Idle if that or the notice
+  // throws, unless the child has thrown in its state.
+  template<class T, class... Env>
+  void enter(T& state, Env... env) {
+    using S = StateOf<T>;
     using OnEntry = typename Spec::template OnEntryOf<S>;
-    (tell<Logger::Enter<D, S>>(env, state), ...);
+    (tellOrReset<Logger::Enter<D, S>, T>(env, noticed(state)), ...);
     if constexpr (!EXT_IS_SAME(OnEntry, void))
-      callOrReset<typename OnEntry::Action, S>(state);
+      callOrReset<typename OnEntry::Action, T>(state);
+    if constexpr (!EXT_IS_SAME(T, S))
+      stepChild<ChildStep::Start>(state, env...);
   }
 
   // Fires the anonymous edges of S while S is final and they fire again.
   template<class S, class... Env>
   void complete(Env... env) {
-    using Anonymous = typename EdgesOn<void>::template From<S>;
+    using T = Stored<S>;
+    using Anonymous = typename EdgesOn<void>::template From<T>;
     if constexpr (!EXT_IS_SAME(Anonymous, EdgeIndices<>)) {
       NoEvent none;
-      while (NodeOps<S>::isFinal(states_.template get<S>()) &&
-             fireFirst(Anonymous{}, states_.template get<S>(), none, env...) ==
+      while (NodeOps<T>::isFinal(states_.template get<T>()) &&
+             fireFirst(Anonymous{}, states_.template get<T>(), none, env...) ==
                  Fired::Again) {
       }
     }
   }
 
-  template<int... is, class S, class E, class... Env>
-  Fired fireFirst(EdgeIndices<is...>, S& source, E& event, Env... env) {
+  template<int... is, class T, class E, class... Env>
+  Fired fireFirst(EdgeIndices<is...>, T& source, E& event, Env... env) {
     Fired fired = Fired::No;
     static_cast<void>(
         (((fired = fire<is>(source, event, env...)) != Fired::No) || ...));
@@ -700,8 +1087,9 @@ private:
 
   // A logger is told of the guard and the action of every edge, also of
   // those that have none.
-  template<int i, class S, class E, class... Env>
-  Fired fire(S& source, E& event, Env... env) {
+  template<int i, class T, class E, class... Env>
+  Fired fire(T& source, E& event, Env... env) {
+    using S = StateOf<T>;
     using Edge = EdgeAt<i>;
     using Target = typename Edge::Target;
     using Action = typename Edge::Action;
@@ -728,10 +1116,10 @@ private:
       return Fired::Done;
     } else {
       exit(source, env...);
-      (tell<Logger::Action<D>>(env), ...);
+      (tellOrReset<Logger::Action<D>, T>(env), ...);
       if constexpr (!EXT_IS_SAME(Action, Core::NoAction))
-        callOrReset<Action, S>(source, event);
-      enter(rebuild<Edge, S>(event), env...);
+        callOrReset<Action, T>(source, event);
+      enter(rebuild<Edge, T>(event), env...);
       if constexpr (isAnonymous && EXT_IS_SAME(S, Target)) {
         return Fired::Again;
       } else {
@@ -746,6 +1134,91 @@ private:
   [[no_unique_address]] NodeData<D> data_{};
   [[no_unique_address]] States states_;
 };
+
+// The current state of the node if it is S, else nullptr; for a composite
+// state S its StateRef, empty if S is not current.
+template<class S, class N>
+auto stateViewIf(N& node) noexcept {
+  if constexpr (isDescription<S>)
+    return RefAccess::make(node.template stateIf<S>());
+  else
+    return node.template stateIf<S>();
+}
 } // namespace detail
+//------------------------------------------------------------------------------
+// StateRef
+//------------------------------------------------------------------------------
+
+// The view of the composite state D that the functions of its parent get:
+// queries only. The library makes it as a prvalue; it can be neither copied
+// nor moved, so nothing of a node is kept through it. Empty only as the
+// result of stateIf of a composite state that is not current.
+template<class D>
+class StateRef {
+  using Spec = detail::LevelOf<D>;
+
+public:
+  StateRef(const StateRef&) = delete;
+  StateRef& operator=(const StateRef&) = delete;
+
+  explicit operator bool() const noexcept {
+    return node_ != nullptr;
+  }
+
+  // MUST NOT be empty, as the queries below.
+  template<class S>
+  bool isAt() const noexcept {
+    using State = std::remove_cvref_t<S>;
+    static_assert(
+        TL::isList<typename detail::ReportFirstCheck<
+            detail::StateChecks<Spec, detail::StateQuery::IsAt, State>>::type>);
+    assert(node_);
+    if constexpr (detail::isStateOf<Spec, State>)
+      return node_->template isAt<State>();
+    else
+      return false;
+  }
+
+  // The current state of D if it is S, else nullptr: a const S*, or the
+  // StateRef of a composite state S.
+  template<class S>
+  auto stateIf() const noexcept {
+    using State = std::remove_cvref_t<S>;
+    static_assert(
+        TL::isList<typename detail::ReportFirstCheck<detail::StateChecks<
+            Spec, detail::StateQuery::StateIf, State>>::type>);
+    assert(node_);
+    if constexpr (detail::isStateOf<Spec, State>)
+      return detail::stateViewIf<State>(*node_);
+    else
+      return static_cast<const State*>(nullptr);
+  }
+
+  template<class T>
+  const T& data() const noexcept {
+    static_assert(TL::isList<typename detail::ReportFirstCheck<
+                      detail::DatumChecks<Spec, T>>::type>);
+    assert(node_);
+    return node_->template data<T>();
+  }
+
+  bool isComplete() const noexcept {
+    assert(node_);
+    return node_->isComplete();
+  }
+
+  bool isStarted() const noexcept {
+    assert(node_);
+    return node_->isStarted();
+  }
+
+private:
+  friend struct detail::RefAccess;
+
+  explicit StateRef(const detail::Node<D>* node) noexcept : node_(node) {
+  }
+
+  const detail::Node<D>* node_;
+};
 } // namespace SM2
 } // namespace ext

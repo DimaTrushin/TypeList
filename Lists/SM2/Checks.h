@@ -7,6 +7,12 @@
 
 namespace ext {
 namespace SM2 {
+template<class T, class... Options>
+struct StateMachine;
+
+template<class T, class... Options>
+struct Checks;
+
 enum class CheckResult { Passed, Failed };
 //------------------------------------------------------------------------------
 // The chain of checks: ReportFirstCheck, DeferEach, DeferUnless
@@ -36,6 +42,22 @@ using DeferEach = TL::fast::Map<Defer<Check>::template type, Failed>;
 
 template<bool isValid, class Check>
 using DeferUnless = IfElse<isValid, TL::List<>, TL::List<Type_t<Check>>>;
+
+// The first element of L, Default if L is empty.
+template<class L, class Default>
+struct FrontOr_t : Type_t<Default> {};
+
+template<template<class...> class List, class First, class... Rest,
+         class Default>
+struct FrontOr_t<List<First, Rest...>, Default> : Type_t<First> {};
+
+template<class L, class Default>
+using FrontOr = typename FrontOr_t<L, Default>::type;
+
+// The number of Ts that are T. A fold, not Logic::detail::countOf: clang
+// evaluates a call of it for every instantiation.
+template<class T, class... Ts>
+constexpr int countIn = (0 + ... + int(EXT_IS_SAME(T, Ts)));
 //------------------------------------------------------------------------------
 // The checks of the options: OptionChecks
 //------------------------------------------------------------------------------
@@ -114,12 +136,11 @@ struct OptionChecks {
                                  OfKind<OptionKind::QueueCapacity>>>>;
 
   // The listed data types, void if they are deduced.
-  using DataListed = typename ListedTypes_t<
-      TL::fast::Front<TL::fast::Append<OfKind<OptionKind::Data>, void>>>::type;
+  using DataListed =
+      typename ListedTypes_t<FrontOr<OfKind<OptionKind::Data>, void>>::type;
   using ContextTypes = typename IfElse<
       TL::fast::isEmpty<OfKind<OptionKind::Context>>, Type_t<TL::List<>>,
-      ListedTypes_t<TL::fast::Front<
-          TL::fast::Append<OfKind<OptionKind::Context>, void>>>>::type;
+      ListedTypes_t<FrontOr<OfKind<OptionKind::Context>, void>>>::type;
 };
 //------------------------------------------------------------------------------
 // The checks of the form of a table
@@ -592,11 +613,11 @@ struct Factories {
 
   template<class S>
   struct StateFactoryOf_t
-      : Type_t<TL::fast::Front<TL::fast::Append<
+      : Type_t<FrontOr<
             TL::fast::Map<FactoryOfMention,
                           TL::fast::Filter<isRowOf<S>::template type,
                                            typename Lists::StateFactories>>,
-            Core::NoFactory>>> {};
+            Core::NoFactory>> {};
 
   template<class Fy, class S>
   using EffectiveFactory =
@@ -616,12 +637,10 @@ struct Factories {
                                  typename Edge::Event, typename Edge::Target,
                                  typename FactoryOfEdge<Edge>::value_type>;
 
-  using Initial =
-      TL::fast::Front<TL::fast::Append<typename Lists::InitialStates, void>>;
+  using Initial = FrontOr<typename Lists::InitialStates, void>;
   using StartFactory = EffectiveFactory<
-      TL::fast::Front<TL::fast::Append<
-          TL::fast::Map<FactoryOfMention, typename Lists::MarkerFactories>,
-          Core::NoFactory>>,
+      FrontOr<TL::fast::Map<FactoryOfMention, typename Lists::MarkerFactories>,
+              Core::NoFactory>,
       Initial>;
 };
 
@@ -644,8 +663,10 @@ struct FactoryUses_t {
                                             typename Fs::StartFactory>::type>;
 };
 
+// A composite state is built as its machine.
 template<class S>
-using isNotDefaultConstructible_t = Bool_t<!std::is_default_constructible_v<S>>;
+using isNotDefaultConstructible_t =
+    Bool_t<!isDescription<S> && !std::is_default_constructible_v<S>>;
 
 // The states that are built without a factory and are not default
 // constructible: the targets of the edges without a factory and the initial
@@ -677,7 +698,10 @@ enum class ParamFault {
   ForeignEvent,
   AtStart,
   Repeated,
-  RvalueRef
+  RvalueRef,
+  CompositeTaken,
+  RefNotConst,
+  RefOfSimple
 };
 
 enum class TableRole { None, State, Event, StateAndEvent };
@@ -691,6 +715,10 @@ constexpr ParamMatch matchOf =
     : EXT_IS_SAME(P, typename Use::Target) ? ParamMatch::Target
     : EXT_IS_SAME(P, typename Use::Event)  ? ParamMatch::Event
                                            : ParamMatch::Other;
+
+// A function takes a composite state X as StateRef<X>.
+template<class Use, class X>
+constexpr ParamMatch matchOf<Use, StateRef<X>> = matchOf<Use, X>;
 
 // The fault of a parameter by its role in the table: on_entry and on_exit
 // see only their state, a guard, an action and the factory of an edge see
@@ -727,12 +755,46 @@ constexpr ParamFault firstFault(ParamFault fault, ParamFault next) noexcept {
   return fault != ParamFault::None ? fault : next;
 }
 
+template<class T>
+constexpr bool isStateRef = false;
+
+template<class X>
+constexpr bool isStateRef<StateRef<X>> = true;
+
+template<class Q, class P>
+constexpr bool isStateRefOf = false;
+
+template<class P>
+constexpr bool isStateRefOf<StateRef<P>, P> = true;
+
+// The parameters of type P, or StateRef<P>, without cv and reference.
 template<class P, class Params>
 constexpr int decayedCount = 0;
 
 template<class P, template<class...> class List, class... Params>
 constexpr int decayedCount<P, List<Params...>> =
-    (0 + ... + int(EXT_IS_SAME(P, std::remove_cvref_t<Params>)));
+    (0 + ... +
+     int(EXT_IS_SAME(P, std::remove_cvref_t<Params>) ||
+         isStateRefOf<std::remove_cvref_t<Params>, P>));
+
+// A composite state is taken as StateRef<C> or const StateRef<C>&.
+template<class Param>
+constexpr ParamFault refFault =
+    isDescription<std::remove_cvref_t<Param>> ? ParamFault::CompositeTaken
+                                              : ParamFault::None;
+
+template<class X>
+constexpr ParamFault refFault<StateRef<X>> =
+    isDescription<X> ? ParamFault::None : ParamFault::RefOfSimple;
+
+template<class X>
+constexpr ParamFault refFault<const StateRef<X>> = refFault<StateRef<X>>;
+
+template<class X>
+constexpr ParamFault refFault<const StateRef<X>&> = refFault<StateRef<X>>;
+
+template<class X>
+constexpr ParamFault refFault<StateRef<X>&> = ParamFault::RefNotConst;
 
 // The faults that any parameter of a function may have.
 template<class Param, class Params>
@@ -740,7 +802,7 @@ constexpr ParamFault commonFault =
     decayedCount<std::remove_cvref_t<Param>, Params> > 1
         ? ParamFault::Repeated
         : (std::is_rvalue_reference_v<Param> ? ParamFault::RvalueRef
-                                             : ParamFault::None);
+                                             : refFault<Param>);
 
 template<class T, class P>
 constexpr TableRole roleIn =
@@ -750,6 +812,12 @@ constexpr TableRole roleIn =
                : TableRole::State)
         : (TL::fast::Contains<typename Table<T>::Events, P> ? TableRole::Event
                                                             : TableRole::None);
+
+// StateRef<X> has the role of X; of a state other than the source if X is
+// not a state of the table.
+template<class T, class X>
+constexpr TableRole roleIn<T, StateRef<X>> =
+    roleIn<T, X> == TableRole::None ? TableRole::State : roleIn<T, X>;
 
 // The first fault of Param among the parameters Params of the Use in the
 // table T.
@@ -817,6 +885,16 @@ struct CheckParam_t {
   static_assert(fault != ParamFault::AtStart,
                 "The factory of the initial state MUST NOT take a state or an "
                 "event: at the start there are only internal data!");
+  static_assert(fault != ParamFault::CompositeTaken,
+                "A function MUST take a composite state C as "
+                "SM2::StateRef<C> or const SM2::StateRef<C>&: the library "
+                "holds the machine of C, not an object of C!");
+  static_assert(fault != ParamFault::RefNotConst,
+                "SM2::StateRef<C> MUST be taken by value or as const "
+                "SM2::StateRef<C>&: the library makes it for the call!");
+  static_assert(fault != ParamFault::RefOfSimple,
+                "SM2::StateRef<S> MUST name a composite state: take a simple "
+                "state as S&, const S& or S!");
   using type = std::remove_cvref_t<Param>;
 };
 
@@ -909,6 +987,83 @@ struct CheckDefaultConstructible_t {
   using type = TL::List<>;
 };
 //------------------------------------------------------------------------------
+// The checks of the composite states of a table
+//------------------------------------------------------------------------------
+
+template<class T>
+struct CheckNotSelfContained_t {
+  static constexpr bool isNotSelfContained = False<T>;
+  static_assert(isNotSelfContained,
+                "A State Machine MUST NOT contain itself as a composite "
+                "state, directly or through other composite states!");
+  using type = TL::List<>;
+};
+
+// A composite state whose machine fails a check, which has reported it: the
+// machine of the table is inert and adds no error.
+template<class T>
+struct CheckValidChildren_t {
+  using type = TL::List<>;
+};
+
+template<class S>
+using isComposite_t = Bool_t<isDescription<S>>;
+
+template<class D>
+struct TableOf_t;
+
+template<class T, class... Options>
+struct TableOf_t<StateMachine<T, Options...>> : Type_t<T> {};
+
+template<class C>
+using TableOfComposite = typename TableOf_t<typename C::MachineSpec>::type;
+
+template<class T>
+using ChildTables =
+    TL::fast::Map<TableOfComposite,
+                  TL::fast::Filter<isComposite_t, typename Table<T>::States>>;
+
+// Whether T is among the tables of Frontier and of their composite states,
+// recursively; the tables of Visited are not followed again.
+template<class T, class Visited, class Frontier>
+struct Reaches_t : Bool_t<false> {};
+
+template<class T, class Visited, template<class...> class List, class Next,
+         class... Rest>
+struct Reaches_t<T, Visited, List<Next, Rest...>>
+    : IfElse<EXT_IS_SAME(Next, T), Bool_t<true>,
+             IfElse<TL::fast::Contains<Visited, Next>,
+                    Reaches_t<T, Visited, TL::List<Rest...>>,
+                    Reaches_t<T, TL::fast::Append<Visited, Next>,
+                              TL::fast::Merge2<TL::List<Rest...>,
+                                               ChildTables<Next>>>>> {};
+
+template<class D>
+struct isValidMachine_t;
+
+template<class T, class... Options>
+struct isValidMachine_t<StateMachine<T, Options...>>
+    : Bool_t<Checks<T, Options...>::result == CheckResult::Passed> {};
+
+template<class C>
+using isInvalidChild_t =
+    Bool_t<!isValidMachine_t<typename C::MachineSpec>::value>;
+
+template<class T, class Composites>
+struct ChildChecks_t
+    : Type_t<DeferUnless<
+          TL::fast::isEmpty<TL::fast::Filter<isInvalidChild_t, Composites>>,
+          CheckValidChildren_t<T>>> {};
+
+// The machines of the composite states are checked only if none of them
+// contains the machine of T: else the checks would not end.
+template<class T, class Composites>
+struct CompositeChecks_t
+    : IfElse<Reaches_t<T, TL::List<>,
+                       TL::fast::Map<TableOfComposite, Composites>>::value,
+             Type_t<TL::List<Type_t<CheckNotSelfContained_t<T>>>>,
+             ChildChecks_t<T, Composites>> {};
+//------------------------------------------------------------------------------
 // TableChecks
 //------------------------------------------------------------------------------
 
@@ -935,6 +1090,11 @@ struct TableChecks {
                   CheckOneInit_t<typename Lists::Inits>>,
       DeferEach<CheckGuardedAnonymousInternal_t,
                 TL::fast::Filter<isUnguardedAnonymousInternal_t, Edges>>>;
+
+  using Composites = TL::fast::Filter<isComposite_t, States>;
+  using CompositeChecks =
+      typename IfElse<TL::fast::isEmpty<Composites>, Type_t<TL::List<>>,
+                      CompositeChecks_t<T, Composites>>::type;
 
   template<class Edge>
   using changesState_t =
@@ -1052,7 +1212,8 @@ struct TableChecks {
           typename IfElse<TL::fast::isEmpty<NotDefaultConstructible>,
                           Type_t<TL::List<>>, NotBuiltByDefault_t<T>>::type>>;
 
-  using type = TL::fast::Merge<FormChecks, GraphChecks, FunctionChecks>;
+  using type =
+      TL::fast::Merge<FormChecks, CompositeChecks, GraphChecks, FunctionChecks>;
 };
 //------------------------------------------------------------------------------
 // DataChecks
@@ -1114,7 +1275,7 @@ struct DataSpecOf_t<T, List<Ts...>> {
   using isInvalid_t =
       Bool_t<!EXT_IS_SAME(D, std::remove_cvref_t<D>) || isStateOrEvent<D>>;
   template<class D>
-  using isRepeated_t = Bool_t<(0 + ... + int(EXT_IS_SAME(D, Ts))) != 1>;
+  using isRepeated_t = Bool_t<countIn<D, Ts...> != 1>;
   template<class D>
   using isData_t = Bool_t<!isStateOrEvent<D>>;
 
@@ -1224,6 +1385,47 @@ struct DataChecks {
       TL::fast::Merge2<typename Spec::ListChecks, typename Data::Checks>;
   using DataTypes = typename Data::type;
 };
+//------------------------------------------------------------------------------
+// The checks of the queries of a machine: StateChecks, DatumChecks
+//------------------------------------------------------------------------------
+
+enum class StateQuery { IsAt, StateIf };
+
+template<StateQuery query, class State>
+struct CheckStateInTable_t {
+  static constexpr bool isState = False<State>;
+  static_assert(query != StateQuery::IsAt || isState,
+                "The state of isAt<State>() MUST be a state of the "
+                "transition table (isValidState<State> tells whether it is)!");
+  static_assert(query != StateQuery::StateIf || isState,
+                "The state of stateIf<State>() MUST be a state of the "
+                "transition table (isValidState<State> tells whether it is)!");
+  using type = TL::List<>;
+};
+
+template<class T>
+struct CheckDatumOfMachine_t {
+  static constexpr bool isDatum = False<T>;
+  static_assert(isDatum,
+                "The type of data<T>() MUST be an internal datum of the "
+                "machine of the composite state!");
+  using type = TL::List<>;
+};
+
+// Whether State is a state of the level Spec.
+template<class Spec, class State>
+constexpr bool isStateOf = TL::fast::Contains<typename Spec::States, State>;
+
+// A machine that fails a check accepts any type, so that it adds no errors.
+template<class Spec, StateQuery query, class State>
+using StateChecks = DeferUnless<!Spec::isValid || isStateOf<Spec, State>,
+                                CheckStateInTable_t<query, State>>;
+
+template<class Spec, class T>
+using DatumChecks =
+    DeferUnless<!Spec::isValid ||
+                    TL::fast::Contains<typename Spec::DataTypes, T>,
+                CheckDatumOfMachine_t<T>>;
 } // namespace detail
 //------------------------------------------------------------------------------
 // Checks

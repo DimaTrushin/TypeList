@@ -58,6 +58,27 @@ struct Table {
 
 using Machine = ext::SM2::Object<ext::SM2::StateMachine<Table>>;
 
+// A composite state whose child may throw by its declarations: no
+// compensation is selected.
+struct Child : ext::SM2::StateMachine<Table> {};
+
+void arm(ext::SM2::StateRef<Child> child) {
+  g_calls += child.isStarted() ? 100 : 1;
+}
+
+void disarm(ext::SM2::StateRef<Child> child) {
+  g_calls += child.isAt<S1>() ? 1 : 1000;
+}
+
+struct ParentTable {
+  constexpr auto operator()() const noexcept {
+    return transition(*state<S1> + event<E1> == state<Child>,
+                      state<Child> <<= arm, state<Child> >>= disarm);
+  }
+};
+
+using Parent = ext::SM2::Object<ext::SM2::StateMachine<ParentTable>>;
+
 } // namespace
 
 int main() {
@@ -68,5 +89,13 @@ int main() {
   if (!sm.process(E1{}) || !sm.isAt<S1>())
     return 2;
   sm.reset();
-  return sm.isStarted() || g_calls != 6 ? 3 : 0;
+  if (sm.isStarted() || g_calls != 6)
+    return 3;
+  g_calls = 0;
+  Parent parent;
+  parent.start();
+  if (!parent.process(E1{}) || !parent.stateIf<Child>().isAt<S1>())
+    return 4;
+  parent.reset();
+  return parent.isStarted() || g_calls != 3 ? 5 : 0;
 }

@@ -14,9 +14,6 @@ namespace SM2 {
 
 namespace detail {
 template<class D>
-concept isDescription = requires { typename D::MachineSpec; };
-
-template<class D>
 struct CheckDescription_t {
   static constexpr bool isDescription = False<D>;
   static_assert(isDescription,
@@ -92,8 +89,8 @@ struct LoggerOf_t : Type_t<Logger::None> {};
 
 template<class... Params>
 struct LoggerOf_t<true, Params...>
-    : Type_t<TL::fast::Front<TL::fast::Append<
-          typename ParamChecks<Params...>::Loggers, Logger::None>>> {};
+    : Type_t<FrontOr<typename ParamChecks<Params...>::Loggers, Logger::None>> {
+};
 
 template<class D, class... Params>
 using LoggerOf = typename LoggerOf_t<
@@ -169,7 +166,7 @@ struct CheckInitDefault_t {
 };
 
 template<class Arg, class... Args>
-constexpr bool isRepeatedArg = (0 + ... + int(EXT_IS_SAME(Arg, Args))) != 1;
+constexpr bool isRepeatedArg = countIn<Arg, Args...> != 1;
 
 // Each argument is the datum of its type; the other data are built by T{}.
 template<class Spec, class... Args>
@@ -241,31 +238,8 @@ template<class D, class... Args>
 constexpr bool isCreatable =
     TL::fast::isEmpty<typename CreateChecks<LevelOf<D>, Args...>::type>;
 //------------------------------------------------------------------------------
-// The checks of the calls of an object: StateChecks, CheckEventInTable_t
+// The checks of the calls of an object: CheckEventInTable_t
 //------------------------------------------------------------------------------
-
-enum class StateQuery { IsAt, StateIf };
-
-template<StateQuery query, class State>
-struct CheckStateInTable_t {
-  static constexpr bool isState = False<State>;
-  static_assert(query != StateQuery::IsAt || isState,
-                "The state of isAt<State>() MUST be a state of the "
-                "transition table (isValidState<State> tells whether it is)!");
-  static_assert(query != StateQuery::StateIf || isState,
-                "The state of stateIf<State>() MUST be a state of the "
-                "transition table (isValidState<State> tells whether it is)!");
-  using type = TL::List<>;
-};
-
-// A machine that fails a check accepts any type, so that it adds no errors.
-template<class Spec, class State>
-constexpr bool isKnownState =
-    !Spec::isValid || TL::fast::Contains<typename Spec::States, State>;
-
-template<class Spec, StateQuery query, class State>
-using StateChecks =
-    DeferUnless<isKnownState<Spec, State>, CheckStateInTable_t<query, State>>;
 
 template<class Event, class Spec>
 struct CheckEventInTable_t {
@@ -524,14 +498,15 @@ public:
       return false;
   }
 
-  // The current state if it is State, else nullptr.
+  // The current state if it is S, else nullptr; for a composite state S its
+  // StateRef, empty if S is not current.
   template<class S>
-  std::remove_cvref_t<S>* stateIf() noexcept {
+  auto stateIf() noexcept {
     return stateIn<S>(node_);
   }
 
   template<class S>
-  const std::remove_cvref_t<S>* stateIf() const noexcept {
+  auto stateIf() const noexcept {
     return stateIn<S>(node_);
   }
 
@@ -574,7 +549,7 @@ private:
         TL::isList<typename detail::ReportFirstCheck<detail::StateChecks<
             Spec, detail::StateQuery::StateIf, State>>::type>);
     if constexpr (isValidState<State>)
-      return node.template stateIf<State>();
+      return detail::stateViewIf<State>(node);
     else
       return static_cast<State*>(nullptr);
   }
