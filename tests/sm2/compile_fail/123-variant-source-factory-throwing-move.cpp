@@ -1,5 +1,5 @@
 // EXPECT: fail
-// EXPECT-ERROR: A state made from the source MUST be nothrow move constructible
+// EXPECT-ERROR: A value made from the source MUST be nothrow move constructible
 // The target made from the source is moved in after the source is destroyed,
 // and its move may throw.
 #include "Lists/SM2/Variant.h"

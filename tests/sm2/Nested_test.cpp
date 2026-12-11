@@ -9,6 +9,7 @@
 #include <vector>
 
 using ext::SM2::event;
+using ext::SM2::init;
 using ext::SM2::Object;
 using ext::SM2::state;
 using ext::SM2::StateMachine;
@@ -696,6 +697,151 @@ TYPED_TEST(SM2NestedThrow, EnterNoticeOnThreeLevels) {
   EXPECT_EQ(take(), (Log{"drop Calm", "arm idle", "aim idle", "make Zoom",
                          "drop Zoom", "lower idle", "disarm idle"}));
   EXPECT_FALSE(sm.isStarted());
+}
+
+struct Rearm {
+  int count = 0;
+};
+
+Ammo supply(const Rearm& rearm) {
+  note("supply " + std::to_string(rearm.count));
+  return Ammo{rearm.count};
+}
+
+Ammo salvage(const Calm&) noexcept {
+  note("salvage");
+  return Ammo{2};
+}
+
+Ammo jam(const Flee&) {
+  throw std::runtime_error("jam");
+}
+
+// Armory: the factories of Combat give its datum Ammo.
+struct ArmoryTable {
+  constexpr auto operator()() const noexcept {
+    return transition(*state<Calm> + event<Rearm> == state<Combat>(supply),
+                      state<Calm> + event<Fight> == state<Combat>(salvage),
+                      state<Calm> + event<Flee> == state<Combat>(jam));
+  }
+};
+
+struct Armory : StateMachine<ArmoryTable> {};
+
+TEST(SM2NestedFactory, EdgeFactoryGivesChildDatum) {
+  Object<Armory> sm;
+  sm.start();
+  take();
+  EXPECT_TRUE(sm.process(Rearm{5}));
+  EXPECT_EQ(take(), (Log{"drop Calm", "supply 5", "make Aim", "load 5"}));
+  EXPECT_EQ(sm.stateIf<Combat>().data<Ammo>().count, 5);
+}
+
+TEST(SM2NestedFactory, SourceFactoryRunsBeforeTheSourceIsDestroyed) {
+  Object<Armory> sm;
+  sm.start();
+  take();
+  EXPECT_TRUE(sm.process(Fight{}));
+  EXPECT_EQ(take(), (Log{"salvage", "drop Calm", "make Aim", "load 2"}));
+}
+
+TEST(SM2NestedFactory, ThrowingFactoryLeavesIdle) {
+  Object<Armory> sm;
+  sm.start();
+  take();
+  EXPECT_THROW(sm.process(Flee{}), std::runtime_error);
+  EXPECT_EQ(take(), (Log{"drop Calm"}));
+  EXPECT_FALSE(sm.isStarted());
+}
+
+struct Label {
+  std::string text;
+};
+
+Ammo fill(int rounds, const Label& label) {
+  note("fill " + label.text);
+  return Ammo{rounds};
+}
+
+// Magazine: Combat with init(fill), whose arguments come from the parent.
+struct MagazineTable {
+  constexpr auto operator()() const noexcept {
+    return transition(*state<Aim> + event<Go> == state<Fire>,
+                      state<Aim> <<= load, init(fill));
+  }
+};
+
+struct Magazine : StateMachine<MagazineTable, ext::SM2::Data<Ammo>> {};
+
+ext::SM2::InitData<int, Label> stock() {
+  return ext::SM2::InitData<int, Label>{9, Label{"stock"}};
+}
+
+// Depot: the initial Magazine is built by the factory of its marker.
+struct DepotTable {
+  constexpr auto operator()() const noexcept {
+    return transition(*state<Magazine>(stock) + event<Flee> == state<Calm>);
+  }
+};
+
+struct Depot : StateMachine<DepotTable> {};
+
+TEST(SM2NestedFactory, MarkerFactoryGivesInitArguments) {
+  Object<Depot> sm;
+  sm.start();
+  EXPECT_EQ(take(), (Log{"fill stock", "make Aim", "load 9"}));
+  EXPECT_EQ(sm.stateIf<Magazine>().data<Ammo>().count, 9);
+}
+
+// Arsenal: the factory of Magazine is in an entry of its own.
+struct ArsenalTable {
+  constexpr auto operator()() const noexcept {
+    return transition(*state<Calm> + event<Go> == state<Magazine>,
+                      state<Magazine>(stock));
+  }
+};
+
+struct Arsenal : StateMachine<ArsenalTable> {};
+
+TEST(SM2NestedFactory, StandaloneFactoryGivesInitArguments) {
+  Object<Arsenal> sm;
+  sm.start();
+  take();
+  EXPECT_TRUE(sm.process(Go{}));
+  EXPECT_EQ(take(), (Log{"drop Calm", "fill stock", "make Aim", "load 9"}));
+}
+
+ext::SM2::InitData<int, Label> spare() noexcept {
+  return ext::SM2::InitData<int, Label>{3, Label{}};
+}
+
+template<auto f>
+using FactoryOf = ext::Values::Value_t<decltype(f), f>;
+
+// Combat from salvage builds Ammo, which cannot throw; Magazine from spare
+// calls init(fill), which may.
+static_assert(ext::SM2::detail::isNothrowBuild<Combat, FactoryOf<&salvage>>);
+static_assert(!ext::SM2::detail::isNothrowBuild<Magazine, FactoryOf<&spare>>);
+
+// Charger: Fuse with the datum Ammo, which the factory of Crate gives.
+struct Charger : StateMachine<FuseTable, ext::SM2::Data<Ammo>> {};
+
+struct CrateTable {
+  constexpr auto operator()() const noexcept {
+    return transition(*state<Calm> + event<Rearm> == state<Charger>(supply));
+  }
+};
+
+TEST_F(SM2NestedLiveChild, FactoryEntryKeepsComposite) {
+  Object<StateMachine<CrateTable>> sm;
+  sm.start();
+  take();
+  g_primed_throws = true;
+  EXPECT_THROW(sm.process(Rearm{4}), std::runtime_error);
+  g_primed_throws = false;
+  EXPECT_EQ(take(), (Log{"drop Calm", "supply 4", "make Aim", "enter Aim"}));
+  EXPECT_EQ(sm.stateIf<Charger>().data<Ammo>().count, 4);
+  EXPECT_TRUE(sm.stateIf<Charger>().isAt<Aim>());
 }
 
 } // namespace

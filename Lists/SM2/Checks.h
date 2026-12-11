@@ -668,16 +668,16 @@ template<class S>
 using isNotDefaultConstructible_t =
     Bool_t<!isDescription<S> && !std::is_default_constructible_v<S>>;
 
-// The states that are built without a factory and are not default
-// constructible: the targets of the edges without a factory and the initial
-// state if the start has none.
-template<class T>
-struct NotBuiltByDefault_t {
+// The states for which isChosen_t holds that are built without a factory:
+// the targets of the edges without a factory and the initial state if the
+// start has none.
+template<class T, template<class> class isChosen_t>
+struct BuiltByDefault_t {
   using Fs = Factories<T>;
   template<class Edge>
   using hasNoFactory_t = Bool_t<!Fs::template hasFactory_t<Edge>::value>;
   using type = TL::fast::Filter<
-      isNotDefaultConstructible_t,
+      isChosen_t,
       TL::fast::NoDuplicates<TL::fast::EraseAll<
           TL::fast::Append<
               TL::fast::Map<
@@ -1064,6 +1064,220 @@ struct CompositeChecks_t
              Type_t<TL::List<Type_t<CheckNotSelfContained_t<T>>>>,
              ChildChecks_t<T, Composites>> {};
 //------------------------------------------------------------------------------
+// The checks of the explicit values of a machine: ExplicitValueChecks
+//------------------------------------------------------------------------------
+
+// The lists of a level, defined after Checks.
+template<class Machine>
+struct Level;
+
+// D::MachineSpec of a description D, else D, whose level is inert.
+template<class D>
+struct SpecOf_t : Type_t<D> {};
+
+template<class D>
+  requires requires { typename D::MachineSpec; }
+struct SpecOf_t<D> : Type_t<typename D::MachineSpec> {};
+
+template<class D>
+using LevelOf = Level<typename SpecOf_t<D>::type>;
+
+// Who gives the explicit values: SM2::Create for the root, the factory of
+// the parent for a composite state.
+enum class ValueSite { Create, Factory };
+
+// The checks name the place of the values: the machine of Create, or the
+// use of the factory, or the composite state built without one.
+template<ValueSite site, class Place, class Arg>
+struct CheckValueIsData_t {
+  static constexpr bool isInternalData = False<Arg>;
+  static_assert(site != ValueSite::Create || isInternalData,
+                "An argument of SM2::Create MUST be of one of its internal "
+                "data types (no conversions): it becomes that datum!");
+  static_assert(site != ValueSite::Factory || isInternalData,
+                "A value that the factory of a composite state returns MUST "
+                "be of one of the internal data types of its machine (no "
+                "conversions): it becomes that datum!");
+  using type = TL::List<>;
+};
+
+template<ValueSite site, class Place, class Arg>
+struct CheckValueOnce_t {
+  static constexpr bool isPassedOnce = False<Arg>;
+  static_assert(site != ValueSite::Create || isPassedOnce,
+                "A type MUST be passed to SM2::Create at most once!");
+  static_assert(site != ValueSite::Factory || isPassedOnce,
+                "A type MUST be returned by the factory of a composite state "
+                "at most once!");
+  using type = TL::List<>;
+};
+
+template<ValueSite site, class Place, class T>
+struct CheckDatumDefault_t {
+  static constexpr bool isDefaultConstructible = False<T>;
+  static_assert(site != ValueSite::Create || isDefaultConstructible,
+                "Internal data not passed to SM2::Create MUST be default "
+                "constructible!");
+  static_assert(site != ValueSite::Factory || isDefaultConstructible,
+                "Internal data of a composite state that its factory does "
+                "not return MUST be default constructible: give the state a "
+                "factory that returns the datum!");
+  using type = TL::List<>;
+};
+
+template<ValueSite site, class Place, class Arg>
+struct CheckInitTakesValue_t {
+  static constexpr bool isTaken = False<Arg>;
+  static_assert(site != ValueSite::Create || isTaken,
+                "An argument of SM2::Create MUST be of the type of a "
+                "parameter of init(f) of the table (no conversions): a "
+                "value that nothing takes is a mistake!");
+  static_assert(site != ValueSite::Factory || isTaken,
+                "A value that the factory of a composite state returns MUST "
+                "be of the type of a parameter of init(f) of its table (no "
+                "conversions): a value that nothing takes is a mistake!");
+  using type = TL::List<>;
+};
+
+template<ValueSite site, class Place, class P>
+struct CheckInitParamGiven_t {
+  static constexpr bool isGiven = False<P>;
+  static_assert(site != ValueSite::Create || isGiven,
+                "Every parameter of init(f) of the table MUST be an argument "
+                "of SM2::Create (no conversions)!");
+  static_assert(site != ValueSite::Factory || isGiven,
+                "Every parameter of init(f) of the table of a composite state "
+                "MUST be returned by the factory of the state (no "
+                "conversions)!");
+  using type = TL::List<>;
+};
+
+template<class P>
+struct CheckInitParamNotContext_t {
+  static constexpr bool isNotContext = False<P>;
+  static_assert(isNotContext,
+                "init(f) of a machine made by SM2::Create MUST NOT take the "
+                "context, which comes with each call: pass the value as an "
+                "argument of SM2::Create!");
+  using type = TL::List<>;
+};
+
+template<class T>
+struct CheckInitDefault_t {
+  static constexpr bool isDefaultConstructible = False<T>;
+  static_assert(isDefaultConstructible,
+                "Internal data that init(f) does not return MUST be default "
+                "constructible!");
+  using type = TL::List<>;
+};
+
+template<class Arg, class... Args>
+constexpr bool isRepeatedArg = countIn<Arg, Args...> != 1;
+
+// Each value is the datum of its type; the other data are built by T{}.
+template<ValueSite site, class Place, class Spec, class... Args>
+struct DataArgChecks {
+  using DataTypes = typename Spec::DataTypes;
+  template<class Arg>
+  using isNotData_t = Bool_t<!TL::fast::Contains<DataTypes, Arg>>;
+  template<class Arg>
+  using isRepeated_t = Bool_t<isRepeatedArg<Arg, Args...>>;
+  template<class T>
+  using isMissing_t = Bool_t<!(EXT_IS_SAME(T, Args) || ...) &&
+                             !std::is_default_constructible_v<T>>;
+  template<class Arg>
+  using CheckIsData = CheckValueIsData_t<site, Place, Arg>;
+  template<class Arg>
+  using CheckOnce = CheckValueOnce_t<site, Place, Arg>;
+  template<class T>
+  using CheckDefault = CheckDatumDefault_t<site, Place, T>;
+
+  using type = TL::fast::Merge<
+      DeferEach<CheckIsData, TL::fast::Filter<isNotData_t, TL::List<Args...>>>,
+      DeferEach<CheckOnce, TL::fast::Filter<isRepeated_t, TL::List<Args...>>>,
+      DeferEach<CheckDefault, TL::fast::Filter<isMissing_t, DataTypes>>>;
+};
+
+// The values are the arguments of init(f); the data that it does not return
+// are built by T{}. The context comes with each call, so only the root,
+// which has none at its creation, rejects it.
+template<ValueSite site, class Place, class Spec, class... Args>
+struct InitArgChecks {
+  using F = typename Spec::Init::Function::value_type;
+  using Params = TL::fast::Map<std::remove_cvref_t, Fun::ArgsOf<F>>;
+  using Results =
+      typename InitResultTypes_t<std::remove_cvref_t<Fun::ReturnOf<F>>>::type;
+  template<class Arg>
+  using isUntaken_t = Bool_t<!TL::fast::Contains<Params, Arg>>;
+  template<class Arg>
+  using isRepeated_t = Bool_t<isRepeatedArg<Arg, Args...>>;
+  template<class P>
+  using isContext_t =
+      Bool_t<TL::fast::Contains<typename Spec::ContextTypes, P>>;
+  template<class P>
+  using isNotPassed_t =
+      Bool_t<!(EXT_IS_SAME(P, Args) || ...) && !isContext_t<P>::value>;
+  template<class T>
+  using isMissing_t = Bool_t<!TL::fast::Contains<Results, T> &&
+                             !std::is_default_constructible_v<T>>;
+  template<class Arg>
+  using CheckTakes = CheckInitTakesValue_t<site, Place, Arg>;
+  template<class Arg>
+  using CheckOnce = CheckValueOnce_t<site, Place, Arg>;
+  template<class P>
+  using CheckGiven = CheckInitParamGiven_t<site, Place, P>;
+
+  using type = TL::fast::Merge<
+      DeferEach<CheckTakes, TL::fast::Filter<isUntaken_t, TL::List<Args...>>>,
+      DeferEach<CheckOnce, TL::fast::Filter<isRepeated_t, TL::List<Args...>>>,
+      DeferEach<CheckInitParamNotContext_t,
+                IfElse<site == ValueSite::Create,
+                       TL::fast::Filter<isContext_t, Params>, TL::List<>>>,
+      DeferEach<CheckGiven, TL::fast::Filter<isNotPassed_t, Params>>,
+      DeferEach<CheckInitDefault_t,
+                TL::fast::Filter<isMissing_t, typename Spec::DataTypes>>>;
+};
+
+// The checks of the explicit values of the level Spec, the decayed types of
+// the list Args, given at Place; none for a machine that fails a check.
+template<ValueSite site, class Place, class Spec, class Args>
+struct ExplicitValueChecks;
+
+template<ValueSite site, class Place, class Spec, template<class...> class List,
+         class... Args>
+struct ExplicitValueChecks<site, Place, Spec, List<Args...>>
+    : IfElse<!Spec::isValid, Type_t<TL::List<>>,
+             IfElse<EXT_IS_SAME(typename Spec::Init, void),
+                    DataArgChecks<site, Place, Spec, Args...>,
+                    InitArgChecks<site, Place, Spec, Args...>>> {};
+
+template<class Use>
+struct CheckChildResult_t {
+  static constexpr bool returnsValues = False<Use>;
+  static_assert(returnsValues,
+                "A factory of a composite state C MUST return the explicit "
+                "values of its machine, the arguments of its init(f) or its "
+                "data, not C: the library builds the machine of C!");
+  using type = TL::List<>;
+};
+
+// The explicit values of the composite state Use::Target in the result R of
+// its factory: R, or the elements of SM2::InitData<...>.
+template<class Use, class R = std::remove_cvref_t<ResultOfUse<Use>>>
+struct ChildResultChecks_t
+    : IfElse<EXT_IS_SAME(R, typename Use::Target),
+             Type_t<TL::List<Type_t<CheckChildResult_t<Use>>>>,
+             ExplicitValueChecks<
+                 ValueSite::Factory, Use, LevelOf<typename Use::Target>,
+                 TL::fast::Map<std::remove_cvref_t,
+                               typename InitResultTypes_t<R>::type>>> {};
+
+// A composite state built without a factory has no explicit values.
+template<class C>
+using ChildDefaultChecks =
+    typename ExplicitValueChecks<ValueSite::Factory, C, LevelOf<C>,
+                                 TL::List<>>::type;
+//------------------------------------------------------------------------------
 // TableChecks
 //------------------------------------------------------------------------------
 
@@ -1158,7 +1372,11 @@ struct TableChecks {
   using returnsValue_t = Bool_t<!EXT_IS_SAME(ResultOfUse<Use>, void)>;
 
   template<class Use>
-  using buildsOther_t = Bool_t<!EXT_IS_SAME(std::remove_cv_t<ResultOfUse<Use>>,
+  using buildsComposite_t = Bool_t<isDescription<typename Use::Target>>;
+
+  template<class Use>
+  using buildsOther_t = Bool_t<!buildsComposite_t<Use>::value &&
+                               !EXT_IS_SAME(std::remove_cv_t<ResultOfUse<Use>>,
                                             typename Use::Target)>;
 
   template<class Use>
@@ -1166,9 +1384,33 @@ struct TableChecks {
       Bool_t<Use::kind == FunctionKind::Factory &&
              decayedCount<typename Use::Source, ParamsOfUse<Use>> != 0>;
 
+  // The result of the factory of a composite state is moved into its data.
   template<class Use>
   using isThrowingMove_t =
-      Bool_t<!std::is_nothrow_move_constructible_v<typename Use::Target>>;
+      Bool_t<!std::is_nothrow_move_constructible_v<typename IfElse<
+          buildsComposite_t<Use>::value, std::remove_cv<ResultOfUse<Use>>,
+          Type_t<typename Use::Target>>::type>>;
+
+  template<class Use>
+  using ChildResultChecksOf = typename ChildResultChecks_t<Use>::type;
+
+  // The explicit values of the composite states, from their factories or
+  // none, as for each of them in a table without factories; only for valid
+  // children, whose levels exist.
+  struct ChildValueChecks_t {
+    using type = TL::fast::Merge2<
+        TL::fast::Join<
+            TL::fast::Map<ChildResultChecksOf,
+                          TL::fast::Filter<buildsComposite_t, FactoryUses>>>,
+        TL::fast::Join<TL::fast::Map<
+            ChildDefaultChecks,
+            typename IfElse<hasFactories, BuiltByDefault_t<T, isComposite_t>,
+                            Type_t<Composites>>::type>>>;
+  };
+  using ChildValueChecks =
+      typename IfElse<TL::fast::isEmpty<Composites> ||
+                          !TL::fast::isEmpty<CompositeChecks>,
+                      Type_t<TL::List<>>, ChildValueChecks_t>::type;
 
   template<class Use>
   using isNotData_t = Bool_t<EXT_IS_SAME(ResultOfUse<Use>, void) ||
@@ -1201,6 +1443,7 @@ struct TableChecks {
                 TL::fast::Filter<returnsValue_t, ActionUses>>,
       DeferEach<CheckFactoryResult_t,
                 TL::fast::Filter<buildsOther_t, FactoryUses>>,
+      ChildValueChecks,
       DeferEach<CheckNothrowTarget_t,
                 TL::fast::Filter<isThrowingMove_t,
                                  TL::fast::Filter<takesSource_t, FactoryUses>>>,
@@ -1209,8 +1452,9 @@ struct TableChecks {
                 TL::fast::Filter<hasInvalidInitData_t, InitUses>>,
       DeferEach<
           CheckDefaultConstructible_t,
-          typename IfElse<TL::fast::isEmpty<NotDefaultConstructible>,
-                          Type_t<TL::List<>>, NotBuiltByDefault_t<T>>::type>>;
+          typename IfElse<
+              TL::fast::isEmpty<NotDefaultConstructible>, Type_t<TL::List<>>,
+              BuiltByDefault_t<T, isNotDefaultConstructible_t>>::type>>;
 
   using type =
       TL::fast::Merge<FormChecks, CompositeChecks, GraphChecks, FunctionChecks>;
@@ -1448,5 +1692,92 @@ struct Checks {
   // The internal data types: the listed ones, or the deduced ones.
   using DataTypes = typename DataChecks::DataTypes;
 };
+//------------------------------------------------------------------------------
+// The lists of a level: Level
+//------------------------------------------------------------------------------
+
+namespace detail {
+// The factories of a table without any.
+struct NoFactories {
+  template<class Edge>
+  using FactoryOfEdge = Core::NoFactory;
+
+  using StartFactory = Core::NoFactory;
+};
+
+template<bool isValid, class T>
+constexpr bool hasFactoriesIn = false;
+
+template<class T>
+constexpr bool hasFactoriesIn<true, T> = TableChecks<T>::hasFactories;
+
+// The level of a type that is not a description: no states, edges or data,
+// so that its use adds no error to the one of its check.
+template<class Machine>
+struct Level {
+  static constexpr bool isValid = false;
+  using States = TL::List<>;
+  using Composites = TL::List<>;
+  using Edges = TL::List<>;
+  using Events = TL::List<>;
+  using FinalStates = TL::List<>;
+  using OnExits = TL::List<>;
+  using DataTypes = TL::List<>;
+  using ContextTypes = TL::List<>;
+  using Initial = void;
+  using Init = void;
+
+  template<class S>
+  using OnEntryOf = void;
+
+  template<class S>
+  using OnExitOf = void;
+
+  template<class Edge>
+  using FactoryOfEdge = Core::NoFactory;
+
+  using StartFactory = Core::NoFactory;
+};
+
+// A machine that fails a check is inert, as the level of a type that is not
+// a description.
+template<class T, class... Options>
+struct Level<StateMachine<T, Options...>> {
+  using Checked = Checks<T, Options...>;
+  static constexpr bool isValid = Checked::result == CheckResult::Passed;
+  using Lists = Table<T>;
+  using FactoryLists =
+      IfElse<hasFactoriesIn<isValid, T>, Factories<T>, NoFactories>;
+  using States = IfElse<isValid, typename Lists::States, TL::List<>>;
+  using Composites =
+      IfElse<isValid, typename TableChecks<T>::Composites, TL::List<>>;
+  using Edges = IfElse<isValid, typename Lists::Edges, TL::List<>>;
+  using Events = IfElse<isValid, typename Lists::Events, TL::List<>>;
+  using FinalStates = IfElse<isValid, typename Lists::FinalStates, TL::List<>>;
+  using OnExits = IfElse<isValid, typename Lists::OnExits, TL::List<>>;
+  using DataTypes = IfElse<isValid, typename Checked::DataTypes, TL::List<>>;
+  using ContextTypes =
+      IfElse<isValid, typename Checked::DataChecks::ContextTypes, TL::List<>>;
+  using Initial =
+      FrontOr<IfElse<isValid, typename Lists::InitialStates, TL::List<>>, void>;
+  // The Row::Init of the table, void without init(f).
+  using Init =
+      FrontOr<IfElse<isValid, typename Lists::Inits, TL::List<>>, void>;
+
+  template<class S>
+  using OnEntryOf = FrontOr<typename Lists::template OnEntriesOf<S>, void>;
+
+  template<class S>
+  using OnExitOf = FrontOr<typename Lists::template OnExitsOf<S>, void>;
+
+  // The factory of the edge, else of its target in an entry of its own.
+  template<class Edge>
+  using FactoryOfEdge = typename FactoryLists::template FactoryOfEdge<Edge>;
+
+  // The factory of the initial marker, else of the initial state in an entry
+  // of its own.
+  using StartFactory = typename FactoryLists::StartFactory;
+};
+} // namespace detail
 } // namespace SM2
 } // namespace ext

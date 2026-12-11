@@ -18,91 +18,6 @@ namespace detail {
 template<class D>
 class Node;
 //------------------------------------------------------------------------------
-// The lists of a level: Level
-//------------------------------------------------------------------------------
-
-// The factories of a table without any.
-struct NoFactories {
-  template<class Edge>
-  using FactoryOfEdge = Core::NoFactory;
-
-  using StartFactory = Core::NoFactory;
-};
-
-template<bool isValid, class T>
-constexpr bool hasFactoriesIn = false;
-
-template<class T>
-constexpr bool hasFactoriesIn<true, T> = TableChecks<T>::hasFactories;
-
-// The level of a type that is not a description: no states, edges or data,
-// so that its use adds no error to the one of its check.
-template<class Machine>
-struct Level {
-  static constexpr bool isValid = false;
-  using States = TL::List<>;
-  using Composites = TL::List<>;
-  using Edges = TL::List<>;
-  using Events = TL::List<>;
-  using FinalStates = TL::List<>;
-  using OnExits = TL::List<>;
-  using DataTypes = TL::List<>;
-  using ContextTypes = TL::List<>;
-  using Initial = void;
-  using Init = void;
-
-  template<class S>
-  using OnEntryOf = void;
-
-  template<class S>
-  using OnExitOf = void;
-
-  template<class Edge>
-  using FactoryOfEdge = Core::NoFactory;
-
-  using StartFactory = Core::NoFactory;
-};
-
-// A machine that fails a check is inert, as the level of a type that is not
-// a description.
-template<class T, class... Options>
-struct Level<StateMachine<T, Options...>> {
-  using Checked = Checks<T, Options...>;
-  static constexpr bool isValid = Checked::result == CheckResult::Passed;
-  using Lists = Table<T>;
-  using FactoryLists =
-      IfElse<hasFactoriesIn<isValid, T>, Factories<T>, NoFactories>;
-  using States = IfElse<isValid, typename Lists::States, TL::List<>>;
-  using Composites =
-      IfElse<isValid, typename TableChecks<T>::Composites, TL::List<>>;
-  using Edges = IfElse<isValid, typename Lists::Edges, TL::List<>>;
-  using Events = IfElse<isValid, typename Lists::Events, TL::List<>>;
-  using FinalStates = IfElse<isValid, typename Lists::FinalStates, TL::List<>>;
-  using OnExits = IfElse<isValid, typename Lists::OnExits, TL::List<>>;
-  using DataTypes = IfElse<isValid, typename Checked::DataTypes, TL::List<>>;
-  using ContextTypes =
-      IfElse<isValid, typename Checked::DataChecks::ContextTypes, TL::List<>>;
-  using Initial =
-      FrontOr<IfElse<isValid, typename Lists::InitialStates, TL::List<>>, void>;
-  // The Row::Init of the table, void without init(f).
-  using Init =
-      FrontOr<IfElse<isValid, typename Lists::Inits, TL::List<>>, void>;
-
-  template<class S>
-  using OnEntryOf = FrontOr<typename Lists::template OnEntriesOf<S>, void>;
-
-  template<class S>
-  using OnExitOf = FrontOr<typename Lists::template OnExitsOf<S>, void>;
-
-  // The factory of the edge, else of its target in an entry of its own.
-  template<class Edge>
-  using FactoryOfEdge = typename FactoryLists::template FactoryOfEdge<Edge>;
-
-  // The factory of the initial marker, else of the initial state in an entry
-  // of its own.
-  using StartFactory = typename FactoryLists::StartFactory;
-};
-//------------------------------------------------------------------------------
 // The types in the variant of a level: Storage
 //------------------------------------------------------------------------------
 
@@ -332,15 +247,21 @@ struct Call<Fn, List<Ps...>> {
 template<class Fn>
 constexpr bool isNothrowCall = Call<Fn>::isNothrow;
 
+template<class Factory>
+using FactoryResult =
+    std::remove_cv_t<Fun::ReturnOf<typename Factory::value_type>>;
+
 // Calls the factory with the source, if given, the event and the data.
 template<class Factory, class Data, class E>
 struct MakeByFactory {
+  using Result = FactoryResult<Factory>;
+  using Params = Fun::ArgsOf<typename Factory::value_type>;
+
   Data& data;
   E& event;
 
   template<class... Source>
-  auto operator()(Source&... source) const noexcept(isNothrowCall<Factory>)
-      -> std::remove_cv_t<Fun::ReturnOf<typename Factory::value_type>> {
+  Result operator()(Source&... source) const noexcept(isNothrowCall<Factory>) {
     return Call<Factory>::call(data, source..., event);
   }
 };
@@ -366,19 +287,8 @@ struct NodeOps {
 enum class Fired { No, Done, Again };
 
 //------------------------------------------------------------------------------
-// The data of a node: SpecOf_t, Default, InitCall, datumOf, NodeData
+// The data of a node: Default, InitCall, datumOf, NodeData
 //------------------------------------------------------------------------------
-
-// D::MachineSpec of a description D, else D, whose level is inert.
-template<class D>
-struct SpecOf_t : Type_t<D> {};
-
-template<class D>
-  requires requires { typename D::MachineSpec; }
-struct SpecOf_t<D> : Type_t<typename D::MachineSpec> {};
-
-template<class D>
-using LevelOf = Level<typename SpecOf_t<D>::type>;
 
 // Converts to T{}, the datum without an explicit value.
 template<class T>
@@ -396,13 +306,14 @@ struct InitCall {
 
   Values::Tuple<Args&&...> values;
 
-  Result operator()() const {
+  Result operator()() const
+      noexcept(noexcept(call(Fun::ArgsOf<typename Fn::value_type>{}))) {
     return call(Fun::ArgsOf<typename Fn::value_type>{});
   }
 
 private:
   template<template<class...> class List, class... Ps>
-  Result call(List<Ps...>) const {
+  Result call(List<Ps...>) const noexcept(noexcept(Fn::value(argOf<Ps>()...))) {
     return Fn::value(argOf<Ps>()...);
   }
 
@@ -425,10 +336,19 @@ constexpr bool isInitData = false;
 template<class... Rs>
 constexpr bool isInitData<InitData<Rs...>> = true;
 
+// The call of init(f) with Args..., with the moves into its parameters;
+// true without init(f).
+template<class Init, class... Args>
+constexpr bool isNothrowInit = noexcept(
+    std::declval<const InitCall<typename Init::Function, Args...>&>()());
+
+template<class... Args>
+constexpr bool isNothrowInit<void, Args...> = true;
+
 // The explicit values of the data: the arguments, or the call of init(f),
 // made at once if it returns several data.
 template<class Init, class... Args>
-auto explicitValues(Args&&... args) {
+auto explicitValues(Args&&... args) noexcept(isNothrowInit<Init, Args...>) {
   if constexpr (EXT_IS_SAME(Init, void)) {
     return Values::ForwardAsTuple(static_cast<Args&&>(args)...);
   } else {
@@ -438,6 +358,33 @@ auto explicitValues(Args&&... args) {
     else
       return Call{Values::ForwardAsTuple(static_cast<Args&&>(args)...)};
   }
+}
+
+template<class Init, class... Ts, int... is>
+auto explicitValuesIn(
+    InitData<Ts...>& result,
+    std::integer_sequence<int, is...>) noexcept(isNothrowInit<Init, Ts...>) {
+  return explicitValues<Init>(
+      static_cast<Ts&&>(Values::GetAs<is, Ts>(result))...);
+}
+
+// The call of init(f) with the explicit values in R.
+template<class Init, class R>
+constexpr bool isNothrowInitIn = isNothrowInit<Init, R>;
+
+template<class Init, class... Ts>
+constexpr bool isNothrowInitIn<Init, InitData<Ts...>> =
+    isNothrowInit<Init, Ts...>;
+
+// The explicit values in R, the result of the factory of a composite state
+// in the parent: the elements of InitData, else R.
+template<class Init, class R>
+auto explicitValuesIn(R&& result) noexcept(isNothrowInitIn<Init, R>) {
+  if constexpr (isInitData<R>)
+    return explicitValuesIn<Init>(result,
+                                  std::make_integer_sequence<int, R::size>{});
+  else
+    return explicitValues<Init>(static_cast<R&&>(result));
 }
 
 // The value of the datum T among explicit values: the element of exactly
@@ -468,6 +415,11 @@ constexpr auto datumOf(InitCall<Fn, Args...>& call) noexcept {
 // data.
 struct FromValues {};
 
+// The tag of the construction of the node of a composite state from R, the
+// result of its factory in the parent.
+template<class R>
+struct FromResult {};
+
 // The internal data of the machine D. Each datum is built in place from its
 // explicit value or by T{}.
 template<class D, class DataTypes = typename LevelOf<D>::DataTypes>
@@ -478,7 +430,9 @@ struct NodeData<D, List<Ts...>> : Datum<Ts>... {
   NodeData() = default;
 
   template<class Explicit>
-  NodeData(FromValues, Explicit&& values) : Datum<Ts>{datumOf<Ts>(values)}... {
+  NodeData(FromValues, Explicit&& values) noexcept(
+      (noexcept(Datum<Ts>{datumOf<Ts>(values)}) && ...))
+      : Datum<Ts>{datumOf<Ts>(values)}... {
   }
 };
 
@@ -557,8 +511,20 @@ constexpr bool isNothrowRow = isNothrowCall<typename Row::Action>;
 template<>
 inline constexpr bool isNothrowRow<void> = true;
 
+// The node of a composite state S from R, the result of its factory: the
+// moves of the values, init(f) and each datum.
+template<class S, class R>
+constexpr bool isNothrowFromResult = true;
+
+template<class S, class R>
+  requires isDescription<S>
+constexpr bool isNothrowFromResult<S, R> =
+    std::is_nothrow_constructible_v<typename Stored_t<S>::type, FromResult<R>,
+                                    R>;
+
 template<class S, class Factory>
-constexpr bool isNothrowBuild = isNothrowCall<Factory>;
+constexpr bool isNothrowBuild =
+    isNothrowCall<Factory> && isNothrowFromResult<S, FactoryResult<Factory>>;
 
 template<class S>
 constexpr bool isNothrowBuild<S, Core::NoFactory> =
@@ -722,12 +688,28 @@ public:
   // machine leaves no state.
   Node() = default;
 
+  // The data that init(f) makes without explicit values. Idle.
+  Node() noexcept(noexcept(Node(FromValues{})))
+    requires(!EXT_IS_SAME(typename Spec::Init, void))
+      : Node(FromValues{}) {
+  }
+
   // The data from the explicit values: the arguments of init(f), else each
   // argument the datum of its type; the other data T{}. Idle.
   template<class... Args>
-  explicit Node(FromValues tag, Args&&... args)
+  explicit Node(FromValues tag, Args&&... args) noexcept(noexcept(NodeData<D>(
+      tag, explicitValues<typename Spec::Init>(static_cast<Args&&>(args)...))))
       : data_(tag, explicitValues<typename Spec::Init>(
                        static_cast<Args&&>(args)...)) {
+  }
+
+  // The data from the explicit values in result, which converts to R. Idle.
+  template<class R, class Result>
+  Node(FromResult<R>, Result&& result) noexcept(noexcept(NodeData<D>(
+      FromValues{},
+      explicitValuesIn<typename Spec::Init, R>(static_cast<Result&&>(result)))))
+      : data_(FromValues{}, explicitValuesIn<typename Spec::Init, R>(
+                                static_cast<Result&&>(result))) {
   }
 
   // Resets, then enters the initial state.
@@ -1015,8 +997,9 @@ private:
     }
   }
 
-  // MUST be Idle. Builds S by the factory, S{} without one; stays Idle if that
-  // throws.
+  // MUST be Idle. Builds S by the factory, S{} without one; a composite state
+  // from the result of the factory, else as Create<S>() does. Stays Idle if
+  // that throws.
   template<class S, class Factory>
   Stored<S>& build() {
     if constexpr (EXT_IS_SAME(Factory, Core::NoFactory)) {
@@ -1024,14 +1007,19 @@ private:
     } else {
       NoEvent none;
       MakeByFactory<Factory, NodeData<D>, NoEvent> make{data_, none};
-      return states_.template emplace<Stored<S>>(
-          MadeBy<Stored<S>, decltype(make)>{make});
+      using Result = typename decltype(make)::Result;
+      using Made = MadeBy<Result, decltype(make)>;
+      if constexpr (isDescription<S>)
+        return states_.template emplace<Stored<S>>(FromResult<Result>{},
+                                                   Made{make});
+      else
+        return states_.template emplace<Stored<S>>(Made{make});
     }
   }
 
   // Destroys the source T and builds the target of the edge in its place; a
-  // factory that takes the source builds the target before that. Idle if the
-  // factory or the constructor throws.
+  // factory that takes the source is called before that. Idle if the factory
+  // or the constructor throws.
   template<class Edge, class T, class E>
   auto& rebuild(E& event) {
     using Target = Stored<typename Edge::Target>;
@@ -1040,13 +1028,23 @@ private:
       return states_.template replace<T, Target>();
     } else {
       MakeByFactory<Factory, NodeData<D>, E> make{data_, event};
-      using Params = Fun::ArgsOf<typename Factory::value_type>;
-      if constexpr (decayedCount<StateOf<T>, Params> != 0)
-        return states_.template replaceBy<T, Target>(make);
+      using Result = typename decltype(make)::Result;
+      if constexpr (isDescription<typename Edge::Target>)
+        return rebuildBy<T, Target>(make, FromResult<Result>{});
       else
-        return states_.template replace<T, Target>(
-            MadeBy<Target, decltype(make)>{make});
+        return rebuildBy<T, Target>(make);
     }
+  }
+
+  // Target from tags... and the result of the factory, which is the state
+  // itself without a tag.
+  template<class T, class Target, class Make, class... Tags>
+  Target& rebuildBy(Make& make, Tags... tags) {
+    if constexpr (decayedCount<StateOf<T>, typename Make::Params> != 0)
+      return states_.template replaceBy<T, Target>(make, tags...);
+    else
+      return states_.template replace<T, Target>(
+          tags..., MadeBy<typename Make::Result, Make>{make});
   }
 
   // Calls the on_entry of the state T holds; for a composite state, then

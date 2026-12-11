@@ -4,7 +4,7 @@
 Usage: gen.py OUTDIR PROBE; prints the path of OUTDIR/PROBE.cpp.
 
 PROBE is "empty" (an empty translation unit) or
-LIB-include, or LIB-SHAPE-USE-KxM[-queue][-factories]:
+LIB-include, or LIB-SHAPE-USE-KxM[-queue][-factories][-nothrow]:
   LIB    master (ext::SM, flat only) or sm2 (ext::SM2);
   SHAPE  flat: K groups of M states in one machine; nested: K composite
          states of M states each; parallel: Parallel of K regions of M
@@ -13,8 +13,12 @@ LIB-include, or LIB-SHAPE-USE-KxM[-queue][-factories]:
          machine: a machine that starts and processes four events;
          node (sm2 only): the same with the node of the machine, without
          the object;
-  queue: the guarded actions post an event; factories: every fourth
-         target of a group is built by a factory (sm2 only).
+  queue: the guarded actions post an event; factories: in flat every
+         fourth target of a group is built by a factory, in nested every
+         composite target by a factory of the root that gives the datum of
+         its machine (sm2 only); nothrow: the guards, the on_entry and
+         on_exit, the factories and the actions that post nothing are
+         noexcept.
 
 The states of group k are St<k, m>: Ev<0> goes round the group, Ev<1>
 back to its first state; in flat and nested Ev<2> goes to the next
@@ -25,15 +29,19 @@ import sys
 
 PRELUDE = """template<int n> struct Ev { int p = n; };
 template<int k, int m> struct St { int v = 0; };
-template<int k, int m> bool g(const St<k, m>& s, const Ev<0>& e) {
+template<int k, int m> bool g(const St<k, m>& s, const Ev<0>& e) NOEXCEPT {
   return s.v + e.p >= 0;
 }
-template<int k, int m> void en(St<k, m>& s) { s.v = 1; }
-template<int k, int m> void ex(St<k, m>& s) { s.v = 0; }
-template<int k, int m> St<k, m> mk(const Ev<0>& e) { return {e.p}; }
+template<int k, int m> void en(St<k, m>& s) NOEXCEPT { s.v = 1; }
+template<int k, int m> void ex(St<k, m>& s) NOEXCEPT { s.v = 0; }
+template<int k, int m> St<k, m> mk(const Ev<0>& e) NOEXCEPT { return {e.p}; }
 """
 
-ACTION = "template<int k, int m> void a(St<k, m>& s) { ++s.v; }\n"
+CHILD_DATUM = """template<int k> struct Ld { int v = k; };
+template<int k, int n> Ld<k> ld(const Ev<n>& e) NOEXCEPT { return {e.p + k}; }
+"""
+
+ACTION = "template<int k, int m> void a(St<k, m>& s) NOEXCEPT { ++s.v; }\n"
 
 POSTING_ACTION = """template<int k, int m>
 void a(St<k, m>& s, ext::SM2::Post<Ev<1>>& post) {
@@ -50,17 +58,15 @@ class Probe:
         self.k, self.m = (int(x) for x in parts[3].split("x"))
         self.queue = "queue" in parts[4:]
         self.factories = "factories" in parts[4:]
+        self.nothrow = "nothrow" in parts[4:]
         if self.lib == "master" and (self.shape != "flat" or self.queue or
                                      self.factories):
             sys.exit(f"{name}: master has only flat machines")
-        if self.lib == "sm2" and self.use == "check" and self.shape != "flat":
-            sys.exit(f"{name}: the SM2 checks of composite states come with "
-                     "stage F")
         if self.lib == "master" and self.use == "node":
             sys.exit(f"{name}: master has no node")
 
     def target(self, k, m):
-        if self.factories and m % 4 == 1:
+        if self.factories and self.shape == "flat" and m % 4 == 1:
             return f"state<St<{k}, {m}>>(mk<{k}, {m}>)"
         return f"state<St<{k}, {m}>>"
 
@@ -101,12 +107,22 @@ class Probe:
         else:
             header = {"parse": "Table", "check": "Checks",
                       "node": "StateMachine", "machine": "Object"}[self.use]
+            if self.use == "check" and self.shape != "flat":
+                header = "StateMachine"
             src = f'#include "Lists/SM2/{header}.h"\n'
             if self.shape == "parallel" and self.use == "machine":
                 src += '#include "Lists/SM2/Parallel.h"\n'
             src += "using namespace ext::SM2;\n"
-        src += PRELUDE + (POSTING_ACTION if self.queue else ACTION)
-        return src
+        prelude = PRELUDE + (POSTING_ACTION if self.queue else ACTION)
+        if self.factories and self.shape == "nested":
+            prelude += CHILD_DATUM
+        return src + prelude.replace(" NOEXCEPT",
+                                     " noexcept" if self.nothrow else "")
+
+    def composite(self, k, n):
+        if self.factories:
+            return f"state<C{k}>(ld<{k}, {n}>)"
+        return f"state<C{k}>"
 
     def use_lists(self, table):
         if self.lib == "sm2":
@@ -167,13 +183,16 @@ static_assert(ext::TL::isList<Lists::EnExListT>);
         else:
             for k in range(K):
                 src += table(f"T{k}", self.group(k, True))
-                src += f"using C{k} = StateMachine<T{k}>;\n"
+                data = (f", Data<Ld<{k}>>" if self.factories and
+                        self.shape == "nested" else "")
+                src += f"using C{k} = StateMachine<T{k}{data}>;\n"
             if self.shape == "nested":
-                rows = ["*state<C0> + event<Ev<2>> == state<C1>"]
+                rows = [f"*state<C0> + event<Ev<2>> == {self.composite(1, 2)}"]
                 for k in range(1, K):
                     rows.append(f"state<C{k}> + event<Ev<2>> == "
-                                f"state<C{(k + 1) % K}>")
-                    rows.append(f"state<C{k}> + event<Ev<3>> == state<C0>")
+                                f"{self.composite((k + 1) % K, 2)}")
+                    rows.append(f"state<C{k}> + event<Ev<3>> == "
+                                f"{self.composite(0, 3)}")
                 src += table("Root", rows)
                 machine = "StateMachine<Root>"
                 events = range(4)

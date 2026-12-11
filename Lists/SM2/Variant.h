@@ -357,19 +357,24 @@ public:
     return emplace<To>(static_cast<Args&&>(args)...);
   }
 
-  // MUST hold From. make(From&) returns a To, built in a temporary while From
-  // lives, then moved in after From is destroyed. Idle if make throws.
-  template<class From, class To, class Make>
-  To& replaceBy(Make&& make) noexcept(noexcept(make(std::declval<From&>()))) {
-    static_assert(std::is_nothrow_move_constructible_v<To>,
-                  "A state made from the source MUST be nothrow move "
+  // MUST hold From. make(From&) returns a value, built in a temporary while
+  // From lives; after From is destroyed, To is built from tags... and the
+  // moved value. Idle if that throws.
+  template<class From, class To, class Make, class... Tags>
+  To& replaceBy(Make&& make, Tags... tags) noexcept(
+      noexcept(make(std::declval<From&>())) &&
+      std::is_nothrow_constructible_v<To, Tags...,
+                                      decltype(make(std::declval<From&>()))>) {
+    using Made = decltype(make(get<From>()));
+    static_assert(std::is_nothrow_move_constructible_v<Made>,
+                  "A value made from the source MUST be nothrow move "
                   "constructible: it is moved in after the source is "
                   "destroyed");
     detail::ResetIfThrows<Variant, From, noexcept(make(get<From>()))>
         resetOnThrow(*this);
-    To made = make(get<From>());
+    Made made = make(get<From>());
     resetOnThrow.dismiss();
-    return replace<From, To>(static_cast<To&&>(made));
+    return replace<From, To>(tags..., static_cast<Made&&>(made));
   }
 
   // MUST hold T.
