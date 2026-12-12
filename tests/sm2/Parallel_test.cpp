@@ -261,4 +261,54 @@ TEST(SM2Parallel, NestedParallel) {
   EXPECT_TRUE(sm.isAt<Dim>());
 }
 
+TEST(SM2Parallel, RegionByTypeAndIndex) {
+  auto sm = Create<PM>();
+  sm.start();
+  sm.process(Toggle{});
+  EXPECT_TRUE(sm.region<Sound>().isAt<On>());
+  EXPECT_TRUE(sm.region<Light>().isAt<Dim>());
+  EXPECT_TRUE(sm.region<0>().isAt<On>());
+  EXPECT_TRUE(sm.region<1>().isAt<Dim>());
+}
+
+TEST(SM2Parallel, SameRegionTwiceByIndex) {
+  struct Twin {
+    constexpr auto operator()() const noexcept {
+      return parallel(region<Sound>, region<Sound>);
+    }
+  };
+  Object<StateMachine<Twin>> sm;
+  sm.start();
+  sm.process(Toggle{});
+  EXPECT_TRUE(sm.region<0>().isAt<On>());
+  EXPECT_TRUE(sm.region<1>().isAt<On>());
+  EXPECT_TRUE(sm.isAt<On>());
+}
+
+struct RegionLog : ext::SM2::Logger::Tag {
+  std::vector<int> regions;
+
+  template<class Level, class Event>
+  void on(const ext::SM2::Logger::Process<Level, Event>& notice) {
+    regions.push_back(notice.region);
+  }
+
+  template<class Level, class State>
+  void on(const ext::SM2::Logger::Enter<Level, State>& notice) {
+    regions.push_back(notice.region);
+  }
+};
+
+TEST(SM2Parallel, RegionIndexInNotifications) {
+  Object<PM, RegionLog> sm;
+  sm.start();
+  // start() enters Off in each region: region indices 0 and 1.
+  EXPECT_EQ(sm.logger().regions, (std::vector<int>{0, 1}));
+  sm.logger().regions.clear();
+  sm.process(Toggle{});
+  // Process at the root (region -1), then enters in regions 0 and 1.
+  ASSERT_GE(sm.logger().regions.size(), 3u);
+  EXPECT_EQ(sm.logger().regions[0], -1);
+}
+
 } // namespace

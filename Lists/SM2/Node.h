@@ -1302,6 +1302,38 @@ public:
     return node_->isStarted();
   }
 
+  // Region table only (Lists/SM2/Parallel.h).
+  template<class R>
+  auto region() const
+    requires(Spec::isRegionTable)
+  {
+    static_assert(Spec::template countOf<R> == 1,
+                  "The type of region<Region>() MUST be a region of the "
+                  "region table exactly once: use region<index>() for a "
+                  "repeated region!");
+    assert(node_);
+    if constexpr (Spec::template countOf<R> == 1)
+      return detail::RefAccess::make(&node_->template region<R>());
+    else
+      return detail::RefAccess::make(
+          static_cast<const detail::Node<D>*>(nullptr));
+  }
+
+  template<int i>
+  auto region() const
+    requires(Spec::isRegionTable)
+  {
+    static_assert(0 <= i && i < Spec::regionCount,
+                  "The index of region<index>() MUST be less than the number "
+                  "of regions!");
+    assert(node_);
+    if constexpr (0 <= i && i < Spec::regionCount)
+      return detail::RefAccess::make(&node_->template region<i>());
+    else
+      return detail::RefAccess::make(
+          static_cast<const detail::Node<D>*>(nullptr));
+  }
+
 private:
   friend struct detail::RefAccess;
 

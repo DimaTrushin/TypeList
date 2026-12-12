@@ -397,28 +397,58 @@ public:
   auto region()
     requires(Spec::isRegionTable)
   {
-    return detail::RefAccess::make(&node_.template region<R>());
+    static_assert(Spec::template countOf<R> == 1,
+                  "The type of region<Region>() MUST be a region of the "
+                  "region table exactly once: use region<index>() for a "
+                  "repeated region!");
+    if constexpr (Spec::template countOf<R> == 1)
+      return detail::RefAccess::make(&node_.template region<R>());
+    else
+      return detail::RefAccess::make(
+          static_cast<const detail::Node<D>*>(nullptr));
   }
 
   template<class R>
   auto region() const
     requires(Spec::isRegionTable)
   {
-    return detail::RefAccess::make(&node_.template region<R>());
+    static_assert(Spec::template countOf<R> == 1,
+                  "The type of region<Region>() MUST be a region of the "
+                  "region table exactly once: use region<index>() for a "
+                  "repeated region!");
+    if constexpr (Spec::template countOf<R> == 1)
+      return detail::RefAccess::make(&node_.template region<R>());
+    else
+      return detail::RefAccess::make(
+          static_cast<const detail::Node<D>*>(nullptr));
   }
 
   template<int i>
   auto region()
     requires(Spec::isRegionTable)
   {
-    return detail::RefAccess::make(&node_.template region<i>());
+    static_assert(0 <= i && i < Spec::regionCount,
+                  "The index of region<index>() MUST be less than the number "
+                  "of regions!");
+    if constexpr (0 <= i && i < Spec::regionCount)
+      return detail::RefAccess::make(&node_.template region<i>());
+    else
+      return detail::RefAccess::make(
+          static_cast<const detail::Node<D>*>(nullptr));
   }
 
   template<int i>
   auto region() const
     requires(Spec::isRegionTable)
   {
-    return detail::RefAccess::make(&node_.template region<i>());
+    static_assert(0 <= i && i < Spec::regionCount,
+                  "The index of region<index>() MUST be less than the number "
+                  "of regions!");
+    if constexpr (0 <= i && i < Spec::regionCount)
+      return detail::RefAccess::make(&node_.template region<i>());
+    else
+      return detail::RefAccess::make(
+          static_cast<const detail::Node<D>*>(nullptr));
   }
 
 private:
@@ -433,7 +463,7 @@ private:
   template<class NodeCall>
   decltype(auto) callNode(NodeCall call) {
     if constexpr (detail::isLoggedBy<D, Log>)
-      return call(detail::Logging<Log>{log_.logger, 0});
+      return call(detail::Logging<Log>{log_.logger, 0, -1});
     else
       return call();
   }

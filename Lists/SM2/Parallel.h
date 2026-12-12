@@ -461,39 +461,24 @@ public:
       return regions_.template at<0>().isStarted();
   }
 
+  // Object/StateRef gate the index and type; here i and R are valid.
   template<int i>
-  Node<Region<i>>& region() noexcept {
-    static_assert(0 <= i && i < Spec::regionCount,
-                  "The index of region<index>() MUST be less than the number "
-                  "of regions!");
+  auto& region() noexcept {
     return regions_.template at<i>();
   }
 
   template<int i>
-  const Node<Region<i>>& region() const noexcept {
-    static_assert(0 <= i && i < Spec::regionCount,
-                  "The index of region<index>() MUST be less than the number "
-                  "of regions!");
+  const auto& region() const noexcept {
     return regions_.template at<i>();
   }
 
   template<class R>
   Node<R>& region() noexcept {
-    constexpr int count = Spec::template countOf<R>;
-    static_assert(count == 1,
-                  "The type of region<Region>() MUST be a region of the "
-                  "region table exactly once: use region<index>() for a "
-                  "repeated region!");
     return regions_.template at<TL::fast::IndexOfFirst<RegionTypes, R>>();
   }
 
   template<class R>
   const Node<R>& region() const noexcept {
-    constexpr int count = Spec::template countOf<R>;
-    static_assert(count == 1,
-                  "The type of region<Region>() MUST be a region of the "
-                  "region table exactly once: use region<index>() for a "
-                  "repeated region!");
     return regions_.template at<TL::fast::IndexOfFirst<RegionTypes, R>>();
   }
 
@@ -545,7 +530,8 @@ private:
   template<int i, class... Env>
   void startOne(int& started, Env... env) {
     if constexpr ((isLoggedBy<Region<i>, typename Env::Log> || ...))
-      regions_.template at<i>().start(deeper(env)...);
+      regions_.template at<i>().start(
+          inRegion(env, i)...);
     else
       regions_.template at<i>().start();
     ++started;
@@ -568,7 +554,8 @@ private:
   template<int i, class... Env>
   void resetRegion(Env... env) {
     if constexpr ((isLoggedBy<Region<i>, typename Env::Log> || ...))
-      regions_.template at<i>().reset(deeper(env)...);
+      regions_.template at<i>().reset(
+          inRegion(env, i)...);
     else
       regions_.template at<i>().reset();
   }
@@ -595,7 +582,8 @@ private:
       if (node.isComplete())
         return false;
       if constexpr ((isLoggedBy<R, typename Env::Log> || ...))
-        return node.template process<NodeRole::Inner>(event, deeper(env)...);
+        return node.template process<NodeRole::Inner>(
+            event, inRegion(env, i)...);
       else
         return node.template process<NodeRole::Inner>(event);
     }
@@ -658,24 +646,6 @@ private:
   [[no_unique_address]] Regions regions_{};
 };
 
-template<class Spec, class R>
-struct CheckRegionType_t {
-  static constexpr bool isUnique = Spec::template countOf<R> == 1;
-  static_assert(isUnique,
-                "The type of region<Region>() MUST be a region of the region "
-                "table exactly once: use region<index>() for a repeated "
-                "region!");
-  using type = TL::List<>;
-};
-
-template<class Spec, int i>
-struct CheckRegionIndex_t {
-  static constexpr bool isInRange = 0 <= i && i < Spec::regionCount;
-  static_assert(isInRange,
-                "The index of region<index>() MUST be less than the number of "
-                "regions!");
-  using type = TL::List<>;
-};
 } // namespace detail
 } // namespace SM2
 } // namespace ext

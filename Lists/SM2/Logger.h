@@ -29,8 +29,10 @@ constexpr bool isOn = !EXT_IS_SAME(Log, None);
 //------------------------------------------------------------------------------
 // The first parameter of a notice is its level: the description of the
 // machine whose node or object sends it. depth is the distance of that node
-// from the root, 0 at the root. The references in a notice live only during
-// the call of the hook: a logger that keeps a state or an event copies it.
+// from the root, 0 at the root. region is the index in the parent region
+// table, -1 outside regions (Р2). The references in a notice live only
+// during the call of the hook: a logger that keeps a state or an event
+// copies it.
 
 // The state of a level that holds none, in Force.
 struct Idle {};
@@ -40,6 +42,7 @@ struct Idle {};
 template<class Level, class... Args>
 struct Construct {
   unsigned int depth;
+  int region;
 };
 
 // The special members and the conversions from an object with other
@@ -58,22 +61,26 @@ template<class Level>
 struct Lifetime {
   Special member;
   unsigned int depth;
+  int region;
 };
 
 template<class Level>
 struct Start {
   unsigned int depth;
+  int region;
 };
 
 template<class Level, class Event>
 struct Process {
   const Event& event;
   unsigned int depth;
+  int region;
 };
 
 template<class Level>
 struct Reset {
   unsigned int depth;
+  int region;
 };
 
 // An edge is tried; Event is void for an anonymous edge, Target is void for
@@ -81,6 +88,7 @@ struct Reset {
 template<class Level, class Source, class Event, class Target>
 struct Try {
   unsigned int depth;
+  int region;
 };
 
 enum class GuardResult { Rejected, Passed };
@@ -89,11 +97,13 @@ template<class Level>
 struct Guard {
   GuardResult result;
   unsigned int depth;
+  int region;
 };
 
 template<class Level>
 struct Action {
   unsigned int depth;
+  int region;
 };
 
 // What a notice shows of a state: the state, or the StateRef of a composite
@@ -116,18 +126,21 @@ template<class Level, class State>
 struct Exit {
   const ViewOf<State>& state;
   unsigned int depth;
+  int region;
 };
 
 template<class Level, class State>
 struct Enter {
   const ViewOf<State>& state;
   unsigned int depth;
+  int region;
 };
 
 // start() and reset() move from Source to Target without an edge.
 template<class Level, class Source, class Target>
 struct Force {
   unsigned int depth;
+  int region;
 };
 
 // An rvalue notice: on(N), on(const N&) and on(N&&) all match.
@@ -162,18 +175,24 @@ struct Logging {
 
   Log& log;
   unsigned int depth;
+  int region;
 };
 
 // Builds the notice only if the logger has a hook for it.
 template<class Notice, class Log, class... Fields>
 void tell(Logging<Log> logging, const Fields&... fields) {
   if constexpr (Logger::hasHook<Log, Notice>)
-    logging.log.on(Notice{fields..., logging.depth});
+    logging.log.on(Notice{fields..., logging.depth, logging.region});
 }
 
 template<class Log>
 Logging<Log> deeper(Logging<Log> logging) noexcept {
-  return {logging.log, logging.depth + 1};
+  return {logging.log, logging.depth + 1, logging.region};
+}
+
+template<class Log>
+Logging<Log> inRegion(Logging<Log> logging, int index) noexcept {
+  return {logging.log, logging.depth + 1, index};
 }
 } // namespace detail
 } // namespace SM2
