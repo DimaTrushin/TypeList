@@ -133,20 +133,20 @@ struct Force {
 // Whether Log has a hook for Notice. The notice is passed as an rvalue:
 // on(N), on(const N&) and on(N&&) match.
 template<class Log, class Notice>
-constexpr bool wants = requires(Log& log, Notice&& notice) {
+constexpr bool hasHook = requires(Log& log, Notice&& notice) {
   log.on(static_cast<Notice&&>(notice));
 };
 
 // Whether the hook of Log for Notice, if any, cannot throw.
 template<class Log, class Notice>
 constexpr bool isNothrowNotice =
-    !wants<Log, Notice> || requires(Log& log, Notice&& notice) {
+    !hasHook<Log, Notice> || requires(Log& log, Notice&& notice) {
       { log.on(static_cast<Notice&&>(notice)) } noexcept;
     };
 
 template<class Log, class Notice>
 void notify(Log& log, Notice&& notice) noexcept(isNothrowNotice<Log, Notice>) {
-  if constexpr (wants<Log, Notice>)
+  if constexpr (hasHook<Log, Notice>)
     log.on(static_cast<Notice&&>(notice));
 }
 } // namespace Logger
@@ -170,7 +170,7 @@ struct Logging {
 // Sends Notice{fields..., depth} if the logger wants it; else builds nothing.
 template<class Notice, class Log, class... Fields>
 void tell(Logging<Log> logging, const Fields&... fields) {
-  if constexpr (Logger::wants<Log, Notice>)
+  if constexpr (Logger::hasHook<Log, Notice>)
     logging.log.on(Notice{fields..., logging.depth});
 }
 

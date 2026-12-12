@@ -191,7 +191,7 @@ TEST(SM2Nested, StateRefQueries) {
   take();
 }
 
-static_assert(Object<Player>::accepts<Go>);
+static_assert(Object<Player>::acceptsEvent<Go>);
 
 TEST(SM2Nested, ChildGetsTheEventFirst) {
   Object<Player> sm;
@@ -525,8 +525,8 @@ struct DeepPlayer : StateMachine<DeepPlayerTable<isNothrow>> {
   static constexpr const char* name = "Player";
 };
 
-static_assert(!ext::SM2::detail::isNothrowEntry<Scope, void>);
-static_assert(!ext::SM2::detail::isNothrowExit<Scope, void>);
+static_assert(!ext::SM2::detail::isNothrowEnterInitial<Scope, void>);
+static_assert(!ext::SM2::detail::isNothrowExitCurrent<Scope, void>);
 
 template<ext::SM2::detail::ChildStep step>
 constexpr bool isAskedStep =

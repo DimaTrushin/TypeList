@@ -155,8 +155,8 @@ struct CallNameProbe : T, CallName {};
 
 // The name operator() is ambiguous in CallNameProbe<T> if T declares one.
 template<class T>
-concept declaresCallOperator = std::is_class_v<T> && !std::is_final_v<T> &&
-                               !requires { &CallNameProbe<T>::operator(); };
+concept hasCallOperator = std::is_class_v<T> && !std::is_final_v<T> &&
+                          !requires { &CallNameProbe<T>::operator(); };
 
 enum class TableDiagnostic { Library, Compiler, Regions };
 
@@ -165,7 +165,7 @@ enum class TableDiagnostic { Library, Compiler, Regions };
 template<class T>
 constexpr TableDiagnostic diagnosticOf =
     Table<T>::isRegionTable ? TableDiagnostic::Regions
-    : declaresCallOperator<T> && !Fun::isNullaryCallable<T> &&
+    : hasCallOperator<T> && !Fun::isNullaryCallable<T> &&
             !Fun::hasUniqueCallOperator<T>
         ? TableDiagnostic::Compiler
         : TableDiagnostic::Library;
@@ -936,8 +936,8 @@ struct ParamChecks_t<T, Use, List<Params...>> {
 
 template<class Use>
 struct CheckReturnsVoid_t {
-  static constexpr bool returnsVoid = False<Use>;
-  static_assert(returnsVoid,
+  static constexpr bool isVoidReturned = False<Use>;
+  static_assert(isVoidReturned,
                 "An action, on_entry or on_exit MUST return void: to build a "
                 "state with a value, give the state a factory!");
   using type = TL::List<>;
@@ -945,8 +945,8 @@ struct CheckReturnsVoid_t {
 
 template<class Use>
 struct CheckFactoryResult_t {
-  static constexpr bool returnsTarget = False<Use>;
-  static_assert(returnsTarget,
+  static constexpr bool isTargetReturned = False<Use>;
+  static_assert(isTargetReturned,
                 "A factory MUST return the state that it builds, by value!");
   using type = TL::List<>;
 };
@@ -963,8 +963,8 @@ struct CheckNothrowTarget_t {
 
 template<class Use>
 struct CheckInitResult_t {
-  static constexpr bool returnsData = False<Use>;
-  static_assert(returnsData,
+  static constexpr bool areDataReturned = False<Use>;
+  static_assert(areDataReturned,
                 "init(f) MUST return the internal data: not void, a state or "
                 "an event!");
   using type = TL::List<>;
@@ -972,8 +972,8 @@ struct CheckInitResult_t {
 
 template<class Use>
 struct CheckInitData_t {
-  static constexpr bool returnsData = False<Use>;
-  static_assert(returnsData,
+  static constexpr bool areDataReturned = False<Use>;
+  static_assert(areDataReturned,
                 "The types of SM2::InitData<...> that init(f) returns MUST be "
                 "internal data, each once: not a state, an event, a "
                 "reference or cv-qualified!");
@@ -1045,15 +1045,15 @@ using ChildTables =
 // Whether T is among the tables of Frontier and of their composite states,
 // recursively; the tables of Visited are not followed again.
 template<class T, class Visited, class Frontier>
-struct Reaches_t : Bool_t<false> {};
+struct isAmong_t : Bool_t<false> {};
 
 template<class T, class Visited, template<class...> class List, class Next,
          class... Rest>
-struct Reaches_t<T, Visited, List<Next, Rest...>>
+struct isAmong_t<T, Visited, List<Next, Rest...>>
     : IfElse<EXT_IS_SAME(Next, T), Bool_t<true>,
              IfElse<TL::fast::Contains<Visited, Next>,
-                    Reaches_t<T, Visited, TL::List<Rest...>>,
-                    Reaches_t<T, TL::fast::Append<Visited, Next>,
+                    isAmong_t<T, Visited, TL::List<Rest...>>,
+                    isAmong_t<T, TL::fast::Append<Visited, Next>,
                               TL::fast::Merge2<TL::List<Rest...>,
                                                ChildTables<Next>>>>> {};
 
@@ -1078,7 +1078,7 @@ struct ChildChecks_t
 // contains the machine of T: else the checks would not end.
 template<class T, class Composites>
 struct CompositeChecks_t
-    : IfElse<Reaches_t<T, TL::List<>,
+    : IfElse<isAmong_t<T, TL::List<>,
                        TL::fast::Map<TableOfComposite, Composites>>::value,
              Type_t<TL::List<Type_t<CheckNotSelfContained_t<T>>>>,
              ChildChecks_t<T, Composites>> {};
@@ -1272,8 +1272,8 @@ struct ExplicitValueChecks<site, Place, Spec, List<Args...>>
 
 template<class Use>
 struct CheckChildResult_t {
-  static constexpr bool returnsValues = False<Use>;
-  static_assert(returnsValues,
+  static constexpr bool areValuesReturned = False<Use>;
+  static_assert(areValuesReturned,
                 "A factory of a composite state C MUST return the explicit "
                 "values of its machine, the arguments of its init(f) or its "
                 "data, not C: the library builds the machine of C!");
@@ -1429,18 +1429,19 @@ struct TableChecks {
   using ParamChecksOf = typename ParamChecks_t<T, Use>::type;
 
   template<class Use>
-  using returnsValue_t = Bool_t<!EXT_IS_SAME(ResultOfUse<Use>, void)>;
+  using hasResult_t = Bool_t<!EXT_IS_SAME(ResultOfUse<Use>, void)>;
 
   template<class Use>
-  using buildsComposite_t = Bool_t<isDescription<typename Use::Target>>;
+  using isForComposite_t = Bool_t<isDescription<typename Use::Target>>;
 
   template<class Use>
-  using buildsOther_t = Bool_t<!buildsComposite_t<Use>::value &&
-                               !EXT_IS_SAME(std::remove_cv_t<ResultOfUse<Use>>,
-                                            typename Use::Target)>;
+  using hasWrongResult_t =
+      Bool_t<!isForComposite_t<Use>::value &&
+             !EXT_IS_SAME(std::remove_cv_t<ResultOfUse<Use>>,
+                          typename Use::Target)>;
 
   template<class Use>
-  using takesSource_t =
+  using isSourceTaken_t =
       Bool_t<Use::kind == FunctionKind::Factory &&
              decayedCount<typename Use::Source, ParamsOfUse<Use>> != 0>;
 
@@ -1448,7 +1449,7 @@ struct TableChecks {
   template<class Use>
   using isThrowingMove_t =
       Bool_t<!std::is_nothrow_move_constructible_v<typename IfElse<
-          buildsComposite_t<Use>::value, std::remove_cv<ResultOfUse<Use>>,
+          isForComposite_t<Use>::value, std::remove_cv<ResultOfUse<Use>>,
           Type_t<typename Use::Target>>::type>>;
 
   template<class Use>
@@ -1460,7 +1461,7 @@ struct TableChecks {
     using type = TL::fast::Merge2<
         TL::fast::Join<
             TL::fast::Map<ChildResultChecksOf,
-                          TL::fast::Filter<buildsComposite_t, FactoryUses>>>,
+                          TL::fast::Filter<isForComposite_t, FactoryUses>>>,
         TL::fast::Join<TL::fast::Map<
             ChildDefaultChecks,
             typename IfElse<hasFactories, BuiltByDefault_t<T, isComposite_t>,
@@ -1494,14 +1495,14 @@ struct TableChecks {
           ParamChecksOf,
           TL::fast::Filter<hasFaultyParam_t,
                            TL::fast::Merge2<FunctionUses, InitUses>>>>,
-      DeferEach<CheckReturnsVoid_t,
-                TL::fast::Filter<returnsValue_t, ActionUses>>,
+      DeferEach<CheckReturnsVoid_t, TL::fast::Filter<hasResult_t, ActionUses>>,
       DeferEach<CheckFactoryResult_t,
-                TL::fast::Filter<buildsOther_t, FactoryUses>>,
+                TL::fast::Filter<hasWrongResult_t, FactoryUses>>,
       ForValidChildren<ChildValueChecks_t>,
-      DeferEach<CheckNothrowTarget_t,
-                TL::fast::Filter<isThrowingMove_t,
-                                 TL::fast::Filter<takesSource_t, FactoryUses>>>,
+      DeferEach<
+          CheckNothrowTarget_t,
+          TL::fast::Filter<isThrowingMove_t,
+                           TL::fast::Filter<isSourceTaken_t, FactoryUses>>>,
       DeferEach<CheckInitResult_t, TL::fast::Filter<isNotData_t, InitUses>>,
       DeferEach<CheckInitData_t,
                 TL::fast::Filter<hasInvalidInitData_t, InitUses>>,

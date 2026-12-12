@@ -120,7 +120,7 @@ struct CheckEventInTable_t {
       TL::fast::Contains<typename Spec::Events, Event> || !Spec::isValid;
   static_assert(isKnown,
                 "The event of process() MUST be an event of the transition "
-                "table (accepts<Event> tells whether it is)!");
+                "table (acceptsEvent<Event> tells whether it is)!");
   using type = TL::List<>;
 };
 //------------------------------------------------------------------------------
@@ -281,7 +281,7 @@ public:
       TL::fast::Contains<typename Spec::States, std::remove_cvref_t<State>>;
 
   template<class Event>
-  static constexpr bool accepts =
+  static constexpr bool acceptsEvent =
       TL::fast::Contains<typename Spec::Events, std::remove_cvref_t<Event>>;
 
   // As Create<D, Params...>().
@@ -330,7 +330,7 @@ public:
     using Event = std::remove_cvref_t<E>;
     static_assert(
         TL::isList<typename detail::CheckEventInTable_t<Event, Spec>::type>);
-    if constexpr (accepts<Event>) {
+    if constexpr (acceptsEvent<Event>) {
       detail::Running running(step_.step);
       return callNode(
           [this, &event](auto... env) { return node_.process(event, env...); });

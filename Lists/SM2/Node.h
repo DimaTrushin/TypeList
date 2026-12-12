@@ -448,7 +448,7 @@ struct WantedNotices;
 // Whether the node of D gets the logging of Log: the logger has a hook for
 // one of its notices or of the notices of a node below it.
 template<class D, class Log>
-constexpr bool isLoggedBy = WantedNotices<D, Log>::any;
+constexpr bool isLoggedBy = WantedNotices<D, Log>::hasAny;
 
 template<class D>
 constexpr bool isLoggedBy<D, Logger::None> = false;
@@ -456,7 +456,7 @@ constexpr bool isLoggedBy<D, Logger::None> = false;
 // Not spelled inside the specialization below: g++ substitutes the default
 // arguments of WantedNotices there with its packs of the same names.
 template<class D, class Log>
-constexpr bool isExitLoggedBy = WantedNotices<D, Log>::exit;
+constexpr bool isExitLoggedBy = WantedNotices<D, Log>::hasExit;
 
 template<class D, class Log, template<class...> class StateList,
          class... States, template<class...> class ChildList, class... Children,
@@ -465,28 +465,29 @@ template<class D, class Log, template<class...> class StateList,
 struct WantedNotices<D, Log, StateList<States...>, ChildList<Children...>,
                      EventList<Events...>, EdgeList<Edges...>> {
   template<class Notice>
-  static constexpr bool is = Logger::wants<Log, Notice>;
+  static constexpr bool has = Logger::hasHook<Log, Notice>;
 
   template<class Target>
-  static constexpr bool force = (is<Logger::Force<D, States, Target>> || ... ||
-                                 is<Logger::Force<D, Logger::Idle, Target>>);
+  static constexpr bool hasForce =
+      (has<Logger::Force<D, States, Target>> || ... ||
+       has<Logger::Force<D, Logger::Idle, Target>>);
   // An exit of the node or of a node below it.
-  static constexpr bool exit = (is<Logger::Exit<D, States>> || ...) ||
-                               (isExitLoggedBy<Children, Log> || ...);
-  static constexpr bool step =
-      exit || (is<Logger::Enter<D, States>> || ...) || is<Logger::Guard<D>> ||
-      is<Logger::Action<D>> ||
-      (is<Logger::Try<D, typename Edges::Source, typename Edges::Event,
-                      typename Edges::Target>> ||
+  static constexpr bool hasExit = (has<Logger::Exit<D, States>> || ...) ||
+                                  (isExitLoggedBy<Children, Log> || ...);
+  static constexpr bool hasStep =
+      hasExit || (has<Logger::Enter<D, States>> || ...) ||
+      has<Logger::Guard<D>> || has<Logger::Action<D>> ||
+      (has<Logger::Try<D, typename Edges::Source, typename Edges::Event,
+                       typename Edges::Target>> ||
        ...) ||
       (isLoggedBy<Children, Log> || ...);
-  static constexpr bool any =
-      step || is<Logger::Start<D>> || is<Logger::Reset<D>> ||
-      force<typename LevelOf<D>::Initial> || force<Logger::Idle> ||
-      (is<Logger::Process<D, Events>> || ...);
+  static constexpr bool hasAny =
+      hasStep || has<Logger::Start<D>> || has<Logger::Reset<D>> ||
+      hasForce<typename LevelOf<D>::Initial> || hasForce<Logger::Idle> ||
+      (has<Logger::Process<D, Events>> || ...);
 };
 //------------------------------------------------------------------------------
-// The steps of a child that may throw: isNothrowEntry, isNothrowExit
+// The steps of a child: isNothrowEnterInitial, isNothrowExitCurrent
 //------------------------------------------------------------------------------
 
 // The logger of Env..., void without one.
@@ -534,14 +535,14 @@ constexpr bool isNothrowBuild<S, Core::NoFactory> =
 // The exit of D: the on_exit of each state, of the states below it and the
 // notices; exit visits only some of them.
 template<class D, class Log, class States = typename LevelOf<D>::States>
-constexpr bool isNothrowExit = true;
+constexpr bool isNothrowExitCurrent = true;
 
 template<class S, class Log>
 constexpr bool isNothrowChildExit = true;
 
 template<class S, class Log>
   requires isDescription<S>
-constexpr bool isNothrowChildExit<S, Log> = isNothrowExit<S, Log>;
+constexpr bool isNothrowChildExit<S, Log> = isNothrowExitCurrent<S, Log>;
 
 template<class D, class S, class Log>
 constexpr bool isNothrowStateExit =
@@ -550,20 +551,20 @@ constexpr bool isNothrowStateExit =
     isNothrowChildExit<S, Log>;
 
 template<class D, class Log, template<class...> class List, class... States>
-constexpr bool isNothrowExit<D, Log, List<States...>> =
+constexpr bool isNothrowExitCurrent<D, Log, List<States...>> =
     (isNothrowStateExit<D, States, Log> && ...);
 
 // The start of D: the initial state, its entry and every anonymous edge of
 // D, which the completion may fire.
 template<class D, class Log, class Edges = typename LevelOf<D>::Edges>
-constexpr bool isNothrowEntry = true;
+constexpr bool isNothrowEnterInitial = true;
 
 template<class S, class Log>
 constexpr bool isNothrowChildEntry = true;
 
 template<class S, class Log>
   requires isDescription<S>
-constexpr bool isNothrowChildEntry<S, Log> = isNothrowEntry<S, Log>;
+constexpr bool isNothrowChildEntry<S, Log> = isNothrowEnterInitial<S, Log>;
 
 template<class D, class S, class Log>
 constexpr bool isNothrowStateEntry =
@@ -593,7 +594,7 @@ constexpr bool isNothrowAnonymous<D, Edge, Log, void> =
     isNothrowCall<typename Edge::Action> && isNothrowMove<D, Edge, Log>;
 
 template<class D, class Log, template<class...> class List, class... Edges>
-constexpr bool isNothrowEntry<D, Log, List<Edges...>> =
+constexpr bool isNothrowEnterInitial<D, Log, List<Edges...>> =
     isNothrowNotice<Log, Logger::Start<D>> &&
     isNothrowNotice<
         Log, Logger::Force<D, Logger::Idle, typename LevelOf<D>::Initial>> &&
@@ -669,10 +670,11 @@ enum class ChildStep { Start, Exit, Process, Close };
 
 template<ChildStep step, class C, class Log>
   requires(step == ChildStep::Start || step == ChildStep::Exit)
-constexpr bool isNothrowStep = isNothrowEntry<C, Log>;
+constexpr bool isNothrowStep = isNothrowEnterInitial<C, Log>;
 
 template<class C, class Log>
-constexpr bool isNothrowStep<ChildStep::Exit, C, Log> = isNothrowExit<C, Log>;
+constexpr bool isNothrowStep<ChildStep::Exit, C, Log> =
+    isNothrowExitCurrent<C, Log>;
 
 template<class D, ChildStep step, class S, class Log>
 constexpr bool isNothrowCompensate =
@@ -978,7 +980,7 @@ private:
   // nothing.
   template<class E, class... Env>
   bool step(E& event, Env... env) {
-    if constexpr ((Wanted<Env>::step || ...))
+    if constexpr ((Wanted<Env>::hasStep || ...))
       return stepFromCurrent(event, env...);
     else
       return stepFromCurrent(event);
@@ -1008,7 +1010,7 @@ private:
   template<class Call, class Target, class Env>
   void notifyForce(Env env) {
     tell<Call>(env);
-    if constexpr (Wanted<Env>::template force<Target>) {
+    if constexpr (Wanted<Env>::template hasForce<Target>) {
       const bool isMoved =
           states_.template visit<typename StateList::type>([env](auto& state) {
             using S = StateOf<std::remove_reference_t<decltype(state)>>;
@@ -1040,7 +1042,7 @@ private:
   void enterFirst(Env... env) {
     using Initial = typename Spec::Initial;
     enter(build<Initial, typename Spec::StartFactory>(), env...);
-    complete<Initial>(env...);
+    fireCompletion<Initial>(env...);
   }
 
   // Calls the on_exit of the state T holds; for a composite state, after
@@ -1056,7 +1058,8 @@ private:
     } else {
       (tell<Logger::Exit<D, S>>(env, noticed(state)), ...);
       ResetIfThrows<States, T,
-                    isNothrowExit<S, LogOf<Env...>> && isNothrowRow<OnExit>>
+                    isNothrowExitCurrent<S, LogOf<Env...>> &&
+                        isNothrowRow<OnExit>>
           resetOnThrow(states_);
       stepChild<ChildStep::Exit>(state, env...);
       if constexpr (!EXT_IS_SAME(OnExit, void))
@@ -1141,7 +1144,7 @@ private:
   bool processChild(T& state, E& event, Env... env) {
     using On = EdgesOn<std::remove_cv_t<E>>;
     if (runChildOn(state, event, env...)) {
-      complete<StateOf<T>>(env...);
+      fireCompletion<StateOf<T>>(env...);
       return true;
     }
     return fireFirst(typename On::template From<T>{}, state, event, env...) !=
@@ -1163,7 +1166,7 @@ private:
   // told of every exit.
   template<class... Env>
   void exitCurrent(Env... env) {
-    constexpr bool isLogged = (Wanted<Env>::exit || ...);
+    constexpr bool isLogged = (Wanted<Env>::hasExit || ...);
     if constexpr (hasExits || isLogged) {
       using Exited = IfElse<isLogged, typename StateList::type, ExitStates>;
       states_.template visit<Exited>(
@@ -1237,7 +1240,7 @@ private:
 
   // Fires the anonymous edges of S while S is final and they fire again.
   template<class S, class... Env>
-  void complete(Env... env) {
+  void fireCompletion(Env... env) {
     using T = Stored<S>;
     using Anonymous = typename EdgesOn<void>::template From<T>;
     if constexpr (!EXT_IS_SAME(Anonymous, EdgeIndices<>)) {
@@ -1295,7 +1298,7 @@ private:
       if constexpr (isAnonymous && EXT_IS_SAME(S, Target)) {
         return Fired::Again;
       } else {
-        complete<Target>(env...);
+        fireCompletion<Target>(env...);
         return Fired::Done;
       }
     }

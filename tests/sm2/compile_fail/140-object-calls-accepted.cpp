@@ -20,8 +20,8 @@ struct Door : Description<Table> {};
 
 using Object = ext::SM2::Object<Door>;
 
-static_assert(Object::accepts<const E1&>);
-static_assert(!Object::accepts<S1>);
+static_assert(Object::acceptsEvent<const E1&>);
+static_assert(!Object::acceptsEvent<S1>);
 static_assert(Object::isValidState<S2&&>);
 static_assert(std::is_default_constructible_v<Object>);
 

@@ -63,11 +63,11 @@ struct Alternatives<List<Ts...>> {
   static constexpr bool areMovable =
       Logic::detail::allOf({true, std::is_move_constructible_v<Ts>...});
 
-  struct NothrowCopyable
+  struct areNothrowCopyable_t
       : Values::Bool_t<Logic::detail::allOf(
             {true, std::is_nothrow_copy_constructible_v<Ts>...})> {};
 
-  struct NothrowMovable
+  struct areNothrowMovable_t
       : Values::Bool_t<Logic::detail::allOf(
             {true, std::is_nothrow_move_constructible_v<Ts>...})> {};
 
@@ -147,14 +147,14 @@ private:
 };
 
 #ifdef __cpp_exceptions
-inline constexpr bool exceptionsOn = true;
+inline constexpr bool areExceptionsOn = true;
 #else
-inline constexpr bool exceptionsOn = false;
+inline constexpr bool areExceptionsOn = false;
 #endif
 
 // Without exceptions nothing throws.
 template<bool isNothrow>
-inline constexpr bool mayThrow = !isNothrow && exceptionsOn;
+inline constexpr bool mayThrow = !isNothrow && areExceptionsOn;
 
 template<bool isNothrow>
 inline constexpr bool isThrowFree = !mayThrow<isNothrow>;
@@ -226,13 +226,13 @@ public:
     requires(Alts::areTriviallyCopyable && Alts::areCopyable)
   = default;
 
-  Variant(const Variant& other) noexcept(Alts::NothrowCopyable::value)
+  Variant(const Variant& other) noexcept(Alts::areNothrowCopyable_t::value)
     requires(!Alts::areTriviallyCopyable && Alts::areCopyable)
   {
     transferFrom<detail::Transfer::Copy>(other);
   }
 
-  Variant(Variant&& other) noexcept(Alts::NothrowMovable::value)
+  Variant(Variant&& other) noexcept(Alts::areNothrowMovable_t::value)
     requires(Alts::areMovable)
   {
     transferFrom<detail::Transfer::Move>(other);
@@ -244,12 +244,12 @@ public:
 
   // Leaves Idle if the copy throws.
   Variant&
-  operator=(const Variant& other) noexcept(Alts::NothrowCopyable::value)
+  operator=(const Variant& other) noexcept(Alts::areNothrowCopyable_t::value)
     requires(!Alts::areTriviallyCopyable && Alts::areCopyable)
   {
     if (this != &other) {
       destroy();
-      if constexpr (detail::mayThrow<Alts::NothrowCopyable::value>) {
+      if constexpr (detail::mayThrow<Alts::areNothrowCopyable_t::value>) {
         fields_.index = idle;
       }
       transferFrom<detail::Transfer::Copy>(other);
@@ -258,12 +258,12 @@ public:
   }
 
   // Leaves Idle if the move throws.
-  Variant& operator=(Variant&& other) noexcept(Alts::NothrowMovable::value)
+  Variant& operator=(Variant&& other) noexcept(Alts::areNothrowMovable_t::value)
     requires(Alts::areMovable)
   {
     if (this != &other) {
       destroy();
-      if constexpr (detail::mayThrow<Alts::NothrowMovable::value>) {
+      if constexpr (detail::mayThrow<Alts::areNothrowMovable_t::value>) {
         fields_.index = idle;
       }
       transferFrom<detail::Transfer::Move>(other);

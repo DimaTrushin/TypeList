@@ -552,10 +552,10 @@ constexpr Regions<Entries...> parallel(Entries... entries) noexcept {
 
 namespace detail {
 template<class Entry>
-struct holdsRejected_t : Bool_t<isRejected<Entry>> {};
+constexpr bool hasRejectedPart = isRejected<Entry>;
 
 template<template<class...> class Entry, class... Parts>
-struct holdsRejected_t<Entry<Parts...>> : Bool_t<(isRejected<Parts> || ...)> {};
+constexpr bool hasRejectedPart<Entry<Parts...>> = (isRejected<Parts> || ...);
 } // namespace detail
 
 // Whether the result of a table holds a part rejected by a check of the DSL.
@@ -564,7 +564,7 @@ struct hasRejected_t : Bool_t<false> {};
 
 template<class... Entries>
 struct hasRejected_t<Values::Tuple<Entries...>>
-    : Bool_t<(detail::holdsRejected_t<Entries>::value || ...)> {};
+    : Bool_t<(detail::hasRejectedPart<Entries> || ...)> {};
 
 template<class... Entries>
 struct hasRejected_t<Regions<Entries...>>

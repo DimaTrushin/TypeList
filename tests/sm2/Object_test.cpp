@@ -333,12 +333,12 @@ struct RestartTable {
 
 using Restart = Machine<RestartTable>;
 
-static_assert(Restart::accepts<E1>);
-static_assert(Restart::accepts<const E1&>);
-static_assert(Restart::accepts<E2&&>);
-static_assert(!Restart::accepts<E3>);
-static_assert(!Restart::accepts<int>);
-static_assert(!Restart::accepts<S1>);
+static_assert(Restart::acceptsEvent<E1>);
+static_assert(Restart::acceptsEvent<const E1&>);
+static_assert(Restart::acceptsEvent<E2&&>);
+static_assert(!Restart::acceptsEvent<E3>);
+static_assert(!Restart::acceptsEvent<int>);
+static_assert(!Restart::acceptsEvent<S1>);
 static_assert(Restart::isValidState<S1>);
 static_assert(Restart::isValidState<const S3&>);
 static_assert(!Restart::isValidState<E1>);
@@ -346,7 +346,7 @@ static_assert(!Restart::isValidState<E1>);
 // A parent forwards to a child only the events of the child's table.
 template<class Child, class Event>
 bool forward(Child& child, Event&& event) {
-  if constexpr (Child::template accepts<Event>)
+  if constexpr (Child::template acceptsEvent<Event>)
     return child.process(std::forward<Event>(event));
   else
     return false;

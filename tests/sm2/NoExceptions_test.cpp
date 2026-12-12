@@ -7,7 +7,7 @@ using ext::SM2::event;
 using ext::SM2::state;
 using ext::SM2::transition;
 
-static_assert(!ext::SM2::detail::exceptionsOn);
+static_assert(!ext::SM2::detail::areExceptionsOn);
 static_assert(!ext::SM2::detail::mayThrow<false>);
 
 namespace {
