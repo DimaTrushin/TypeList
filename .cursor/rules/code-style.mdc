@@ -48,8 +48,13 @@ catch that is not there.
 - No unreachable code and no duplicated logic: one helper or one named
   constant instead of repeated branches or conditions.
 - At most 80 columns; clang-format clean (the repo `.clang-format`).
-- Comments only state a constraint the code itself cannot show; never
-  history, never what the next line does, never why the change is right.
+- Ideally there are no comments: names and code tell what happens. A
+  comment is a very short note of a decision the code cannot show. If a
+  better name removes a comment, rename instead. Never history, never
+  what the code does, never why the change is right.
+- A diagram of a structure (like the one of `Object`) is the comment
+  worth writing: it shows at a glance what the code shows only spread
+  out.
 
 # Design principles
 
