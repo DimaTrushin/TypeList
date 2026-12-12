@@ -867,8 +867,8 @@ public:
 
   bool isComplete() const noexcept {
     return states_.template visitOrDefault<
-        typename Storage::template StoredList<typename Spec::FinalStates>,
-        bool>([](const auto& state) { return detail::isStateComplete(state); });
+        typename Storage::template StoredList<typename Spec::FinalStates>>(
+        [](const auto& state) { return detail::isStateComplete(state); });
   }
 
   bool isStarted() const noexcept {
@@ -992,7 +992,7 @@ private:
     using On = EdgesOn<Event>;
     using Sources = typename SourcesOn_t<Event, On, Storage,
                                          typename Spec::Composites>::type;
-    return states_.template visitOrDefault<Sources, bool>(
+    return states_.template visitOrDefault<Sources>(
         [this, &event, env...](auto& source) {
           using T = std::remove_reference_t<decltype(source)>;
           if constexpr (isChildFirst<Event, T>)

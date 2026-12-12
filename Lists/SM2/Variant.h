@@ -325,16 +325,16 @@ public:
   }
 
   // f(alternative) if the variant holds an alternative of Subset, a type
-  // list, else R{}. f is taken by value, so that a small closure is passed
+  // list, else false. f is taken by value, so that a small closure is passed
   // in registers to a dispatch that is not inlined.
-  template<class Subset, class R, class F>
-  R visitOrDefault(F f) {
-    return resultAt<R>(*this, f, IndicesOf<Subset>{});
+  template<class Subset, class F>
+  bool visitOrDefault(F f) {
+    return resultAt(*this, f, IndicesOf<Subset>{});
   }
 
-  template<class Subset, class R, class F>
-  R visitOrDefault(F f) const {
-    return resultAt<R>(*this, f, IndicesOf<Subset>{});
+  template<class Subset, class F>
+  bool visitOrDefault(F f) const {
+    return resultAt(*this, f, IndicesOf<Subset>{});
   }
 
   // MUST be Idle. Builds T from args, T{} without them; stays Idle if that
@@ -411,30 +411,50 @@ private:
   }
 
   // Self is Variant or const Variant. The fold stops at the held alternative.
-  template<class R, class Self, class F, int... indices>
-  static R resultAt(Self& self, F f, detail::VariantIndices<indices...>) {
+  template<class Self, class F, int... indices>
+  static bool visitAt(Self& self, F& f, detail::VariantIndices<indices...>) {
     const int index = self.fields_.index;
-    R result{};
+    return ((index == indices && (f(self.template get<At<indices>>()), true)) ||
+            ...);
+  }
+
+  // Stops at the held alternative whatever f answers: faster with g++.
+  template<class Self, class F, int... indices>
+  static bool resultAt(Self& self, [[maybe_unused]] F f,
+                       detail::VariantIndices<indices...>) {
+    const int index = self.fields_.index;
+    bool result = false;
     static_cast<void>(((index == indices &&
                         (result = f(self.template get<At<indices>>()), true)) ||
                        ...));
     return result;
   }
 
-  template<class Self, class F, class Indices>
-  static bool visitAt(Self& self, F& f, Indices indices) {
-    const auto called = [&f](auto& alternative) {
-      f(alternative);
-      return true;
-    };
-    return resultAt<bool>(self, called, indices);
-  }
+  struct Destroy {
+    template<class T>
+    void operator()(T& alternative) const noexcept {
+      alternative.~T();
+    }
+  };
+
+  template<detail::Transfer transfer>
+  struct TransferTo {
+    Variant* target;
+
+    template<class T>
+    void operator()(T& alternative) const {
+      using Value = std::remove_const_t<T>;
+      if constexpr (transfer == detail::Transfer::Copy) {
+        target->template build<Value>(alternative);
+      } else {
+        target->template build<Value>(static_cast<Value&&>(alternative));
+        alternative.~T();
+      }
+    }
+  };
 
   void destroy() noexcept {
-    const auto destroyOne = [](auto& alternative) {
-      using T = std::remove_reference_t<decltype(alternative)>;
-      alternative.~T();
-    };
+    Destroy destroyOne;
     visitAt(*this, destroyOne, typename Alts::Destroyed::type{});
   }
 
@@ -442,15 +462,7 @@ private:
   // which is left Idle.
   template<detail::Transfer transfer, class Other>
   void transferFrom(Other& other) {
-    const auto transferOne = [this](auto& alternative) {
-      using T = std::remove_cvref_t<decltype(alternative)>;
-      if constexpr (transfer == detail::Transfer::Copy) {
-        this->template build<T>(alternative);
-      } else {
-        this->template build<T>(static_cast<T&&>(alternative));
-        alternative.~T();
-      }
-    };
+    TransferTo<transfer> transferOne{this};
     using Transferred = typename Alts::Transferred;
     if (visitAt(other, transferOne, typename Transferred::type{}) ||
         !Transferred::hasBytes) {
