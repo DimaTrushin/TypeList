@@ -1743,6 +1743,7 @@ struct AllEvents_t<Own, List<C, Cs...>>
 template<class Machine>
 struct Level {
   static constexpr bool isValid = false;
+  static constexpr bool isRegionTable = false;
   using States = TL::List<>;
   using Composites = TL::List<>;
   using Edges = TL::List<>;
@@ -1753,6 +1754,7 @@ struct Level {
   using ContextTypes = TL::List<>;
   using Initial = void;
   using Init = void;
+  using Regions = TL::List<>;
 
   template<class S>
   using OnEntryOf = void;
@@ -1772,6 +1774,7 @@ template<class T, class... Options>
 struct Level<StateMachine<T, Options...>> {
   using Checked = Checks<T, Options...>;
   static constexpr bool isValid = Checked::result == CheckResult::Passed;
+  static constexpr bool isRegionTable = false;
   using Lists = Table<T>;
   using FactoryLists =
       IfElse<hasFactoriesIn<isValid, T>, Factories<T>, NoFactories>;
@@ -1791,6 +1794,7 @@ struct Level<StateMachine<T, Options...>> {
       FrontOr<IfElse<isValid, typename Lists::InitialStates, TL::List<>>, void>;
   using Init =
       FrontOr<IfElse<isValid, typename Lists::Inits, TL::List<>>, void>;
+  using Regions = TL::List<>;
 
   template<class S>
   using OnEntryOf = FrontOr<typename Lists::template OnEntriesOf<S>, void>;

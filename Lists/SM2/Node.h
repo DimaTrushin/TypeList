@@ -15,7 +15,7 @@ template<class T, class... Options>
 struct StateMachine;
 
 namespace detail {
-template<class D>
+template<class D, bool isRegionTable = LevelOf<D>::isRegionTable>
 class Node;
 //------------------------------------------------------------------------------
 // The types in the variant of a level: Storage
@@ -683,8 +683,8 @@ using hasExitChain_t = Bool_t<hasExitChain<C>>;
 // A child step that throws after the on_entry of the composite state C
 // closes C by its on_exit; C is destroyed and the level is Idle.
 template<class D>
-class Node {
-  template<class>
+class Node<D, false> {
+  template<class, bool>
   friend class Node;
 
   using Spec = LevelOf<D>;

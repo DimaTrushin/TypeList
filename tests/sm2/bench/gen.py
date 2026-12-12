@@ -197,9 +197,11 @@ static_assert(ext::TL::isList<Lists::EnExListT>);
                 machine = "StateMachine<Root>"
                 events = range(4)
             else:
-                regions = ", ".join(f"C{k}" for k in range(K))
-                src += f"using Root = Parallel<{regions}>;\n"
-                machine = "Root"
+                regions = ", ".join(f"region<C{k}>" for k in range(K))
+                src += (f"struct Root {{\n  constexpr auto operator()() const "
+                        f"noexcept {{\n    return parallel({regions});\n"
+                        "  }\n};\n")
+                machine = "StateMachine<Root>"
                 events = range(2)
         if self.use == "parse":
             src += self.use_lists("Root")

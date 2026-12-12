@@ -392,6 +392,35 @@ public:
     return isStarted() && !isComplete();
   }
 
+  // Region table only (Lists/SM2/Parallel.h).
+  template<class R>
+  auto region()
+    requires(Spec::isRegionTable)
+  {
+    return detail::RefAccess::make(&node_.template region<R>());
+  }
+
+  template<class R>
+  auto region() const
+    requires(Spec::isRegionTable)
+  {
+    return detail::RefAccess::make(&node_.template region<R>());
+  }
+
+  template<int i>
+  auto region()
+    requires(Spec::isRegionTable)
+  {
+    return detail::RefAccess::make(&node_.template region<i>());
+  }
+
+  template<int i>
+  auto region() const
+    requires(Spec::isRegionTable)
+  {
+    return detail::RefAccess::make(&node_.template region<i>());
+  }
+
 private:
   template<class, class...>
   friend class Object;
