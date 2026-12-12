@@ -82,8 +82,6 @@ struct ObjectChecks {
                       ParamChecks<Params...>>::type>;
 };
 
-// The logger among the parameters of an object that passes the checks, else
-// None.
 template<bool isValid, class... Params>
 struct LoggerOf_t : Type_t<Logger::None> {};
 
@@ -101,8 +99,6 @@ using LoggerOf = typename LoggerOf_t<
 // The checks of Create: CreateChecks
 //------------------------------------------------------------------------------
 
-// The checks of the explicit values of Create, the decayed Args, for the
-// level Spec.
 template<class Spec, class... Args>
 using CreateChecks =
     ExplicitValueChecks<ValueSite::Create, Spec, Spec, TL::List<Args...>>;
@@ -383,7 +379,7 @@ public:
     return stateIn<S>(node_);
   }
 
-  // In a final state that is final as a node.
+  // In a final state whose node is complete.
   bool isComplete() const noexcept {
     return node_.isComplete();
   }
@@ -405,8 +401,6 @@ private:
       log_.tell(member);
   }
 
-  // Calls the node with the logging of the root: one Logging if the logger
-  // has a hook for a notice of the node, else none.
   template<class NodeCall>
   decltype(auto) callNode(NodeCall call) {
     if constexpr (detail::isLoggedBy<D, Log>)

@@ -36,14 +36,12 @@ struct Defer {
   using type = Type_t<Check<Candidate>>;
 };
 
-// The checks of the failed candidates, in their order.
 template<template<class> class Check, class Failed>
 using DeferEach = TL::fast::Map<Defer<Check>::template type, Failed>;
 
 template<bool isValid, class Check>
 using DeferUnless = IfElse<isValid, TL::List<>, TL::List<Type_t<Check>>>;
 
-// The first element of L, Default if L is empty.
 template<class L, class Default>
 struct FrontOr_t : Type_t<Default> {};
 
@@ -61,8 +59,7 @@ constexpr int countIn = (0 + ... + int(EXT_IS_SAME(T, Ts)));
 //------------------------------------------------------------------------------
 // The checks of the options: OptionChecks
 //------------------------------------------------------------------------------
-// The options are defined, and these templates specialized for them, with
-// the description of a machine in StateMachine.h.
+// Specialized for the options in StateMachine.h.
 
 enum class OptionKind { Data, Context, QueueCapacity, Unknown };
 
@@ -72,7 +69,7 @@ constexpr OptionKind optionKind = OptionKind::Unknown;
 template<class Option>
 constexpr bool hasNoCapacity = false;
 
-// The types that an option lists; void for DeducedData and for no option.
+// void for DeducedData and for no option.
 template<class Option>
 struct ListedTypes_t : Type_t<void> {};
 
@@ -135,7 +132,6 @@ struct OptionChecks {
                 TL::fast::Filter<hasNoCapacity_t,
                                  OfKind<OptionKind::QueueCapacity>>>>;
 
-  // The listed data types, void if they are deduced.
   using DataListed =
       typename ListedTypes_t<FrontOr<OfKind<OptionKind::Data>, void>>::type;
   using ContextTypes = typename IfElse<
@@ -389,7 +385,6 @@ struct DeadKeyCheck<Edges, -1> : Type_t<TL::List<>> {};
 template<class Edges>
 struct DeadEdgeChecks_t;
 
-// The check of the first (source, event) pair with dead edges;
 // CheckNoDeadEdgesAt_t names the source and the event.
 template<template<class...> class List, class... Edges>
 struct DeadEdgeChecks_t<List<Edges...>> {
@@ -475,7 +470,6 @@ struct StateAt : Type_t<TL::List<TL::fast::At<States, state>>> {};
 template<class States>
 struct StateAt<States, -1> : Type_t<TL::List<>> {};
 
-// A state on a cycle of Edges as a list of one state, or an empty list.
 // States contains the sources and the targets of Edges.
 template<class Edges, class States>
 struct StateOnCycle_t;
@@ -539,7 +533,6 @@ struct CheckFactoryOfUsedState_t {
   using type = TL::List<>;
 };
 
-// The states that are in more than one of Rows, in their order.
 template<class Rows>
 struct RepeatedStates_t {
   using States = TL::fast::Map<StateOfRow, Rows>;
@@ -564,7 +557,6 @@ template<class Mention>
 using FactoryRowOf =
     FactoryRow<typename Mention::State, typename Mention::Factory>;
 
-// The states with more than one factory among the Mentions.
 template<class Mentions>
 using StatesWithFactories = RepeatedStates<
     TL::fast::NoDuplicates<TL::fast::Map<FactoryRowOf, Mentions>>>;
@@ -579,9 +571,7 @@ enum class FunctionKind {
   Init
 };
 
-// A function F of a table at its place: the source, the event and the target
-// of its edge, the state of on_entry and on_exit, the initial state built by
-// the start factory; void where there is none.
+// The places that F does not have are void.
 template<FunctionKind what, class Src, class Ev, class Tgt, class F>
 struct FunctionUse {
   static constexpr FunctionKind kind = what;
@@ -619,8 +609,8 @@ using ParamsOfUse = Fun::ArgsOf<typename Use::Function>;
 template<class Use>
 using ResultOfUse = Fun::ReturnOf<typename Use::Function>;
 
-// The factories of a table that has one: the factory of each edge (its own,
-// else the factory of its target in an entry of its own) and of the start.
+// An edge without a factory of its own has the factory of its target
+// in an entry of its own.
 template<class T>
 struct Factories {
   using Lists = Table<T>;
@@ -687,9 +677,6 @@ template<class S>
 using isNotDefaultConstructible_t =
     Bool_t<!isDescription<S> && !std::is_default_constructible_v<S>>;
 
-// The states for which isChosen_t holds that are built without a factory:
-// the targets of the edges without a factory and the initial state if the
-// start has none.
 template<class T, template<class> class isChosen_t>
 struct BuiltByDefault_t {
   using Fs = Factories<T>;
@@ -707,7 +694,6 @@ struct BuiltByDefault_t {
           void>>>;
 };
 
-// The first reason why a parameter of a function is rejected.
 enum class ParamFault {
   None,
   Event,
@@ -725,7 +711,6 @@ enum class ParamFault {
 
 enum class TableRole { None, State, Event, StateAndEvent };
 
-// The type of the Use that a parameter is.
 enum class ParamMatch { Source, Target, Event, Other };
 
 template<class Use, class P>
@@ -786,7 +771,6 @@ constexpr bool isStateRefOf = false;
 template<class P>
 constexpr bool isStateRefOf<StateRef<P>, P> = true;
 
-// The parameters of type P, or StateRef<P>, without cv and reference.
 template<class P, class Params>
 constexpr int decayedCount = 0;
 
@@ -815,7 +799,6 @@ constexpr ParamFault refFault<const StateRef<X>&> = refFault<StateRef<X>>;
 template<class X>
 constexpr ParamFault refFault<StateRef<X>&> = ParamFault::RefNotConst;
 
-// The faults that any parameter of a function may have.
 template<class Param, class Params>
 constexpr ParamFault commonFault =
     decayedCount<std::remove_cvref_t<Param>, Params> > 1
@@ -838,8 +821,6 @@ template<class T, class X>
 constexpr TableRole roleIn<T, StateRef<X>> =
     roleIn<T, X> == TableRole::None ? TableRole::State : roleIn<T, X>;
 
-// The first fault of Param among the parameters Params of the Use in the
-// table T.
 template<class T, class Use, class Param, class Params>
 constexpr ParamFault paramFault =
     firstFault(faultOfRole(Use::kind, roleIn<T, std::remove_cvref_t<Param>>,
@@ -917,7 +898,6 @@ struct CheckParam_t {
   using type = std::remove_cvref_t<Param>;
 };
 
-// The checks of the faulty parameters of the Use in the table T.
 template<class T, class Use, class Params = ParamsOfUse<Use>>
 struct ParamChecks_t;
 
@@ -980,7 +960,6 @@ struct CheckInitData_t {
   using type = TL::List<>;
 };
 
-// The data types of a result of init(f): R, or the elements of InitData.
 template<class R>
 struct InitResultTypes_t : Type_t<TL::List<R>> {};
 
@@ -1042,8 +1021,7 @@ using ChildTables =
     TL::fast::Map<TableOfComposite,
                   TL::fast::Filter<isComposite_t, typename Table<T>::States>>;
 
-// Whether T is among the tables of Frontier and of their composite states,
-// recursively; the tables of Visited are not followed again.
+// The tables of Visited are not followed again.
 template<class T, class Visited, class Frontier>
 struct isAmong_t : Bool_t<false> {};
 
@@ -1090,7 +1068,6 @@ struct CompositeChecks_t
 template<class Machine>
 struct Level;
 
-// D::MachineSpec of a description D, else D, whose level is inert.
 template<class D>
 struct SpecOf_t : Type_t<D> {};
 
@@ -1101,8 +1078,6 @@ struct SpecOf_t<D> : Type_t<typename D::MachineSpec> {};
 template<class D>
 using LevelOf = Level<typename SpecOf_t<D>::type>;
 
-// Who gives the explicit values: SM2::Create for the root, the factory of
-// the parent for a composite state.
 enum class ValueSite { Create, Factory };
 
 // The checks name the place of the values: the machine of Create, or the
@@ -1257,8 +1232,7 @@ struct InitArgChecks {
                 TL::fast::Filter<isMissing_t, typename Spec::DataTypes>>>;
 };
 
-// The checks of the explicit values of the level Spec, the decayed types of
-// the list Args, given at Place; none for a machine that fails a check.
+// None for a machine that fails a check.
 template<ValueSite site, class Place, class Spec, class Args>
 struct ExplicitValueChecks;
 
@@ -1280,8 +1254,6 @@ struct CheckChildResult_t {
   using type = TL::List<>;
 };
 
-// The explicit values of the composite state Use::Target in the result R of
-// its factory: R, or the elements of SM2::InitData<...>.
 template<class Use, class R = std::remove_cvref_t<ResultOfUse<Use>>>
 struct ChildResultChecks_t
     : IfElse<EXT_IS_SAME(R, typename Use::Target),
@@ -1389,8 +1361,6 @@ struct TableChecks {
       DeferEach<CheckCompletionHasFinal_t,
                 ForValidChildren<CompletionsWithoutFinal_t>>>;
 
-  // The states of a factory in an entry of its own that no edge or initial
-  // marker builds.
   struct UnusedFactoryStates_t {
     using Used = TL::fast::Merge<InitialStates, Sources,
                                  TL::fast::Map<TargetOfEdge, Edges>>;
@@ -1417,7 +1387,7 @@ struct TableChecks {
                        TL::fast::Map<OnExitUse, typename Lists::OnExits>>;
   using EdgeActionUses = TL::fast::Map<ActionUse, Edges>;
   using ActionUses = TL::fast::Merge2<StateActionUses, EdgeActionUses>;
-  // The functions of the table but init(f), in the order of the checks.
+  // But init(f), in the order of the checks.
   using FunctionUses =
       TL::fast::Merge<StateActionUses, TL::fast::Map<GuardUse, Edges>,
                       EdgeActionUses, FactoryUses>;
@@ -1519,7 +1489,6 @@ struct TableChecks {
 // DataChecks
 //------------------------------------------------------------------------------
 
-// T is not decayed, or is a state or an event.
 template<class T>
 struct CheckListedDataType_t {
   static constexpr bool isDecayed = EXT_IS_SAME(T, std::remove_cvref_t<T>);
@@ -1607,7 +1576,7 @@ struct DataChecks {
   template<class Use>
   using FunctionOf = typename Use::Function;
 
-  // The functions of the table are fewer than their uses.
+  // Over the functions, which are fewer than their uses.
   using DataParams = DataOf<TL::fast::Join<TL::fast::Map<
       Fun::ArgsOf, TL::fast::NoDuplicates<TL::fast::Map<
                        FunctionOf, typename Checked::FunctionUses>>>>>;
@@ -1619,7 +1588,6 @@ struct DataChecks {
   using InitResults =
       TL::fast::Join<TL::fast::Map<ResultTypesOf, typename Checked::InitUses>>;
 
-  // The checks of the uses of the functions that take data out of the list.
   struct UnlistedUses {
     using Listed = typename Spec::Listed;
     template<class Use>
@@ -1634,8 +1602,6 @@ struct DataChecks {
         TL::fast::Filter<hasUnlisted_t, typename Checked::FunctionUses>>;
   };
 
-  // The data types of the explicit list: the checks of the functions that
-  // take a type out of it, and of init(f) returning one.
   struct Explicit {
     using Listed = typename Spec::Listed;
     template<class Use>
@@ -1655,8 +1621,6 @@ struct DataChecks {
     using type = Listed;
   };
 
-  // The data types deduced from the functions and init(f): the checks of
-  // the ones that are bases of a state or an event.
   struct Deduced {
     using type = TL::fast::NoDuplicates<
         TL::fast::Merge2<DataParams, TL::fast::EraseAll<InitResults, void>>>;
@@ -1712,7 +1676,6 @@ struct CheckDatumOfMachine_t {
   using type = TL::List<>;
 };
 
-// Whether State is a state of the level Spec.
 template<class Spec, class State>
 constexpr bool isStateOf = TL::fast::Contains<typename Spec::States, State>;
 
@@ -1745,7 +1708,6 @@ struct Checks {
   static_assert(TL::isList<typename detail::ReportFirstCheck<Chain>::type>);
   static constexpr CheckResult result =
       TL::fast::isEmpty<Chain> ? CheckResult::Passed : CheckResult::Failed;
-  // The internal data types: the listed ones, or the deduced ones.
   using DataTypes = typename DataChecks::DataTypes;
 };
 //------------------------------------------------------------------------------
@@ -1753,7 +1715,6 @@ struct Checks {
 //------------------------------------------------------------------------------
 
 namespace detail {
-// The factories of a table without any.
 struct NoFactories {
   template<class Edge>
   using FactoryOfEdge = Core::NoFactory;
@@ -1828,7 +1789,6 @@ struct Level<StateMachine<T, Options...>> {
       IfElse<isValid, typename Checked::DataChecks::ContextTypes, TL::List<>>;
   using Initial =
       FrontOr<IfElse<isValid, typename Lists::InitialStates, TL::List<>>, void>;
-  // The Row::Init of the table, void without init(f).
   using Init =
       FrontOr<IfElse<isValid, typename Lists::Inits, TL::List<>>, void>;
 
@@ -1838,12 +1798,9 @@ struct Level<StateMachine<T, Options...>> {
   template<class S>
   using OnExitOf = FrontOr<typename Lists::template OnExitsOf<S>, void>;
 
-  // The factory of the edge, else of its target in an entry of its own.
   template<class Edge>
   using FactoryOfEdge = typename FactoryLists::template FactoryOfEdge<Edge>;
 
-  // The factory of the initial marker, else of the initial state in an entry
-  // of its own.
   using StartFactory = typename FactoryLists::StartFactory;
 };
 } // namespace detail

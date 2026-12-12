@@ -16,10 +16,8 @@ namespace Logger {
 // How Cout names the types: without namespaces, or in full.
 enum class TypeNames { Brief, Full };
 
-// Prints the notices, the steps of a transition indented. A level is named
-// by its description: "Door()", "Door::process(Push)". Idle, the state of
-// a level that is not started, is shown as "(idle)", which no type name can
-// be.
+// A level is named by its description, "Door()" or "Door::process(Push)";
+// Idle is "(idle)", which no type name can be.
 template<TypeNames typeNames>
 struct CoutLogger : Tag {
   template<class Level, class... Args>

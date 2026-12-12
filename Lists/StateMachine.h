@@ -280,9 +280,9 @@ private:
   void replaceBy(AState&& state, Data&& data) {
     using IdleOnThrow =
         typename Steps::template IdleOnThrow<Steps::areNothrowExits_t::value>;
-    IdleOnThrow idleOnThrow(state_);
+    IdleOnThrow guard(state_);
     forceMoveTo(Idle{});
-    idleOnThrow.done();
+    guard.done();
     data_ = std::move(data);
     state_ = std::exchange(state, Idle{});
   }

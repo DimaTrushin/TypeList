@@ -1118,9 +1118,9 @@ struct Transitions {
     if constexpr (Logger::isOn<Log>)
       Logger::notify<Log>(Logger::Force<Source, Target>{});
     exit(source, data);
-    IdleOnThrow<isNothrowEntry<Target>> idleOnThrow(current);
+    IdleOnThrow<isNothrowEntry<Target>> guard(current);
     enter(target, data);
-    idleOnThrow.done();
+    guard.done();
     current.template emplace<Target>(std::move(target));
   }
 };

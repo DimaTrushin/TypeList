@@ -75,18 +75,18 @@ struct Alternatives<List<Ts...>> {
   using IndicesWhere = typename Logic::detail::Kept<
       Logic::detail::MaskOf<keeps...>::value>::template Apply<VariantIndices>;
 
-  // The alternatives that a dispatch destroys: the others need no call.
-  struct Destroyed {
-    using type = IndicesWhere<!std::is_trivially_destructible_v<Ts>...>;
+  // The others are trivially destructible.
+  struct DestroyedByCall {
+    using Indices = IndicesWhere<!std::is_trivially_destructible_v<Ts>...>;
   };
 
-  // The alternatives that a dispatch copies or moves: the others are copied
-  // as bytes.
-  struct Transferred {
-    using type = IndicesWhere<!std::is_trivially_copyable_v<Ts>...>;
-    static constexpr bool hasBytes =
-        Logic::detail::anyOf({false, std::is_trivially_copyable_v<Ts>...});
+  // Copied or moved by a call of their constructor; the others as bytes.
+  struct CopiedByCall {
+    using Indices = IndicesWhere<!std::is_trivially_copyable_v<Ts>...>;
   };
+
+  static constexpr bool hasAtLeastOneTriviallyCopyable =
+      Logic::detail::anyOf({false, std::is_trivially_copyable_v<Ts>...});
 };
 
 template<class Alts, class T>
@@ -123,8 +123,6 @@ using IndexFor =
     Logic::IfElse<count <= 0xFF, std::uint8_t,
                   Logic::IfElse<count <= 0xFFFF, std::uint16_t, std::uint32_t>>;
 
-// Destroys the source and leaves the variant Idle unless dismissed: the
-// target made from the source has thrown.
 template<class V, class From>
 class ResetOnThrow {
 public:
@@ -178,8 +176,8 @@ enum class Transfer { Copy, Move };
 // MadeBy
 //------------------------------------------------------------------------------
 
-// Converts to T by calling make(): emplace<T>(MadeBy<T, Make>{make}) builds
-// the alternative from the prvalue make() returns, without a copy or a move.
+// Builds the alternative from the prvalue make() returns, without a copy
+// or a move.
 template<class T, class Make>
 struct MadeBy {
   Make& make;
@@ -312,8 +310,7 @@ public:
         static_cast<const T*>(static_cast<const void*>(fields_.storage)));
   }
 
-  // Calls f(alternative) if the variant holds an alternative of Subset, a
-  // type list; returns whether it has called f.
+  // Returns whether it has called f.
   template<class Subset, class F>
   bool visit(F&& f) {
     return visitAt(*this, f, IndicesOf<Subset>{});
@@ -324,21 +321,19 @@ public:
     return visitAt(*this, f, IndicesOf<Subset>{});
   }
 
-  // f(alternative) if the variant holds an alternative of Subset, a type
-  // list, else false. f is taken by value, so that a small closure is passed
-  // in registers to a dispatch that is not inlined.
+  // f's answer. f by value: a small closure is passed in registers to a
+  // dispatch that is not inlined.
   template<class Subset, class F>
-  bool visitOrDefault(F f) {
+  bool visitOrFalse(F f) {
     return resultAt(*this, f, IndicesOf<Subset>{});
   }
 
   template<class Subset, class F>
-  bool visitOrDefault(F f) const {
+  bool visitOrFalse(F f) const {
     return resultAt(*this, f, IndicesOf<Subset>{});
   }
 
-  // MUST be Idle. Builds T from args, T{} without them; stays Idle if that
-  // throws.
+  // MUST be Idle; stays Idle if the construction throws.
   template<class T, class... Args>
   T& emplace(Args&&... args) noexcept(
       std::is_nothrow_constructible_v<T, Args...>) {
@@ -347,8 +342,8 @@ public:
     return built;
   }
 
-  // MUST hold From, and args MUST NOT refer to it. Destroys From, then builds
-  // To as emplace does; Idle if that throws.
+  // MUST hold From, and args MUST NOT refer to it. Idle if the
+  // construction throws.
   template<class From, class To, class... Args>
   To& replace(Args&&... args) noexcept(
       std::is_nothrow_constructible_v<To, Args...>) {
@@ -373,10 +368,10 @@ public:
                   "A value made from the source MUST be nothrow move "
                   "constructible: it is moved in after the source is "
                   "destroyed");
-    detail::ResetIfThrows<Variant, From, noexcept(make(get<From>()))>
-        resetOnThrow(*this);
+    detail::ResetIfThrows<Variant, From, noexcept(make(get<From>()))> guard(
+        *this);
     Made made = make(get<From>());
-    resetOnThrow.dismiss();
+    guard.dismiss();
     return replace<From, To>(tags..., static_cast<Made&&>(made));
   }
 
@@ -455,20 +450,22 @@ private:
 
   void destroy() noexcept {
     Destroy destroyOne;
-    visitAt(*this, destroyOne, typename Alts::Destroyed::type{});
+    visitAt(*this, destroyOne, typename Alts::DestroyedByCall::Indices{});
   }
 
-  // MUST hold no alternative. A moved alternative is destroyed in other,
-  // which is left Idle.
+  // MUST hold no alternative; other is left Idle.
   template<detail::Transfer transfer, class Other>
   void transferFrom(Other& other) {
     TransferTo<transfer> transferOne{this};
-    using Transferred = typename Alts::Transferred;
-    if (visitAt(other, transferOne, typename Transferred::type{}) ||
-        !Transferred::hasBytes) {
-      fields_.index = other.fields_.index;
+    const bool isCopiedByCall =
+        visitAt(other, transferOne, typename Alts::CopiedByCall::Indices{});
+    if constexpr (Alts::hasAtLeastOneTriviallyCopyable) {
+      if (isCopiedByCall)
+        fields_.index = other.fields_.index;
+      else
+        fields_ = other.fields_;
     } else {
-      fields_ = other.fields_;
+      fields_.index = other.fields_.index;
     }
     if constexpr (transfer == detail::Transfer::Move) {
       other.fields_.index = idle;

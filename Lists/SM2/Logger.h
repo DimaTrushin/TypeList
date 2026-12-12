@@ -130,14 +130,12 @@ struct Force {
   unsigned int depth;
 };
 
-// Whether Log has a hook for Notice. The notice is passed as an rvalue:
-// on(N), on(const N&) and on(N&&) match.
+// An rvalue notice: on(N), on(const N&) and on(N&&) all match.
 template<class Log, class Notice>
 constexpr bool hasHook = requires(Log& log, Notice&& notice) {
   log.on(static_cast<Notice&&>(notice));
 };
 
-// Whether the hook of Log for Notice, if any, cannot throw.
 template<class Log, class Notice>
 constexpr bool isNothrowNotice =
     !hasHook<Log, Notice> || requires(Log& log, Notice&& notice) {
@@ -156,9 +154,8 @@ namespace detail {
 // Logging
 //------------------------------------------------------------------------------
 
-// What a call of a node gets of the logger of the tree: the logger and the
-// depth of the node. Nodes keep nothing of it; a node whose notices the
-// logger has no hook for gets no Logging at all.
+// Nodes keep nothing of it; a node whose notices the logger has no hook
+// for gets no Logging at all.
 template<class L>
 struct Logging {
   using Log = L;
@@ -167,14 +164,13 @@ struct Logging {
   unsigned int depth;
 };
 
-// Sends Notice{fields..., depth} if the logger wants it; else builds nothing.
+// Builds the notice only if the logger has a hook for it.
 template<class Notice, class Log, class... Fields>
 void tell(Logging<Log> logging, const Fields&... fields) {
   if constexpr (Logger::hasHook<Log, Notice>)
     logging.log.on(Notice{fields..., logging.depth});
 }
 
-// The logging of a child node, one level deeper.
 template<class Log>
 Logging<Log> deeper(Logging<Log> logging) noexcept {
   return {logging.log, logging.depth + 1};

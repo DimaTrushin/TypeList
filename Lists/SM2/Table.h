@@ -261,10 +261,8 @@ struct isRowOf {
 // Table
 //------------------------------------------------------------------------------
 
-// The lists of the table T, a class whose operator()() returns the entries
-// made by transition(...). The lists are empty if T is not such a table (a
-// region table included) or holds a part rejected by a check of the DSL: the
-// checks of the table report it.
+// Empty lists if T is not a transition table (a region table included)
+// or holds a part rejected by a check of the DSL: the checks report it.
 template<class T>
 struct Table {
   using Result =
@@ -275,7 +273,6 @@ struct Table {
   static constexpr bool hasRejected = DSL::hasRejected<Result>;
   using AllRows = detail::IfElse<isTable && !hasRejected,
                                  detail::Rows<T, Result>, detail::NoTable>;
-  // The states with a mark or a factory, with their places.
   using Mentions = typename AllRows::Mentions;
 
   template<template<class> class P>

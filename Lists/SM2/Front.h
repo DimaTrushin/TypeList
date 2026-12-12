@@ -163,8 +163,6 @@ struct CheckFunctionShape_t {
   using type = TL::List<>;
 };
 
-// The type and the value stored for the function f of the DSL: f itself, or
-// Rejected after a failed check.
 template<FunctionRole role, class F>
 struct FunctionCheck {
   static constexpr FunctionShape shape = detail::shapeOf<role, F>();
@@ -558,7 +556,6 @@ template<template<class...> class Entry, class... Parts>
 constexpr bool hasRejectedPart<Entry<Parts...>> = (isRejected<Parts> || ...);
 } // namespace detail
 
-// Whether the result of a table holds a part rejected by a check of the DSL.
 template<class Result>
 struct hasRejected_t : Bool_t<false> {};
 
