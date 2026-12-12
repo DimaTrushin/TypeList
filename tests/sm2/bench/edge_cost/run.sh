@@ -3,7 +3,7 @@
 #   run.sh TREE OUT
 # TREE: the source tree (Lists/ and tests/sm2/bench/edge_cost/); OUT: the
 # output folder. Environment (defaults in brackets):
-#   CXXS   [clang++-21 g++-13]
+#   CXXS   [clang++-21 g++-14]
 #   MODELS [old flat sml]  model M is model_M.h; model_sm2.h is the real
 #          SM2 node: MODELS="old sm2 sml", or "old flat sm2 sml" with the
 #          stand-in
@@ -16,7 +16,7 @@
 # OUT/results.csv and OUT/ctor_dtor.csv; report.py prints the tables.
 set -u
 here=$(dirname "$(readlink -f "$0")")
-: "${CXXS:=clang++-21 g++-13}"
+: "${CXXS:=clang++-21 g++-14}"
 : "${MODELS:=old flat sml}"
 : "${KINDS:=Empty Trivial OpaqueNothrow OpaqueThrow LongText EmptyText}"
 : "${SHAPES:=8:0 32:0 8:1}"

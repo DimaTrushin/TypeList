@@ -9,7 +9,7 @@
 set -u
 here=$(dirname "$(readlink -f "$0")")
 reps=3
-compilers="clang++-21 g++-13"
+compilers="clang++-21 g++-14"
 while getopts "m:s:o:r:c:" option; do
   case $option in
     m) master=$(readlink -f "$OPTARG") ;;
