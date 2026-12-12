@@ -510,6 +510,7 @@ constexpr bool isNothrowStateExit =
     isNothrowChildExit<S, Log>;
 
 template<class D, class Log, template<class...> class List, class... States>
+  requires(!LevelOf<D>::isRegionTable)
 constexpr bool isNothrowExitCurrent<D, Log, List<States...>> =
     (isNothrowStateExit<D, States, Log> && ...);
 
@@ -552,6 +553,7 @@ constexpr bool isNothrowAnonymous<D, Edge, Log, void> =
     isNothrowCall<typename Edge::Action> && isNothrowMove<D, Edge, Log>;
 
 template<class D, class Log, template<class...> class List, class... Edges>
+  requires(!LevelOf<D>::isRegionTable)
 constexpr bool isNothrowEnterInitial<D, Log, List<Edges...>> =
     isNothrowNotice<Log, Logger::Start<D>> &&
     isNothrowNotice<

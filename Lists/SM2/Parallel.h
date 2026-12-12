@@ -353,6 +353,31 @@ struct Level<StateMachine<T, Options...>> {
   static constexpr int countOf =
       TL::fast::CountIf<isSameRegion<R>::template type, Regions>;
 };
+
+template<class D, class Log, class Regions>
+struct NothrowRegionsEnter_t : Bool_t<true> {};
+
+template<class D, class Log, template<class...> class List, class... Rs>
+struct NothrowRegionsEnter_t<D, Log, List<Rs...>>
+    : Bool_t<(isNothrowEnterInitial<Rs, Log> && ...)> {};
+
+template<class D, class Log, class Regions>
+struct NothrowRegionsExit_t : Bool_t<true> {};
+
+template<class D, class Log, template<class...> class List, class... Rs>
+struct NothrowRegionsExit_t<D, Log, List<Rs...>>
+    : Bool_t<(isNothrowExitCurrent<Rs, Log> && ...)> {};
+
+// Region table: start/reset of its regions (not void Initial / leaf exits).
+template<class D, class Log>
+  requires(LevelOf<D>::isRegionTable)
+constexpr bool isNothrowEnterInitial<D, Log, typename LevelOf<D>::Edges> =
+    NothrowRegionsEnter_t<D, Log, typename LevelOf<D>::Regions>::value;
+
+template<class D, class Log>
+  requires(LevelOf<D>::isRegionTable)
+constexpr bool isNothrowExitCurrent<D, Log, typename LevelOf<D>::States> =
+    NothrowRegionsExit_t<D, Log, typename LevelOf<D>::Regions>::value;
 //------------------------------------------------------------------------------
 // Node of a region table
 //------------------------------------------------------------------------------
@@ -461,6 +486,24 @@ public:
       return regions_.template at<0>().isStarted();
   }
 
+  // As a composite of a parent: start/reset the regions.
+  template<class... Env>
+  void enterInitial(Env... env) {
+    start(env...);
+  }
+
+  template<class... Env>
+  void exitCurrent(Env... env) {
+    reset(env...);
+  }
+
+  template<class... Env>
+  void closeIdleChildren(Env... env) {
+    if constexpr (Spec::isValid)
+      closeRegionChildren(std::make_index_sequence<Spec::regionCount>{},
+                          env...);
+  }
+
   // Object/StateRef gate the index and type; here i and R are valid.
   template<int i>
   auto& region() noexcept {
@@ -483,6 +526,20 @@ public:
   }
 
 private:
+  template<std::size_t... is, class... Env>
+  void closeRegionChildren(std::index_sequence<is...>, Env... env) {
+    (closeOneRegion<int(is)>(env...), ...);
+  }
+
+  template<int i, class... Env>
+  void closeOneRegion(Env... env) {
+    if constexpr ((isLoggedBy<Region<i>, typename Env::Log> || ...))
+      regions_.template at<i>().closeIdleChildren(
+          inRegion(env, i)...);
+    else
+      regions_.template at<i>().closeIdleChildren();
+  }
+
   Regions buildRegions(NodeData<D>& data) {
     return buildRegionsAt(data, std::make_index_sequence<Spec::regionCount>{});
   }

@@ -9,6 +9,7 @@
 
 using ext::SM2::Create;
 using ext::SM2::event;
+using ext::SM2::init;
 using ext::SM2::Object;
 using ext::SM2::parallel;
 using ext::SM2::region;
@@ -309,6 +310,126 @@ TEST(SM2Parallel, RegionIndexInNotifications) {
   // Process at the root (region -1), then enters in regions 0 and 1.
   ASSERT_GE(sm.logger().regions.size(), 3u);
   EXPECT_EQ(sm.logger().regions[0], -1);
+}
+//------------------------------------------------------------------------------
+// Region table as a composite state of a parent
+//------------------------------------------------------------------------------
+
+struct Idle {
+  static constexpr const char* name = "Idle";
+};
+struct Next {
+  static constexpr const char* name = "Next";
+};
+struct Go {};
+
+struct BusyTable {
+  constexpr auto operator()() const noexcept {
+    return parallel(region<Sound>, region<Light>);
+  }
+};
+
+struct Busy : StateMachine<BusyTable> {};
+
+struct WithBusyTable {
+  constexpr auto operator()() const noexcept {
+    return transition(*state<Busy> == state<Next>,
+                      state<Next> <<= enter<Next>);
+  }
+};
+
+TEST(SM2Parallel, AsCompositeStateCompletesWhenAllRegionsFinal) {
+  Object<StateMachine<WithBusyTable>> sm;
+  sm.start();
+  EXPECT_TRUE(sm.isAt<Busy>());
+  EXPECT_TRUE(sm.process(Toggle{}));
+  EXPECT_TRUE(sm.isAt<Busy>());
+  EXPECT_FALSE(sm.isAt<Next>());
+  EXPECT_TRUE(sm.process(Finish{}));
+  EXPECT_TRUE(sm.isAt<Next>());
+  EXPECT_FALSE(sm.isAt<Busy>());
+}
+
+struct ParentEventsTable {
+  constexpr auto operator()() const noexcept {
+    return transition(*state<Idle> + event<Go> == state<Busy>,
+                      state<Busy> + event<Stop> == state<Idle>);
+  }
+};
+
+TEST(SM2Parallel, ParentAcceptsRegionEvents) {
+  Object<StateMachine<ParentEventsTable>> sm;
+  sm.start();
+  EXPECT_TRUE(sm.process(Go{}));
+  EXPECT_TRUE(sm.isAt<Busy>());
+  EXPECT_TRUE(sm.process(Toggle{}));
+  EXPECT_TRUE(sm.stateIf<Busy>().region<Sound>().isAt<On>());
+  EXPECT_TRUE(sm.stateIf<Busy>().isAt<On>());
+}
+
+TEST(SM2Parallel, ParentExitResetsRegionsInReverse) {
+  Object<StateMachine<ParentEventsTable>> sm;
+  sm.start();
+  sm.process(Go{});
+  sm.process(Toggle{});
+  take();
+  EXPECT_TRUE(sm.process(Stop{}));
+  EXPECT_TRUE(sm.isAt<Idle>());
+  // Regions reset in reverse declaration order (Light, then Sound).
+  EXPECT_EQ(take(), (Log{"leave Dim", "leave On"}));
+}
+
+struct FinalBusyTable {
+  constexpr auto operator()() const noexcept {
+    return transition(*state<Idle> + event<Go> == !state<Busy>,
+                      state<Idle> <<= enter<Idle>);
+  }
+};
+
+TEST(SM2Parallel, FinalParallelStateCompletesParent) {
+  Object<StateMachine<FinalBusyTable>> sm;
+  sm.start();
+  EXPECT_TRUE(sm.process(Go{}));
+  EXPECT_TRUE(sm.isAt<Busy>());
+  EXPECT_FALSE(sm.isComplete());
+  EXPECT_TRUE(sm.process(Toggle{}));
+  EXPECT_FALSE(sm.isComplete());
+  EXPECT_TRUE(sm.process(Finish{}));
+  EXPECT_TRUE(sm.isComplete());
+}
+
+struct Volume {
+  int level = 0;
+};
+
+Volume takeVolume(Volume v) {
+  return v;
+}
+
+ext::SM2::InitData<Volume> makeBusy() {
+  return ext::SM2::InitData<Volume>{Volume{3}};
+}
+
+struct LoudTable {
+  constexpr auto operator()() const noexcept {
+    return parallel(region<Sound>, region<Light>, init(takeVolume));
+  }
+};
+
+struct Loud : StateMachine<LoudTable, ext::SM2::Data<Volume>> {};
+
+struct WithLoudTable {
+  constexpr auto operator()() const noexcept {
+    return transition(*state<Idle> + event<Go> == state<Loud>(makeBusy),
+                      state<Idle> <<= enter<Idle>);
+  }
+};
+
+TEST(SM2Parallel, ParentFactoryGivesExplicitValuesOfRegionTable) {
+  Object<StateMachine<WithLoudTable>> sm;
+  sm.start();
+  EXPECT_TRUE(sm.process(Go{}));
+  EXPECT_EQ(sm.stateIf<Loud>().data<Volume>().level, 3);
 }
 
 } // namespace
