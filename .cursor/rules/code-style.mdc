@@ -14,6 +14,13 @@ the numbers), so that the code or the rule changes. Agents that cannot
 wait for an answer follow the rule meanwhile, unless breaking it is
 clearly better; then they say so in the report.
 
+A report for the author is self-contained: the task and the question it
+answers, what was compared (the code or an exact description of each
+variant), what the numbers measure and against what, and the
+conclusion. It is understood without earlier reports; every name made
+up along the way (a variant, a stage, a probe) is defined where it
+first appears.
+
 # Code style
 
 - Compile time comes first, but never at the cost of run time: measure
