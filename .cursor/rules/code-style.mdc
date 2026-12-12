@@ -61,5 +61,9 @@ first appears.
 - No crutch code for exceptions in user code or around single calls: the
   library automates it (guards selected by `noexcept` and
   `exceptionsOn`).
-- Never put a `try` block inside a helper that takes a callable: clang
-  stops inlining it.
+- A `catch (...) { ...; throw; }` costs the clang inliner about 140
+  units against a threshold of 225 (clang-21 -O2), so the function
+  holding it usually stays out of line; a flag guard costs almost
+  nothing. Use a flag guard when the cleanup cannot throw. Where a `try`
+  is needed, keep its function small, and never wrap in it a callable
+  passed in by the caller: all of its body would stay out of line too.
