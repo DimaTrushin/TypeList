@@ -33,7 +33,9 @@ catch that is not there.
 - `TL::fast::` wherever the list is known to be valid.
 - A named `enum class` instead of a `bool` parameter or variable. A
   `bool` result is fine when the name asks a question (`is`/`are`,
-  `has`/`have`: `isStarted()`, `hasFinal<C>`).
+  `has`/`have`: `isStarted()`, `hasFinal<C>`) or states a relation
+  that is true or false (`contains`, `accepts`: `acceptsEvent<E>`); a
+  verb of an action (`closes`, `movesOn`) is not a question.
 - No `reinterpret_cast`.
 - Never write bare `unsigned`: spell the type in full, `unsigned int`
   (also in casts: `static_cast<unsigned int>(x)`, not `unsigned(x)`).
