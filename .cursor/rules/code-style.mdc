@@ -42,6 +42,8 @@ catch that is not there.
   short name is needed (mangled length), abbreviate words (`StLt`), never
   ALL CAPS: that is for macros only. Template parameter names are not
   mangled; the names of class templates and their arguments are.
+- A scope guard object is named `guard`: its type tells what it does,
+  and a name that starts with a verb reads as a function.
 - No `[&]` lambdas: capture explicitly.
 - A lambda is written where it is passed. One that needs a name (kept in
   a variable, used twice) is a function or a function object.
