@@ -51,9 +51,12 @@ first appears.
 
 # Design principles
 
-- Nothing obtained by reference at construction is stored. A node keeps
-  nothing from its parent: the logger, the queue and the context reach it
-  as arguments of each call.
+- Nothing obtained by reference at construction is stored in an object
+  that outlives the call. A node keeps nothing from its parent: the
+  logger, the queue and the context reach it as arguments of each call.
+  A scope guard (`ResetIfThrows`, `ExitOnThrow`) may keep references: it
+  lives inside one call, so they are as valid as the arguments of that
+  call.
 - The state is controlled by the transition rules.
 - No crutch code for exceptions in user code or around single calls: the
   library automates it (guards selected by `noexcept` and
