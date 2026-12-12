@@ -71,7 +71,7 @@ catch that is not there.
 - The state is controlled by the transition rules.
 - No crutch code for exceptions in user code or around single calls: the
   library automates it (guards selected by `noexcept` and
-  `exceptionsOn`).
+  `areExceptionsOn`).
 - A `catch (...) { ...; throw; }` costs the clang inliner about 140
   units against a threshold of 225 (clang-21 -O2), so the function
   holding it usually stays out of line; a flag guard costs almost
