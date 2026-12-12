@@ -23,11 +23,8 @@ struct Node {
   T data;
 };
 
-// An empty element takes no space as a [[no_unique_address]] member. g++
-// does not build such a member in place in aggregate init when the element
-// has a user destructor and is converted from another type: it builds a
-// temporary and moves it. So only an empty element is one, and it is built
-// by a constructor.
+// g++ does not build a [[no_unique_address]] member in place (CWG2403):
+// only an empty element is one.
 template<int ind, class T>
   requires(EXT_IS_EMPTY(T))
 struct Node<ind, T> {
