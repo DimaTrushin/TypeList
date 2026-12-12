@@ -519,19 +519,8 @@ public:
   template<class E, class... Env>
   bool process(E&& event, Env... env) {
     using Event = std::remove_cvref_t<E>;
-    using On = EdgesOn<Event>;
     (tell<Logger::Process<D, Event>>(env, event), ...);
-    return withSteps(
-        [this, &event](auto... steps) {
-          const auto fireFrom = [this, &event, steps...](auto& source) {
-            using S = std::remove_reference_t<decltype(source)>;
-            return this->fireFirst(typename On::template From<S>{}, source,
-                                   event, steps...) != Fired::No;
-          };
-          return states_.template visitOrDefault<typename On::Sources, bool>(
-              fireFrom);
-        },
-        env...);
+    return step(event, env...);
   }
 
   // S MUST be a state of the level.
@@ -572,14 +561,28 @@ private:
     resetOnThrow.dismiss();
   }
 
-  // Calls f with env if the logger wants a notice of a step (an edge, an exit
-  // or an entry), else with nothing.
-  template<class F, class... Env>
-  static decltype(auto) withSteps(F f, Env... env) {
+  // The step of process() from the current state, with env if the logger
+  // wants a notice of a step (an edge, an exit or an entry), else with
+  // nothing.
+  template<class E, class... Env>
+  bool step(E& event, Env... env) {
     if constexpr ((Wanted<Env>::step || ...))
-      return f(env...);
+      return stepFromCurrent(event, env...);
     else
-      return f();
+      return stepFromCurrent(event);
+  }
+
+  // The edges are an alias here, not a template argument: that would be in
+  // the mangled names.
+  template<class E, class... Env>
+  bool stepFromCurrent(E& event, Env... env) {
+    using On = EdgesOn<std::remove_cv_t<E>>;
+    return states_.template visitOrDefault<typename On::Sources, bool>(
+        [this, &event, env...](auto& source) {
+          using S = std::remove_reference_t<decltype(source)>;
+          return this->fireFirst(typename On::template From<S>{}, source, event,
+                                 env...) != Fired::No;
+        });
   }
 
   // Notifies the call, then the move from the current state to Target
