@@ -233,7 +233,7 @@ struct InitRefTable {
 // A parameter of init(f) by lvalue reference gets the argument itself.
 TEST(SM2Create, InitTakesLvalueByReference) {
   int calls = 4;
-  auto sm = Create<Description<InitRefTable>>(calls);
+  [[maybe_unused]] auto sm = Create<Description<InitRefTable>>(calls);
   EXPECT_EQ(calls, 5);
 }
 

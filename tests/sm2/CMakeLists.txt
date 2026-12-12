@@ -51,6 +51,8 @@ foreach(target typelist_sm2_tests typelist_sm2_tests_no_builtins)
     )
     if(MSVC)
         target_compile_options(${target} PRIVATE /permissive-)
+    elseif(CMAKE_CXX_COMPILER_ID MATCHES "GNU|Clang")
+        target_compile_options(${target} PRIVATE -Wall -Wextra)
     endif()
 endforeach()
 
@@ -71,7 +73,7 @@ if(CMAKE_CXX_COMPILER_ID MATCHES "GNU|Clang")
         TypeList::TypeList
     )
     target_compile_options(typelist_sm2_no_exceptions PRIVATE
-        -fno-exceptions
+        -fno-exceptions -Wall -Wextra
     )
     add_test(NAME sm2.no_exceptions COMMAND typelist_sm2_no_exceptions)
 endif()

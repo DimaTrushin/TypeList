@@ -364,9 +364,7 @@ struct PrimerTable {
   }
 };
 
-struct Primer : StateMachine<PrimerTable> {
-  static constexpr const char* name = "Primer";
-};
+struct Primer : StateMachine<PrimerTable> {};
 
 // Demolition: the initial Primer.
 struct DemolitionTable {

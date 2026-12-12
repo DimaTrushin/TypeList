@@ -10,6 +10,10 @@ set(INSTALL_GTEST OFF CACHE BOOL "" FORCE)
 set(BUILD_GMOCK OFF CACHE BOOL "" FORCE)
 set(gtest_force_shared_crt ON CACHE BOOL "" FORCE)
 FetchContent_MakeAvailable(googletest)
+get_target_property(TYPELIST_GTEST_INCLUDES gtest INTERFACE_INCLUDE_DIRECTORIES)
+set_target_properties(gtest PROPERTIES
+    INTERFACE_SYSTEM_INCLUDE_DIRECTORIES "${TYPELIST_GTEST_INCLUDES}"
+)
 
 set(TYPELIST_TEST_SOURCES
     Builtins_test.cpp
