@@ -19,7 +19,9 @@ answers, what was compared (the code or an exact description of each
 variant), what the numbers measure and against what, and the
 conclusion. It is understood without earlier reports; every name made
 up along the way (a variant, a stage, a probe) is defined where it
-first appears.
+first appears. It does not explain what the language already guarantees
+(members are destroyed with their object): the reader then looks for a
+catch that is not there.
 
 # Code style
 
