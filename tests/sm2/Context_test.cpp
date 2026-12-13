@@ -1,4 +1,5 @@
 #include "Lists/SM2/Object.h"
+#include "Lists/SM2/Parallel.h"
 
 #include <gtest/gtest.h>
 
@@ -10,6 +11,9 @@ using ext::SM2::Context;
 using ext::SM2::Create;
 using ext::SM2::Data;
 using ext::SM2::event;
+using ext::SM2::init;
+using ext::SM2::parallel;
+using ext::SM2::region;
 using ext::SM2::state;
 using ext::SM2::transition;
 
@@ -171,6 +175,99 @@ TEST(SM2Context, ParentContextIsNotAChildDatum) {
   EXPECT_TRUE(sm.process(E1{}, device));
   EXPECT_EQ(device.id, 3);
   EXPECT_EQ(take(), (Log{"act 1"}));
+}
+
+struct Tick {
+  int n = 0;
+};
+
+Tick fromDevice(const Device& device) {
+  return Tick{device.id};
+}
+
+struct ClockTable {
+  constexpr auto operator()() const noexcept {
+    return transition(*state<S1>, init(fromDevice));
+  }
+};
+
+struct Clock : Description<ClockTable, Context<Device>, Data<Tick>> {};
+
+struct HolderTable {
+  constexpr auto operator()() const noexcept {
+    return transition(*state<Clock>);
+  }
+};
+
+using Holder = Description<HolderTable, Data<Device>>;
+
+TEST(SM2Context, ChildInitTakesTheParentsDatum) {
+  auto sm = Create<Holder>(Device{8});
+  sm.start();
+  EXPECT_EQ(sm.stateIf<Clock>().data<Tick>().n, 8);
+}
+
+void born(S1&, Device& device, Stats& stats) {
+  note("born " + std::to_string(device.id) + " " + std::to_string(stats.n));
+  ++device.id;
+  ++stats.n;
+}
+
+void see(const E1&, Device& device, const Stats& stats) {
+  note("see " + std::to_string(device.id) + " " + std::to_string(stats.n));
+}
+
+struct KinTable {
+  constexpr auto operator()() const noexcept {
+    return transition(*state<S1> + event<E1> / see, state<S1> <<= born);
+  }
+};
+
+struct Kin : Description<KinTable, Context<Device, Stats>> {};
+
+struct HomeTable {
+  constexpr auto operator()() const noexcept {
+    return transition(*state<Kin>);
+  }
+};
+
+using Home = Description<HomeTable, Data<Device>, Context<Stats>>;
+
+TEST(SM2Context, ParentSuppliesDataAndContext) {
+  Stats stats;
+  auto sm = Create<Home>(Device{5});
+  sm.start(stats);
+  EXPECT_EQ(take(), (Log{"born 5 0"}));
+  EXPECT_TRUE(sm.process(E1{}, stats));
+  EXPECT_EQ(stats.n, 1);
+  EXPECT_EQ(take(), (Log{"see 6 1"}));
+}
+
+void lampOn(S1&, Device& device) {
+  note("lamp " + std::to_string(device.id));
+  ++device.id;
+}
+
+struct LampTable {
+  constexpr auto operator()() const noexcept {
+    return transition(*state<S1>, state<S1> <<= lampOn);
+  }
+};
+
+struct Lamp : Description<LampTable, Context<Device>> {};
+
+struct RoomTable {
+  constexpr auto operator()() const noexcept {
+    return parallel(region<Lamp>);
+  }
+};
+
+using Room = Description<RoomTable, Data<Device>>;
+
+TEST(SM2Context, RegionTakesTheTablesDatum) {
+  auto sm = Create<Room>(Device{4});
+  sm.start();
+  EXPECT_EQ(take(), (Log{"lamp 4"}));
 }
 
 } // namespace

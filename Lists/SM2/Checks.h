@@ -1241,13 +1241,73 @@ struct InitArgChecks {
 template<ValueSite site, class Place, class Spec, class Args>
 struct ExplicitValueChecks;
 
+template<class In>
+struct RegionInitParams_t : Type_t<TL::List<>> {};
+
+template<class In>
+  requires(!EXT_IS_SAME(In, void))
+struct RegionInitParams_t<In>
+    : Type_t<TL::fast::Map<std::remove_cvref_t,
+                           Fun::ArgsOf<typename In::Function::value_type>>> {};
+
+template<class In>
+using RegionInitParams = typename RegionInitParams_t<In>::type;
+
+template<class Stored, class Context>
+struct ContextNotStored {
+  template<class P>
+  using pred =
+      Bool_t<TL::fast::Contains<Context, P> && !TL::fast::Contains<Stored, P>>;
+};
+
+template<class P>
+struct CheckRootRegionContext_t {
+  static constexpr bool isDatum = False<P>;
+  static_assert(isDatum,
+                "A machine made by SM2::Create has no call context: an "
+                "initializer of a region and init(f) of a region MUST NOT "
+                "take a context type that is not a datum of the region "
+                "table. Pass the value as an argument of SM2::Create!");
+  using type = TL::List<>;
+};
+
+template<class Spec>
+struct RootRegionInitContext_t {
+  using Data = typename Spec::DataTypes;
+  using Context = typename Spec::ContextTypes;
+  template<class P>
+  using isContextOnly_t =
+      Bool_t<TL::fast::Contains<Context, P> && !TL::fast::Contains<Data, P>>;
+  using InitParams = TL::fast::Join<
+      TL::fast::Map<RegionInitParams, typename Spec::RegionInits>>;
+
+  template<class R>
+  using ownParams = TL::fast::Filter<
+      ContextNotStored<Data, typename LevelOf<R>::ContextTypes>::template pred,
+      RegionInitParams<typename LevelOf<R>::Init>>;
+
+  using OwnParams =
+      TL::fast::Join<TL::fast::Map<ownParams, typename Spec::Regions>>;
+  using type =
+      DeferEach<CheckRootRegionContext_t,
+                TL::fast::NoDuplicates<TL::fast::Merge2<
+                    TL::fast::Filter<isContextOnly_t, InitParams>, OwnParams>>>;
+};
+
 template<ValueSite site, class Place, class Spec, template<class...> class List,
          class... Args>
-struct ExplicitValueChecks<site, Place, Spec, List<Args...>>
-    : IfElse<!Spec::isValid, Type_t<TL::List<>>,
-             IfElse<EXT_IS_SAME(typename Spec::Init, void),
-                    DataArgChecks<site, Place, Spec, Args...>,
-                    InitArgChecks<site, Place, Spec, Args...>>> {};
+struct ExplicitValueChecks<site, Place, Spec, List<Args...>> {
+  using Values =
+      typename IfElse<!Spec::isValid, Type_t<TL::List<>>,
+                      IfElse<EXT_IS_SAME(typename Spec::Init, void),
+                             DataArgChecks<site, Place, Spec, Args...>,
+                             InitArgChecks<site, Place, Spec, Args...>>>::type;
+  using Regions =
+      typename IfElse<Spec::isValid && site == ValueSite::Create &&
+                          Spec::isRegionTable,
+                      RootRegionInitContext_t<Spec>, Type_t<TL::List<>>>::type;
+  using type = TL::fast::Merge2<Values, Regions>;
+};
 
 template<class Use>
 struct CheckChildResult_t {
@@ -1560,6 +1620,43 @@ struct CheckContextNotData_t {
   using type = TL::List<>;
 };
 
+template<class Child, class T>
+struct ChildContext {};
+
+template<class Miss>
+struct CheckChildContext_t {
+  static constexpr bool isSupplied = False<Miss>;
+  static_assert(isSupplied,
+                "Every type of SM2::Context<...> of a nested machine MUST be "
+                "a datum or a context type of the parent!");
+  using type = TL::List<>;
+};
+
+template<class Have, class Child>
+struct MissingContextOf_t {
+  template<class T>
+  using isMissing_t = Bool_t<!TL::fast::Contains<Have, T>>;
+  template<class T>
+  using AsMiss = ChildContext<Child, T>;
+  using type = TL::fast::Map<
+      AsMiss,
+      TL::fast::Filter<isMissing_t, typename LevelOf<Child>::ContextTypes>>;
+};
+
+template<class Have, class Children>
+struct ChildContextChecks_t : Type_t<TL::List<>> {};
+
+template<class Have>
+struct ChildContextChecks_t<Have, TL::List<>> : Type_t<TL::List<>> {};
+
+template<class Have, class C, class... Cs>
+struct ChildContextChecks_t<Have, TL::List<C, Cs...>> {
+  using type = TL::fast::Merge2<
+      DeferEach<CheckChildContext_t,
+                typename MissingContextOf_t<Have, C>::type>,
+      typename ChildContextChecks_t<Have, TL::List<Cs...>>::type>;
+};
+
 template<class TableT, class List>
 struct ContextListChecks_t;
 
@@ -1695,11 +1792,15 @@ struct DataChecks {
       IfElse<EXT_IS_SAME(typename Spec::Listed, void), Deduced, Explicit>;
   using DataTypes = typename Data::type;
   using ContextChecks = typename ContextListChecks_t<T, ContextTypes>::type;
+  using Supplied = TL::fast::Merge2<DataTypes, ContextTypes>;
+  using Children = IfElse<TL::fast::isEmpty<typename Checked::CompositeChecks>,
+                          typename Checked::Composites, TL::List<>>;
   using type =
       TL::fast::Merge<typename Spec::ListChecks, ContextChecks,
                       typename Data::Checks,
                       DeferEach<CheckContextNotData_t,
-                                TL::fast::Intersect2<ContextTypes, DataTypes>>>;
+                                TL::fast::Intersect2<ContextTypes, DataTypes>>,
+                      typename ChildContextChecks_t<Supplied, Children>::type>;
 };
 //------------------------------------------------------------------------------
 // The checks of the queries of a machine: StateChecks, DatumChecks
@@ -1807,6 +1908,7 @@ struct Level {
   using Initial = void;
   using Init = void;
   using Regions = TL::List<>;
+  using RegionInits = TL::List<>;
 
   template<class S>
   using OnEntryOf = void;

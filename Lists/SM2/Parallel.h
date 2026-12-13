@@ -320,10 +320,17 @@ struct RegionTableChecks {
       DeferEach<CheckInitData_t,
                 TL::fast::Filter<hasInvalidInitData_t, TableInitUses>>>;
 
+  using Supplied =
+      TL::fast::Merge2<typename Data::DataTypes, typename Data::ContextTypes>;
+  using RegionContext =
+      typename IfElse<TL::fast::isEmpty<RegionFormChecks>,
+                      ChildContextChecks_t<Supplied, RegionTypes>,
+                      Type_t<TL::List<>>>::type;
+
   using type =
       TL::fast::Merge<FormChecks, typename OptionChecks<Options...>::type,
                       RegionFormChecks, TableInitChecks, MutableEventChecks,
-                      InitChecks, typename Data::type>;
+                      InitChecks, typename Data::type, RegionContext>;
 };
 } // namespace detail
 //------------------------------------------------------------------------------
@@ -521,6 +528,20 @@ public:
         regions_(buildRegions(data_)) {
   }
 
+  template<class... Ts>
+  explicit Node(FromContext, UserContext<Ts...> ctx)
+      : data_(FromValues{},
+              explicitValues<typename Spec::Init>(ctx.template get<Ts>()...)),
+        regions_(buildRegions(data_, ctx)) {
+  }
+
+  template<class R, class... Ts, class Result>
+  Node(FromContext, UserContext<Ts...> ctx, FromResult<R>, Result&& result)
+      : data_(FromValues{}, explicitValuesIn<typename Spec::Init>(
+                                ctx, static_cast<Result&&>(result))),
+        regions_(buildRegions(data_, ctx)) {
+  }
+
   template<class... Env>
   void start(Env... env) {
     if constexpr (Spec::isValid)
@@ -710,15 +731,40 @@ private:
 
   template<int i, class... Env>
   void closeOneRegion(Env... env) {
-    if constexpr ((isLoggedBy<Region<i>, typename Env::Log> || ...))
-      regions_.template at<i>().closeIdleChildren(
-          inRegion(env, i)...);
-    else
-      regions_.template at<i>().closeIdleChildren();
+    if constexpr (!hasUserContext<Env...> && !childNeedsContext<Region<i>>) {
+      if constexpr ((isLoggedBy<Region<i>, typename Env::Log> || ...))
+        regions_.template at<i>().closeIdleChildren(inRegion(env, i)...);
+      else
+        regions_.template at<i>().closeIdleChildren();
+    } else {
+      closeRegion<i>(env...);
+    }
+  }
+
+  template<int i, class... Env>
+  void closeRegion(Env... env) {
+    auto& node = regions_.template at<i>();
+    if constexpr (childNeedsContext<Region<i>>) {
+      auto ctx = contextFor<Region<i>>(data_, env...);
+      if constexpr (hasLogging<Env...>)
+        node.closeIdleChildren(inRegion(loggingOf(env...), i), ctx);
+      else
+        node.closeIdleChildren(ctx);
+    } else if constexpr (hasLogging<Env...>) {
+      node.closeIdleChildren(inRegion(loggingOf(env...), i));
+    } else {
+      node.closeIdleChildren();
+    }
   }
 
   Regions buildRegions(NodeData<D>& data) {
     return buildRegionsAt(data, std::make_index_sequence<Spec::regionCount>{});
+  }
+
+  template<class... Ts>
+  Regions buildRegions(NodeData<D>& data, UserContext<Ts...>& ctx) {
+    return buildRegionsAt(data, ctx,
+                          std::make_index_sequence<Spec::regionCount>{});
   }
 
   template<std::size_t... is>
@@ -726,14 +772,58 @@ private:
     return productFromDecl(makeRegion<int(is)>(data)...);
   }
 
+  template<std::size_t... is, class... Ts>
+  Regions buildRegionsAt(NodeData<D>& data, UserContext<Ts...>& ctx,
+                         std::index_sequence<is...>) {
+    return productFromDecl(makeRegion<int(is)>(data, ctx)...);
+  }
+
   template<int i>
   Node<Region<i>> makeRegion(NodeData<D>& data) {
     using R = Region<i>;
     using In = RegionInit<i>;
-    if constexpr (EXT_IS_SAME(In, void)) {
+    if constexpr (!childNeedsContext<R>) {
+      if constexpr (EXT_IS_SAME(In, void))
+        return Node<R>(FromValues{});
+      else
+        return makeRegionByInit<R, In>(data, typename Spec::DataTypes{});
+    } else if constexpr (isCoveredBy<typename LevelOf<R>::ContextTypes,
+                                     typename Spec::DataTypes>) {
+      auto ctx = contextFor<R>(data);
+      return makeRegionIn<i>(data, ctx);
+    } else if constexpr (EXT_IS_SAME(In, void)) {
       return Node<R>(FromValues{});
     } else {
       return makeRegionByInit<R, In>(data, typename Spec::DataTypes{});
+    }
+  }
+
+  template<int i, class... Ts>
+  Node<Region<i>> makeRegion(NodeData<D>& data, UserContext<Ts...>& ctx) {
+    using R = Region<i>;
+    using In = RegionInit<i>;
+    if constexpr (!childNeedsContext<R>) {
+      if constexpr (EXT_IS_SAME(In, void))
+        return Node<R>(FromValues{});
+      else
+        return makeRegionByInit<R, In>(data, typename Spec::DataTypes{});
+    } else {
+      auto regionCtx = contextFor<R>(data, ctx);
+      return makeRegionIn<i>(data, regionCtx);
+    }
+  }
+
+  template<int i, class... Ts>
+  Node<Region<i>> makeRegionIn(NodeData<D>& data, UserContext<Ts...>& ctx) {
+    using R = Region<i>;
+    using In = RegionInit<i>;
+    if constexpr (EXT_IS_SAME(In, void)) {
+      if constexpr (EXT_IS_SAME(typename LevelOf<R>::Init, void))
+        return Node<R>(FromValues{});
+      else
+        return Node<R>(FromContext{}, ctx);
+    } else {
+      return makeRegionByInit<R, In>(data, ctx, typename Spec::DataTypes{});
     }
   }
 
@@ -747,6 +837,29 @@ private:
       return Node<R>(FromResult<Result>{}, static_cast<Result&&>(result));
     } else {
       return Node<R>(FromResult<Result>{}, MadeBy<Result, Call>{call});
+    }
+  }
+
+  template<class R, class In, class... Cs, template<class...> class List,
+           class... Ds>
+  Node<R> makeRegionByInit(NodeData<D>& data, UserContext<Cs...>& ctx,
+                           List<Ds...>) {
+    using Call = InitCall<typename In::Function, Ds&..., Cs&...>;
+    Call call{Values::ForwardAsTuple(static_cast<Datum<Ds>&>(data).value...,
+                                     ctx.template get<Cs>()...)};
+    using Result = typename Call::Result;
+    if constexpr (isInitData<Result>) {
+      auto result = call();
+      if constexpr (EXT_IS_SAME(typename LevelOf<R>::Init, void))
+        return Node<R>(FromResult<Result>{}, static_cast<Result&&>(result));
+      else
+        return Node<R>(FromContext{}, ctx, FromResult<Result>{},
+                       static_cast<Result&&>(result));
+    } else if constexpr (EXT_IS_SAME(typename LevelOf<R>::Init, void)) {
+      return Node<R>(FromResult<Result>{}, MadeBy<Result, Call>{call});
+    } else {
+      return Node<R>(FromContext{}, ctx, FromResult<Result>{},
+                     MadeBy<Result, Call>{call});
     }
   }
 
@@ -776,11 +889,14 @@ private:
 
   template<int i, class... Env>
   void startRegion(Env... env) {
-    if constexpr ((isLoggedBy<Region<i>, typename Env::Log> || ...))
-      regions_.template at<i>().start(
-          inRegion(env, i)...);
-    else
-      regions_.template at<i>().start();
+    if constexpr (!hasUserContext<Env...> && !childNeedsContext<Region<i>>) {
+      if constexpr ((isLoggedBy<Region<i>, typename Env::Log> || ...))
+        regions_.template at<i>().start(inRegion(env, i)...);
+      else
+        regions_.template at<i>().start();
+    } else {
+      callRegion<i>(env...);
+    }
   }
 
   template<int i, class Guard, class... Env>
@@ -793,6 +909,23 @@ private:
   void startOne(int& started, Env... env) {
     startRegion<i>(env...);
     ++started;
+  }
+
+  template<int i, class... Env>
+  void callRegion(Env... env) {
+    auto& node = regions_.template at<i>();
+    if constexpr (childNeedsContext<Region<i>>) {
+      auto ctx = contextFor<Region<i>>(data_, env...);
+      if constexpr (hasLogging<Env...>)
+        node.start(inRegion(loggingOf(env...), i),
+                   ctx);
+      else
+        node.start(ctx);
+    } else if constexpr (hasLogging<Env...>) {
+      node.start(inRegion(loggingOf(env...), i));
+    } else {
+      node.start();
+    }
   }
 
   template<class... Env>
@@ -811,11 +944,30 @@ private:
 
   template<int i, class... Env>
   void resetRegion(Env... env) {
-    if constexpr ((isLoggedBy<Region<i>, typename Env::Log> || ...))
-      regions_.template at<i>().reset(
-          inRegion(env, i)...);
-    else
-      regions_.template at<i>().reset();
+    if constexpr (!hasUserContext<Env...> && !childNeedsContext<Region<i>>) {
+      if constexpr ((isLoggedBy<Region<i>, typename Env::Log> || ...))
+        regions_.template at<i>().reset(inRegion(env, i)...);
+      else
+        regions_.template at<i>().reset();
+    } else {
+      resetOne<i>(env...);
+    }
+  }
+
+  template<int i, class... Env>
+  void resetOne(Env... env) {
+    auto& node = regions_.template at<i>();
+    if constexpr (childNeedsContext<Region<i>>) {
+      auto ctx = contextFor<Region<i>>(data_, env...);
+      if constexpr (hasLogging<Env...>)
+        node.reset(inRegion(loggingOf(env...), i), ctx);
+      else
+        node.reset(ctx);
+    } else if constexpr (hasLogging<Env...>) {
+      node.reset(inRegion(loggingOf(env...), i));
+    } else {
+      node.reset();
+    }
   }
 
   template<std::size_t... is, class... Env>
@@ -839,11 +991,25 @@ private:
       auto& node = regions_.template at<i>();
       if (node.isComplete())
         return false;
-      if constexpr ((isLoggedBy<R, typename Env::Log> || ...))
+      if constexpr (!hasUserContext<Env...> && !childNeedsContext<R>) {
+        if constexpr ((isLoggedBy<R, typename Env::Log> || ...))
+          return node.template process<NodeRole::Inner>(
+              event, inRegion(env, i)...);
+        else
+          return node.template process<NodeRole::Inner>(event);
+      } else if constexpr (childNeedsContext<R>) {
+        auto ctx = contextFor<R>(data_, env...);
+        if constexpr (hasLogging<Env...>)
+          return node.template process<NodeRole::Inner>(
+              event, inRegion(loggingOf(env...), i), ctx);
+        else
+          return node.template process<NodeRole::Inner>(event, ctx);
+      } else if constexpr (hasLogging<Env...>) {
         return node.template process<NodeRole::Inner>(
-            event, inRegion(env, i)...);
-      else
+            event, inRegion(loggingOf(env...), i));
+      } else {
         return node.template process<NodeRole::Inner>(event);
+      }
     }
   }
 

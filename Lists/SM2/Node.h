@@ -421,6 +421,26 @@ auto explicitValuesIn(R&& result) noexcept(isNothrowInitIn<Init, R>) {
     return explicitValues<Init>(static_cast<R&&>(result));
 }
 
+template<class Init, class... Cs, class... Ts, int... is>
+auto explicitValuesIn(UserContext<Cs...>& ctx, InitData<Ts...>& result,
+                      std::integer_sequence<int, is...>) {
+  return explicitValues<Init>(
+      static_cast<Ts&&>(Values::GetAs<is, Ts>(result))...,
+      ctx.template get<Cs>()...);
+}
+
+template<class Init, class... Cs, class R>
+auto explicitValuesIn(UserContext<Cs...>& ctx, R&& result) {
+  if constexpr (isInitData<std::remove_cvref_t<R>>) {
+    using Result = std::remove_cvref_t<R>;
+    return explicitValuesIn<Init>(
+        ctx, result, std::make_integer_sequence<int, Result::size>{});
+  } else {
+    return explicitValues<Init>(static_cast<R&&>(result),
+                                ctx.template get<Cs>()...);
+  }
+}
+
 template<class T, class... Es>
 constexpr decltype(auto) datumOf(Values::Tuple<Es...>& values) noexcept {
   constexpr int i = Logic::detail::indexOfFirst(
@@ -444,6 +464,8 @@ constexpr auto datumOf(InitCall<Fn, Args...>& call) noexcept {
 
 struct FromValues {};
 
+struct FromContext {};
+
 template<class R>
 struct FromResult {};
 
@@ -460,6 +482,41 @@ struct NodeData<D, List<Ts...>> : Datum<Ts>... {
       : Datum<Ts>{datumOf<Ts>(values)}... {
   }
 };
+
+template<class Child>
+constexpr bool childNeedsContext = false;
+
+template<class Child>
+  requires isDescription<Child>
+constexpr bool childNeedsContext<Child> =
+    !TL::fast::isEmpty<typename LevelOf<Child>::ContextTypes>;
+
+template<class Needed, class Have>
+constexpr bool isCoveredBy = false;
+
+template<class... Ts, class Have>
+constexpr bool isCoveredBy<TL::List<Ts...>, Have> =
+    (TL::fast::Contains<Have, Ts> && ...);
+
+template<class T, class D, class... Env>
+T& supplyValue(NodeData<D>& data, Env&... env) {
+  if constexpr (TL::fast::Contains<typename LevelOf<D>::DataTypes, T>)
+    return static_cast<Datum<T>&>(data).value;
+  else
+    return userContext(env...).template get<T>();
+}
+
+template<class... Ts, class D, class... Env>
+UserContext<Ts...> contextPack(TL::List<Ts...>*, NodeData<D>& data,
+                               Env&... env) {
+  return UserContext<Ts...>(supplyValue<Ts>(data, env...)...);
+}
+
+template<class Child, class D, class... Env>
+auto contextFor(NodeData<D>& data, Env&... env) {
+  using Types = typename LevelOf<Child>::ContextTypes;
+  return contextPack(static_cast<Types*>(nullptr), data, env...);
+}
 
 template<class D, class Log, class States = typename LevelOf<D>::States,
          class Composites = typename LevelOf<D>::Composites,
@@ -837,6 +894,18 @@ public:
                                 static_cast<Result&&>(result))) {
   }
 
+  template<class... Ts>
+  explicit Node(FromContext, UserContext<Ts...> ctx)
+      : data_(FromValues{},
+              explicitValues<typename Spec::Init>(ctx.template get<Ts>()...)) {
+  }
+
+  template<class R, class... Ts, class Result>
+  Node(FromContext, UserContext<Ts...> ctx, FromResult<R>, Result&& result)
+      : data_(FromValues{}, explicitValuesIn<typename Spec::Init>(
+                                ctx, static_cast<Result&&>(result))) {
+  }
+
   template<class... Env>
   void start(Env... env) {
     if constexpr (Spec::isValid) {
@@ -1156,12 +1225,26 @@ private:
   }
 
   template<ChildStep step, class T, class... Env>
-  static void runChild(T& child, Env... env) {
-    if constexpr (!hasUserContext<Env...>) {
+  void runChild(T& child, Env... env) {
+    if constexpr (!hasUserContext<Env...> && !childNeedsContext<StateOf<T>>) {
       if constexpr ((isLoggedBy<StateOf<T>, typename Env::Log> || ...))
         runOn<step>(child, deeper(env)...);
       else
         runOn<step>(child);
+    } else {
+      runChildSupplied<step>(child, env...);
+    }
+  }
+
+  template<ChildStep step, class T, class... Env>
+  void runChildSupplied(T& child, Env... env) {
+    using Child = StateOf<T>;
+    if constexpr (childNeedsContext<Child>) {
+      auto ctx = contextFor<Child>(data_, env...);
+      if constexpr (hasLogging<Env...>)
+        runOn<step>(child, deeper(loggingOf(env...)), ctx);
+      else
+        runOn<step>(child, ctx);
     } else if constexpr (hasLogging<Env...>) {
       runOn<step>(child, deeper(loggingOf(env...)));
     } else {
@@ -1206,12 +1289,27 @@ private:
   }
 
   template<class T, class E, class... Env>
-  static bool runChildOn(T& child, E& event, Env... env) {
-    if constexpr (!hasUserContext<Env...>) {
+  bool runChildOn(T& child, E& event, Env... env) {
+    if constexpr (!hasUserContext<Env...> && !childNeedsContext<StateOf<T>>) {
       if constexpr ((isLoggedBy<StateOf<T>, typename Env::Log> || ...))
         return child.template process<NodeRole::Inner>(event, deeper(env)...);
       else
         return child.template process<NodeRole::Inner>(event);
+    } else {
+      return runChildOnSupplied(child, event, env...);
+    }
+  }
+
+  template<class T, class E, class... Env>
+  bool runChildOnSupplied(T& child, E& event, Env... env) {
+    using Child = StateOf<T>;
+    if constexpr (childNeedsContext<Child>) {
+      auto ctx = contextFor<Child>(data_, env...);
+      if constexpr (hasLogging<Env...>)
+        return child.template process<NodeRole::Inner>(
+            event, deeper(loggingOf(env...)), ctx);
+      else
+        return child.template process<NodeRole::Inner>(event, ctx);
     } else if constexpr (hasLogging<Env...>) {
       return child.template process<NodeRole::Inner>(event,
                                                      deeper(loggingOf(env...)));
@@ -1234,28 +1332,96 @@ private:
   }
 
   // MUST be Idle; stays Idle if the factory or the constructor throws.
+  template<class S, class... Args>
+  Stored<S>& emplaceState(Args&&... args) {
+    if constexpr (isDescription<S> && childNeedsContext<S>)
+      return states_.template emplace<Stored<S>>(
+          FromContext{}, contextFor<S>(data_), static_cast<Args&&>(args)...);
+    else
+      return states_.template emplace<Stored<S>>(static_cast<Args&&>(args)...);
+  }
+
+  template<class S, class... Cs, class... Args>
+  Stored<S>& emplaceState(UserContext<Cs...>& ctx, Args&&... args) {
+    if constexpr (isDescription<S> && childNeedsContext<S>)
+      return states_.template emplace<Stored<S>>(FromContext{},
+                                                 contextFor<S>(data_, ctx),
+                                                 static_cast<Args&&>(args)...);
+    else {
+      static_cast<void>(ctx);
+      return states_.template emplace<Stored<S>>(static_cast<Args&&>(args)...);
+    }
+  }
+
+  template<class From, class S, class... Args>
+  auto& replaceState(Args&&... args) {
+    using Target = Stored<S>;
+    if constexpr (isDescription<S> && childNeedsContext<S>)
+      return states_.template replace<From, Target>(
+          FromContext{}, contextFor<S>(data_), static_cast<Args&&>(args)...);
+    else
+      return states_.template replace<From, Target>(
+          static_cast<Args&&>(args)...);
+  }
+
+  template<class From, class S, class... Cs, class... Args>
+  auto& replaceState(UserContext<Cs...>& ctx, Args&&... args) {
+    using Target = Stored<S>;
+    if constexpr (isDescription<S> && childNeedsContext<S>)
+      return states_.template replace<From, Target>(
+          FromContext{}, contextFor<S>(data_, ctx),
+          static_cast<Args&&>(args)...);
+    else {
+      static_cast<void>(ctx);
+      return states_.template replace<From, Target>(
+          static_cast<Args&&>(args)...);
+    }
+  }
+
+  template<class Edge, class T, class Make, class... Tags>
+  auto& rebuildEdge(Make& make, Tags... tags) {
+    using S = typename Edge::Target;
+    using Target = Stored<S>;
+    if constexpr (isDescription<S> && childNeedsContext<S>)
+      return rebuildBy<T, Target>(make, FromContext{}, contextFor<S>(data_),
+                                  tags...);
+    else
+      return rebuildBy<T, Target>(make, tags...);
+  }
+
+  template<class Edge, class T, class... Cs, class Make, class... Tags>
+  auto& rebuildEdge(UserContext<Cs...>& ctx, Make& make, Tags... tags) {
+    using S = typename Edge::Target;
+    using Target = Stored<S>;
+    if constexpr (isDescription<S> && childNeedsContext<S>)
+      return rebuildBy<T, Target>(make, FromContext{},
+                                  contextFor<S>(data_, ctx), tags...);
+    else {
+      static_cast<void>(ctx);
+      return rebuildBy<T, Target>(make, tags...);
+    }
+  }
+
   template<class S, class Factory>
   Stored<S>& build() {
     if constexpr (EXT_IS_SAME(Factory, Core::NoFactory)) {
-      return states_.template emplace<Stored<S>>();
+      return emplaceState<S>();
     } else {
       NoEvent none;
       MakeByFactory<Factory, NodeData<D>, NoEvent> make{data_, none};
       using Result = typename decltype(make)::Result;
       using Made = MadeBy<Result, decltype(make)>;
       if constexpr (isDescription<S>)
-        return states_.template emplace<Stored<S>>(FromResult<Result>{},
-                                                   Made{make});
+        return emplaceState<S>(FromResult<Result>{}, Made{make});
       else
-        return states_.template emplace<Stored<S>>(Made{make});
+        return emplaceState<S>(Made{make});
     }
   }
 
   template<class S, class Factory, class... Ts>
   Stored<S>& buildWith(UserContext<Ts...>& ctx) {
     if constexpr (EXT_IS_SAME(Factory, Core::NoFactory)) {
-      static_cast<void>(ctx);
-      return states_.template emplace<Stored<S>>();
+      return emplaceState<S>(ctx);
     } else {
       NoEvent none;
       MakeWithContext<Factory, NodeData<D>, NoEvent, Ts...> make{data_, none,
@@ -1263,10 +1429,9 @@ private:
       using Result = typename decltype(make)::Result;
       using Made = MadeBy<Result, decltype(make)>;
       if constexpr (isDescription<S>)
-        return states_.template emplace<Stored<S>>(FromResult<Result>{},
-                                                   Made{make});
+        return emplaceState<S>(ctx, FromResult<Result>{}, Made{make});
       else
-        return states_.template emplace<Stored<S>>(Made{make});
+        return emplaceState<S>(ctx, Made{make});
     }
   }
 
@@ -1274,35 +1439,32 @@ private:
   // the factory or the constructor throws.
   template<class Edge, class T, class E>
   auto& rebuild(E& event) {
-    using Target = Stored<typename Edge::Target>;
     using Factory = typename Spec::template FactoryOfEdge<Edge>;
     if constexpr (EXT_IS_SAME(Factory, Core::NoFactory)) {
-      return states_.template replace<T, Target>();
+      return replaceState<T, typename Edge::Target>();
     } else {
       MakeByFactory<Factory, NodeData<D>, E> make{data_, event};
       using Result = typename decltype(make)::Result;
       if constexpr (isDescription<typename Edge::Target>)
-        return rebuildBy<T, Target>(make, FromResult<Result>{});
+        return rebuildEdge<Edge, T>(make, FromResult<Result>{});
       else
-        return rebuildBy<T, Target>(make);
+        return rebuildEdge<Edge, T>(make);
     }
   }
 
   template<class Edge, class T, class E, class... Ts>
   auto& rebuildWith(E& event, UserContext<Ts...>& ctx) {
-    using Target = Stored<typename Edge::Target>;
     using Factory = typename Spec::template FactoryOfEdge<Edge>;
     if constexpr (EXT_IS_SAME(Factory, Core::NoFactory)) {
       static_cast<void>(event);
-      static_cast<void>(ctx);
-      return states_.template replace<T, Target>();
+      return replaceState<T, typename Edge::Target>(ctx);
     } else {
       MakeWithContext<Factory, NodeData<D>, E, Ts...> make{data_, event, ctx};
       using Result = typename decltype(make)::Result;
       if constexpr (isDescription<typename Edge::Target>)
-        return rebuildBy<T, Target>(make, FromResult<Result>{});
+        return rebuildEdge<Edge, T>(ctx, make, FromResult<Result>{});
       else
-        return rebuildBy<T, Target>(make);
+        return rebuildEdge<Edge, T>(ctx, make);
     }
   }
 
