@@ -8,6 +8,33 @@
 
 namespace ext {
 namespace SM2 {
+// The object of a machine and its nodes, e.g. Player with the data Name
+// and Health, whose state Combat is a machine with the data Ammo:
+//
+//   Object<Player>                       what the user holds
+//   +-------------------------------------------------------------+
+//   | Node<Player>                      the level: data and state |
+//   | +---------------------------------------------------------+ |
+//   | | data:  Name  Health                                     | |
+//   | | state: Variant, one of Idle, Walking, Combat, Dead      | |
+//   | |   +-------------------------------------------------+   | |
+//   | |   | Node<Combat>: the same box for Combat           |   | |
+//   | |   |   data:  Ammo                                   |   | |
+//   | |   |   state: Aiming or Firing                       |   | |
+//   | |   +-------------------------------------------------+   | |
+//   | | index                          tail padding: [flag]     | |
+//   | +---------------------------------------------------------+ |
+//   | logger: Log of Create<Player, Log>; none takes no byte      |
+//   +-------------------------------------------------------------+
+//
+// Values all the way down: no pointers, no heap; a copy copies the
+// current state of every level. A node is the same box at every level.
+// Only the object has what the root needs: the checks of Create and of
+// the calls, the logger and the queue, which a child gets with each call
+// and never keeps, and the flag of a call in progress, which lies in the
+// tail padding of the root node. Functions of a table see a nested machine
+// only through StateRef, which has no step methods, so every reentry goes
+// through the object and its flag.
 //------------------------------------------------------------------------------
 // The checks of an object: ObjectChecks
 //------------------------------------------------------------------------------
@@ -276,44 +303,58 @@ template<class Types, class... Args>
 auto bindContext(Args&... args) noexcept {
   return BindContext<Types, Args...>::make(args...);
 }
+
+template<class Context, class Params>
+constexpr bool paramsTakeContext = false;
+
+template<class Context, template<class...> class List, class... Ps>
+constexpr bool paramsTakeContext<Context, List<Ps...>> =
+    (TL::fast::Contains<Context, std::remove_cvref_t<Ps>> || ...);
+
+template<class Context, class Rows>
+constexpr bool rowsTakeContext = false;
+
+template<class Context>
+constexpr bool rowsTakeContext<Context, TL::List<>> = false;
+
+template<class Context, class Row, class... Rows>
+constexpr bool rowsTakeContext<Context, TL::List<Row, Rows...>> =
+    paramsTakeContext<Context, Fun::ArgsOf<typename Row::Action::value_type>> ||
+    rowsTakeContext<Context, TL::List<Rows...>>;
+
+template<class D>
+constexpr bool exitNeedsContext = false;
+
+template<class Children>
+constexpr bool anyChildExitNeedsContext = false;
+
+template<class C, class... Cs>
+constexpr bool anyChildExitNeedsContext<TL::List<C, Cs...>> =
+    exitNeedsContext<C> || anyChildExitNeedsContext<TL::List<Cs...>>;
+
+template<class Spec>
+constexpr bool levelExitNeedsContext() {
+  if constexpr (TL::fast::isEmpty<typename Spec::ContextTypes>)
+    return anyChildExitNeedsContext<typename Spec::Composites>;
+  else
+    return rowsTakeContext<typename Spec::ContextTypes,
+                           typename Spec::OnExits> ||
+           anyChildExitNeedsContext<typename Spec::Composites>;
+}
+
+template<class D>
+  requires isDescription<D>
+constexpr bool exitNeedsContext<D> = levelExitNeedsContext<LevelOf<D>>();
 } // namespace detail
 //------------------------------------------------------------------------------
 // Object
 //------------------------------------------------------------------------------
 
-// The object of a machine and its nodes, e.g. Player with the data Name
-// and Health, whose state Combat is a machine with the data Ammo:
-//
-//   Object<Player>                       what the user holds
-//   +-------------------------------------------------------------+
-//   | Node<Player>                      the level: data and state |
-//   | +---------------------------------------------------------+ |
-//   | | data:  Name  Health                                     | |
-//   | | state: Variant, one of Idle, Walking, Combat, Dead      | |
-//   | |   +-------------------------------------------------+   | |
-//   | |   | Node<Combat>: the same box for Combat           |   | |
-//   | |   |   data:  Ammo                                   |   | |
-//   | |   |   state: Aiming or Firing                       |   | |
-//   | |   +-------------------------------------------------+   | |
-//   | | index                          tail padding: [flag]     | |
-//   | +---------------------------------------------------------+ |
-//   | logger: Log of Create<Player, Log>; none takes no byte      |
-//   +-------------------------------------------------------------+
-//
-// Values all the way down: no pointers, no heap; a copy copies the
-// current state of every level. A node is the same box at every level.
-// Only the object has what the root needs: the checks of Create and of
-// the calls, the logger and the queue, which a child gets with each call
-// and never keeps, and the flag of a call in progress, which lies in the
-// tail padding of the root node. Functions of a table see a nested machine
-// only through StateRef, which has no step methods, so every reentry goes
-// through the object and its flag.
-
 // The object of the machine D, made by Create<D, Params...>. A copy is exact;
 // a moved-from object is Idle, its data moved from. The destruction, the copy
 // and the move call no on_exit.
 template<class D, class... Params>
-class Object {
+class ObjectCore {
   static_assert(TL::isList<typename detail::ReportFirstCheck<
                     typename detail::ObjectChecks<D, Params...>::type>::type>);
 
@@ -333,7 +374,7 @@ public:
       TL::fast::Contains<typename Spec::Events, std::remove_cvref_t<Event>>;
 
   // As Create<D, Params...>().
-  Object()
+  ObjectCore()
     requires(detail::isCreatable<D>)
       : node_(detail::FromValues{}) {
     if constexpr (Logger::isOn<Log>)
@@ -342,7 +383,7 @@ public:
 
   // Made by Create, which checks the values.
   template<class... Args>
-  explicit Object(detail::FromValues tag, Args&&... args)
+  explicit ObjectCore(detail::FromValues tag, Args&&... args)
       : node_(tag, static_cast<Args&&>(args)...) {
     if constexpr (Logger::isOn<Log>)
       Logger::notify(log_.logger, Logger::Construct<D, Args...>{0});
@@ -351,14 +392,14 @@ public:
   // From an object of D with other parameters: a copy or a move of the node,
   // with a logger of its own.
   template<class... Others>
-  explicit Object(const Object<D, Others...>& other)
+  explicit ObjectCore(const ObjectCore<D, Others...>& other)
     requires(std::is_copy_constructible_v<Node>)
       : node_(other.node_) {
     tellConverted(Logger::Special::CopyFromOtherLogger);
   }
 
   template<class... Others>
-  explicit Object(Object<D, Others...>&& other) noexcept(
+  explicit ObjectCore(ObjectCore<D, Others...>&& other) noexcept(
       std::is_nothrow_move_constructible_v<Node>)
     requires(std::is_move_constructible_v<Node>)
       : node_(static_cast<Node&&>(other.node_)) {
@@ -568,7 +609,7 @@ public:
 
 private:
   template<class, class...>
-  friend class Object;
+  friend class ObjectCore;
 
   void tellConverted(Logger::Special member) {
     if constexpr (Logger::isOn<Log>)
@@ -599,6 +640,28 @@ private:
   detail::StepFlag step_;
   [[no_unique_address]] detail::ObjectLogger<D, Log> log_;
 };
+
+template<class D, class... Params>
+class ObjectWatched : public ObjectCore<D, Params...> {
+public:
+  using ObjectCore<D, Params...>::ObjectCore;
+
+  ObjectWatched(const ObjectWatched&) = default;
+  ObjectWatched(ObjectWatched&&) = default;
+  ObjectWatched& operator=(const ObjectWatched&) = default;
+  ObjectWatched& operator=(ObjectWatched&&) = default;
+
+  ~ObjectWatched() {
+    assert(!this->isStarted() &&
+           "An object destroyed while started, whose on_exit "
+           "needs SM2::Context, does not call that on_exit!");
+  }
+};
+
+template<class D, class... Params>
+using Object =
+    TL::IfElse<detail::exitNeedsContext<D>, ObjectWatched<D, Params...>,
+               ObjectCore<D, Params...>>;
 //------------------------------------------------------------------------------
 // Create
 //------------------------------------------------------------------------------

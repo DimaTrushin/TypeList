@@ -270,4 +270,104 @@ TEST(SM2Context, RegionTakesTheTablesDatum) {
   EXPECT_EQ(take(), (Log{"lamp 4"}));
 }
 
+void bye(S1&, Device& device) {
+  note("bye " + std::to_string(device.id));
+  ++device.id;
+}
+
+void bye2(S2&, Device& device) {
+  note("bye2 " + std::to_string(device.id));
+  ++device.id;
+}
+
+struct ByeTable {
+  constexpr auto operator()() const noexcept {
+    return transition(*state<S1> + event<E1> == state<S2>, state<S1> >>= bye,
+                      state<S2> >>= bye2);
+  }
+};
+
+using Bye = Description<ByeTable, Context<Device>>;
+
+TEST(SM2Context, OnExitSeesContext) {
+  Device device{3};
+  auto sm = Create<Bye>();
+  sm.start(device);
+  EXPECT_TRUE(sm.process(E1{}, device));
+  sm.reset(device);
+  EXPECT_EQ(device.id, 5);
+  EXPECT_EQ(take(), (Log{"bye 3", "bye2 4"}));
+}
+
+TEST(SM2Context, DestroyedIdleDoesNotAssert) {
+  Device device{1};
+  auto sm = Create<Bye>();
+  sm.start(device);
+  sm.reset(device);
+}
+
+TEST(SM2Context, DestroyedWhileStartedAsserts) {
+  Device device{1};
+  EXPECT_DEATH(
+      {
+        auto sm = Create<Bye>();
+        sm.start(device);
+      },
+      "does not call that on_exit");
+}
+
+int plainExits = 0;
+
+void plainBye(S1&) {
+  ++plainExits;
+}
+
+struct PlainTable {
+  constexpr auto operator()() const noexcept {
+    return transition(*state<S1>, state<S1> >>= plainBye);
+  }
+};
+
+using Plain = Description<PlainTable, Context<Device>>;
+
+TEST(SM2Context, DestroyedWhileStartedSkipsPlainOnExit) {
+  Device device{1};
+  plainExits = 0;
+  {
+    auto sm = Create<Plain>();
+    sm.start(device);
+  }
+  EXPECT_EQ(plainExits, 0);
+}
+
+void kidBye(S1&, Device& device) {
+  note("kid " + std::to_string(device.id));
+  ++device.id;
+}
+
+struct KidExitTable {
+  constexpr auto operator()() const noexcept {
+    return transition(*state<S1>, state<S1> >>= kidBye);
+  }
+};
+
+struct KidExit : Description<KidExitTable, Context<Device>> {};
+
+struct MomExitTable {
+  constexpr auto operator()() const noexcept {
+    return transition(*state<KidExit>);
+  }
+};
+
+using MomExit = Description<MomExitTable, Data<Device>>;
+
+TEST(SM2Context, DestroyedParentAssertsForChildExit) {
+  EXPECT_DEATH(
+      {
+        auto sm = Create<MomExit>(Device{2});
+        sm.start();
+      },
+      "does not call that on_exit");
+}
+
 } // namespace
