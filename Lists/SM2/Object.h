@@ -322,37 +322,68 @@ constexpr bool rowsTakeContext<Context, TL::List<Row, Rows...>> =
     paramsTakeContext<Context, Fun::ArgsOf<typename Row::Action::value_type>> ||
     rowsTakeContext<Context, TL::List<Rows...>>;
 
-template<class D>
-constexpr bool exitNeedsContext = false;
+// A context type the exit needs that is not among the root's data must come
+// from the caller; destruction cannot supply it (decision 13 / 76).
+template<class RootData, class Context, class Params>
+constexpr bool paramsNeedExternalContext = false;
 
-template<class Children>
-constexpr bool anyChildExitNeedsContext = false;
+template<class RootData, class Context, template<class...> class List,
+         class... Ps>
+constexpr bool paramsNeedExternalContext<RootData, Context, List<Ps...>> =
+    ((TL::fast::Contains<Context, std::remove_cvref_t<Ps>> &&
+      !TL::fast::Contains<RootData, std::remove_cvref_t<Ps>>) ||
+     ...);
 
-template<class C, class... Cs>
-constexpr bool anyChildExitNeedsContext<TL::List<C, Cs...>> =
-    exitNeedsContext<C> || anyChildExitNeedsContext<TL::List<Cs...>>;
+template<class RootData, class Context, class Rows>
+constexpr bool rowsNeedExternalContext = false;
 
-template<class Spec>
-constexpr bool levelExitNeedsContext() {
-  if constexpr (TL::fast::isEmpty<typename Spec::ContextTypes>)
-    return anyChildExitNeedsContext<typename Spec::Composites>;
-  else
-    return rowsTakeContext<typename Spec::ContextTypes,
-                           typename Spec::OnExits> ||
-           anyChildExitNeedsContext<typename Spec::Composites>;
+template<class RootData, class Context>
+constexpr bool rowsNeedExternalContext<RootData, Context, TL::List<>> = false;
+
+template<class RootData, class Context, class Row, class... Rows>
+constexpr bool rowsNeedExternalContext<RootData, Context, TL::List<Row, Rows...>> =
+    paramsNeedExternalContext<
+        RootData, Context,
+        Fun::ArgsOf<typename Row::Action::value_type>> ||
+    rowsNeedExternalContext<RootData, Context, TL::List<Rows...>>;
+
+template<class RootData, class Spec>
+constexpr bool levelExitNeedsExternalContext();
+
+template<class RootData, class Children>
+constexpr bool anyChildExitNeedsExternalContext = false;
+
+template<class RootData, class C, class... Cs>
+constexpr bool
+    anyChildExitNeedsExternalContext<RootData, TL::List<C, Cs...>> =
+        levelExitNeedsExternalContext<RootData, LevelOf<C>>() ||
+        anyChildExitNeedsExternalContext<RootData, TL::List<Cs...>>;
+
+template<class RootData, class Spec>
+constexpr bool levelExitNeedsExternalContext() {
+  return rowsNeedExternalContext<RootData, typename Spec::ContextTypes,
+                                 typename Spec::OnExits> ||
+         anyChildExitNeedsExternalContext<RootData,
+                                          typename Spec::Composites>;
 }
 
 template<class D>
+constexpr bool exitNeedsContext = false;
+
+template<class D>
   requires isDescription<D>
-constexpr bool exitNeedsContext<D> = levelExitNeedsContext<LevelOf<D>>();
+constexpr bool exitNeedsContext<D> =
+    levelExitNeedsExternalContext<typename LevelOf<D>::DataTypes,
+                                  LevelOf<D>>();
 } // namespace detail
 //------------------------------------------------------------------------------
 // Object
 //------------------------------------------------------------------------------
 
 // The object of the machine D, made by Create<D, Params...>. A copy is exact;
-// a moved-from object is Idle, its data moved from. The destruction, the copy
-// and the move call no on_exit. data<T>() const reads a root datum (§3.3).
+// a moved-from object is Idle, its data moved from. Destruction of a started
+// object runs the same exit as reset (76); copy and move do not. Exceptions
+// from that exit are swallowed. data<T>() const reads a root datum (§3.3).
 template<class D, class... Params>
 class ObjectCore {
   static_assert(TL::isList<typename detail::ReportFirstCheck<
@@ -372,6 +403,10 @@ public:
   template<class Event>
   static constexpr bool acceptsEvent =
       TL::fast::Contains<typename Spec::Events, std::remove_cvref_t<Event>>;
+
+  ~ObjectCore() {
+    exitOnDestroy();
+  }
 
   ObjectCore()
     requires(detail::isCreatable<D>)
@@ -611,6 +646,25 @@ private:
       log_.tell(member);
   }
 
+  void runDestroyExit() {
+    detail::Running guard(step_.step);
+    callNode([this](auto... env) { node_.reset(env...); });
+  }
+
+  void exitOnDestroy() noexcept {
+    if (!isStarted())
+      return;
+    if constexpr (!detail::areExceptionsOn ||
+                  detail::isNothrowExitCurrent<D, Log>) {
+      runDestroyExit();
+    } else {
+      try {
+        runDestroyExit();
+      } catch (...) {
+      }
+    }
+  }
+
   template<class NodeCall>
   decltype(auto) callNode(NodeCall call) {
     if constexpr (detail::isLoggedBy<D, Log>)
@@ -648,8 +702,9 @@ public:
 
   ~ObjectWatched() {
     assert(!this->isStarted() &&
-           "An object destroyed while started, whose on_exit "
-           "needs SM2::Context, does not call that on_exit!");
+           "An object destroyed while started, whose on_exit needs a "
+           "context type that is not among the root's data, does not "
+           "call that on_exit!");
   }
 };
 

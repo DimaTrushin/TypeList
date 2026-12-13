@@ -692,7 +692,7 @@ struct PingTable {
 
 using Ping = Machine<PingTable>;
 
-TEST(SM2Copy, CopyIsIndependentAndDestructionCallsNoOnExit) {
+TEST(SM2Copy, CopyIsIndependentDestructionExitsEach) {
   {
     Ping a;
     a.start();
@@ -705,7 +705,8 @@ TEST(SM2Copy, CopyIsIndependentAndDestructionCallsNoOnExit) {
     EXPECT_TRUE(a.isAt<S1>());
     EXPECT_EQ(take(), (Log{"exit S1", "enter S2"}));
   }
-  EXPECT_EQ(take(), (Log{}));
+  // Destruction order: c (S1), b (S2), a (S1).
+  EXPECT_EQ(take(), (Log{"exit S1", "exit S2", "exit S1"}));
 }
 
 TEST(SM2Copy, MoveLeavesSourceIdle) {
@@ -718,7 +719,7 @@ TEST(SM2Copy, MoveLeavesSourceIdle) {
     EXPECT_TRUE(b.isAt<S1>());
     EXPECT_EQ(take(), (Log{}));
   }
-  EXPECT_EQ(take(), (Log{}));
+  EXPECT_EQ(take(), (Log{"exit S1"}));
 }
 
 TEST(SM2Copy, AssignmentCallsNoOnExit) {

@@ -330,14 +330,14 @@ struct PlainTable {
 
 using Plain = Description<PlainTable, Context<Device>>;
 
-TEST(SM2Context, DestroyedWhileStartedSkipsPlainOnExit) {
+TEST(SM2Context, DestroyedWhileStartedRunsPlainOnExit) {
   Device device{1};
   plainExits = 0;
   {
     auto sm = Create<Plain>();
     sm.start(device);
   }
-  EXPECT_EQ(plainExits, 0);
+  EXPECT_EQ(plainExits, 1);
 }
 
 void kidBye(S1&, Device& device) {
@@ -361,13 +361,12 @@ struct MomExitTable {
 
 using MomExit = Description<MomExitTable, Data<Device>>;
 
-TEST(SM2Context, DestroyedParentAssertsForChildExit) {
-  EXPECT_DEATH(
-      {
-        auto sm = Create<MomExit>(Device{2});
-        sm.start();
-      },
-      "does not call that on_exit");
+TEST(SM2Context, DestroyedParentPassesDataAsContext) {
+  {
+    auto sm = Create<MomExit>(Device{2});
+    sm.start();
+  }
+  EXPECT_EQ(take(), (Log{"kid 2"}));
 }
 
 } // namespace

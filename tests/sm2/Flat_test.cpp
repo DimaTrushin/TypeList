@@ -572,13 +572,13 @@ struct PingTable {
   }
 };
 
-TEST(SM2FlatLifecycle, DestructorCallsNoOnExit) {
+TEST(SM2FlatLifecycle, DestructorExitsLikeReset) {
   {
     Machine<PingTable> sm;
     sm.start();
     EXPECT_EQ(take(), (Log{"enter S1"}));
   }
-  EXPECT_EQ(take(), (Log{}));
+  EXPECT_EQ(take(), (Log{"leave S1"}));
 }
 
 TEST(SM2FlatLifecycle, CopyAndMoveCallNoOnExit) {
