@@ -985,6 +985,11 @@ struct CheckDefaultConstructible_t {
   using type = TL::List<>;
 };
 //------------------------------------------------------------------------------
+// init(f) rows of T. A region table's lists in Table are empty; Parallel.h
+// specializes this so the data checks still see that init(f).
+template<class T>
+struct TableInitRows : Type_t<typename Table<T>::Inits> {};
+//------------------------------------------------------------------------------
 // The checks of the composite states of a table
 //------------------------------------------------------------------------------
 
@@ -1381,7 +1386,7 @@ struct TableChecks {
 
   using FactoryUses =
       typename IfElse<hasFactories, FactoryUses_t<T>, Type_t<TL::List<>>>::type;
-  using InitUses = TL::fast::Map<InitUse, typename Lists::Inits>;
+  using InitUses = TL::fast::Map<InitUse, typename TableInitRows<T>::type>;
   using StateActionUses =
       TL::fast::Merge2<TL::fast::Map<OnEntryUse, typename Lists::OnEntries>,
                        TL::fast::Map<OnExitUse, typename Lists::OnExits>>;

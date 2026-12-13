@@ -1,7 +1,7 @@
 // Built with -fno-exceptions, without gtest: the functions of the table may
 // throw by their declarations, and the node and the variant select no guard
 // for them.
-#include "Lists/SM2/Object.h"
+#include "Lists/SM2/Parallel.h"
 
 using ext::SM2::event;
 using ext::SM2::state;
@@ -79,6 +79,22 @@ struct ParentTable {
 
 using Parent = ext::SM2::Object<ext::SM2::StateMachine<ParentTable>>;
 
+struct RegionTable {
+  constexpr auto operator()() const noexcept {
+    return transition(*state<S1> + event<E1> == state<S2>);
+  }
+};
+
+using Reg = ext::SM2::StateMachine<RegionTable>;
+
+struct ParallelTable {
+  constexpr auto operator()() const noexcept {
+    return ext::SM2::parallel(ext::SM2::region<Reg>, ext::SM2::region<Reg>);
+  }
+};
+
+using ParallelMachine = ext::SM2::Object<ext::SM2::StateMachine<ParallelTable>>;
+
 } // namespace
 
 int main() {
@@ -97,5 +113,12 @@ int main() {
   if (!parent.process(E1{}) || !parent.stateIf<Child>().isAt<S1>())
     return 4;
   parent.reset();
-  return parent.isStarted() || g_calls != 3 ? 5 : 0;
+  if (parent.isStarted() || g_calls != 3)
+    return 5;
+  ParallelMachine regions;
+  regions.start();
+  if (!regions.process(E1{}) || !regions.isAt<S2>())
+    return 6;
+  regions.reset();
+  return regions.isStarted() ? 7 : 0;
 }

@@ -642,14 +642,23 @@ constexpr bool isNothrowCompensate =
     isNothrowRow<typename LevelOf<D>::template OnExitOf<S>> &&
     (step == ChildStep::Exit || isNothrowNotice<Log, Logger::Exit<D, S>>);
 
+// The list case is the one used. Parallel.h specializes the struct for a
+// region table, whose close resets regions and is not the compensate fold.
 template<class D, class Log, class Composites = typename LevelOf<D>::Composites>
 constexpr bool isNothrowCloseIdleChildren = true;
 
+template<class D, class Log, class Children>
+struct NothrowCloseIdle_t;
+
+template<class D, class Log, template<class...> class List, class... Children>
+struct NothrowCloseIdle_t<D, Log, List<Children...>>
+    : Bool_t<((isNothrowCompensate<D, ChildStep::Process, Children, Log> &&
+               isNothrowCloseIdleChildren<Children, Log>) &&
+              ...)> {};
+
 template<class D, class Log, template<class...> class List, class... Children>
 constexpr bool isNothrowCloseIdleChildren<D, Log, List<Children...>> =
-    ((isNothrowCompensate<D, ChildStep::Process, Children, Log> &&
-      isNothrowCloseIdleChildren<Children, Log>) &&
-     ...);
+    NothrowCloseIdle_t<D, Log, List<Children...>>::value;
 
 // Only the outermost process() cleans up after a throw.
 enum class NodeRole { Outermost, Inner };

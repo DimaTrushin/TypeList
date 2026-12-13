@@ -79,6 +79,53 @@ template<class T, class... Entries>
 struct RegionLists<T, DSL::Regions<Entries...>>
     : RegionListsAt<T, EL::fast::MakeList0<int, sizeof...(Entries)>,
                     Entries...> {};
+
+// Table lists a region table's init(f) as empty. The data checks read it here.
+template<class T>
+  requires(Table<T>::isRegionTable && !Table<T>::hasRejected)
+struct TableInitRows<T>
+    : Type_t<typename RegionLists<T, typename Table<T>::Result>::Inits> {};
+
+// States and events of the regions: roleIn and Level share these.
+template<class Own, class Regions>
+struct RegionEvents_t : Type_t<Own> {};
+
+template<class Own, template<class...> class List, class R, class... Rs>
+struct RegionEvents_t<Own, List<R, Rs...>>
+    : Type_t<TL::fast::NoDuplicates<TL::fast::Merge<
+          Own, typename LevelOf<R>::Events, typename LevelOf<Rs>::Events...>>> {
+};
+
+template<class Own, class Regions>
+struct RegionStates_t : Type_t<Own> {};
+
+template<class Own, template<class...> class List, class R, class... Rs>
+struct RegionStates_t<Own, List<R, Rs...>>
+    : Type_t<TL::fast::NoDuplicates<TL::fast::Merge<
+          Own, typename LevelOf<R>::States, typename LevelOf<Rs>::States...>>> {
+};
+
+template<class T>
+  requires(Table<T>::isRegionTable && !Table<T>::hasRejected)
+struct RegionTypeSets {
+  using Packs = typename RegionLists<T, typename Table<T>::Result>::Regions;
+  using Regions = TL::fast::Map<DescriptionOfRegion, Packs>;
+  using States = typename RegionStates_t<TL::List<>, Regions>::type;
+  using Events = typename RegionEvents_t<TL::List<>, Regions>::type;
+};
+
+// Table<T>::States/Events are empty for a region table; the roles are those
+// of the regions, so the same roleIn path works for init(f) and Data<>.
+template<class T, class P>
+  requires(Table<T>::isRegionTable && !Table<T>::hasRejected)
+constexpr TableRole roleIn<T, P> =
+    TL::fast::Contains<typename RegionTypeSets<T>::States, P>
+        ? (TL::fast::Contains<typename RegionTypeSets<T>::Events, P>
+               ? TableRole::StateAndEvent
+               : TableRole::State)
+        : (TL::fast::Contains<typename RegionTypeSets<T>::Events, P>
+               ? TableRole::Event
+               : TableRole::None);
 //------------------------------------------------------------------------------
 // Region-table checks (DESIGN §4.3)
 //------------------------------------------------------------------------------
@@ -86,8 +133,7 @@ struct RegionLists<T, DSL::Regions<Entries...>>
 template<class T>
 struct CheckOneRegion_t {
   static constexpr bool hasRegion = False<T>;
-  static_assert(hasRegion,
-                "A region table MUST have at least one region<R>!");
+  static_assert(hasRegion, "A region table MUST have at least one region<R>!");
   using type = TL::List<>;
 };
 
@@ -153,9 +199,8 @@ struct TransitionFunctionUses_t {
                       TL::fast::Map<ActionUse, Edges>>;
 };
 
-template<class R, bool check =
-                      isDescription<R> && LevelOf<R>::isValid &&
-                      !LevelOf<R>::isRegionTable>
+template<class R, bool check = isDescription<R> && LevelOf<R>::isValid &&
+                               !LevelOf<R>::isRegionTable>
 struct MutableEventUsesOf_t : Type_t<TL::List<>> {};
 
 template<class R>
@@ -182,9 +227,9 @@ struct RegionInitChecks_t;
 
 template<class DataTypes, class ContextTypes, class R>
 struct RegionInitChecks_t<DataTypes, ContextTypes, RegionDesc<R, void>>
-    : Type_t<typename ExplicitValueChecks<
-          ValueSite::Factory, RegionDesc<R, void>, LevelOf<R>,
-          TL::List<>>::type> {};
+    : Type_t<
+          typename ExplicitValueChecks<ValueSite::Factory, RegionDesc<R, void>,
+                                       LevelOf<R>, TL::List<>>::type> {};
 
 template<class DataTypes, class ContextTypes, class R, class In>
 struct RegionInitChecks_t<DataTypes, ContextTypes, RegionDesc<R, In>> {
@@ -203,8 +248,7 @@ struct RegionInitChecks_t<DataTypes, ContextTypes, RegionDesc<R, In>> {
 };
 
 template<class P>
-using AsRegionDesc =
-    RegionDesc<typename P::Description, typename P::Init>;
+using AsRegionDesc = RegionDesc<typename P::Description, typename P::Init>;
 
 template<class T, class... Options>
 struct RegionTableChecks {
@@ -215,9 +259,9 @@ struct RegionTableChecks {
   using Descs = TL::fast::Map<AsRegionDesc, RegionPacks>;
 
   template<class Desc>
-  using InitChecksOf = typename RegionInitChecks_t<typename Data::DataTypes,
-                                                   typename Data::ContextTypes,
-                                                   Desc>::type;
+  using InitChecksOf =
+      typename RegionInitChecks_t<typename Data::DataTypes,
+                                  typename Data::ContextTypes, Desc>::type;
 
   using FormChecks = TL::fast::Merge<
       DeferUnless<!Table<T>::hasRejected, CheckNoRejected_t<T>>,
@@ -246,10 +290,40 @@ struct RegionTableChecks {
 
   using InitChecks = TL::fast::Join<TL::fast::Map<InitChecksOf, Descs>>;
 
+  // init(f) of P: the same filters as a transition table (roleIn sees the
+  // regions), before the initializers of the regions (§4.3).
+  using TableInitUses = TL::fast::Map<InitUse, typename Lists::Inits>;
+
+  template<class Use>
+  using hasFaultyInitParam_t = Bool_t<hasFaultyParam<T, Use>>;
+
+  template<class Use>
+  using InitParamChecksOf = typename ParamChecks_t<T, Use>::type;
+
+  using TableInitParamChecks = TL::fast::Join<
+      TL::fast::Map<InitParamChecksOf,
+                    TL::fast::Filter<hasFaultyInitParam_t, TableInitUses>>>;
+
+  template<class Use>
+  using isNotData_t = Bool_t<EXT_IS_SAME(ResultOfUse<Use>, void) ||
+                             roleIn<T, std::remove_cvref_t<ResultOfUse<Use>>> !=
+                                 TableRole::None>;
+
+  template<class Use>
+  using hasInvalidInitData_t =
+      Bool_t<hasInvalidInitData<T, std::remove_cvref_t<ResultOfUse<Use>>>>;
+
+  using TableInitChecks = TL::fast::Merge<
+      TableInitParamChecks,
+      DeferEach<CheckInitResult_t,
+                TL::fast::Filter<isNotData_t, TableInitUses>>,
+      DeferEach<CheckInitData_t,
+                TL::fast::Filter<hasInvalidInitData_t, TableInitUses>>>;
+
   using type =
       TL::fast::Merge<FormChecks, typename OptionChecks<Options...>::type,
-                      RegionFormChecks, MutableEventChecks, InitChecks,
-                      typename Data::type>;
+                      RegionFormChecks, TableInitChecks, MutableEventChecks,
+                      InitChecks, typename Data::type>;
 };
 } // namespace detail
 //------------------------------------------------------------------------------
@@ -268,24 +342,6 @@ struct Checks<T, Options...> {
 };
 
 namespace detail {
-template<class Own, class Regions>
-struct RegionEvents_t : Type_t<Own> {};
-
-template<class Own, template<class...> class List, class R, class... Rs>
-struct RegionEvents_t<Own, List<R, Rs...>>
-    : Type_t<TL::fast::NoDuplicates<TL::fast::Merge<
-          Own, typename LevelOf<R>::Events, typename LevelOf<Rs>::Events...>>> {
-};
-
-template<class Own, class Regions>
-struct RegionStates_t : Type_t<Own> {};
-
-template<class Own, template<class...> class List, class R, class... Rs>
-struct RegionStates_t<Own, List<R, Rs...>>
-    : Type_t<TL::fast::NoDuplicates<TL::fast::Merge<
-          Own, typename LevelOf<R>::States, typename LevelOf<Rs>::States...>>> {
-};
-
 template<class Regions>
 struct RegionFinals_t : Type_t<TL::List<>> {};
 
@@ -294,9 +350,9 @@ struct RegionFinals_t<List<>> : Type_t<TL::List<>> {};
 
 template<template<class...> class List, class... Rs>
 struct RegionFinals_t<List<Rs...>>
-    : Type_t<IfElse<(!TL::fast::isEmpty<typename LevelOf<Rs>::FinalStates> &&
-                     ...),
-                    TL::List<void>, TL::List<>>> {};
+    : Type_t<
+          IfElse<(!TL::fast::isEmpty<typename LevelOf<Rs>::FinalStates> && ...),
+                 TL::List<void>, TL::List<>>> {};
 
 template<class R>
 struct isSameRegion {
@@ -314,17 +370,15 @@ struct Level<StateMachine<T, Options...>> {
   using RegionPacks = IfElse<isValid, typename Lists::Regions, TL::List<>>;
   using Regions = TL::fast::Map<DescriptionOfRegion, RegionPacks>;
   using RegionInits = TL::fast::Map<InitOfRegion, RegionPacks>;
-  using States =
-      typename IfElse<isValid, RegionStates_t<TL::List<>, Regions>,
-                      Type_t<TL::List<>>>::type;
+  using States = typename IfElse<isValid, RegionStates_t<TL::List<>, Regions>,
+                                 Type_t<TL::List<>>>::type;
   // Regions as composites: WantedNotices and inert children walk them.
   using Composites = IfElse<isValid, Regions, TL::List<>>;
   using Edges = TL::List<>;
-  using Events =
-      typename IfElse<isValid, RegionEvents_t<TL::List<>, Regions>,
-                      Type_t<TL::List<>>>::type;
-  using FinalStates =
-      typename IfElse<isValid, RegionFinals_t<Regions>, Type_t<TL::List<>>>::type;
+  using Events = typename IfElse<isValid, RegionEvents_t<TL::List<>, Regions>,
+                                 Type_t<TL::List<>>>::type;
+  using FinalStates = typename IfElse<isValid, RegionFinals_t<Regions>,
+                                      Type_t<TL::List<>>>::type;
   using OnExits = TL::List<>;
   using DataTypes = IfElse<isValid, typename Checked::DataTypes, TL::List<>>;
   using ContextTypes =
@@ -378,6 +432,43 @@ template<class D, class Log>
   requires(LevelOf<D>::isRegionTable)
 constexpr bool isNothrowExitCurrent<D, Log, typename LevelOf<D>::States> =
     NothrowRegionsExit_t<D, Log, typename LevelOf<D>::Regions>::value;
+
+// reset() of a region also sends Reset and Force, which exitCurrent does not.
+template<class R, class Log, class States = typename LevelOf<R>::States>
+struct NothrowResetForces_t : Bool_t<true> {};
+
+template<class R, class Log, template<class...> class List, class... States>
+struct NothrowResetForces_t<R, Log, List<States...>>
+    : Bool_t<(isNothrowNotice<Log, Logger::Force<R, States, Logger::Idle>> &&
+              ...)> {};
+
+template<class R, class Log, bool isTable = LevelOf<R>::isRegionTable>
+struct NothrowFullReset_t;
+
+template<class Log, class Regions>
+struct NothrowRegionsFullReset_t : Bool_t<true> {};
+
+template<class Log, template<class...> class List, class... Rs>
+struct NothrowRegionsFullReset_t<Log, List<Rs...>>
+    : Bool_t<(NothrowFullReset_t<Rs, Log>::value && ...)> {};
+
+template<class R, class Log, bool isTable>
+struct NothrowFullReset_t : Bool_t<isNothrowExitCurrent<R, Log> &&
+                                   isNothrowNotice<Log, Logger::Reset<R>> &&
+                                   NothrowResetForces_t<R, Log>::value> {};
+
+template<class R, class Log>
+struct NothrowFullReset_t<R, Log, true>
+    : NothrowRegionsFullReset_t<Log, typename LevelOf<R>::Regions> {};
+
+template<class R, class Log>
+constexpr bool isNothrowRegionCleanup =
+    isNothrowCloseIdleChildren<R, Log> && NothrowFullReset_t<R, Log>::value;
+
+template<class D, class Log, template<class...> class List, class... Rs>
+  requires(LevelOf<D>::isRegionTable)
+struct NothrowCloseIdle_t<D, Log, List<Rs...>>
+    : Bool_t<(isNothrowRegionCleanup<Rs, Log> && ...)> {};
 //------------------------------------------------------------------------------
 // Node of a region table
 //------------------------------------------------------------------------------
@@ -425,9 +516,8 @@ public:
 
   template<class R, class Result>
   Node(FromResult<R>, Result&& result)
-      : data_(FromValues{},
-              explicitValuesIn<typename Spec::Init, R>(
-                  static_cast<Result&&>(result))),
+      : data_(FromValues{}, explicitValuesIn<typename Spec::Init, R>(
+                                static_cast<Result&&>(result))),
         regions_(buildRegions(data_)) {
   }
 
@@ -442,16 +532,35 @@ public:
     resetRegions(std::make_index_sequence<Spec::regionCount>{}, env...);
   }
 
+  // Outermost only: a throw that leaves a region Idle is rolled back here.
+  // An inner table has no pad; the parent's pad calls closeIdleChildren.
   template<NodeRole role = NodeRole::Outermost, class E, class... Env>
   bool process(E&& event, Env... env) {
     using Event = std::remove_cvref_t<E>;
+    using Log = LogOf<Env...>;
     (tell<Logger::Process<D, Event>>(env, event), ...);
     if constexpr (!Spec::isValid) {
       return false;
-    } else {
+    } else if constexpr (!hasCleanupAfterThrow<role, D, Event, Log>) {
       const Event& view = event;
       return stepRegions(view, std::make_index_sequence<Spec::regionCount>{},
                          env...);
+    } else if constexpr (isNothrowCloseIdleChildren<D, Log>) {
+      CloseOnThrow<Env...> guard(*this, env...);
+      const Event& view = event;
+      const bool isStepped = stepRegions(
+          view, std::make_index_sequence<Spec::regionCount>{}, env...);
+      guard.dismiss();
+      return isStepped;
+    } else {
+      try {
+        const Event& view = event;
+        return stepRegions(view, std::make_index_sequence<Spec::regionCount>{},
+                           env...);
+      } catch (...) {
+        closeIdleChildren(env...);
+        throw;
+      }
     }
   }
 
@@ -479,11 +588,12 @@ public:
     return isCompleteRegions(std::make_index_sequence<Spec::regionCount>{});
   }
 
+  // All regions are started, or the table is Idle (decision 31).
   bool isStarted() const noexcept {
     if constexpr (Spec::regionCount == 0)
       return false;
     else
-      return regions_.template at<0>().isStarted();
+      return regionsAreStarted(std::make_index_sequence<Spec::regionCount>{});
   }
 
   // As a composite of a parent: start/reset the regions.
@@ -497,11 +607,16 @@ public:
     reset(env...);
   }
 
+  // Children first. A region left Idle rolls the others back in reverse,
+  // the same rollback as a throwing start (decisions 31, 81).
   template<class... Env>
   void closeIdleChildren(Env... env) {
-    if constexpr (Spec::isValid)
+    if constexpr (Spec::isValid && Spec::regionCount > 0) {
       closeRegionChildren(std::make_index_sequence<Spec::regionCount>{},
                           env...);
+      if (hasIdleRegion(std::make_index_sequence<Spec::regionCount>{}))
+        reset(env...);
+    }
   }
 
   // Object/StateRef gate the index and type; here i and R are valid.
@@ -526,6 +641,68 @@ public:
   }
 
 private:
+  template<class... Env>
+  class CloseOnThrow {
+  public:
+    CloseOnThrow(Node& node, Env... env) noexcept : node_(&node), env_{env...} {
+    }
+    CloseOnThrow(const CloseOnThrow&) = delete;
+    CloseOnThrow& operator=(const CloseOnThrow&) = delete;
+    ~CloseOnThrow() {
+      if (node_)
+        node_->closeIdleChildren(static_cast<Env&>(env_)...);
+    }
+
+    void dismiss() noexcept {
+      node_ = nullptr;
+    }
+
+  private:
+    struct Envs : Env... {};
+
+    Node* node_;
+    [[no_unique_address]] Envs env_;
+  };
+
+  template<class... Env>
+  class UndoStartOnThrow {
+  public:
+    UndoStartOnThrow(Node& node, Env... env) noexcept
+        : node_(&node), env_{env...} {
+    }
+    UndoStartOnThrow(const UndoStartOnThrow&) = delete;
+    UndoStartOnThrow& operator=(const UndoStartOnThrow&) = delete;
+    ~UndoStartOnThrow() {
+      if (node_)
+        node_->undoStart(started_, static_cast<Env&>(env_)...);
+    }
+
+    void count() noexcept {
+      ++started_;
+    }
+
+    void dismiss() noexcept {
+      node_ = nullptr;
+    }
+
+  private:
+    struct Envs : Env... {};
+
+    Node* node_;
+    int started_ = 0;
+    [[no_unique_address]] Envs env_;
+  };
+
+  template<std::size_t... is>
+  bool regionsAreStarted(std::index_sequence<is...>) const noexcept {
+    return (regions_.template at<int(is)>().isStarted() && ...);
+  }
+
+  template<std::size_t... is>
+  bool hasIdleRegion(std::index_sequence<is...>) const noexcept {
+    return (!regions_.template at<int(is)>().isStarted() || ...);
+  }
+
   template<std::size_t... is, class... Env>
   void closeRegionChildren(std::index_sequence<is...>, Env... env) {
     (closeOneRegion<int(is)>(env...), ...);
@@ -575,22 +752,46 @@ private:
 
   template<std::size_t... is, class... Env>
   void startRegions(std::index_sequence<is...>, Env... env) {
-    int started = 0;
-    try {
-      (startOne<int(is)>(started, env...), ...);
-    } catch (...) {
-      undoStart(started, env...);
-      throw;
+    using Log = LogOf<Env...>;
+    constexpr bool startsAreNothrow =
+        NothrowRegionsEnter_t<D, Log, RegionTypes>::value;
+    constexpr bool resetsAreNothrow =
+        NothrowRegionsFullReset_t<Log, RegionTypes>::value;
+    if constexpr (isThrowFree<startsAreNothrow>) {
+      (startRegion<int(is)>(env...), ...);
+    } else if constexpr (resetsAreNothrow) {
+      UndoStartOnThrow<Env...> guard(*this, env...);
+      (startCounted<int(is)>(guard, env...), ...);
+      guard.dismiss();
+    } else {
+      int started = 0;
+      try {
+        (startOne<int(is)>(started, env...), ...);
+      } catch (...) {
+        undoStart(started, env...);
+        throw;
+      }
     }
   }
 
   template<int i, class... Env>
-  void startOne(int& started, Env... env) {
+  void startRegion(Env... env) {
     if constexpr ((isLoggedBy<Region<i>, typename Env::Log> || ...))
       regions_.template at<i>().start(
           inRegion(env, i)...);
     else
       regions_.template at<i>().start();
+  }
+
+  template<int i, class Guard, class... Env>
+  void startCounted(Guard& guard, Env... env) {
+    startRegion<i>(env...);
+    guard.count();
+  }
+
+  template<int i, class... Env>
+  void startOne(int& started, Env... env) {
+    startRegion<i>(env...);
     ++started;
   }
 

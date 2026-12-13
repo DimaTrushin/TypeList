@@ -174,8 +174,11 @@ TEST(SM2Parallel, RegionThrowsLaterRegionsSkipped) {
   g_sound_toggle_throws = true;
   EXPECT_THROW(sm.process(Toggle{}), std::runtime_error);
   g_sound_toggle_throws = false;
-  // Sound threw in on_entry of On; Light never saw Toggle.
-  EXPECT_EQ(take(), (Log{"leave Off", "enter On"}));
+  // Sound's on_entry left it Idle: Light is reset too (decision 31).
+  EXPECT_EQ(take(), (Log{"leave Off", "enter On", "leave Off"}));
+  EXPECT_FALSE(sm.isStarted());
+  EXPECT_FALSE(sm.region<0>().isStarted());
+  EXPECT_FALSE(sm.region<1>().isStarted());
   EXPECT_FALSE(sm.region<1>().isAt<Dim>());
 }
 
@@ -333,8 +336,7 @@ struct Busy : StateMachine<BusyTable> {};
 
 struct WithBusyTable {
   constexpr auto operator()() const noexcept {
-    return transition(*state<Busy> == state<Next>,
-                      state<Next> <<= enter<Next>);
+    return transition(*state<Busy> == state<Next>, state<Next> <<= enter<Next>);
   }
 };
 
@@ -430,6 +432,265 @@ TEST(SM2Parallel, ParentFactoryGivesExplicitValuesOfRegionTable) {
   sm.start();
   EXPECT_TRUE(sm.process(Go{}));
   EXPECT_EQ(sm.stateIf<Loud>().data<Volume>().level, 3);
+}
+
+struct West {
+  static constexpr const char* name = "West";
+};
+struct East {
+  static constexpr const char* name = "East";
+};
+
+struct WestTable {
+  constexpr auto operator()() const noexcept {
+    return transition(*state<West> + event<Stop> == state<West>,
+                      state<West> <<= enter<West>, state<West> >>= leave<West>);
+  }
+};
+
+struct EastTable {
+  constexpr auto operator()() const noexcept {
+    return transition(*state<East> + event<Stop> == state<East>,
+                      state<East> <<= enter<East>, state<East> >>= leave<East>);
+  }
+};
+
+using WestMachine = StateMachine<WestTable>;
+using EastMachine = StateMachine<EastTable>;
+
+// Throw from the middle region: the later region never sees the event, and
+// both neighbours are reset in reverse order.
+TEST(SM2Parallel, EntryThrowRollsBackOtherRegionsInReverse) {
+  struct Boom {
+    constexpr auto operator()() const noexcept {
+      return parallel(region<WestMachine>,
+                      region<StateMachine<SoundThrowOnTable>>,
+                      region<EastMachine>);
+    }
+  };
+  Object<StateMachine<Boom>> sm;
+  sm.start();
+  take();
+  g_sound_toggle_throws = true;
+  EXPECT_THROW(sm.process(Toggle{}), std::runtime_error);
+  g_sound_toggle_throws = false;
+  EXPECT_EQ(take(), (Log{"leave Off", "enter On", "leave East", "leave West"}));
+  EXPECT_FALSE(sm.isStarted());
+  EXPECT_FALSE(sm.region<0>().isStarted());
+  EXPECT_FALSE(sm.region<1>().isStarted());
+  EXPECT_FALSE(sm.region<2>().isStarted());
+}
+
+void boom_leave(Off&) {
+  note("leave Off boom");
+  throw std::runtime_error("exit");
+}
+
+struct SoundExitThrowTable {
+  constexpr auto operator()() const noexcept {
+    return transition(*state<Off> + event<Toggle> == state<On>,
+                      state<Off> <<= enter<Off>, state<Off> >>= boom_leave,
+                      state<On> <<= enter<On>);
+  }
+};
+
+TEST(SM2Parallel, ExitThrowRollsBackOtherRegions) {
+  struct Boom {
+    constexpr auto operator()() const noexcept {
+      return parallel(region<WestMachine>,
+                      region<StateMachine<SoundExitThrowTable>>);
+    }
+  };
+  Object<StateMachine<Boom>> sm;
+  sm.start();
+  take();
+  EXPECT_THROW(sm.process(Toggle{}), std::runtime_error);
+  EXPECT_EQ(take(), (Log{"leave Off boom", "leave West"}));
+  EXPECT_FALSE(sm.isStarted());
+  EXPECT_FALSE(sm.region<0>().isStarted());
+  EXPECT_FALSE(sm.region<1>().isStarted());
+}
+
+bool boom_guard(Off&) {
+  note("guard boom");
+  throw std::runtime_error("guard");
+}
+
+struct SoundGuardThrowTable {
+  constexpr auto operator()() const noexcept {
+    return transition(*state<Off> + event<Toggle>[boom_guard] == state<On>,
+                      state<Off> <<= enter<Off>, state<Off> >>= leave<Off>,
+                      state<On> <<= enter<On>);
+  }
+};
+
+// A guard throw leaves the region in its state: the neighbour stays.
+TEST(SM2Parallel, GuardThrowLeavesOtherRegions) {
+  struct Boom {
+    constexpr auto operator()() const noexcept {
+      return parallel(region<StateMachine<SoundGuardThrowTable>>,
+                      region<EastMachine>);
+    }
+  };
+  Object<StateMachine<Boom>> sm;
+  sm.start();
+  take();
+  EXPECT_THROW(sm.process(Toggle{}), std::runtime_error);
+  EXPECT_EQ(take(), (Log{"guard boom"}));
+  EXPECT_TRUE(sm.isStarted());
+  EXPECT_TRUE(sm.region<0>().isStarted());
+  EXPECT_TRUE(sm.region<0>().isAt<Off>());
+  EXPECT_TRUE(sm.region<1>().isStarted());
+  EXPECT_TRUE(sm.region<1>().isAt<East>());
+}
+
+struct ThrownFeatures {
+  constexpr auto operator()() const noexcept {
+    return parallel(region<WestMachine>,
+                    region<StateMachine<SoundThrowOnTable>>);
+  }
+};
+
+using Thrown = StateMachine<ThrownFeatures>;
+
+void leave_thrown(ext::SM2::StateRef<Thrown> features) {
+  note(features.isStarted() ? "leave thrown started" : "leave thrown");
+}
+
+struct ParentThrownTable {
+  constexpr auto operator()() const noexcept {
+    return transition(*state<Idle> + event<Go> == state<Thrown>,
+                      state<Thrown> >>= leave_thrown,
+                      state<Idle> <<= enter<Idle>);
+  }
+};
+
+// The idle region is not region 0: the parent still exits P.
+TEST(SM2Parallel, EntryThrowExitsParentOfRegionTable) {
+  Object<StateMachine<ParentThrownTable>> sm;
+  sm.start();
+  EXPECT_TRUE(sm.process(Go{}));
+  take();
+  g_sound_toggle_throws = true;
+  EXPECT_THROW(sm.process(Toggle{}), std::runtime_error);
+  g_sound_toggle_throws = false;
+  EXPECT_EQ(take(),
+            (Log{"leave Off", "enter On", "leave West", "leave thrown"}));
+  EXPECT_FALSE(sm.isStarted());
+  EXPECT_FALSE(sm.isAt<Thrown>());
+}
+
+struct ExitFeatures {
+  constexpr auto operator()() const noexcept {
+    return parallel(region<WestMachine>,
+                    region<StateMachine<SoundExitThrowTable>>);
+  }
+};
+
+using ExitThrown = StateMachine<ExitFeatures>;
+
+void leave_exit_thrown(ext::SM2::StateRef<ExitThrown> features) {
+  note(features.isStarted() ? "leave exit started" : "leave exit");
+}
+
+struct ParentExitThrownTable {
+  constexpr auto operator()() const noexcept {
+    return transition(*state<Idle> + event<Go> == state<ExitThrown>,
+                      state<ExitThrown> >>= leave_exit_thrown,
+                      state<Idle> <<= enter<Idle>);
+  }
+};
+
+TEST(SM2Parallel, ExitThrowExitsParentOfRegionTable) {
+  Object<StateMachine<ParentExitThrownTable>> sm;
+  sm.start();
+  EXPECT_TRUE(sm.process(Go{}));
+  take();
+  EXPECT_THROW(sm.process(Toggle{}), std::runtime_error);
+  EXPECT_EQ(take(), (Log{"leave Off boom", "leave West", "leave exit"}));
+  EXPECT_FALSE(sm.isStarted());
+  EXPECT_FALSE(sm.isAt<ExitThrown>());
+}
+
+int g_volume = -1;
+
+Volume makeVolume(int level) {
+  return Volume{level};
+}
+
+int readVolume(const Volume& volume) {
+  g_volume = volume.level;
+  return volume.level;
+}
+
+struct Tick {
+  int n = 0;
+};
+
+Tick makeTick(int n) {
+  return Tick{n};
+}
+
+void useTick(Tick& tick) {
+  note("tick " + std::to_string(tick.n));
+}
+
+struct SoundTickTable {
+  constexpr auto operator()() const noexcept {
+    return transition(*state<Off> + event<Toggle> / useTick == state<On>,
+                      init(makeTick));
+  }
+};
+
+struct QuietTable {
+  constexpr auto operator()() const noexcept {
+    return transition(*state<Idle> + event<Stop> == state<Idle>);
+  }
+};
+
+struct VolTable {
+  constexpr auto operator()() const noexcept {
+    return parallel(region<StateMachine<SoundTickTable>>(readVolume),
+                    region<StateMachine<QuietTable>>, init(makeVolume));
+  }
+};
+
+using VolMachine = StateMachine<VolTable>;
+
+static_assert(ext::SM2::Checks<VolTable>::result ==
+              ext::SM2::CheckResult::Passed);
+
+int makeVolLevel() {
+  return 4;
+}
+
+struct WithVolTable {
+  constexpr auto operator()() const noexcept {
+    return transition(*state<Idle> + event<Go> ==
+                          state<VolMachine>(makeVolLevel),
+                      state<Idle> <<= enter<Idle>);
+  }
+};
+
+// No SM2::Data<>: the result of init(f) is the datum Create and a factory see.
+TEST(SM2Parallel, InitWithoutDataOptionIsTheData) {
+  g_volume = -1;
+  auto root = Create<VolMachine>(6);
+  EXPECT_EQ(g_volume, 6);
+  root.start();
+  take();
+  EXPECT_TRUE(root.process(Toggle{}));
+  EXPECT_EQ(take(), (Log{"tick 6"}));
+
+  g_volume = -1;
+  Object<StateMachine<WithVolTable>> parent;
+  parent.start();
+  EXPECT_TRUE(parent.process(Go{}));
+  EXPECT_EQ(g_volume, 4);
+  EXPECT_EQ(parent.stateIf<VolMachine>().data<Volume>().level, 4);
+  take();
+  EXPECT_TRUE(parent.process(Toggle{}));
+  EXPECT_EQ(take(), (Log{"tick 4"}));
 }
 
 } // namespace
