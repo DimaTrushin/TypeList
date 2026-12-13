@@ -44,20 +44,16 @@ struct Regular;
 //------------------------------------------------------------------------------
 
 namespace detail {
-// The description of a machine; a state that is one is a composite state.
 template<class D>
 concept isDescription = requires { typename D::MachineSpec; };
 } // namespace detail
 
-// The view of a composite state D that the functions of its parent get.
 template<class D>
 class StateRef;
 //------------------------------------------------------------------------------
 // InitData
 //------------------------------------------------------------------------------
 
-// Several internal data, the result of init(f): each element becomes the
-// datum of its type, moved in.
 template<class... Ts>
 struct InitData : Values::Tuple<Ts...> {
   using Values::Tuple<Ts...>::Tuple;
