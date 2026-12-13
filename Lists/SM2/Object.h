@@ -412,7 +412,7 @@ public:
                   "start() MUST get each type of SM2::Context<...> once, by "
                   "non-const lvalue reference, in any order!");
     if constexpr (TL::fast::isEmpty<typename Spec::ContextTypes>) {
-      detail::Running running(step_.step);
+      detail::Running guard(step_.step);
       callNode([this](auto... env) { node_.start(env...); });
     }
   }
@@ -421,7 +421,7 @@ public:
   void start(A& first, Args&... rest) {
     detail::checkCallContext<Spec, A, Args...>();
     if constexpr (detail::isCallContext<Spec, A, Args...>) {
-      detail::Running running(step_.step);
+      detail::Running guard(step_.step);
       auto ctx =
           detail::bindContext<typename Spec::ContextTypes>(first, rest...);
       callNode([this, &ctx](auto... env) { node_.start(env..., ctx); });
@@ -443,7 +443,7 @@ public:
         TL::isList<typename detail::CheckEventInTable_t<Event, Spec>::type>);
     if constexpr (TL::fast::isEmpty<typename Spec::ContextTypes> &&
                   acceptsEvent<Event>) {
-      detail::Running running(step_.step);
+      detail::Running guard(step_.step);
       return callNode(
           [this, &event](auto... env) { return node_.process(event, env...); });
     } else {
@@ -459,7 +459,7 @@ public:
     detail::checkCallContext<Spec, A, Args...>();
     if constexpr (detail::isCallContext<Spec, A, Args...> &&
                   acceptsEvent<Event>) {
-      detail::Running running(step_.step);
+      detail::Running guard(step_.step);
       auto ctx =
           detail::bindContext<typename Spec::ContextTypes>(first, rest...);
       return callNode([this, &event, &ctx](auto... env) {
@@ -479,7 +479,7 @@ public:
                   "reset() MUST get each type of SM2::Context<...> once, by "
                   "non-const lvalue reference, in any order!");
     if constexpr (TL::fast::isEmpty<typename Spec::ContextTypes>) {
-      detail::Running running(step_.step);
+      detail::Running guard(step_.step);
       callNode([this](auto... env) { node_.reset(env...); });
     }
   }
@@ -488,7 +488,7 @@ public:
   void reset(A& first, Args&... rest) {
     detail::checkCallContext<Spec, A, Args...>();
     if constexpr (detail::isCallContext<Spec, A, Args...>) {
-      detail::Running running(step_.step);
+      detail::Running guard(step_.step);
       auto ctx =
           detail::bindContext<typename Spec::ContextTypes>(first, rest...);
       callNode([this, &ctx](auto... env) { node_.reset(env..., ctx); });
