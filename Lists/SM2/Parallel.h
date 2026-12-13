@@ -194,11 +194,11 @@ struct TransitionFunctionUses_t {
   using TableT = typename TableOf_t<typename R::MachineSpec>::type;
   using Lists = Table<TableT>;
   using Edges = typename Lists::Edges;
-  using type =
-      TL::fast::Merge<TL::fast::Map<OnEntryUse, typename Lists::OnEntries>,
-                      TL::fast::Map<OnExitUse, typename Lists::OnExits>,
-                      TL::fast::Map<GuardUse, Edges>,
-                      TL::fast::Map<ActionUse, Edges>>;
+  using type = TL::fast::Merge<
+      TL::fast::Map<OnEntryUse, typename Lists::OnEntries>,
+      TL::fast::Map<OnExitUse, typename Lists::OnExits>,
+      TL::fast::Map<GuardUse, Edges>, TL::fast::Map<ActionUse, Edges>,
+      typename FactoryUses_t<TableT>::type>;
 };
 
 template<class R, bool check = isDescription<R> && LevelOf<R>::isValid &&
@@ -211,8 +211,13 @@ struct MutableEventUsesOf_t<R, true> {
   using Events = typename Spec::Events;
   template<class Use>
   using takes_t = Bool_t<hasMutableEventParam<Use, Events>>;
-  using type =
+  using Own =
       TL::fast::Filter<takes_t, typename TransitionFunctionUses_t<R>::type>;
+  template<class Child>
+  using NestedUsesOf = typename MutableEventUsesOf_t<Child>::type;
+  using Nested =
+      TL::fast::Join<TL::fast::Map<NestedUsesOf, typename Spec::Composites>>;
+  using type = TL::fast::Merge2<Own, Nested>;
 };
 
 template<class R>
@@ -224,17 +229,18 @@ struct RegionDesc {
   using Init = In;
 };
 
-template<class DataTypes, class ContextTypes, class Desc>
+template<class T, class DataTypes, class ContextTypes, class Desc>
 struct RegionInitChecks_t;
 
-template<class DataTypes, class ContextTypes, class R>
-struct RegionInitChecks_t<DataTypes, ContextTypes, RegionDesc<R, void>>
+template<class T, class DataTypes, class ContextTypes, class R>
+struct RegionInitChecks_t<T, DataTypes, ContextTypes, RegionDesc<R, void>>
     : Type_t<
           typename ExplicitValueChecks<ValueSite::Factory, RegionDesc<R, void>,
                                        LevelOf<R>, TL::List<>>::type> {};
 
-template<class DataTypes, class ContextTypes, class R, class In>
-struct RegionInitChecks_t<DataTypes, ContextTypes, RegionDesc<R, In>> {
+template<class T, class DataTypes, class ContextTypes, class R, class In>
+struct RegionInitChecks_t<T, DataTypes, ContextTypes, RegionDesc<R, In>> {
+  using Use = InitUse<In>;
   using F = typename In::Function::value_type;
   using Params = TL::fast::Map<std::remove_cvref_t, Fun::ArgsOf<F>>;
   using Results =
@@ -243,7 +249,8 @@ struct RegionInitChecks_t<DataTypes, ContextTypes, RegionDesc<R, In>> {
   using Allowed = TL::fast::Merge2<DataTypes, ContextTypes>;
   template<class Param>
   using isForeign_t = Bool_t<!TL::fast::Contains<Allowed, Param>>;
-  using type = TL::fast::Merge2<
+  using type = TL::fast::Merge<
+      typename ParamChecks_t<T, Use>::type,
       DeferEach<CheckRegionInit_t, TL::fast::Filter<isForeign_t, Params>>,
       typename ExplicitValueChecks<ValueSite::Factory, RegionDesc<R, In>, Spec,
                                    Results>::type>;
@@ -262,7 +269,7 @@ struct RegionTableChecks {
 
   template<class Desc>
   using InitChecksOf =
-      typename RegionInitChecks_t<typename Data::DataTypes,
+      typename RegionInitChecks_t<T, typename Data::DataTypes,
                                   typename Data::ContextTypes, Desc>::type;
 
   using FormChecks = TL::fast::Merge<
