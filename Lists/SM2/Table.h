@@ -13,7 +13,7 @@ namespace SM2 {
 // are the types without cv and reference.
 
 namespace Row {
-template<class Src, class Ev, class G, class A, class Tgt, class Fy>
+template<class Src, class Ev, class G, class A, class Tgt, class FactoryType>
 struct Edge {
   using Source = Src;
   using Event = Ev;
@@ -22,17 +22,17 @@ struct Edge {
   // void for an internal edge.
   using Target = Tgt;
   // The factory of the target, Core::NoFactory if there is none.
-  using Factory = Fy;
+  using Factory = FactoryType;
 };
 
 enum class Place { Entry, Source, Target };
 
 // A state of the table with a mark or a factory, at its place.
-template<class S, class M, class Fy, Place where>
+template<class S, class M, class FactoryType, Place where>
 struct Mention {
   using State = S;
   using Mark = M;
-  using Factory = Fy;
+  using Factory = FactoryType;
   static constexpr Place place = where;
 };
 
@@ -76,16 +76,18 @@ using StateOf = std::remove_cvref_t<S>;
 template<class St>
 using StateOfNode = StateOf<typename St::StateType>;
 
-template<class Fy, Fy factory>
-using FactoryOf = IfElse<EXT_IS_SAME(Fy, Core::NoFactory), Core::NoFactory,
-                         Value_t<Fy, factory>>;
+template<class FactoryType, FactoryType factory>
+using FactoryOf =
+    IfElse<EXT_IS_SAME(FactoryType, Core::NoFactory), Core::NoFactory,
+           Value_t<FactoryType, factory>>;
 
 template<Row::Place place, class St, auto factory>
 struct MarkedMention_t;
 
-template<Row::Place place, class S, class M, class Fy, auto factory>
-struct MarkedMention_t<place, DSL::State<S, M, Fy>, factory>
-    : Type_t<Row::Mention<StateOf<S>, M, FactoryOf<Fy, factory>, place>> {};
+template<Row::Place place, class S, class M, class FactoryType, auto factory>
+struct MarkedMention_t<place, DSL::State<S, M, FactoryType>, factory>
+    : Type_t<Row::Mention<StateOf<S>, M,
+                         FactoryOf<FactoryType, factory>, place>> {};
 
 // Only the states with a mark or a factory are mentioned.
 template<Row::Place place, class St, auto factory>
@@ -121,10 +123,10 @@ struct StateRows : NoRows {
   using StateMention = MentionOf<Row::Place::Entry, St, factory>;
 };
 
-template<class T, int i, class S, class M, class Fy>
-struct Pack<T, i, DSL::State<S, M, Fy>>
-    : StateRows<DSL::State<S, M, Fy>,
-                entryOf<T, i, DSL::State<S, M, Fy>>.factory> {};
+template<class T, int i, class S, class M, class FactoryType>
+struct Pack<T, i, DSL::State<S, M, FactoryType>>
+    : StateRows<DSL::State<S, M, FactoryType>,
+                entryOf<T, i, DSL::State<S, M, FactoryType>>.factory> {};
 
 template<class T, int i, class St, class En>
 struct Pack<T, i, DSL::StateEntry<St, En>>

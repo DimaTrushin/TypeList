@@ -211,15 +211,15 @@ using CheckedInit = typename InitFunction<F>::type;
 // state, event, transition, init, region, parallel
 //------------------------------------------------------------------------------
 
-// Fy is the type of the factory of S, Core::NoFactory if there is none.
-template<class S, class Mark, class Fy>
+// Factory is the type of the factory of S, Core::NoFactory if there is none.
+template<class S, class Mark, class Factory>
 struct State;
 
 template<class T>
 constexpr bool isState = false;
 
-template<class S, class Mark, class Fy>
-constexpr bool isState<State<S, Mark, Fy>> = true;
+template<class S, class Mark, class Factory>
+constexpr bool isState<State<S, Mark, Factory>> = true;
 
 template<class Src, class E, class G, class A, class Tgt>
 struct Edge {
@@ -233,13 +233,14 @@ namespace detail {
 template<class T>
 constexpr bool isRejected = EXT_IS_SAME(T, Rejected);
 
-template<class S, class Mark, class Fy>
-constexpr bool isRejected<State<S, Mark, Fy>> = EXT_IS_SAME(Fy, Rejected);
+template<class S, class Mark, class Factory>
+constexpr bool isRejected<State<S, Mark, Factory>> =
+    EXT_IS_SAME(Factory, Rejected);
 
 // A factory of the source of an edge that is not the initial marker.
-template<class Mark, class Fy>
+template<class Mark, class Factory>
 constexpr bool isRejectedSourceFactory =
-    !EXT_IS_SAME(Fy, Core::NoFactory) && !EXT_IS_SAME(Fy, Rejected) &&
+    !EXT_IS_SAME(Factory, Core::NoFactory) && !EXT_IS_SAME(Factory, Rejected) &&
     !EXT_IS_SAME(Mark, Core::Initial);
 
 template<class E, class Src, class G, class A, class Tgt>
@@ -267,8 +268,10 @@ constexpr Rejected withoutSource() noexcept {
 
 template<class Src, class E, class G, class A>
 struct InternalEdge {
-  template<class T, class TM, class TFy>
-  constexpr auto operator==(State<T, TM, TFy> target) const noexcept {
+  template<class TargetState, class TargetMark, class TargetFactory>
+  constexpr auto
+  operator==(State<TargetState, TargetMark, TargetFactory> target) const
+      noexcept {
     return detail::makeEdge<E>(source, guard, action, target);
   }
   Src source;
@@ -278,8 +281,10 @@ struct InternalEdge {
 
 template<class E, class G, class A>
 struct EventGuardAction {
-  template<class T, class TM, class TFy>
-  constexpr Rejected operator==(State<T, TM, TFy>) const noexcept {
+  template<class TargetState, class TargetMark, class TargetFactory>
+  constexpr Rejected
+  operator==(State<TargetState, TargetMark, TargetFactory>) const
+      noexcept {
     return detail::withoutSource<E>();
   }
   G guard;
@@ -294,8 +299,10 @@ struct EventGuard {
     return {guard, ActionFunction<A>::pick(action)};
   }
 
-  template<class T, class TM, class TFy>
-  constexpr Rejected operator==(State<T, TM, TFy>) const noexcept {
+  template<class TargetState, class TargetMark, class TargetFactory>
+  constexpr Rejected
+  operator==(State<TargetState, TargetMark, TargetFactory>) const
+      noexcept {
     return detail::withoutSource<E>();
   }
   G guard;
@@ -314,8 +321,10 @@ struct Event {
     return {Core::always_true, ActionFunction<A>::pick(action)};
   }
 
-  template<class T, class TM, class TFy>
-  constexpr Rejected operator==(State<T, TM, TFy>) const noexcept {
+  template<class TargetState, class TargetMark, class TargetFactory>
+  constexpr Rejected
+  operator==(State<TargetState, TargetMark, TargetFactory>) const
+      noexcept {
     return detail::withoutSource<E>();
   }
 };
@@ -331,8 +340,10 @@ struct StateEventGuard {
     return {source, guard, ActionFunction<A>::pick(action)};
   }
 
-  template<class T, class TM, class TFy>
-  constexpr auto operator==(State<T, TM, TFy> target) const noexcept {
+  template<class TargetState, class TargetMark, class TargetFactory>
+  constexpr auto
+  operator==(State<TargetState, TargetMark, TargetFactory> target) const
+      noexcept {
     return detail::makeEdge<E>(source, guard, Core::do_nothing, target);
   }
   Src source;
@@ -341,8 +352,10 @@ struct StateEventGuard {
 
 template<class Src, class E>
 struct StateEvent {
-  template<class T, class TM, class TFy>
-  constexpr auto operator==(State<T, TM, TFy> target) const noexcept {
+  template<class TargetState, class TargetMark, class TargetFactory>
+  constexpr auto
+  operator==(State<TargetState, TargetMark, TargetFactory> target) const
+      noexcept {
     return detail::makeEdge<E>(source, Core::always_true, Core::do_nothing,
                                target);
   }
@@ -378,11 +391,11 @@ struct StateExit {
   Ex on_exit;
 };
 
-template<class S, class Mark, class Fy>
+template<class S, class Mark, class Factory>
 struct State {
   using StateType = S;
   static constexpr bool isRejectedSource =
-      detail::isRejectedSourceFactory<Mark, Fy>;
+      detail::isRejectedSourceFactory<Mark, Factory>;
   // The state as the source of an edge.
   using Source =
       Logic::IfElse<isRejectedSource, State<S, Mark, Rejected>, State>;
@@ -398,16 +411,16 @@ struct State {
       return *this;
   }
 
-  constexpr State<S, Core::Initial, Fy> operator*() const noexcept {
+  constexpr State<S, Core::Initial, Factory> operator*() const noexcept {
     return {factory};
   }
 
-  constexpr State<S, Core::Final, Fy> operator!() const noexcept {
+  constexpr State<S, Core::Final, Factory> operator!() const noexcept {
     return {factory};
   }
 
   template<class F>
-    requires(EXT_IS_SAME(Fy, Core::NoFactory))
+    requires(EXT_IS_SAME(Factory, Core::NoFactory))
   constexpr State<S, Mark, CheckedFactory<F>>
   operator()(F make) const noexcept {
     return {FactoryFunction<F>::pick(make)};
@@ -456,8 +469,10 @@ struct State {
     return {source(), Core::always_true, ActionFunction<A>::pick(action)};
   }
 
-  template<class T, class TM, class TFy>
-  constexpr auto operator==(State<T, TM, TFy> target) const noexcept {
+  template<class TargetState, class TargetMark, class TargetFactory>
+  constexpr auto
+  operator==(State<TargetState, TargetMark, TargetFactory> target) const
+      noexcept {
     return detail::makeEdge<void>(source(), Core::always_true, Core::do_nothing,
                                   target);
   }
@@ -468,23 +483,23 @@ struct State {
     return part == *this;
   }
 
-  Fy factory;
+  Factory factory;
 };
 
 template<class S>
 constexpr State<S, Core::Regular, Core::NoFactory> state = {};
 
-template<class En, class S, class Mark, class Fy>
+template<class En, class S, class Mark, class Factory>
   requires(!isState<En>)
-constexpr StateEntry<State<S, Mark, Fy>, CheckedAction<En>>
-operator>>=(En on_entry, State<S, Mark, Fy> owner) noexcept {
+constexpr StateEntry<State<S, Mark, Factory>, CheckedAction<En>>
+operator>>=(En on_entry, State<S, Mark, Factory> owner) noexcept {
   return owner <<= on_entry;
 }
 
-template<class Ex, class S, class Mark, class Fy>
+template<class Ex, class S, class Mark, class Factory>
   requires(!isState<Ex>)
-constexpr StateExit<State<S, Mark, Fy>, CheckedAction<Ex>>
-operator<<=(Ex on_exit, State<S, Mark, Fy> owner) noexcept {
+constexpr StateExit<State<S, Mark, Factory>, CheckedAction<Ex>>
+operator<<=(Ex on_exit, State<S, Mark, Factory> owner) noexcept {
   return owner >>= on_exit;
 }
 

@@ -547,10 +547,10 @@ using RepeatedStates = typename IfElse<
         TL::fast::Size<Rows>,
     Type_t<TL::List<>>, RepeatedStates_t<Rows>>::type;
 
-template<class S, class Fy>
+template<class S, class FactoryType>
 struct FactoryRow {
   using State = S;
-  using Factory = Fy;
+  using Factory = FactoryType;
 };
 
 template<class Mention>
@@ -628,10 +628,12 @@ struct Factories {
                                            typename Lists::StateFactories>>,
             Core::NoFactory>> {};
 
-  template<class Fy, class S>
+  template<class FactoryType, class S>
   using EffectiveFactory =
-      typename IfElse<EXT_IS_SAME(Fy, Core::NoFactory) && hasStateFactories,
-                      StateFactoryOf_t<S>, Type_t<Fy>>::type;
+      typename IfElse<EXT_IS_SAME(FactoryType, Core::NoFactory) &&
+                          hasStateFactories,
+                      StateFactoryOf_t<S>,
+                      Type_t<FactoryType>>::type;
 
   template<class Edge>
   using FactoryOfEdge =
@@ -653,23 +655,26 @@ struct Factories {
       Initial>;
 };
 
-template<class Initial, class Fy>
+template<class Initial, class FactoryType>
 struct StartUses_t
     : Type_t<TL::List<FunctionUse<FunctionKind::StartFactory, void, void,
-                                  Initial, typename Fy::value_type>>> {};
+                                  Initial,
+                                  typename FactoryType::value_type>>> {};
 
 template<class Initial>
 struct StartUses_t<Initial, Core::NoFactory> : Type_t<TL::List<>> {};
 
 template<class T>
 struct FactoryUses_t {
-  using Fs = Factories<T>;
+  using FactoryLists = Factories<T>;
   using Edges =
-      TL::fast::Filter<Fs::template hasFactory_t, typename Table<T>::Edges>;
+      TL::fast::Filter<FactoryLists::template hasFactory_t,
+                      typename Table<T>::Edges>;
   using type =
-      TL::fast::Merge2<TL::fast::Map<Fs::template FactoryUse, Edges>,
-                       typename StartUses_t<typename Fs::Initial,
-                                            typename Fs::StartFactory>::type>;
+      TL::fast::Merge2<TL::fast::Map<FactoryLists::template FactoryUse, Edges>,
+                       typename StartUses_t<typename FactoryLists::Initial,
+                                            typename FactoryLists::
+                                                StartFactory>::type>;
 };
 
 // A composite state is built as its machine.
@@ -679,9 +684,10 @@ using isNotDefaultConstructible_t =
 
 template<class T, template<class> class isChosen_t>
 struct BuiltByDefault_t {
-  using Fs = Factories<T>;
+  using FactoryLists = Factories<T>;
   template<class Edge>
-  using hasNoFactory_t = Bool_t<!Fs::template hasFactory_t<Edge>::value>;
+  using hasNoFactory_t =
+      Bool_t<!FactoryLists::template hasFactory_t<Edge>::value>;
   using type = TL::fast::Filter<
       isChosen_t,
       TL::fast::NoDuplicates<TL::fast::EraseAll<
@@ -689,8 +695,9 @@ struct BuiltByDefault_t {
               TL::fast::Map<
                   TargetOfEdge,
                   TL::fast::Filter<hasNoFactory_t, typename Table<T>::Edges>>,
-              IfElse<EXT_IS_SAME(typename Fs::StartFactory, Core::NoFactory),
-                     typename Fs::Initial, void>>,
+              IfElse<EXT_IS_SAME(typename FactoryLists::StartFactory,
+                                Core::NoFactory),
+                     typename FactoryLists::Initial, void>>,
           void>>>;
 };
 

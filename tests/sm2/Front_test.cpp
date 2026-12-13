@@ -58,8 +58,8 @@ S2 makeS2() {
   return S2{2};
 }
 
-template<class St, class Mark = Core::Regular, class Fy = Core::NoFactory>
-using At = DSL::State<St, Mark, Fy>;
+template<class St, class Mark = Core::Regular, class Factory = Core::NoFactory>
+using At = DSL::State<St, Mark, Factory>;
 
 using Initial1 = At<S1, Core::Initial>;
 using Guard1 = decltype(&pass<S1>);

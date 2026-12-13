@@ -80,8 +80,9 @@ using Pass1 = W<&pass<S1>>;
 using Act12 = W<&act<S1, S2>>;
 using Stay1 = W<&stay<S1>>;
 
-template<class Src, class Ev, class G, class A, class Tgt, class Fy = NoFactory>
-using Edge = Row::Edge<Src, Ev, G, A, Tgt, Fy>;
+template<class Src, class Ev, class G, class A, class Tgt,
+         class FactoryType = NoFactory>
+using Edge = Row::Edge<Src, Ev, G, A, Tgt, FactoryType>;
 
 template<class T, class Expected>
 constexpr bool hasEdges = std::is_same_v<typename Table<T>::Edges, Expected>;
