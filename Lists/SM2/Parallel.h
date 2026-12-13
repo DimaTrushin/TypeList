@@ -5,6 +5,8 @@
 #include "Object.h"
 
 #include <cstddef>
+#include <exception>
+#include <tuple>
 #include <type_traits>
 #include <utility>
 
@@ -545,7 +547,7 @@ public:
   template<class... Env>
   void start(Env... env) {
     if constexpr (Spec::isValid)
-      startRegions(std::make_index_sequence<Spec::regionCount>{}, env...);
+      startWithReset(std::make_index_sequence<Spec::regionCount>{}, env...);
   }
 
   template<class... Env>
@@ -685,6 +687,9 @@ private:
     [[no_unique_address]] Envs env_;
   };
 
+  // Full table reset on throw: a guard that leaves its region started must
+  // still be cleared (decision 31), so the undo is not a "how many returned"
+  // count.
   template<class... Env>
   class UndoStartOnThrow {
   public:
@@ -695,11 +700,8 @@ private:
     UndoStartOnThrow& operator=(const UndoStartOnThrow&) = delete;
     ~UndoStartOnThrow() {
       if (node_)
-        node_->undoStart(started_, static_cast<Env&>(env_)...);
-    }
-
-    void count() noexcept {
-      ++started_;
+        node_->resetRegions(std::make_index_sequence<Spec::regionCount>{},
+                            static_cast<Env&>(env_)...);
     }
 
     void dismiss() noexcept {
@@ -710,7 +712,6 @@ private:
     struct Envs : Env... {};
 
     Node* node_;
-    int started_ = 0;
     [[no_unique_address]] Envs env_;
   };
 
@@ -758,24 +759,56 @@ private:
   }
 
   Regions buildRegions(NodeData<D>& data) {
-    return buildRegionsAt(data, std::make_index_sequence<Spec::regionCount>{});
+    if constexpr (Spec::regionCount == 0)
+      return Regions{};
+    else
+      return buildRegionsFrom<0>(data, std::tuple<>{});
   }
 
   template<class... Ts>
   Regions buildRegions(NodeData<D>& data, UserContext<Ts...>& ctx) {
-    return buildRegionsAt(data, ctx,
-                          std::make_index_sequence<Spec::regionCount>{});
+    if constexpr (Spec::regionCount == 0)
+      return Regions{};
+    else
+      return buildRegionsFrom<0>(data, ctx, std::tuple<>{});
   }
 
-  template<std::size_t... is>
-  Regions buildRegionsAt(NodeData<D>& data, std::index_sequence<is...>) {
-    return productFromDecl(makeRegion<int(is)>(data)...);
+  template<class Tuple, std::size_t... is>
+  static Regions productFromTuple(Tuple&& tuple,
+                                  std::index_sequence<is...>) {
+    return productFromDecl(std::get<int(is)>(static_cast<Tuple&&>(tuple))...);
   }
 
-  template<std::size_t... is, class... Ts>
-  Regions buildRegionsAt(NodeData<D>& data, UserContext<Ts...>& ctx,
-                         std::index_sequence<is...>) {
-    return productFromDecl(makeRegion<int(is)>(data, ctx)...);
+  template<std::size_t i, class Tuple>
+  Regions buildRegionsFrom(NodeData<D>& data, Tuple&& built) {
+    if constexpr (i >= Spec::regionCount)
+      return productFromTuple(
+          static_cast<Tuple&&>(built),
+          std::make_index_sequence<std::tuple_size_v<
+              std::remove_reference_t<Tuple>>>{});
+    else {
+      auto node = makeRegion<i>(data);
+      return buildRegionsFrom<i + 1>(
+          data, std::tuple_cat(static_cast<Tuple&&>(built),
+                               std::make_tuple(std::move(node))));
+    }
+  }
+
+  template<std::size_t i, class Tuple, class... Ts>
+  Regions buildRegionsFrom(NodeData<D>& data, UserContext<Ts...>& ctx,
+                           Tuple&& built) {
+    if constexpr (i >= Spec::regionCount)
+      return productFromTuple(
+          static_cast<Tuple&&>(built),
+          std::make_index_sequence<std::tuple_size_v<
+              std::remove_reference_t<Tuple>>>{});
+    else {
+      auto node = makeRegion<i>(data, ctx);
+      return buildRegionsFrom<i + 1>(
+          data, ctx,
+          std::tuple_cat(static_cast<Tuple&&>(built),
+                         std::make_tuple(std::move(node))));
+    }
   }
 
   template<int i>
@@ -863,8 +896,12 @@ private:
     }
   }
 
+  // Decision 77: start = reset + enter. Decision 31: after a throw the
+  // table is Idle (reset every region, including one left started by a
+  // throwing guard).
   template<std::size_t... is, class... Env>
-  void startRegions(std::index_sequence<is...>, Env... env) {
+  void startWithReset(std::index_sequence<is...>, Env... env) {
+    resetRegions(std::make_index_sequence<Spec::regionCount>{}, env...);
     using Log = LogOf<Env...>;
     constexpr bool startsAreNothrow =
         NothrowRegionsEnter_t<D, Log, RegionTypes>::value;
@@ -874,14 +911,13 @@ private:
       (startRegion<int(is)>(env...), ...);
     } else if constexpr (resetsAreNothrow) {
       UndoStartOnThrow<Env...> guard(*this, env...);
-      (startCounted<int(is)>(guard, env...), ...);
+      (startRegion<int(is)>(env...), ...);
       guard.dismiss();
     } else {
-      int started = 0;
       try {
-        (startOne<int(is)>(started, env...), ...);
+        (startRegion<int(is)>(env...), ...);
       } catch (...) {
-        undoStart(started, env...);
+        resetRegions(std::make_index_sequence<Spec::regionCount>{}, env...);
         throw;
       }
     }
@@ -899,46 +935,19 @@ private:
     }
   }
 
-  template<int i, class Guard, class... Env>
-  void startCounted(Guard& guard, Env... env) {
-    startRegion<i>(env...);
-    guard.count();
-  }
-
-  template<int i, class... Env>
-  void startOne(int& started, Env... env) {
-    startRegion<i>(env...);
-    ++started;
-  }
-
   template<int i, class... Env>
   void callRegion(Env... env) {
     auto& node = regions_.template at<i>();
     if constexpr (childNeedsContext<Region<i>>) {
       auto ctx = contextFor<Region<i>>(data_, env...);
       if constexpr (hasLogging<Env...>)
-        node.start(inRegion(loggingOf(env...), i),
-                   ctx);
+        node.start(inRegion(loggingOf(env...), i), ctx);
       else
         node.start(ctx);
     } else if constexpr (hasLogging<Env...>) {
       node.start(inRegion(loggingOf(env...), i));
     } else {
       node.start();
-    }
-  }
-
-  template<class... Env>
-  void undoStart(int started, Env... env) {
-    undoStartAt<Spec::regionCount>(started, env...);
-  }
-
-  template<int i, class... Env>
-  void undoStartAt(int started, Env... env) {
-    if constexpr (i > 0) {
-      if (started >= i)
-        resetRegion<i - 1>(env...);
-      undoStartAt<i - 1>(started, env...);
     }
   }
 
@@ -970,9 +979,23 @@ private:
     }
   }
 
+  template<int i, class... Env>
+  void resetRegionKeepingFailure(Env... env, std::exception_ptr& failure) {
+    try {
+      resetRegion<i>(env...);
+    } catch (...) {
+      if (!failure)
+        failure = std::current_exception();
+    }
+  }
+
   template<std::size_t... is, class... Env>
   void resetRegions(std::index_sequence<is...>, Env... env) {
-    (resetRegion<int(sizeof...(is) - 1 - is)>(env...), ...);
+    std::exception_ptr failure;
+    (resetRegionKeepingFailure<int(sizeof...(is) - 1 - is)>(env..., failure),
+     ...);
+    if (failure)
+      std::rethrow_exception(failure);
   }
 
   template<class E, std::size_t... is, class... Env>
