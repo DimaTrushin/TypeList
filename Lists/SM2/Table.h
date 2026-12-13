@@ -77,17 +77,17 @@ template<class St>
 using StateOfNode = StateOf<typename St::StateType>;
 
 template<class FactoryType, FactoryType factory>
-using FactoryOf =
-    IfElse<EXT_IS_SAME(FactoryType, Core::NoFactory), Core::NoFactory,
-           Value_t<FactoryType, factory>>;
+using FactoryOf = IfElse<EXT_IS_SAME(FactoryType, Core::NoFactory),
+                         Core::NoFactory, Value_t<FactoryType, factory>>;
 
 template<Row::Place place, class St, auto factory>
 struct MarkedMention_t;
 
 template<Row::Place place, class S, class M, class FactoryType, auto factory>
 struct MarkedMention_t<place, DSL::State<S, M, FactoryType>, factory>
-    : Type_t<Row::Mention<StateOf<S>, M,
-                         FactoryOf<FactoryType, factory>, place>> {};
+    : Type_t<
+          Row::Mention<StateOf<S>, M, FactoryOf<FactoryType, factory>, place>> {
+};
 
 // Only the states with a mark or a factory are mentioned.
 template<Row::Place place, class St, auto factory>

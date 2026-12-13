@@ -269,9 +269,8 @@ constexpr Rejected withoutSource() noexcept {
 template<class Src, class E, class G, class A>
 struct InternalEdge {
   template<class TargetState, class TargetMark, class TargetFactory>
-  constexpr auto
-  operator==(State<TargetState, TargetMark, TargetFactory> target) const
-      noexcept {
+  constexpr auto operator==(
+      State<TargetState, TargetMark, TargetFactory> target) const noexcept {
     return detail::makeEdge<E>(source, guard, action, target);
   }
   Src source;
@@ -283,8 +282,7 @@ template<class E, class G, class A>
 struct EventGuardAction {
   template<class TargetState, class TargetMark, class TargetFactory>
   constexpr Rejected
-  operator==(State<TargetState, TargetMark, TargetFactory>) const
-      noexcept {
+  operator==(State<TargetState, TargetMark, TargetFactory>) const noexcept {
     return detail::withoutSource<E>();
   }
   G guard;
@@ -301,8 +299,7 @@ struct EventGuard {
 
   template<class TargetState, class TargetMark, class TargetFactory>
   constexpr Rejected
-  operator==(State<TargetState, TargetMark, TargetFactory>) const
-      noexcept {
+  operator==(State<TargetState, TargetMark, TargetFactory>) const noexcept {
     return detail::withoutSource<E>();
   }
   G guard;
@@ -323,8 +320,7 @@ struct Event {
 
   template<class TargetState, class TargetMark, class TargetFactory>
   constexpr Rejected
-  operator==(State<TargetState, TargetMark, TargetFactory>) const
-      noexcept {
+  operator==(State<TargetState, TargetMark, TargetFactory>) const noexcept {
     return detail::withoutSource<E>();
   }
 };
@@ -341,9 +337,8 @@ struct StateEventGuard {
   }
 
   template<class TargetState, class TargetMark, class TargetFactory>
-  constexpr auto
-  operator==(State<TargetState, TargetMark, TargetFactory> target) const
-      noexcept {
+  constexpr auto operator==(
+      State<TargetState, TargetMark, TargetFactory> target) const noexcept {
     return detail::makeEdge<E>(source, guard, Core::do_nothing, target);
   }
   Src source;
@@ -353,9 +348,8 @@ struct StateEventGuard {
 template<class Src, class E>
 struct StateEvent {
   template<class TargetState, class TargetMark, class TargetFactory>
-  constexpr auto
-  operator==(State<TargetState, TargetMark, TargetFactory> target) const
-      noexcept {
+  constexpr auto operator==(
+      State<TargetState, TargetMark, TargetFactory> target) const noexcept {
     return detail::makeEdge<E>(source, Core::always_true, Core::do_nothing,
                                target);
   }
@@ -470,9 +464,8 @@ struct State {
   }
 
   template<class TargetState, class TargetMark, class TargetFactory>
-  constexpr auto
-  operator==(State<TargetState, TargetMark, TargetFactory> target) const
-      noexcept {
+  constexpr auto operator==(
+      State<TargetState, TargetMark, TargetFactory> target) const noexcept {
     return detail::makeEdge<void>(source(), Core::always_true, Core::do_nothing,
                                   target);
   }

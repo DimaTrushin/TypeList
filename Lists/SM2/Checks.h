@@ -632,8 +632,7 @@ struct Factories {
   using EffectiveFactory =
       typename IfElse<EXT_IS_SAME(FactoryType, Core::NoFactory) &&
                           hasStateFactories,
-                      StateFactoryOf_t<S>,
-                      Type_t<FactoryType>>::type;
+                      StateFactoryOf_t<S>, Type_t<FactoryType>>::type;
 
   template<class Edge>
   using FactoryOfEdge =
@@ -658,8 +657,8 @@ struct Factories {
 template<class Initial, class FactoryType>
 struct StartUses_t
     : Type_t<TL::List<FunctionUse<FunctionKind::StartFactory, void, void,
-                                  Initial,
-                                  typename FactoryType::value_type>>> {};
+                                  Initial, typename FactoryType::value_type>>> {
+};
 
 template<class Initial>
 struct StartUses_t<Initial, Core::NoFactory> : Type_t<TL::List<>> {};
@@ -667,14 +666,12 @@ struct StartUses_t<Initial, Core::NoFactory> : Type_t<TL::List<>> {};
 template<class T>
 struct FactoryUses_t {
   using FactoryLists = Factories<T>;
-  using Edges =
-      TL::fast::Filter<FactoryLists::template hasFactory_t,
-                      typename Table<T>::Edges>;
-  using type =
-      TL::fast::Merge2<TL::fast::Map<FactoryLists::template FactoryUse, Edges>,
-                       typename StartUses_t<typename FactoryLists::Initial,
-                                            typename FactoryLists::
-                                                StartFactory>::type>;
+  using Edges = TL::fast::Filter<FactoryLists::template hasFactory_t,
+                                 typename Table<T>::Edges>;
+  using type = TL::fast::Merge2<
+      TL::fast::Map<FactoryLists::template FactoryUse, Edges>,
+      typename StartUses_t<typename FactoryLists::Initial,
+                           typename FactoryLists::StartFactory>::type>;
 };
 
 // A composite state is built as its machine.
@@ -696,7 +693,7 @@ struct BuiltByDefault_t {
                   TargetOfEdge,
                   TL::fast::Filter<hasNoFactory_t, typename Table<T>::Edges>>,
               IfElse<EXT_IS_SAME(typename FactoryLists::StartFactory,
-                                Core::NoFactory),
+                                 Core::NoFactory),
                      typename FactoryLists::Initial, void>>,
           void>>>;
 };
