@@ -17,14 +17,16 @@ namespace Logger {
 enum class TypeNames { Brief, Full };
 
 // A level is named by its description, "Door()" or "Door::process(Push)";
-// Idle is "(idle)", which no type name can be.
+// Idle is "(idle)", which no type name can be. A notice from a region
+// appends #<index> (Р2), e.g. Light#1 for the second region.
 template<TypeNames typeNames>
 struct CoutLogger : Tag {
   template<class Level, class... Args>
   static void on(Construct<Level, Args...> notice) {
     indent(notice.depth);
+    printLevel<Level>(notice);
     [[maybe_unused]] const char* separator = "";
-    std::cout << nameOf<Level>() << '(';
+    std::cout << '(';
     ((std::cout << std::exchange(separator, ", ") << nameOf<Args>()), ...);
     std::cout << ")\n";
   }
@@ -35,16 +37,20 @@ struct CoutLogger : Tag {
     constexpr auto level = nameOf<Level>();
     switch (lifetime.member) {
     case Special::Copy:
-      std::cout << level << "(const " << level << "&)\n";
+      printLevel<Level>(lifetime);
+      std::cout << "(const " << level << "&)\n";
       break;
     case Special::Move:
-      std::cout << level << '(' << level << "&&)\n";
+      printLevel<Level>(lifetime);
+      std::cout << '(' << level << "&&)\n";
       break;
     case Special::CopyFromOtherLogger:
-      std::cout << level << "(const " << level << "<other logger>&)\n";
+      printLevel<Level>(lifetime);
+      std::cout << "(const " << level << "<other logger>&)\n";
       break;
     case Special::MoveFromOtherLogger:
-      std::cout << level << '(' << level << "<other logger>&&)\n";
+      printLevel<Level>(lifetime);
+      std::cout << '(' << level << "<other logger>&&)\n";
       break;
     case Special::CopyAssign:
       std::cout << "op=(const " << level << "&)\n";
@@ -53,7 +59,9 @@ struct CoutLogger : Tag {
       std::cout << "op=(" << level << "&&)\n";
       break;
     case Special::Destroy:
-      std::cout << '~' << level << "()\n";
+      std::cout << '~';
+      printLevel<Level>(lifetime);
+      std::cout << "()\n";
       break;
     }
   }
@@ -61,19 +69,22 @@ struct CoutLogger : Tag {
   template<class Level>
   static void on(Start<Level> notice) {
     indent(notice.depth);
-    std::cout << nameOf<Level>() << "::start()\n";
+    printLevel<Level>(notice);
+    std::cout << "::start()\n";
   }
 
   template<class Level, class Event>
   static void on(const Process<Level, Event>& notice) {
     indent(notice.depth);
-    std::cout << nameOf<Level>() << "::process(" << nameOf<Event>() << ")\n";
+    printLevel<Level>(notice);
+    std::cout << "::process(" << nameOf<Event>() << ")\n";
   }
 
   template<class Level>
   static void on(Reset<Level> notice) {
     indent(notice.depth);
-    std::cout << nameOf<Level>() << "::reset()\n";
+    printLevel<Level>(notice);
+    std::cout << "::reset()\n";
   }
 
   template<class Level, class Source, class Event, class Target>
@@ -127,6 +138,14 @@ private:
       std::cout << "  ";
       --depth;
     }
+  }
+
+  // region >= 0: notice of a region; append #<index> (0-based, Р2).
+  template<class Level, class Notice>
+  static void printLevel(const Notice& notice) {
+    std::cout << nameOf<Level>();
+    if (notice.region >= 0)
+      std::cout << '#' << notice.region;
   }
 
   template<class T>

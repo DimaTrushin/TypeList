@@ -1,5 +1,6 @@
 #include "Lists/SM2/Cout.h"
 #include "Lists/SM2/Object.h"
+#include "Lists/SM2/Parallel.h"
 
 #include <gtest/gtest.h>
 
@@ -13,6 +14,8 @@
 
 using ext::SM2::Create;
 using ext::SM2::event;
+using ext::SM2::parallel;
+using ext::SM2::region;
 using ext::SM2::state;
 using ext::SM2::transition;
 
@@ -636,6 +639,49 @@ TEST(SM2Cout, IndentsANestedLevel) {
                             "    Force: (idle) -> S<1>\n"
                             "      Entering: S<1>\n"
                             "~Outer()\n");
+}
+
+struct SpotOff {};
+struct SpotOn {};
+struct SpotToggle {};
+
+void spotOn(SpotOff&) {
+}
+
+struct SpotTable {
+  constexpr auto operator()() const noexcept {
+    return transition(*state<SpotOff> + event<SpotToggle> == state<SpotOn>,
+                      state<SpotOff> <<= spotOn);
+  }
+};
+
+struct Spot : Description<SpotTable> {};
+
+struct TwinSpotsTable {
+  constexpr auto operator()() const noexcept {
+    return parallel(region<Spot>, region<Spot>);
+  }
+};
+
+struct TwinSpots : Description<TwinSpotsTable> {};
+
+TEST(SM2Cout, RegionIndexSuffix) {
+  CoutCapture capture;
+  {
+    auto sm = Create<TwinSpots, Logger::Cout>();
+    sm.start();
+  }
+  // A region-table start has no Start notice (no initial state); regions
+  // do. #<index> is 0-based (Р2).
+  EXPECT_EQ(capture.text(),
+            "TwinSpots()\n"
+            "  Spot#0::start()\n"
+            "    Force: (idle) -> SpotOff\n"
+            "      Entering: SpotOff\n"
+            "  Spot#1::start()\n"
+            "    Force: (idle) -> SpotOff\n"
+            "      Entering: SpotOff\n"
+            "~TwinSpots()\n");
 }
 
 } // namespace

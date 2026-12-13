@@ -238,7 +238,7 @@ struct ObjectLogger {
   }
 
   void tell(Logger::Special member) {
-    Logger::notify(logger, Logger::Lifetime<D>{member, 0});
+    Logger::notify(logger, Logger::Lifetime<D>{member, 0, -1});
   }
 
   [[no_unique_address]] Log logger;
@@ -378,7 +378,7 @@ public:
     requires(detail::isCreatable<D>)
       : node_(detail::FromValues{}) {
     if constexpr (Logger::isOn<Log>)
-      Logger::notify(log_.logger, Logger::Construct<D>{0});
+      Logger::notify(log_.logger, Logger::Construct<D>{0, -1});
   }
 
   // Made by Create, which checks the values.
@@ -386,7 +386,8 @@ public:
   explicit ObjectCore(detail::FromValues tag, Args&&... args)
       : node_(tag, static_cast<Args&&>(args)...) {
     if constexpr (Logger::isOn<Log>)
-      Logger::notify(log_.logger, Logger::Construct<D, Args...>{0});
+      Logger::notify(log_.logger,
+                     Logger::Construct<D, Args...>{0, -1});
   }
 
   // From an object of D with other parameters: a copy or a move of the node,
