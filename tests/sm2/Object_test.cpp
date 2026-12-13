@@ -136,6 +136,17 @@ TEST(SM2Create, ArgumentsAreDataByTypeInAnyOrder) {
                       "guard 13", "exit 14", "action 15", "entry 16"}));
 }
 
+TEST(SM2Data, ObjectReadsOwnData) {
+  Log out;
+  auto sm = Create<Description<DataTable>>(Sink{&out}, Counter{10});
+  EXPECT_EQ(sm.data<Counter>().n, 10);
+  sm.start();
+  EXPECT_TRUE(sm.process(E1{}));
+  EXPECT_EQ(sm.data<Counter>().n, 13);
+  const auto& view = sm;
+  EXPECT_EQ(view.data<Counter>().n, 13);
+}
+
 TEST(SM2Create, DataNotPassedAreValueInitialized) {
   Log out;
   auto sm = Create<Description<DataTable>>(Sink{&out});

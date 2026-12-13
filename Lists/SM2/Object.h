@@ -352,7 +352,7 @@ constexpr bool exitNeedsContext<D> = levelExitNeedsContext<LevelOf<D>>();
 
 // The object of the machine D, made by Create<D, Params...>. A copy is exact;
 // a moved-from object is Idle, its data moved from. The destruction, the copy
-// and the move call no on_exit.
+// and the move call no on_exit. data<T>() const reads a root datum (§3.3).
 template<class D, class... Params>
 class ObjectCore {
   static_assert(TL::isList<typename detail::ReportFirstCheck<
@@ -522,6 +522,13 @@ public:
   template<class S>
   auto stateIf() const noexcept {
     return stateIn<S>(node_);
+  }
+
+  template<class T>
+  const T& data() const noexcept {
+    static_assert(TL::isList<typename detail::ReportFirstCheck<
+                      detail::DatumChecks<Spec, T>>::type>);
+    return node_.template data<T>();
   }
 
   bool isComplete() const noexcept {
