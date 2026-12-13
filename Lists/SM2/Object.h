@@ -373,7 +373,6 @@ public:
   static constexpr bool acceptsEvent =
       TL::fast::Contains<typename Spec::Events, std::remove_cvref_t<Event>>;
 
-  // As Create<D, Params...>().
   ObjectCore()
     requires(detail::isCreatable<D>)
       : node_(detail::FromValues{}) {
@@ -381,7 +380,6 @@ public:
       Logger::notify(log_.logger, Logger::Construct<D>{0, -1});
   }
 
-  // Made by Create, which checks the values.
   template<class... Args>
   explicit ObjectCore(detail::FromValues tag, Args&&... args)
       : node_(tag, static_cast<Args&&>(args)...) {
@@ -390,8 +388,6 @@ public:
                      Logger::Construct<D, Args...>{0, -1});
   }
 
-  // From an object of D with other parameters: a copy or a move of the node,
-  // with a logger of its own.
   template<class... Others>
   explicit ObjectCore(const ObjectCore<D, Others...>& other)
     requires(std::is_copy_constructible_v<Node>)
@@ -407,7 +403,6 @@ public:
     tellConverted(Logger::Special::MoveFromOtherLogger);
   }
 
-  // Resets, then enters the initial state.
   void start() {
     static_assert(TL::fast::isEmpty<typename Spec::ContextTypes>,
                   "start() MUST get each type of SM2::Context<...> once, by "
@@ -432,8 +427,6 @@ public:
     }
   }
 
-  // Fires the first enabled edge of the event from the current state; the
-  // functions get the event as the lvalue given.
   template<class E>
   bool process(E&& event) {
     using Event = std::remove_cvref_t<E>;
@@ -473,8 +466,6 @@ public:
     }
   }
 
-  // Exits the current state, if any, and destroys it; Idle even if its
-  // on_exit throws.
   void reset() {
     static_assert(TL::fast::isEmpty<typename Spec::ContextTypes>,
                   "reset() MUST get each type of SM2::Context<...> once, by "
@@ -499,7 +490,6 @@ public:
     }
   }
 
-  // The logger, built by its default constructor with the object.
   Log& logger() noexcept
     requires(Logger::isOn<Log>)
   {
@@ -524,8 +514,6 @@ public:
       return false;
   }
 
-  // The current state if it is S, else nullptr; for a composite state S its
-  // StateRef, empty if S is not current.
   template<class S>
   auto stateIf() noexcept {
     return stateIn<S>(node_);
@@ -536,7 +524,6 @@ public:
     return stateIn<S>(node_);
   }
 
-  // In a final state whose node is complete.
   bool isComplete() const noexcept {
     return node_.isComplete();
   }
