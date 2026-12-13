@@ -693,4 +693,161 @@ TEST(SM2Parallel, InitWithoutDataOptionIsTheData) {
   EXPECT_EQ(take(), (Log{"tick 4"}));
 }
 
+//------------------------------------------------------------------------------
+// Decision 31 / §4.2.4: after a throw the table is Idle (every region Idle).
+// These assert the design; they fail on the current start/reset rollback.
+//------------------------------------------------------------------------------
+
+bool g_start_guard_throws = false;
+
+bool boom_start_guard(Off&) {
+  note("guard boom start");
+  if (g_start_guard_throws)
+    throw std::runtime_error("guard");
+  return true;
+}
+
+struct PlainStartTable {
+  constexpr auto operator()() const noexcept {
+    return transition(*state<Off> + event<Toggle> == state<On>,
+                      state<Off> <<= enter<Off>, state<On> <<= enter<On>,
+                      state<Off> >>= leave<Off>, state<On> >>= leave<On>);
+  }
+};
+
+struct GuardedStartTable {
+  constexpr auto operator()() const noexcept {
+    return transition((*state<Off>)[boom_start_guard] == state<On>,
+                      state<Off> + event<Toggle> == state<On>,
+                      state<Off> <<= enter<Off>, state<On> <<= enter<On>,
+                      state<Off> >>= leave<Off>, state<On> >>= leave<On>);
+  }
+};
+
+// Guard throw on the completion after enter: undoStart resets only regions
+// whose start() returned, so region 1 stays live today.
+TEST(SM2Parallel, StartGuardThrowIdlesAllRegions) {
+  struct Mix {
+    constexpr auto operator()() const noexcept {
+      return parallel(region<StateMachine<PlainStartTable>>,
+                      region<StateMachine<GuardedStartTable>>);
+    }
+  };
+  Object<StateMachine<Mix>> sm;
+  g_start_guard_throws = true;
+  EXPECT_THROW(sm.start(), std::runtime_error);
+  g_start_guard_throws = false;
+  EXPECT_FALSE(sm.isStarted());
+  EXPECT_FALSE(sm.region<0>().isStarted());
+  EXPECT_FALSE(sm.region<1>().isStarted());
+}
+
+// Re-start clears region 0 then throws from its guard: started stays 0, so
+// region 1 keeps the configuration from before start() (decision 77 wants
+// start = reset + enter for the whole table).
+TEST(SM2Parallel, RestartGuardThrowIdlesAllRegions) {
+  struct Mix {
+    constexpr auto operator()() const noexcept {
+      return parallel(region<StateMachine<GuardedStartTable>>,
+                      region<StateMachine<PlainStartTable>>);
+    }
+  };
+  Object<StateMachine<Mix>> sm;
+  g_start_guard_throws = false;
+  sm.start();
+  EXPECT_TRUE(sm.region<0>().isAt<On>());
+  EXPECT_TRUE(sm.region<1>().isAt<Off>());
+  sm.process(Toggle{});
+  EXPECT_TRUE(sm.region<1>().isAt<On>());
+  take();
+  g_start_guard_throws = true;
+  EXPECT_THROW(sm.start(), std::runtime_error);
+  g_start_guard_throws = false;
+  EXPECT_FALSE(sm.isStarted());
+  EXPECT_FALSE(sm.region<0>().isStarted());
+  EXPECT_FALSE(sm.region<1>().isStarted());
+}
+
+void leave_quiet_on(On&) {
+  note("leave quiet");
+}
+
+void boom_leave_on(On&) {
+  note("leave boom");
+  throw std::runtime_error("exit");
+}
+
+struct QuietOnTable {
+  constexpr auto operator()() const noexcept {
+    return transition(*state<Off> + event<Toggle> == state<On>,
+                      state<Off> <<= enter<Off>, state<On> <<= enter<On>,
+                      state<On> >>= leave_quiet_on);
+  }
+};
+
+struct BoomOnExitTable {
+  constexpr auto operator()() const noexcept {
+    return transition(*state<Off> + event<Toggle> == state<On>,
+                      state<Off> <<= enter<Off>, state<On> <<= enter<On>,
+                      state<On> >>= boom_leave_on);
+  }
+};
+
+// Reset order is reverse: Boom throws from on_exit; Quiet must still leave.
+TEST(SM2Parallel, ResetExitThrowIdlesAllRegions) {
+  struct Mix {
+    constexpr auto operator()() const noexcept {
+      return parallel(region<StateMachine<QuietOnTable>>,
+                      region<StateMachine<BoomOnExitTable>>);
+    }
+  };
+  Object<StateMachine<Mix>> sm;
+  sm.start();
+  sm.process(Toggle{});
+  take();
+  EXPECT_THROW(sm.reset(), std::runtime_error);
+  EXPECT_EQ(take(), (Log{"leave boom", "leave quiet"}));
+  EXPECT_FALSE(sm.isStarted());
+  EXPECT_FALSE(sm.region<0>().isStarted());
+  EXPECT_FALSE(sm.region<1>().isStarted());
+}
+
+struct InitMark {
+  int n = 0;
+};
+
+InitMark makeInitA() {
+  note("A");
+  return InitMark{1};
+}
+
+InitMark makeInitB() {
+  note("B");
+  return InitMark{2};
+}
+
+struct InitMarkTable {
+  constexpr auto operator()() const noexcept {
+    return transition(*state<Off>);
+  }
+};
+
+using InitMarkMachine =
+    StateMachine<InitMarkTable, ext::SM2::Data<InitMark>>;
+
+struct InitOrderFeatures {
+  constexpr auto operator()() const noexcept {
+    return parallel(region<InitMarkMachine>(makeInitA),
+                    region<InitMarkMachine>(makeInitB));
+  }
+};
+
+// §4.2.3: region initializers run in declaration order (not arg evaluation).
+TEST(SM2Parallel, RegionInitializersRunInDeclarationOrder) {
+  take();
+  auto sm = Create<StateMachine<InitOrderFeatures>>();
+  static_cast<void>(sm);
+  EXPECT_EQ(take(), (Log{"A", "B"}));
+}
+
 } // namespace
