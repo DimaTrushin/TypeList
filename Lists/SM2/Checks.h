@@ -1534,6 +1534,49 @@ struct CheckDeducedNotBase_t {
   using type = TL::List<>;
 };
 
+template<class T>
+struct CheckContextType_t {
+  static constexpr bool isDecayed = EXT_IS_SAME(T, std::remove_cvref_t<T>);
+  static_assert(isDecayed, "The types in SM2::Context<...> MUST NOT be "
+                           "references or cv-qualified!");
+  static_assert(!isDecayed, "The types in SM2::Context<...> MUST NOT be "
+                            "states or events!");
+  using type = TL::List<>;
+};
+
+template<class T>
+struct CheckContextOnce_t {
+  static constexpr bool isListedOnce = False<T>;
+  static_assert(isListedOnce,
+                "Each type MUST be listed in SM2::Context<...> only once!");
+  using type = TL::List<>;
+};
+
+template<class T>
+struct CheckContextNotData_t {
+  static constexpr bool isNotData = False<T>;
+  static_assert(isNotData, "A type MUST NOT be both internal data and a type "
+                           "of SM2::Context<...>!");
+  using type = TL::List<>;
+};
+
+template<class TableT, class List>
+struct ContextListChecks_t;
+
+template<class TableT, class... Cs>
+struct ContextListChecks_t<TableT, TL::List<Cs...>> {
+  template<class C>
+  using isBad_t =
+      Bool_t<!EXT_IS_SAME(C, std::remove_cvref_t<C>) ||
+             roleIn<TableT, std::remove_cvref_t<C>> != TableRole::None>;
+  template<class C>
+  using isRepeated_t = Bool_t<countIn<C, Cs...> != 1>;
+  using type = TL::fast::Merge2<
+      DeferEach<CheckContextType_t, TL::fast::Filter<isBad_t, TL::List<Cs...>>>,
+      DeferEach<CheckContextOnce_t,
+                TL::fast::Filter<isRepeated_t, TL::List<Cs...>>>>;
+};
+
 template<class T, class DataListed>
 struct DataSpecOf_t {
   using ListChecks = TL::List<>;
@@ -1650,9 +1693,13 @@ struct DataChecks {
 
   using Data =
       IfElse<EXT_IS_SAME(typename Spec::Listed, void), Deduced, Explicit>;
-  using type =
-      TL::fast::Merge2<typename Spec::ListChecks, typename Data::Checks>;
   using DataTypes = typename Data::type;
+  using ContextChecks = typename ContextListChecks_t<T, ContextTypes>::type;
+  using type =
+      TL::fast::Merge<typename Spec::ListChecks, ContextChecks,
+                      typename Data::Checks,
+                      DeferEach<CheckContextNotData_t,
+                                TL::fast::Intersect2<ContextTypes, DataTypes>>>;
 };
 //------------------------------------------------------------------------------
 // The checks of the queries of a machine: StateChecks, DatumChecks

@@ -97,6 +97,8 @@ TEST(SM2Checks, FlatTable) {
   static_assert(hasData<Flat, TL::List<Counter>, Context<Limit>>);
   static_assert(
       hasData<Flat, TL::List<Counter>, Context<Limit>, Data<Counter>>);
+  static_assert(isChecked<Flat, Context<Limit, Device>>);
+  static_assert(hasData<Flat, TL::List<Counter>, Context<Limit, Device>>);
 }
 
 S1 makeS1(const Device& device) {
