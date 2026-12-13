@@ -170,9 +170,9 @@ template<class P>
 struct CheckRegionInit_t {
   static constexpr bool isValid = False<P>;
   static_assert(isValid,
-                "The initializer of a region MUST take only the data of the "
-                "region table (by type) and return the explicit values of the "
-                "region!");
+                "The initializer of a region MUST take only the data and the "
+                "context of the region table (by type), MUST NOT take Post, "
+                "and MUST return the explicit values of the region!");
   using type = TL::List<>;
 };
 
