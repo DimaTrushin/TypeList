@@ -190,6 +190,25 @@ Logging<Log> deeper(Logging<Log> logging) noexcept {
   return {logging.log, logging.depth + 1, logging.region};
 }
 
+template<class T>
+constexpr bool isLogging = false;
+
+template<class Log>
+constexpr bool isLogging<Logging<Log>> = true;
+
+template<class... Env>
+constexpr bool hasLogging = (isLogging<std::remove_cvref_t<Env>> || ...);
+
+template<class Log, class... Rest>
+Logging<Log> loggingOf(Logging<Log> logging, Rest...) noexcept {
+  return logging;
+}
+
+template<class First, class... Rest>
+auto loggingOf(First, Rest... rest) noexcept {
+  return loggingOf(rest...);
+}
+
 template<class Log>
 Logging<Log> inRegion(Logging<Log> logging, int index) noexcept {
   return {logging.log, logging.depth + 1, index};

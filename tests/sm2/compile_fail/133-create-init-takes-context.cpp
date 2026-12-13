@@ -23,5 +23,5 @@ struct Table {
 
 int main() {
   auto sm = Create<Description<Table, ext::SM2::Context<Limit>>>();
-  sm.start();
+  static_cast<void>(sm);
 }

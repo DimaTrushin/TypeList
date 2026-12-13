@@ -224,6 +224,58 @@ struct ObjectLogger<D, Logger::None> {};
 // never called.
 template<class T>
 T rejected() noexcept;
+
+template<class T, class... Args>
+constexpr int contextArgCount =
+    (0 + ... +
+     int(EXT_IS_SAME(T, std::remove_cvref_t<Args>) &&
+         !std::is_const_v<std::remove_reference_t<Args>>));
+
+template<class Types, class... Args>
+constexpr bool contextArgsMatch = false;
+
+template<class... Ts, class... Args>
+constexpr bool contextArgsMatch<TL::List<Ts...>, Args...> =
+    ((contextArgCount<Ts, Args...> == 1) && ...) &&
+    ((contextArgCount<std::remove_cvref_t<Args>, Ts...> == 1) && ...);
+
+template<class Spec, class... Args>
+constexpr bool isCallContext =
+    !TL::fast::isEmpty<typename Spec::ContextTypes> &&
+    sizeof...(Args) == TL::fast::Size<typename Spec::ContextTypes> &&
+    contextArgsMatch<typename Spec::ContextTypes, Args...>;
+
+template<class Spec, class... Args>
+constexpr void checkCallContext() noexcept {
+  static_assert(isCallContext<Spec, Args...>,
+                "start(), process() and reset() MUST get each type of "
+                "SM2::Context<...> once, by non-const lvalue reference, in "
+                "any order, and nothing else!");
+}
+
+template<class T, class A, class... Rest>
+T& pickContext(A& arg, Rest&... rest) noexcept {
+  if constexpr (EXT_IS_SAME(T, std::remove_cvref_t<A>) &&
+                !std::is_const_v<std::remove_reference_t<A>>)
+    return arg;
+  else
+    return pickContext<T>(rest...);
+}
+
+template<class Types, class... Args>
+struct BindContext;
+
+template<class... Ts, class... Args>
+struct BindContext<TL::List<Ts...>, Args...> {
+  static UserContext<Ts...> make(Args&... args) noexcept {
+    return UserContext<Ts...>(pickContext<Ts>(args...)...);
+  }
+};
+
+template<class Types, class... Args>
+auto bindContext(Args&... args) noexcept {
+  return BindContext<Types, Args...>::make(args...);
+}
 } // namespace detail
 //------------------------------------------------------------------------------
 // Object
@@ -315,8 +367,27 @@ public:
 
   // Resets, then enters the initial state.
   void start() {
-    detail::Running running(step_.step);
-    callNode([this](auto... env) { node_.start(env...); });
+    static_assert(TL::fast::isEmpty<typename Spec::ContextTypes>,
+                  "start() MUST get each type of SM2::Context<...> once, by "
+                  "non-const lvalue reference, in any order!");
+    if constexpr (TL::fast::isEmpty<typename Spec::ContextTypes>) {
+      detail::Running running(step_.step);
+      callNode([this](auto... env) { node_.start(env...); });
+    }
+  }
+
+  template<class A, class... Args>
+  void start(A& first, Args&... rest) {
+    detail::checkCallContext<Spec, A, Args...>();
+    if constexpr (detail::isCallContext<Spec, A, Args...>) {
+      detail::Running running(step_.step);
+      auto ctx =
+          detail::bindContext<typename Spec::ContextTypes>(first, rest...);
+      callNode([this, &ctx](auto... env) { node_.start(env..., ctx); });
+    } else {
+      static_cast<void>(first);
+      (static_cast<void>(rest), ...);
+    }
   }
 
   // Fires the first enabled edge of the event from the current state; the
@@ -324,9 +395,13 @@ public:
   template<class E>
   bool process(E&& event) {
     using Event = std::remove_cvref_t<E>;
+    static_assert(TL::fast::isEmpty<typename Spec::ContextTypes>,
+                  "process() MUST get each type of SM2::Context<...> once, "
+                  "by non-const lvalue reference, in any order!");
     static_assert(
         TL::isList<typename detail::CheckEventInTable_t<Event, Spec>::type>);
-    if constexpr (acceptsEvent<Event>) {
+    if constexpr (TL::fast::isEmpty<typename Spec::ContextTypes> &&
+                  acceptsEvent<Event>) {
       detail::Running running(step_.step);
       return callNode(
           [this, &event](auto... env) { return node_.process(event, env...); });
@@ -335,11 +410,51 @@ public:
     }
   }
 
+  template<class E, class A, class... Args>
+  bool process(E&& event, A& first, Args&... rest) {
+    using Event = std::remove_cvref_t<E>;
+    static_assert(
+        TL::isList<typename detail::CheckEventInTable_t<Event, Spec>::type>);
+    detail::checkCallContext<Spec, A, Args...>();
+    if constexpr (detail::isCallContext<Spec, A, Args...> &&
+                  acceptsEvent<Event>) {
+      detail::Running running(step_.step);
+      auto ctx =
+          detail::bindContext<typename Spec::ContextTypes>(first, rest...);
+      return callNode([this, &event, &ctx](auto... env) {
+        return node_.process(event, env..., ctx);
+      });
+    } else {
+      static_cast<void>(first);
+      (static_cast<void>(rest), ...);
+      return false;
+    }
+  }
+
   // Exits the current state, if any, and destroys it; Idle even if its
   // on_exit throws.
   void reset() {
-    detail::Running running(step_.step);
-    callNode([this](auto... env) { node_.reset(env...); });
+    static_assert(TL::fast::isEmpty<typename Spec::ContextTypes>,
+                  "reset() MUST get each type of SM2::Context<...> once, by "
+                  "non-const lvalue reference, in any order!");
+    if constexpr (TL::fast::isEmpty<typename Spec::ContextTypes>) {
+      detail::Running running(step_.step);
+      callNode([this](auto... env) { node_.reset(env...); });
+    }
+  }
+
+  template<class A, class... Args>
+  void reset(A& first, Args&... rest) {
+    detail::checkCallContext<Spec, A, Args...>();
+    if constexpr (detail::isCallContext<Spec, A, Args...>) {
+      detail::Running running(step_.step);
+      auto ctx =
+          detail::bindContext<typename Spec::ContextTypes>(first, rest...);
+      callNode([this, &ctx](auto... env) { node_.reset(env..., ctx); });
+    } else {
+      static_cast<void>(first);
+      (static_cast<void>(rest), ...);
+    }
   }
 
   // The logger, built by its default constructor with the object.

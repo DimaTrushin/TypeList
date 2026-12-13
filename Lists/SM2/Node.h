@@ -251,6 +251,62 @@ struct MakeByFactory {
     return Call<Factory>::call(data, source..., event);
   }
 };
+
+template<class T>
+struct ContextRef {
+  T& value;
+};
+
+template<class... Ts>
+struct UserContext : ContextRef<Ts>... {
+  explicit UserContext(Ts&... values) noexcept : ContextRef<Ts>{values}... {
+  }
+
+  template<class T>
+  T& get() noexcept {
+    return static_cast<ContextRef<T>&>(*this).value;
+  }
+};
+
+template<class T>
+constexpr bool isUserContext = false;
+
+template<class... Ts>
+constexpr bool isUserContext<UserContext<Ts...>> = true;
+
+template<class... Env>
+constexpr bool hasUserContext =
+    (isUserContext<std::remove_cvref_t<Env>> || ...);
+
+template<class Notice, class... Ts, class... Fields>
+void tell(UserContext<Ts...>, const Fields&...) noexcept {
+}
+
+template<class... Ts, class... Rest>
+UserContext<Ts...>& userContext(UserContext<Ts...>& ctx, Rest&...) noexcept {
+  return ctx;
+}
+
+template<class First, class... Rest>
+auto& userContext(First&, Rest&... rest) noexcept {
+  return userContext(rest...);
+}
+
+template<class Factory, class Data, class E, class... Ts>
+struct MakeWithContext {
+  using Result = FactoryResult<Factory>;
+  using Params = Fun::ArgsOf<typename Factory::value_type>;
+
+  Data& data;
+  E& event;
+  UserContext<Ts...>& ctx;
+
+  template<class... Source>
+  Result operator()(Source&... source) const noexcept(isNothrowCall<Factory>) {
+    return Call<Factory>::call(data, source..., event,
+                               ctx.template get<Ts>()...);
+  }
+};
 //------------------------------------------------------------------------------
 // isStateComplete
 //------------------------------------------------------------------------------
@@ -457,8 +513,12 @@ struct WantedNotices<D, Log, StateList<States...>, ChildList<Children...>,
 template<class... Env>
 struct LogOf_t : Type_t<void> {};
 
-template<class Log>
-struct LogOf_t<Logging<Log>> : Type_t<Log> {};
+template<class Log, class... Rest>
+struct LogOf_t<Logging<Log>, Rest...> : Type_t<Log> {};
+
+template<class First, class... Rest>
+  requires(!isLogging<std::remove_cvref_t<First>>)
+struct LogOf_t<First, Rest...> : LogOf_t<Rest...> {};
 
 template<class... Env>
 using LogOf = typename LogOf_t<Env...>::type;
@@ -708,7 +768,21 @@ class Node<D, false> {
   using StateOf = typename Storage::template StateOf<T>;
 
   template<class Env>
-  using Wanted = WantedNotices<D, typename Env::Log>;
+  struct NoticeOf {
+    static constexpr bool hasStep = false;
+    static constexpr bool hasExit = false;
+    template<class Target>
+    static constexpr bool hasForce = false;
+  };
+
+  template<class Log>
+  struct NoticeOf<Logging<Log>> {
+    static constexpr bool hasStep = WantedNotices<D, Log>::hasStep;
+    static constexpr bool hasExit = WantedNotices<D, Log>::hasExit;
+    template<class Target>
+    static constexpr bool hasForce =
+        WantedNotices<D, Log>::template hasForce<Target>;
+  };
 
   struct StateList {
     using type = typename Storage::template StoredList<typename Spec::States>;
@@ -921,20 +995,38 @@ private:
     guard.dismiss();
   }
 
+  template<class Fn, class... Ts, class... Vs>
+  decltype(auto) callWith(UserContext<Ts...>& ctx, Vs&... values) {
+    return Call<Fn>::call(data_, values..., ctx.template get<Ts>()...);
+  }
+
+  template<class Fn, class T, class... Ts, class... Vs>
+  void callOrResetWith(UserContext<Ts...>& ctx, Vs&... values) {
+    callOrReset<Fn, T>(values..., ctx.template get<Ts>()...);
+  }
+
   template<class Notice, class T, class Env, class... Fields>
   void tellOrReset(Env env, const Fields&... fields) {
-    ResetIfThrows<States, T, isNothrowNotice<typename Env::Log, Notice>> guard(
-        states_);
-    tell<Notice>(env, fields...);
-    guard.dismiss();
+    if constexpr (isLogging<std::remove_cvref_t<Env>>) {
+      ResetIfThrows<States, T, isNothrowNotice<typename Env::Log, Notice>>
+          guard(states_);
+      tell<Notice>(env, fields...);
+      guard.dismiss();
+    }
   }
 
   template<class E, class... Env>
   bool step(E& event, Env... env) {
-    if constexpr ((Wanted<Env>::hasStep || ...))
+    if constexpr (!hasUserContext<Env...>) {
+      if constexpr ((NoticeOf<Env>::hasStep || ...))
+        return stepFromCurrent(event, env...);
+      else
+        return stepFromCurrent(event);
+    } else if constexpr ((NoticeOf<Env>::hasStep || ...)) {
       return stepFromCurrent(event, env...);
-    else
-      return stepFromCurrent(event);
+    } else {
+      return stepFromCurrent(event, userContext(env...));
+    }
   }
 
   // The edges and the sources are aliases here, not template arguments:
@@ -959,7 +1051,7 @@ private:
   template<class Call, class Target, class Env>
   void notifyForce(Env env) {
     tell<Call>(env);
-    if constexpr (Wanted<Env>::template hasForce<Target>) {
+    if constexpr (NoticeOf<Env>::template hasForce<Target>) {
       const bool isMoved =
           states_.template visit<typename StateList::type>([env](auto& state) {
             using S = StateOf<std::remove_reference_t<decltype(state)>>;
@@ -988,7 +1080,12 @@ private:
   template<class... Env>
   void enterFirst(Env... env) {
     using Initial = typename Spec::Initial;
-    enter(build<Initial, typename Spec::StartFactory>(), env...);
+    if constexpr (hasUserContext<Env...>)
+      enter(
+          buildWith<Initial, typename Spec::StartFactory>(userContext(env...)),
+          env...);
+    else
+      enter(build<Initial, typename Spec::StartFactory>(), env...);
     fireCompletion<Initial>(env...);
   }
 
@@ -999,8 +1096,13 @@ private:
     using OnExit = typename Spec::template OnExitOf<S>;
     if constexpr (EXT_IS_SAME(T, S)) {
       (tell<Logger::Exit<D, S>>(env, state), ...);
-      if constexpr (!EXT_IS_SAME(OnExit, void))
-        callOrReset<typename OnExit::Action, S>(state);
+      if constexpr (!EXT_IS_SAME(OnExit, void)) {
+        if constexpr (hasUserContext<Env...>)
+          callOrResetWith<typename OnExit::Action, S>(userContext(env...),
+                                                      state);
+        else
+          callOrReset<typename OnExit::Action, S>(state);
+      }
     } else {
       (tell<Logger::Exit<D, S>>(env, noticed(state)), ...);
       ResetIfThrows<States, T,
@@ -1008,8 +1110,12 @@ private:
                         isNothrowRow<OnExit>>
           guard(states_);
       stepChild<ChildStep::Exit>(state, env...);
-      if constexpr (!EXT_IS_SAME(OnExit, void))
-        Call<typename OnExit::Action>::call(data_, state);
+      if constexpr (!EXT_IS_SAME(OnExit, void)) {
+        if constexpr (hasUserContext<Env...>)
+          callWith<typename OnExit::Action>(userContext(env...), state);
+        else
+          Call<typename OnExit::Action>::call(data_, state);
+      }
       guard.dismiss();
     }
   }
@@ -1051,10 +1157,16 @@ private:
 
   template<ChildStep step, class T, class... Env>
   static void runChild(T& child, Env... env) {
-    if constexpr ((isLoggedBy<StateOf<T>, typename Env::Log> || ...))
-      runOn<step>(child, deeper(env)...);
-    else
+    if constexpr (!hasUserContext<Env...>) {
+      if constexpr ((isLoggedBy<StateOf<T>, typename Env::Log> || ...))
+        runOn<step>(child, deeper(env)...);
+      else
+        runOn<step>(child);
+    } else if constexpr (hasLogging<Env...>) {
+      runOn<step>(child, deeper(loggingOf(env...)));
+    } else {
       runOn<step>(child);
+    }
   }
 
   template<ChildStep step, class T, class... Env>
@@ -1074,8 +1186,12 @@ private:
     using OnExit = typename Spec::template OnExitOf<S>;
     if constexpr (step != ChildStep::Exit)
       (tell<Logger::Exit<D, S>>(env, RefAccess::make(&state)), ...);
-    if constexpr (!EXT_IS_SAME(OnExit, void))
-      Call<typename OnExit::Action>::call(data_, state);
+    if constexpr (!EXT_IS_SAME(OnExit, void)) {
+      if constexpr (hasUserContext<Env...>)
+        callWith<typename OnExit::Action>(userContext(env...), state);
+      else
+        Call<typename OnExit::Action>::call(data_, state);
+    }
   }
 
   template<class T, class E, class... Env>
@@ -1091,10 +1207,17 @@ private:
 
   template<class T, class E, class... Env>
   static bool runChildOn(T& child, E& event, Env... env) {
-    if constexpr ((isLoggedBy<StateOf<T>, typename Env::Log> || ...))
-      return child.template process<NodeRole::Inner>(event, deeper(env)...);
-    else
+    if constexpr (!hasUserContext<Env...>) {
+      if constexpr ((isLoggedBy<StateOf<T>, typename Env::Log> || ...))
+        return child.template process<NodeRole::Inner>(event, deeper(env)...);
+      else
+        return child.template process<NodeRole::Inner>(event);
+    } else if constexpr (hasLogging<Env...>) {
+      return child.template process<NodeRole::Inner>(event,
+                                                     deeper(loggingOf(env...)));
+    } else {
       return child.template process<NodeRole::Inner>(event);
+    }
   }
 
   // The current state is destroyed only if its on_exit throws: a parent
@@ -1102,7 +1225,7 @@ private:
   // until then. A logger with a hook for Exit is told of every exit.
   template<class... Env>
   void exitCurrent(Env... env) {
-    constexpr bool isLogged = (Wanted<Env>::hasExit || ...);
+    constexpr bool isLogged = (NoticeOf<Env>::hasExit || ...);
     if constexpr (hasExits || isLogged) {
       using Exited = IfElse<isLogged, typename StateList::type, ExitStates>;
       states_.template visit<Exited>(
@@ -1118,6 +1241,25 @@ private:
     } else {
       NoEvent none;
       MakeByFactory<Factory, NodeData<D>, NoEvent> make{data_, none};
+      using Result = typename decltype(make)::Result;
+      using Made = MadeBy<Result, decltype(make)>;
+      if constexpr (isDescription<S>)
+        return states_.template emplace<Stored<S>>(FromResult<Result>{},
+                                                   Made{make});
+      else
+        return states_.template emplace<Stored<S>>(Made{make});
+    }
+  }
+
+  template<class S, class Factory, class... Ts>
+  Stored<S>& buildWith(UserContext<Ts...>& ctx) {
+    if constexpr (EXT_IS_SAME(Factory, Core::NoFactory)) {
+      static_cast<void>(ctx);
+      return states_.template emplace<Stored<S>>();
+    } else {
+      NoEvent none;
+      MakeWithContext<Factory, NodeData<D>, NoEvent, Ts...> make{data_, none,
+                                                                 ctx};
       using Result = typename decltype(make)::Result;
       using Made = MadeBy<Result, decltype(make)>;
       if constexpr (isDescription<S>)
@@ -1146,6 +1288,24 @@ private:
     }
   }
 
+  template<class Edge, class T, class E, class... Ts>
+  auto& rebuildWith(E& event, UserContext<Ts...>& ctx) {
+    using Target = Stored<typename Edge::Target>;
+    using Factory = typename Spec::template FactoryOfEdge<Edge>;
+    if constexpr (EXT_IS_SAME(Factory, Core::NoFactory)) {
+      static_cast<void>(event);
+      static_cast<void>(ctx);
+      return states_.template replace<T, Target>();
+    } else {
+      MakeWithContext<Factory, NodeData<D>, E, Ts...> make{data_, event, ctx};
+      using Result = typename decltype(make)::Result;
+      if constexpr (isDescription<typename Edge::Target>)
+        return rebuildBy<T, Target>(make, FromResult<Result>{});
+      else
+        return rebuildBy<T, Target>(make);
+    }
+  }
+
   // Without a tag the result of the factory is the state itself.
   template<class T, class Target, class Make, class... Tags>
   Target& rebuildBy(Make& make, Tags... tags) {
@@ -1163,8 +1323,13 @@ private:
     using S = StateOf<T>;
     using OnEntry = typename Spec::template OnEntryOf<S>;
     (tellOrReset<Logger::Enter<D, S>, T>(env, noticed(state)), ...);
-    if constexpr (!EXT_IS_SAME(OnEntry, void))
-      callOrReset<typename OnEntry::Action, T>(state);
+    if constexpr (!EXT_IS_SAME(OnEntry, void)) {
+      if constexpr (hasUserContext<Env...>)
+        callOrResetWith<typename OnEntry::Action, T>(userContext(env...),
+                                                     state);
+      else
+        callOrReset<typename OnEntry::Action, T>(state);
+    }
     if constexpr (!EXT_IS_SAME(T, S))
       stepChild<ChildStep::Start>(state, env...);
   }
@@ -1205,8 +1370,12 @@ private:
     using Event = IfElse<isAnonymous, void, std::remove_cv_t<E>>;
     (tell<Logger::Try<D, S, Event, Target>>(env), ...);
     if constexpr (isGuarded) {
-      const bool isPassed =
-          Call<typename Edge::Guard>::call(data_, source, event);
+      bool isPassed;
+      if constexpr (hasUserContext<Env...>)
+        isPassed =
+            callWith<typename Edge::Guard>(userContext(env...), source, event);
+      else
+        isPassed = Call<typename Edge::Guard>::call(data_, source, event);
       (tell<GuardNotice>(env, isPassed ? Logger::GuardResult::Passed
                                        : Logger::GuardResult::Rejected),
        ...);
@@ -1217,14 +1386,24 @@ private:
     }
     if constexpr (EXT_IS_SAME(Target, void)) {
       (tell<Logger::Action<D>>(env), ...);
-      Call<Action>::call(data_, source, event);
+      if constexpr (hasUserContext<Env...>)
+        callWith<Action>(userContext(env...), source, event);
+      else
+        Call<Action>::call(data_, source, event);
       return Fired::Done;
     } else {
       exit(source, env...);
       (tellOrReset<Logger::Action<D>, T>(env), ...);
-      if constexpr (!EXT_IS_SAME(Action, Core::NoAction))
-        callOrReset<Action, T>(source, event);
-      enter(rebuild<Edge, T>(event), env...);
+      if constexpr (!EXT_IS_SAME(Action, Core::NoAction)) {
+        if constexpr (hasUserContext<Env...>)
+          callOrResetWith<Action, T>(userContext(env...), source, event);
+        else
+          callOrReset<Action, T>(source, event);
+      }
+      if constexpr (hasUserContext<Env...>)
+        enter(rebuildWith<Edge, T>(event, userContext(env...)), env...);
+      else
+        enter(rebuild<Edge, T>(event), env...);
       if constexpr (isAnonymous && EXT_IS_SAME(S, Target)) {
         return Fired::Again;
       } else {
