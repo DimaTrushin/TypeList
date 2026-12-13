@@ -605,6 +605,39 @@ TEST(SM2Cout, PrintsTheArgumentsOfCreate) {
   EXPECT_EQ(capture.text(), "PortMachine(Port)\n"
                             "~PortMachine()\n");
 }
+
+struct InnerTable {
+  constexpr auto operator()() const noexcept {
+    return transition(*state<S1>);
+  }
+};
+
+struct Inner : Description<InnerTable> {};
+
+struct OuterTable {
+  constexpr auto operator()() const noexcept {
+    return transition(*state<Inner>);
+  }
+};
+
+struct Outer : Description<OuterTable> {};
+
+TEST(SM2Cout, IndentsANestedLevel) {
+  CoutCapture capture;
+  {
+    auto sm = Create<Outer, Logger::Cout>();
+    sm.start();
+  }
+  EXPECT_EQ(capture.text(), "Outer()\n"
+                            "Outer::start()\n"
+                            "  Force: (idle) -> Inner\n"
+                            "    Entering: Inner\n"
+                            "  Inner::start()\n"
+                            "    Force: (idle) -> S<1>\n"
+                            "      Entering: S<1>\n"
+                            "~Outer()\n");
+}
+
 } // namespace
 
 // Outside the anonymous namespace, which the full names would show.
