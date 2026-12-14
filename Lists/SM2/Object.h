@@ -1,6 +1,7 @@
 #pragma once
 
 #include "Logger.h"
+#include "Queue.h"
 #include "StateMachine.h"
 
 #include <cassert>
@@ -654,6 +655,9 @@ private:
   void exitOnDestroy() noexcept {
     if (!isStarted())
       return;
+    // External context cannot be supplied here; ObjectWatched asserts.
+    if constexpr (detail::exitNeedsContext<D>)
+      return;
     if constexpr (!detail::areExceptionsOn ||
                   detail::isNothrowExitCurrent<D, Log>) {
       runDestroyExit();
@@ -667,10 +671,19 @@ private:
 
   template<class NodeCall>
   decltype(auto) callNode(NodeCall call) {
-    if constexpr (detail::isLoggedBy<D, Log>)
+    if constexpr (!TL::fast::isEmpty<typename Spec::LocalTypes>) {
+      detail::RingBuffer<typename Spec::LocalTypes, Spec::queueCapacity>
+          buffer{};
+      detail::LocalAccess access{&buffer};
+      if constexpr (detail::isLoggedBy<D, Log>)
+        return call(detail::Logging<Log>{log_.logger, 0, -1}, access);
+      else
+        return call(access);
+    } else if constexpr (detail::isLoggedBy<D, Log>) {
       return call(detail::Logging<Log>{log_.logger, 0, -1});
-    else
+    } else {
       return call();
+    }
   }
 
   template<class S, class N>

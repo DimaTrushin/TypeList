@@ -69,6 +69,9 @@ constexpr OptionKind optionKind = OptionKind::Unknown;
 template<class Option>
 constexpr bool hasNoCapacity = false;
 
+template<class Option>
+constexpr int optionCapacity = 0;
+
 // void for DeducedData and for no option.
 template<class Option>
 struct ListedTypes_t : Type_t<void> {};
@@ -137,6 +140,7 @@ struct OptionChecks {
   using ContextTypes = typename IfElse<
       TL::fast::isEmpty<OfKind<OptionKind::Context>>, Type_t<TL::List<>>,
       ListedTypes_t<FrontOr<OfKind<OptionKind::Context>, void>>>::type;
+  static constexpr int listedCapacity = (0 + ... + optionCapacity<Options>);
 };
 //------------------------------------------------------------------------------
 // The checks of the form of a table
@@ -989,6 +993,104 @@ struct CheckDefaultConstructible_t {
   using type = TL::List<>;
 };
 //------------------------------------------------------------------------------
+// Post in the function group
+//------------------------------------------------------------------------------
+
+template<class P>
+struct PostedEventsOf_t : Type_t<TL::List<>> {};
+
+template<class... Es>
+struct PostedEventsOf_t<Post<Es...>> : Type_t<TL::List<Es...>> {};
+
+template<class Params>
+struct PostedInParams_t;
+
+template<template<class...> class List>
+struct PostedInParams_t<List<>> : Type_t<TL::List<>> {};
+
+template<template<class...> class List, class... Ps>
+struct PostedInParams_t<List<Ps...>>
+    : Type_t<TL::fast::Merge<
+          typename PostedEventsOf_t<std::remove_cvref_t<Ps>>::type...>> {};
+
+template<class Use>
+using PostedInUse = typename PostedInParams_t<ParamsOfUse<Use>>::type;
+
+template<class Uses>
+struct PostedHereOf_t
+    : Type_t<TL::fast::NoDuplicates<
+          TL::fast::Join<TL::fast::Map<PostedInUse, Uses>>>> {};
+
+template<class Params>
+constexpr int postParamCount = 0;
+
+template<template<class...> class List, class... Ps>
+constexpr int postParamCount<List<Ps...>> =
+    (0 + ... + int(isPost<std::remove_cvref_t<Ps>>));
+
+template<class Use>
+constexpr bool hasPostParam = postParamCount<ParamsOfUse<Use>> != 0;
+
+template<class Use>
+using hasPostParam_t = Bool_t<hasPostParam<Use>>;
+
+template<class Use>
+constexpr bool hasTwoPostParams = postParamCount<ParamsOfUse<Use>> > 1;
+
+template<class Use>
+struct CheckPostForbidden_t {
+  static constexpr FunctionKind kind = Use::kind;
+  static_assert(kind != FunctionKind::Guard,
+                "A guard MUST NOT take SM2::Post: a guard has no side "
+                "effects!");
+  static_assert(kind != FunctionKind::Factory &&
+                    kind != FunctionKind::StartFactory,
+                "A factory MUST NOT take SM2::Post: posting is a side "
+                "effect of a step, not of building a state!");
+  static_assert(kind != FunctionKind::Init,
+                "init(f) MUST NOT take SM2::Post: posting is a side effect "
+                "of a step, not of building the data!");
+  using type = TL::List<>;
+};
+
+template<class Use>
+struct CheckOnePost_t {
+  static constexpr bool isOnePost = False<Use>;
+  static_assert(isOnePost,
+                "A guard, action, on_entry, on_exit, factory or init(f) "
+                "MUST NOT take two SM2::Post parameters!");
+  using type = TL::List<>;
+};
+
+template<class E>
+struct CheckPostEventNothrow_t {
+  static constexpr bool isNothrowMovable = False<E>;
+  static_assert(isNothrowMovable,
+                "Each event type in SM2::Post<Es...> MUST be nothrow move "
+                "constructible!");
+  using type = TL::List<>;
+};
+
+template<class Use, class Events = PostedInUse<Use>>
+struct PostEventChecks_t;
+
+template<class Use, template<class...> class List, class... Es>
+struct PostEventChecks_t<Use, List<Es...>> {
+  template<class E>
+  using isThrowing_t = Bool_t<!std::is_nothrow_move_constructible_v<E>>;
+  using type =
+      DeferEach<CheckPostEventNothrow_t, TL::fast::Filter<isThrowing_t,
+                                                          List<Es...>>>;
+};
+
+template<class Use>
+using isPostForbiddenKind_t =
+    Bool_t<hasPostParam<Use> &&
+           (Use::kind == FunctionKind::Guard ||
+            Use::kind == FunctionKind::Factory ||
+            Use::kind == FunctionKind::StartFactory ||
+            Use::kind == FunctionKind::Init)>;
+//------------------------------------------------------------------------------
 // init(f) rows of T. A region table's lists in Table are empty; Parallel.h
 // specializes this so the data checks still see that init(f).
 template<class T>
@@ -1519,6 +1621,14 @@ struct TableChecks {
   using NotDefaultConstructible =
       TL::fast::Filter<isNotDefaultConstructible_t, States>;
 
+  using AllUses = TL::fast::Merge2<FunctionUses, InitUses>;
+
+  template<class Use>
+  using hasTwoPosts_t = Bool_t<hasTwoPostParams<Use>>;
+
+  template<class Use>
+  using PostEventsOf = typename PostEventChecks_t<Use>::type;
+
   using FunctionChecks = TL::fast::Merge<
       DeferEach<CheckOneOnEntry_t, RepeatedStates<typename Lists::OnEntries>>,
       DeferEach<CheckOneOnExit_t, RepeatedStates<typename Lists::OnExits>>,
@@ -1532,8 +1642,12 @@ struct TableChecks {
                           Type_t<TL::List<>>, UnusedFactoryStates_t>::type>,
       TL::fast::Join<TL::fast::Map<
           ParamChecksOf,
-          TL::fast::Filter<hasFaultyParam_t,
-                           TL::fast::Merge2<FunctionUses, InitUses>>>>,
+          TL::fast::Filter<hasFaultyParam_t, AllUses>>>,
+      DeferEach<CheckPostForbidden_t,
+                TL::fast::Filter<isPostForbiddenKind_t, AllUses>>,
+      DeferEach<CheckOnePost_t, TL::fast::Filter<hasTwoPosts_t, AllUses>>,
+      TL::fast::Join<TL::fast::Map<
+          PostEventsOf, TL::fast::Filter<hasPostParam_t, AllUses>>>,
       DeferEach<CheckReturnsVoid_t, TL::fast::Filter<hasResult_t, ActionUses>>,
       DeferEach<CheckFactoryResult_t,
                 TL::fast::Filter<hasWrongResult_t, FactoryUses>>,
@@ -1715,7 +1829,7 @@ struct DataChecks {
 
   template<class P>
   using isData_t = Bool_t<roleIn<T, P> == TableRole::None &&
-                          !TL::fast::Contains<ContextTypes, P>>;
+                          !TL::fast::Contains<ContextTypes, P> && !isPost<P>>;
 
   template<class Params>
   using DataOf = TL::fast::Filter<
@@ -1909,10 +2023,12 @@ struct Level {
   using OnExits = TL::List<>;
   using DataTypes = TL::List<>;
   using ContextTypes = TL::List<>;
+  using LocalTypes = TL::List<>;
   using Initial = void;
   using Init = void;
   using Regions = TL::List<>;
   using RegionInits = TL::List<>;
+  static constexpr int queueCapacity = 0;
 
   template<class S>
   using OnEntryOf = void;
@@ -1948,11 +2064,24 @@ struct Level<StateMachine<T, Options...>> {
   using DataTypes = IfElse<isValid, typename Checked::DataTypes, TL::List<>>;
   using ContextTypes =
       IfElse<isValid, typename Checked::DataChecks::ContextTypes, TL::List<>>;
+  using PostedHere = typename IfElse<
+      isValid,
+      PostedHereOf_t<typename TableChecks<T>::FunctionUses>,
+      Type_t<TL::List<>>>::type;
+  // I.1: flat Local only; children add nothing until I.2.
+  using LocalTypes = typename IfElse<
+      isValid, Type_t<TL::fast::Intersect2<PostedHere, Events>>,
+      Type_t<TL::List<>>>::type;
   using Initial =
       FrontOr<IfElse<isValid, typename Lists::InitialStates, TL::List<>>, void>;
   using Init =
       FrontOr<IfElse<isValid, typename Lists::Inits, TL::List<>>, void>;
   using Regions = TL::List<>;
+  using Opts = OptionChecks<Options...>;
+  static constexpr int queueCapacity =
+      TL::fast::isEmpty<LocalTypes>
+          ? 0
+          : (Opts::listedCapacity != 0 ? Opts::listedCapacity : 8);
 
   template<class S>
   using OnEntryOf = FrontOr<typename Lists::template OnEntriesOf<S>, void>;

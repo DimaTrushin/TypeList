@@ -36,6 +36,9 @@ constexpr OptionKind optionKind<QueueCapacity<capacity>> =
 template<int capacity>
 constexpr bool hasNoCapacity<QueueCapacity<capacity>> = capacity < 1;
 
+template<int capacity>
+constexpr int optionCapacity<QueueCapacity<capacity>> = capacity;
+
 template<class... Ts>
 struct ListedTypes_t<Data<Ts...>> : Type_t<TL::List<Ts...>> {};
 

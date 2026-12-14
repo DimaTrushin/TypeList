@@ -2,6 +2,7 @@
 
 #include "Checks.h"
 #include "Logger.h"
+#include "Queue.h"
 #include "Variant.h"
 
 #include <cassert>
@@ -922,22 +923,28 @@ public:
     clear(env...);
   }
 
-  // The functions get the event as the lvalue given.
+  // The functions get the event as the lvalue given. The bool is about the
+  // original event only; drain of Local does not change it (decision 17).
   template<NodeRole role = NodeRole::Outermost, class E, class... Env>
   bool process(E&& event, Env... env) {
     using Event = std::remove_cvref_t<E>;
     using Log = LogOf<Env...>;
     (tell<Logger::Process<D, Event>>(env, event), ...);
     if constexpr (!hasCleanupAfterThrow<role, D, Event, Log>) {
-      return step(event, env...);
+      const bool isStepped = step(event, env...);
+      drainLocal(env...);
+      return isStepped;
     } else if constexpr (isNothrowCloseIdleChildren<D, Log>) {
       CloseOnThrow<Env...> guard(*this, env...);
       const bool isStepped = step(event, env...);
+      drainLocal(env...);
       guard.dismiss();
       return isStepped;
     } else {
       try {
-        return step(event, env...);
+        const bool isStepped = step(event, env...);
+        drainLocal(env...);
+        return isStepped;
       } catch (...) {
         closeIdleChildren(env...);
         throw;
@@ -1074,6 +1081,66 @@ private:
     callOrReset<Fn, T>(values..., ctx.template get<Ts>()...);
   }
 
+  template<class Fn, class T, class S, class... Env>
+  void callOrResetOn(S& state, Env... env) {
+    if constexpr (takesPost<Fn> && hasLocalAccess<Env...>) {
+      auto post = makePostFrom<PostParamOf<Fn>>(env...);
+      if constexpr (hasUserContext<Env...>)
+        callOrResetWith<Fn, T>(userContext(env...), state, post);
+      else
+        callOrReset<Fn, T>(state, post);
+    } else if constexpr (hasUserContext<Env...>) {
+      callOrResetWith<Fn, T>(userContext(env...), state);
+    } else {
+      callOrReset<Fn, T>(state);
+    }
+  }
+
+  template<class Fn, class S, class... Env>
+  void callOn(S& state, Env... env) {
+    if constexpr (takesPost<Fn> && hasLocalAccess<Env...>) {
+      auto post = makePostFrom<PostParamOf<Fn>>(env...);
+      if constexpr (hasUserContext<Env...>)
+        callWith<Fn>(userContext(env...), state, post);
+      else
+        Call<Fn>::call(data_, state, post);
+    } else if constexpr (hasUserContext<Env...>) {
+      callWith<Fn>(userContext(env...), state);
+    } else {
+      Call<Fn>::call(data_, state);
+    }
+  }
+
+  template<class Fn, class S, class E, class... Env>
+  decltype(auto) callOnEvent(S& source, E& event, Env... env) {
+    if constexpr (takesPost<Fn> && hasLocalAccess<Env...>) {
+      auto post = makePostFrom<PostParamOf<Fn>>(env...);
+      if constexpr (hasUserContext<Env...>)
+        return callWith<Fn>(userContext(env...), source, event, post);
+      else
+        return Call<Fn>::call(data_, source, event, post);
+    } else if constexpr (hasUserContext<Env...>) {
+      return callWith<Fn>(userContext(env...), source, event);
+    } else {
+      return Call<Fn>::call(data_, source, event);
+    }
+  }
+
+  template<class Fn, class T, class S, class E, class... Env>
+  void callOrResetOnEvent(S& source, E& event, Env... env) {
+    if constexpr (takesPost<Fn> && hasLocalAccess<Env...>) {
+      auto post = makePostFrom<PostParamOf<Fn>>(env...);
+      if constexpr (hasUserContext<Env...>)
+        callOrResetWith<Fn, T>(userContext(env...), source, event, post);
+      else
+        callOrReset<Fn, T>(source, event, post);
+    } else if constexpr (hasUserContext<Env...>) {
+      callOrResetWith<Fn, T>(userContext(env...), source, event);
+    } else {
+      callOrReset<Fn, T>(source, event);
+    }
+  }
+
   template<class Notice, class T, class Env, class... Fields>
   void tellOrReset(Env env, const Fields&... fields) {
     if constexpr (isLogging<std::remove_cvref_t<Env>>) {
@@ -1156,6 +1223,31 @@ private:
     else
       enter(build<Initial, typename Spec::StartFactory>(), env...);
     fireCompletion<Initial>(env...);
+    drainLocal(env...);
+  }
+
+  // Drain own Local after the ordinary step / start completion. Queued
+  // events call step, not process, so they do not nest another drain.
+  // LocalTypes empty: do not touch Env's LocalAccess (a parent may pass
+  // its pointer until I.2 scopes segments).
+  template<class... Env>
+  void drainLocal(Env... env) {
+    if constexpr (!TL::fast::isEmpty<typename Spec::LocalTypes> &&
+                  hasLocalAccess<Env...>) {
+      auto& access = localOf(env...);
+      auto& queue = *access.queue;
+      while (!queue.empty()) {
+        if (!isStarted()) {
+          queue.clear();
+          break;
+        }
+        queue.consume([this, env...](auto& queued) {
+          using Event = std::remove_cvref_t<decltype(queued)>;
+          (tell<Logger::Process<D, Event>>(env, queued), ...);
+          this->step(queued, env...);
+        });
+      }
+    }
   }
 
   // Destroys T and leaves Idle if the on_exit throws.
@@ -1165,13 +1257,8 @@ private:
     using OnExit = typename Spec::template OnExitOf<S>;
     if constexpr (EXT_IS_SAME(T, S)) {
       (tell<Logger::Exit<D, S>>(env, state), ...);
-      if constexpr (!EXT_IS_SAME(OnExit, void)) {
-        if constexpr (hasUserContext<Env...>)
-          callOrResetWith<typename OnExit::Action, S>(userContext(env...),
-                                                      state);
-        else
-          callOrReset<typename OnExit::Action, S>(state);
-      }
+      if constexpr (!EXT_IS_SAME(OnExit, void))
+        callOrResetOn<typename OnExit::Action, S>(state, env...);
     } else {
       (tell<Logger::Exit<D, S>>(env, noticed(state)), ...);
       ResetIfThrows<States, T,
@@ -1179,12 +1266,8 @@ private:
                         isNothrowRow<OnExit>>
           guard(states_);
       stepChild<ChildStep::Exit>(state, env...);
-      if constexpr (!EXT_IS_SAME(OnExit, void)) {
-        if constexpr (hasUserContext<Env...>)
-          callWith<typename OnExit::Action>(userContext(env...), state);
-        else
-          Call<typename OnExit::Action>::call(data_, state);
-      }
+      if constexpr (!EXT_IS_SAME(OnExit, void))
+        callOn<typename OnExit::Action>(state, env...);
       guard.dismiss();
     }
   }
@@ -1485,13 +1568,8 @@ private:
     using S = StateOf<T>;
     using OnEntry = typename Spec::template OnEntryOf<S>;
     (tellOrReset<Logger::Enter<D, S>, T>(env, noticed(state)), ...);
-    if constexpr (!EXT_IS_SAME(OnEntry, void)) {
-      if constexpr (hasUserContext<Env...>)
-        callOrResetWith<typename OnEntry::Action, T>(userContext(env...),
-                                                     state);
-      else
-        callOrReset<typename OnEntry::Action, T>(state);
-    }
+    if constexpr (!EXT_IS_SAME(OnEntry, void))
+      callOrResetOn<typename OnEntry::Action, T>(state, env...);
     if constexpr (!EXT_IS_SAME(T, S))
       stepChild<ChildStep::Start>(state, env...);
   }
@@ -1532,12 +1610,8 @@ private:
     using Event = IfElse<isAnonymous, void, std::remove_cv_t<E>>;
     (tell<Logger::Try<D, S, Event, Target>>(env), ...);
     if constexpr (isGuarded) {
-      bool isPassed;
-      if constexpr (hasUserContext<Env...>)
-        isPassed =
-            callWith<typename Edge::Guard>(userContext(env...), source, event);
-      else
-        isPassed = Call<typename Edge::Guard>::call(data_, source, event);
+      const bool isPassed =
+          callOnEvent<typename Edge::Guard>(source, event, env...);
       (tell<GuardNotice>(env, isPassed ? Logger::GuardResult::Passed
                                        : Logger::GuardResult::Rejected),
        ...);
@@ -1548,20 +1622,13 @@ private:
     }
     if constexpr (EXT_IS_SAME(Target, void)) {
       (tell<Logger::Action<D>>(env), ...);
-      if constexpr (hasUserContext<Env...>)
-        callWith<Action>(userContext(env...), source, event);
-      else
-        Call<Action>::call(data_, source, event);
+      callOnEvent<Action>(source, event, env...);
       return Fired::Done;
     } else {
       exit(source, env...);
       (tellOrReset<Logger::Action<D>, T>(env), ...);
-      if constexpr (!EXT_IS_SAME(Action, Core::NoAction)) {
-        if constexpr (hasUserContext<Env...>)
-          callOrResetWith<Action, T>(userContext(env...), source, event);
-        else
-          callOrReset<Action, T>(source, event);
-      }
+      if constexpr (!EXT_IS_SAME(Action, Core::NoAction))
+        callOrResetOnEvent<Action, T>(source, event, env...);
       if constexpr (hasUserContext<Env...>)
         enter(rebuildWith<Edge, T>(event, userContext(env...)), env...);
       else

@@ -399,9 +399,12 @@ struct Level<StateMachine<T, Options...>> {
   using DataTypes = IfElse<isValid, typename Checked::DataTypes, TL::List<>>;
   using ContextTypes =
       IfElse<isValid, typename Checked::DataChecks::ContextTypes, TL::List<>>;
+  // I.5 adds Local of a region table; I.1 keeps none.
+  using LocalTypes = TL::List<>;
   using Initial = void;
   using Init =
       FrontOr<IfElse<isValid, typename Lists::Inits, TL::List<>>, void>;
+  static constexpr int queueCapacity = 0;
 
   template<class S>
   using OnEntryOf = void;
