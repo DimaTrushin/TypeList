@@ -632,6 +632,49 @@ template<class D, class Log, template<class...> class List, class... States>
 constexpr bool isNothrowExitCurrent<D, Log, List<States...>> =
     (isNothrowStateExit<D, States, Log> && ...);
 
+// reset() and start() also send Reset, Start and Force. exitCurrent does not.
+template<class D, class Log, class Target,
+         class States = typename LevelOf<D>::States>
+struct NothrowForces_t : Bool_t<true> {};
+
+template<class D, class Log, class Target, template<class...> class List,
+         class... States>
+struct NothrowForces_t<D, Log, Target, List<States...>>
+    : Bool_t<(isNothrowNotice<Log, Logger::Force<D, States, Target>> && ...)> {
+};
+
+template<class D, class Log>
+constexpr bool isNothrowResetNotices =
+    isNothrowNotice<Log, Logger::Reset<D>> &&
+    NothrowForces_t<D, Log, Logger::Idle>::value;
+
+template<class D, class Log>
+constexpr bool isNothrowStartNotices =
+    isNothrowNotice<Log, Logger::Start<D>> &&
+    isNothrowNotice<
+        Log, Logger::Force<D, Logger::Idle, typename LevelOf<D>::Initial>> &&
+    NothrowForces_t<D, Log, typename LevelOf<D>::Initial>::value;
+
+// ~Object calls reset(). A region table resets each region, Reset and Force
+// included; it does not send those notices for the table itself.
+template<class D, class Log, bool isTable = LevelOf<D>::isRegionTable>
+struct NothrowDestroyExit_t
+    : Bool_t<isNothrowExitCurrent<D, Log> && isNothrowResetNotices<D, Log>> {};
+
+template<class Log, class Regions>
+struct NothrowRegionsDestroyExit_t : Bool_t<true> {};
+
+template<class Log, template<class...> class List, class... Rs>
+struct NothrowRegionsDestroyExit_t<Log, List<Rs...>>
+    : Bool_t<(NothrowDestroyExit_t<Rs, Log>::value && ...)> {};
+
+template<class D, class Log>
+struct NothrowDestroyExit_t<D, Log, true>
+    : NothrowRegionsDestroyExit_t<Log, typename LevelOf<D>::Regions> {};
+
+template<class D, class Log>
+constexpr bool isNothrowDestroyExit = NothrowDestroyExit_t<D, Log>::value;
+
 // Every anonymous edge: the completion may fire it.
 template<class D, class Log, class Edges = typename LevelOf<D>::Edges>
 constexpr bool isNothrowEnterInitial = true;
@@ -910,7 +953,11 @@ public:
   template<class... Env>
   void start(Env... env) {
     if constexpr (Spec::isValid) {
-      (notifyForce<Logger::Start<D>, typename Spec::Initial>(env), ...);
+      if constexpr (!areExceptionsOn ||
+                    isNothrowStartNotices<D, LogOf<Env...>>)
+        (notifyForce<Logger::Start<D>, typename Spec::Initial>(env), ...);
+      else
+        noteStart(env...);
       clear(env...);
       enterFirst(env...);
     }
@@ -919,7 +966,11 @@ public:
   // Idle even if an on_exit throws.
   template<class... Env>
   void reset(Env... env) {
-    (notifyForce<Logger::Reset<D>, Logger::Idle>(env), ...);
+    if constexpr (!areExceptionsOn ||
+                  isNothrowResetNotices<D, LogOf<Env...>>)
+      (notifyForce<Logger::Reset<D>, Logger::Idle>(env), ...);
+    else
+      noteReset(env...);
     clear(env...);
   }
 
@@ -1050,8 +1101,8 @@ private:
   // T is closed even if closing its children throws.
   template<class T, class... Env>
   void closeIdleChild(T& state, Env... env) {
-    if constexpr (isThrowFree<
-                      isNothrowCloseIdleChildren<StateOf<T>, LogOf<Env...>>>) {
+    if constexpr (!areExceptionsOn ||
+                  isNothrowCloseIdleChildren<StateOf<T>, LogOf<Env...>>) {
       runChild<ChildStep::Close>(state, env...);
     } else {
       try {
@@ -1250,17 +1301,47 @@ private:
     }
   }
 
-  // Destroys T and leaves Idle if the on_exit throws.
+  // A throwing Start or Force still exits the current state (76, 77).
+  template<class... Env>
+  void noteStart(Env... env) {
+    try {
+      (notifyForce<Logger::Start<D>, typename Spec::Initial>(env), ...);
+    } catch (...) {
+      clear(env...);
+      throw;
+    }
+  }
+
+  // A throwing Reset or Force still exits and leaves Idle (76, 77).
+  template<class... Env>
+  void noteReset(Env... env) {
+    try {
+      (notifyForce<Logger::Reset<D>, Logger::Idle>(env), ...);
+    } catch (...) {
+      clear(env...);
+      throw;
+    }
+  }
+
   template<class T, class... Env>
-  void exit(T& state, Env... env) {
+  void sendExit(T& state, Env... env) {
+    using S = StateOf<T>;
+    if constexpr (EXT_IS_SAME(T, S))
+      (tell<Logger::Exit<D, S>>(env, state), ...);
+    else
+      (tell<Logger::Exit<D, S>>(env, noticed(state)), ...);
+  }
+
+  // The exit after the notice. Does not idle the level when on_exit returns:
+  // a transition still has to destroy the source.
+  template<class T, class... Env>
+  void finishExit(T& state, Env... env) {
     using S = StateOf<T>;
     using OnExit = typename Spec::template OnExitOf<S>;
     if constexpr (EXT_IS_SAME(T, S)) {
-      (tell<Logger::Exit<D, S>>(env, state), ...);
       if constexpr (!EXT_IS_SAME(OnExit, void))
         callOrResetOn<typename OnExit::Action, S>(state, env...);
     } else {
-      (tell<Logger::Exit<D, S>>(env, noticed(state)), ...);
       ResetIfThrows<States, T,
                     isNothrowExitCurrent<S, LogOf<Env...>> &&
                         isNothrowRow<OnExit>>
@@ -1272,13 +1353,39 @@ private:
     }
   }
 
+  // A throwing Exit still runs on_exit and leaves the level Idle (76, 77, 90).
+  template<class T, class... Env>
+  void noteExit(T& state, Env... env) {
+    try {
+      sendExit(state, env...);
+    } catch (...) {
+      finishExit(state, env...);
+      if (states_.template holds<T>())
+        states_.template reset<T>();
+      throw;
+    }
+  }
+
+  // Destroys T and leaves Idle if the on_exit throws.
+  template<class T, class... Env>
+  void exit(T& state, Env... env) {
+    using S = StateOf<T>;
+    if constexpr (!areExceptionsOn ||
+                  isNothrowNotice<LogOf<Env...>, Logger::Exit<D, S>>)
+      sendExit(state, env...);
+    else
+      noteExit(state, env...);
+    finishExit(state, env...);
+  }
+
   // A catch only for an on_exit or a notice that may throw: under a flag
   // guard it would terminate.
   template<ChildStep step, class T, class... Env>
   void stepChild(T& state, Env... env) {
     using S = StateOf<T>;
     using OnExit = typename Spec::template OnExitOf<S>;
-    if constexpr (isThrowFree<isNothrowStep<step, S, LogOf<Env...>>> ||
+    if constexpr (!areExceptionsOn ||
+                  isNothrowStep<step, S, LogOf<Env...>> ||
                   (step == ChildStep::Exit && EXT_IS_SAME(OnExit, void))) {
       runChild<step>(state, env...);
     } else if constexpr (isNothrowCompensate<D, step, S, LogOf<Env...>>) {

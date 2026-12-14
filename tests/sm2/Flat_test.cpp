@@ -632,11 +632,14 @@ struct ThrowTable {
 };
 
 TEST(SM2FlatExceptions, GuardThrowKeepsSource) {
-  Machine<ThrowTable> sm;
-  sm.start();
-  EXPECT_THROW(sm.process(E1{}), std::runtime_error);
-  EXPECT_TRUE(sm.isAt<S1>());
-  EXPECT_EQ(take(), (Log{"guard throws"}));
+  {
+    Machine<ThrowTable> sm;
+    sm.start();
+    EXPECT_THROW(sm.process(E1{}), std::runtime_error);
+    EXPECT_TRUE(sm.isAt<S1>());
+    EXPECT_EQ(take(), (Log{"guard throws"}));
+  }
+  EXPECT_EQ(take(), (Log{"exit S1"}));
 }
 
 // The source has exited: a throwing action, target constructor or on_entry
@@ -749,11 +752,14 @@ struct AnonymousInternalThrowTable {
 };
 
 TEST(SM2FlatExceptions, AnonymousInternalActionThrowKeepsState) {
-  Machine<AnonymousInternalThrowTable> sm;
-  sm.start();
-  EXPECT_THROW(sm.process(E1{}), std::runtime_error);
-  EXPECT_TRUE(sm.isAt<S1>());
-  EXPECT_EQ(take(), (Log{"action throws"}));
+  {
+    Machine<AnonymousInternalThrowTable> sm;
+    sm.start();
+    EXPECT_THROW(sm.process(E1{}), std::runtime_error);
+    EXPECT_TRUE(sm.isAt<S1>());
+    EXPECT_EQ(take(), (Log{"action throws"}));
+  }
+  EXPECT_EQ(take(), (Log{"exit S1"}));
 }
 
 bool g_copy_throws = false;

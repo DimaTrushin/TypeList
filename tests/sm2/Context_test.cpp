@@ -304,16 +304,25 @@ TEST(SM2Context, DestroyedIdleDoesNotAssert) {
   auto sm = Create<Bye>();
   sm.start(device);
   sm.reset(device);
+  EXPECT_EQ(take(), (Log{"bye 1"}));
 }
 
 TEST(SM2Context, DestroyedWhileStartedAsserts) {
   Device device{1};
+#ifndef NDEBUG
   EXPECT_DEATH(
       {
         auto sm = Create<Bye>();
         sm.start(device);
       },
-      "does not call that on_exit");
+      "not call that on_exit");
+#else
+  {
+    auto sm = Create<Bye>();
+    sm.start(device);
+  }
+  EXPECT_EQ(take(), (Log{}));
+#endif
 }
 
 int plainExits = 0;
@@ -367,6 +376,75 @@ TEST(SM2Context, DestroyedParentPassesDataAsContext) {
     sm.start();
   }
   EXPECT_EQ(take(), (Log{"kid 2"}));
+}
+
+struct LeafExit : Description<KidExitTable, Context<Device>> {};
+
+Device device8() {
+  return Device{8};
+}
+
+struct MidHoldTable {
+  constexpr auto operator()() const noexcept {
+    return transition(*state<LeafExit>, init(device8));
+  }
+};
+
+struct MidHold : Description<MidHoldTable, Data<Device>> {};
+
+struct TopHoldTable {
+  constexpr auto operator()() const noexcept {
+    return transition(*state<MidHold>);
+  }
+};
+
+using TopHold = Description<TopHoldTable>;
+
+// The datum is the middle node's, not the root's. Destruction still
+// supplies it, and does not assert.
+TEST(SM2Context, DestroyedMiddleDataSuppliesContext) {
+  {
+    auto sm = Create<TopHold>();
+    sm.start();
+  }
+  EXPECT_EQ(take(), (Log{"kid 8"}));
+}
+
+struct NestLeaf : Description<KidExitTable, Context<Device>> {};
+
+struct NestMidTable {
+  constexpr auto operator()() const noexcept {
+    return transition(*state<NestLeaf>);
+  }
+};
+
+struct NestMid : Description<NestMidTable, Context<Device>> {};
+
+struct NestTopTable {
+  constexpr auto operator()() const noexcept {
+    return transition(*state<NestMid>);
+  }
+};
+
+using NestTop = Description<NestTopTable, Context<Device>>;
+
+// Device is only an external context, including through a middle node.
+TEST(SM2Context, DestroyedNestedExternalContextAsserts) {
+  Device device{1};
+#ifndef NDEBUG
+  EXPECT_DEATH(
+      {
+        auto sm = Create<NestTop>();
+        sm.start(device);
+      },
+      "not call that on_exit");
+#else
+  {
+    auto sm = Create<NestTop>();
+    sm.start(device);
+  }
+  EXPECT_EQ(take(), (Log{}));
+#endif
 }
 
 } // namespace

@@ -323,49 +323,53 @@ constexpr bool rowsTakeContext<Context, TL::List<Row, Rows...>> =
     paramsTakeContext<Context, Fun::ArgsOf<typename Row::Action::value_type>> ||
     rowsTakeContext<Context, TL::List<Rows...>>;
 
-// A context type the exit needs that is not among the root's data must come
-// from the caller; destruction cannot supply it (decision 13 / 76).
-template<class RootData, class Context, class Params>
+// Destruction can pass a context type that an ancestor stores as data
+// (a parent supplies its child, §5.1). A type that exists only in the
+// external context cannot be passed here (decisions 13, 76).
+template<class Supplied, class Context, class Params>
 constexpr bool paramsNeedExternalContext = false;
 
-template<class RootData, class Context, template<class...> class List,
+template<class Supplied, class Context, template<class...> class List,
          class... Ps>
-constexpr bool paramsNeedExternalContext<RootData, Context, List<Ps...>> =
+constexpr bool paramsNeedExternalContext<Supplied, Context, List<Ps...>> =
     ((TL::fast::Contains<Context, std::remove_cvref_t<Ps>> &&
-      !TL::fast::Contains<RootData, std::remove_cvref_t<Ps>>) ||
+      !TL::fast::Contains<Supplied, std::remove_cvref_t<Ps>>) ||
      ...);
 
-template<class RootData, class Context, class Rows>
+template<class Supplied, class Context, class Rows>
 constexpr bool rowsNeedExternalContext = false;
 
-template<class RootData, class Context>
-constexpr bool rowsNeedExternalContext<RootData, Context, TL::List<>> = false;
+template<class Supplied, class Context>
+constexpr bool rowsNeedExternalContext<Supplied, Context, TL::List<>> = false;
 
-template<class RootData, class Context, class Row, class... Rows>
-constexpr bool rowsNeedExternalContext<RootData, Context, TL::List<Row, Rows...>> =
-    paramsNeedExternalContext<
-        RootData, Context,
-        Fun::ArgsOf<typename Row::Action::value_type>> ||
-    rowsNeedExternalContext<RootData, Context, TL::List<Rows...>>;
+template<class Supplied, class Context, class Row, class... Rows>
+constexpr bool rowsNeedExternalContext<Supplied, Context,
+                                       TL::List<Row, Rows...>> =
+    paramsNeedExternalContext<Supplied, Context,
+                              Fun::ArgsOf<typename Row::Action::value_type>> ||
+    rowsNeedExternalContext<Supplied, Context, TL::List<Rows...>>;
 
-template<class RootData, class Spec>
+template<class Supplied, class Spec>
 constexpr bool levelExitNeedsExternalContext();
 
-template<class RootData, class Children>
+template<class Supplied, class Children>
 constexpr bool anyChildExitNeedsExternalContext = false;
 
-template<class RootData, class C, class... Cs>
-constexpr bool
-    anyChildExitNeedsExternalContext<RootData, TL::List<C, Cs...>> =
-        levelExitNeedsExternalContext<RootData, LevelOf<C>>() ||
-        anyChildExitNeedsExternalContext<RootData, TL::List<Cs...>>;
+template<class Supplied, class C, class... Cs>
+constexpr bool anyChildExitNeedsExternalContext<Supplied, TL::List<C, Cs...>> =
+    levelExitNeedsExternalContext<Supplied, LevelOf<C>>() ||
+    anyChildExitNeedsExternalContext<Supplied, TL::List<Cs...>>;
 
-template<class RootData, class Spec>
+// Supplied is what the parent can pass. This level adds its own data, and
+// the part of its context that the parent already has.
+template<class Supplied, class Spec>
 constexpr bool levelExitNeedsExternalContext() {
-  return rowsNeedExternalContext<RootData, typename Spec::ContextTypes,
+  using Passed = TL::fast::Merge2<
+      typename Spec::DataTypes,
+      TL::fast::Intersect2<typename Spec::ContextTypes, Supplied>>;
+  return rowsNeedExternalContext<Supplied, typename Spec::ContextTypes,
                                  typename Spec::OnExits> ||
-         anyChildExitNeedsExternalContext<RootData,
-                                          typename Spec::Composites>;
+         anyChildExitNeedsExternalContext<Passed, typename Spec::Composites>;
 }
 
 template<class D>
@@ -374,8 +378,7 @@ constexpr bool exitNeedsContext = false;
 template<class D>
   requires isDescription<D>
 constexpr bool exitNeedsContext<D> =
-    levelExitNeedsExternalContext<typename LevelOf<D>::DataTypes,
-                                  LevelOf<D>>();
+    levelExitNeedsExternalContext<typename LevelOf<D>::DataTypes, LevelOf<D>>();
 } // namespace detail
 //------------------------------------------------------------------------------
 // Object
@@ -655,16 +658,17 @@ private:
   void exitOnDestroy() noexcept {
     if (!isStarted())
       return;
+    // if constexpr return would not discard the call below.
     // External context cannot be supplied here; ObjectWatched asserts.
-    if constexpr (detail::exitNeedsContext<D>)
-      return;
-    if constexpr (!detail::areExceptionsOn ||
-                  detail::isNothrowExitCurrent<D, Log>) {
-      runDestroyExit();
-    } else {
-      try {
+    if constexpr (!detail::exitNeedsContext<D>) {
+      if constexpr (!detail::areExceptionsOn ||
+                    detail::isNothrowDestroyExit<D, Log>) {
         runDestroyExit();
-      } catch (...) {
+      } else {
+        try {
+          runDestroyExit();
+        } catch (...) {
+        }
       }
     }
   }
@@ -716,8 +720,8 @@ public:
   ~ObjectWatched() {
     assert(!this->isStarted() &&
            "An object destroyed while started, whose on_exit needs a "
-           "context type that is not among the root's data, does not "
-           "call that on_exit!");
+           "context type that destruction cannot supply from data, does "
+           "not call that on_exit!");
   }
 };
 

@@ -917,7 +917,7 @@ private:
         NothrowRegionsEnter_t<D, Log, RegionTypes>::value;
     constexpr bool resetsAreNothrow =
         NothrowRegionsFullReset_t<Log, RegionTypes>::value;
-    if constexpr (isThrowFree<startsAreNothrow>) {
+    if constexpr (!areExceptionsOn || startsAreNothrow) {
       (startRegion<int(is)>(env...), ...);
     } else if constexpr (resetsAreNothrow) {
       UndoStartOnThrow<Env...> guard(*this, env...);

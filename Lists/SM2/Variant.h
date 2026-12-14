@@ -154,9 +154,6 @@ inline constexpr bool areExceptionsOn = false;
 template<bool isNothrow>
 inline constexpr bool mayThrow = !isNothrow && areExceptionsOn;
 
-template<bool isNothrow>
-inline constexpr bool isThrowFree = !mayThrow<isNothrow>;
-
 // Stands for a reset on throw where the guarded call does not throw.
 template<class V>
 struct NoReset {

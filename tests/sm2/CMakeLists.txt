@@ -25,6 +25,7 @@ set(TYPELIST_SM2_TEST_SOURCES
     Flat_test.cpp
     Object_test.cpp
     Context_test.cpp
+    Destroy_test.cpp
     Logger_test.cpp
     Nested_test.cpp
     Parallel_test.cpp
