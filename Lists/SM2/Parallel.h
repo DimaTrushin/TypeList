@@ -989,8 +989,9 @@ private:
     }
   }
 
+  // A pack that is not last is not deduced, so failure leads Env.
   template<int i, class... Env>
-  void resetRegionKeepingFailure(Env... env, std::exception_ptr& failure) {
+  void resetRegionKeepingFailure(std::exception_ptr& failure, Env... env) {
     try {
       resetRegion<i>(env...);
     } catch (...) {
@@ -1002,7 +1003,7 @@ private:
   template<std::size_t... is, class... Env>
   void resetRegions(std::index_sequence<is...>, Env... env) {
     std::exception_ptr failure;
-    (resetRegionKeepingFailure<int(sizeof...(is) - 1 - is)>(env..., failure),
+    (resetRegionKeepingFailure<int(sizeof...(is) - 1 - is)>(failure, env...),
      ...);
     if (failure)
       std::rethrow_exception(failure);
@@ -1060,23 +1061,8 @@ private:
     return (isAtRegion<int(is), S>() || ...);
   }
 
-  template<class S, int i>
-  auto findState() {
-    if constexpr (i >= Spec::regionCount) {
-      if constexpr (isDescription<S>)
-        return RefAccess::make(static_cast<const Node<S>*>(nullptr));
-      else
-        return static_cast<S*>(nullptr);
-    } else if constexpr (TL::fast::Contains<typename LevelOf<Region<i>>::States,
-                                            S>) {
-      if (regions_.template at<i>().template isAt<S>())
-        return stateViewIf<S>(regions_.template at<i>());
-      return findState<S, i + 1>();
-    } else {
-      return findState<S, i + 1>();
-    }
-  }
-
+  // A region's simple state is const: mutable S* is only a state of
+  // this level, and a region table has none (decision 80, §3.3).
   template<class S, int i>
   auto findState() const {
     if constexpr (i >= Spec::regionCount) {

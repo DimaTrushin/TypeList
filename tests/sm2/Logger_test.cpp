@@ -671,17 +671,25 @@ TEST(SM2Cout, RegionIndexSuffix) {
     auto sm = Create<TwinSpots, Logger::Cout>();
     sm.start();
   }
-  // A region-table start has no Start notice (no initial state); regions
-  // do. #<index> is 0-based (Р2).
-  EXPECT_EQ(capture.text(),
-            "TwinSpots()\n"
-            "  Spot#0::start()\n"
-            "    Force: (idle) -> SpotOff\n"
-            "      Entering: SpotOff\n"
-            "  Spot#1::start()\n"
-            "    Force: (idle) -> SpotOff\n"
-            "      Entering: SpotOff\n"
-            "~TwinSpots()\n");
+  // No Start notice on the table (no initial state); regions do. start
+  // resets every region, then enters (decision 77). Destroying a started
+  // table is that reset (decision 76). #<index> is 0-based (Р2).
+  EXPECT_EQ(capture.text(), "TwinSpots()\n"
+                            "  Spot#1::reset()\n"
+                            "  Spot#0::reset()\n"
+                            "  Spot#0::start()\n"
+                            "    Force: (idle) -> SpotOff\n"
+                            "      Entering: SpotOff\n"
+                            "  Spot#1::start()\n"
+                            "    Force: (idle) -> SpotOff\n"
+                            "      Entering: SpotOff\n"
+                            "  Spot#1::reset()\n"
+                            "    Force: SpotOff -> (idle)\n"
+                            "      Exiting: SpotOff\n"
+                            "  Spot#0::reset()\n"
+                            "    Force: SpotOff -> (idle)\n"
+                            "      Exiting: SpotOff\n"
+                            "~TwinSpots()\n");
 }
 
 } // namespace

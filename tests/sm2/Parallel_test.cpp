@@ -4,6 +4,7 @@
 
 #include <stdexcept>
 #include <string>
+#include <type_traits>
 #include <utility>
 #include <vector>
 
@@ -240,6 +241,9 @@ TEST(SM2Parallel, IsAtAnyRegion) {
 
 TEST(SM2Parallel, StateIfFirstRegion) {
   auto sm = Create<PM>();
+  static_assert(std::is_same_v<decltype(sm.stateIf<Off>()), const Off*>);
+  static_assert(
+      std::is_same_v<decltype(std::as_const(sm).stateIf<Off>()), const Off*>);
   sm.start();
   EXPECT_NE(sm.stateIf<Off>(), nullptr);
   sm.process(Toggle{});
