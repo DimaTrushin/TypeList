@@ -1777,6 +1777,8 @@ class StateRef {
 public:
   StateRef(const StateRef&) = delete;
   StateRef& operator=(const StateRef&) = delete;
+  StateRef(StateRef&&) = delete;
+  StateRef& operator=(StateRef&&) = delete;
 
   explicit operator bool() const noexcept {
     return node_ != nullptr;

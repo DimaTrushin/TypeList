@@ -1943,7 +1943,7 @@ struct CheckDatumOfMachine_t {
   static constexpr bool isDatum = False<T>;
   static_assert(isDatum,
                 "The type of data<T>() MUST be an internal datum of the "
-                "machine of the composite state!");
+                "queried machine (SM2::Object or SM2::StateRef)!");
   using type = TL::List<>;
 };
 

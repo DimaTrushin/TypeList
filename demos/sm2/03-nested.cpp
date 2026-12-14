@@ -95,8 +95,9 @@ struct PlayerTable {
 
 struct Player : StateMachine<PlayerTable> {};
 
-// StateRef нельзя копировать/перемещать в именованную переменную:
-// только prvalue в параметр (или const StateRef&).
+// Copy и move у StateRef удалены: из lvalue другую переменную не
+// получить. prvalue в auto и в параметр можно (elision / const&):
+// auto combat = sm.stateIf<Combat>().
 void show_combat(const char* tag, const StateRef<Combat>& combat) {
   std::cout << "  [" << tag << "] started=" << combat.isStarted()
             << " complete=" << combat.isComplete()
