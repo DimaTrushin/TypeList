@@ -37,6 +37,23 @@ Log take() {
   return out;
 }
 
+// A started object's destructor runs on_exit after take(). That line
+// belongs to the test that owned the object.
+struct ClearLogAtTestStart : testing::EmptyTestEventListener {
+  void OnTestStart(const testing::TestInfo&) override {
+    g_log.clear();
+  }
+};
+
+struct InstallClearLogAtTestStart {
+  InstallClearLogAtTestStart() {
+    testing::UnitTest::GetInstance()->listeners().Append(
+        new ClearLogAtTestStart);
+  }
+};
+
+InstallClearLogAtTestStart installClearLogAtTestStart;
+
 template<int n>
 struct S {
   static constexpr const char* prefix = "S";
@@ -872,7 +889,8 @@ TEST(SM2Exceptions, ThrowingMoveOfDataPropagates) {
     EXPECT_TRUE(source.isAt<S1>());
     EXPECT_EQ(take(), (Log{}));
   }
-  EXPECT_EQ(take(), (Log{}));
+  // Both machines are still started. Destruction is their exit.
+  EXPECT_EQ(take(), (Log{"exit S1", "exit S1"}));
 }
 
 Counter throwing_init() {

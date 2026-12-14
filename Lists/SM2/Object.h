@@ -427,6 +427,23 @@ public:
                      Logger::Construct<D, Args...>{0, -1});
   }
 
+  // Not explicit: auto b = std::move(a) is copy-initialization.
+  // The template constructors below stay explicit; they convert loggers.
+  ObjectCore(const ObjectCore& other)
+    requires(std::is_copy_constructible_v<Node>)
+      : node_(other.node_), log_(other.log_) {
+  }
+
+  // Same logger: it moves, and that move tells Special::Move.
+  // A different logger is the template below (MoveFromOtherLogger).
+  ObjectCore(ObjectCore&& other) noexcept(
+      std::is_nothrow_move_constructible_v<Node> &&
+      std::is_nothrow_move_constructible_v<detail::ObjectLogger<D, Log>>)
+    requires(std::is_move_constructible_v<Node>)
+      : node_(static_cast<Node&&>(other.node_)),
+        log_(static_cast<detail::ObjectLogger<D, Log>&&>(other.log_)) {
+  }
+
   template<class... Others>
   explicit ObjectCore(const ObjectCore<D, Others...>& other)
     requires(std::is_copy_constructible_v<Node>)
@@ -440,6 +457,46 @@ public:
     requires(std::is_move_constructible_v<Node>)
       : node_(static_cast<Node&&>(other.node_)) {
     tellConverted(Logger::Special::MoveFromOtherLogger);
+  }
+
+  // Declaring the move constructor deletes the implicit copy assignment.
+  ObjectCore& operator=(const ObjectCore& other) noexcept(
+      std::is_nothrow_copy_assignable_v<Node> &&
+      std::is_nothrow_copy_assignable_v<detail::ObjectLogger<D, Log>>)
+    requires(std::is_copy_assignable_v<Node>)
+  {
+    if (this != &other) {
+      node_ = other.node_;
+      log_ = other.log_;
+    }
+    return *this;
+  }
+
+  ObjectCore& operator=(ObjectCore&& other) noexcept(
+      std::is_nothrow_move_assignable_v<Node> &&
+      std::is_nothrow_move_assignable_v<detail::ObjectLogger<D, Log>>)
+    requires(std::is_move_assignable_v<Node>)
+  {
+    if (this != &other) {
+      node_ = static_cast<Node&&>(other.node_);
+      log_ = static_cast<detail::ObjectLogger<D, Log>&&>(other.log_);
+    }
+    return *this;
+  }
+
+  template<class... Others>
+  ObjectCore& operator=(ObjectCore<D, Others...>&& other) noexcept(
+      std::is_nothrow_move_assignable_v<Node> &&
+      std::is_nothrow_move_assignable_v<detail::ObjectLogger<D, Log>>)
+    requires(std::is_move_assignable_v<Node>)
+  {
+    if (static_cast<const void*>(this) !=
+        static_cast<const void*>(&other)) {
+      node_ = static_cast<Node&&>(other.node_);
+      if constexpr (EXT_IS_SAME(Log, typename ObjectCore<D, Others...>::Log))
+        log_ = static_cast<detail::ObjectLogger<D, Log>&&>(other.log_);
+    }
+    return *this;
   }
 
   void start() {

@@ -629,6 +629,27 @@ TEST(SM2NestedThrowInClose, LevelsAboveStillClose) {
   EXPECT_FALSE(sm.isStarted());
 }
 
+// Entering Combat, the child start throws and the compensating on_exit
+// throws too: that on_exit replaces the original, and the machine is Idle.
+TEST(SM2NestedThrowInClose, EnterCompensationReplacesException) {
+  Object<DeepPlayer<false>> sm;
+  sm.start();
+  take();
+  g_zoom_in_throws = true;
+  g_lower_throws = true;
+  try {
+    sm.process(Fight{});
+    ADD_FAILURE();
+  } catch (const std::runtime_error& error) {
+    EXPECT_STREQ(error.what(), "lower");
+  }
+  g_zoom_in_throws = false;
+  g_lower_throws = false;
+  EXPECT_EQ(take(), (Log{"drop Calm", "arm idle", "aim idle", "make Zoom",
+                         "zoom in", "drop Zoom", "lower idle", "disarm idle"}));
+  EXPECT_FALSE(sm.isStarted());
+}
+
 TYPED_TEST(SM2NestedThrow, ResetOnThreeLevels) {
   Object<DeepPlayer<TypeParam::value>> sm;
   sm.start();
@@ -646,6 +667,21 @@ TYPED_TEST(SM2NestedThrow, ResetOnThreeLevels) {
   EXPECT_EQ(take(), (Log{"make Calm", "drop Calm", "arm idle", "aim idle",
                          "make Zoom", "zoom in", "zoom out", "lower Zoom",
                          "disarm Scope", "drop Zoom"}));
+}
+
+// The same exit chain in the destructor: the throw is swallowed and every
+// level still closes.
+TYPED_TEST(SM2NestedThrow, DestructorSwallowsExitChain) {
+  {
+    Object<DeepPlayer<TypeParam::value>> sm;
+    sm.start();
+    sm.process(Fight{});
+    take();
+    g_zoom_out_throws = true;
+  }
+  g_zoom_out_throws = false;
+  EXPECT_EQ(take(),
+            (Log{"zoom out", "drop Zoom", "lower idle", "disarm idle"}));
 }
 //------------------------------------------------------------------------------
 // Logging
@@ -764,6 +800,30 @@ TEST(SM2NestedLogger, CompensationWithoutOnExitSendsExit) {
                  "@start Scope 1", "@force Scope idle Zoom 1", "make Zoom",
                  "@enter Scope Zoom 1", "zoom in", "drop Zoom",
                  "@exit Sight Scope 0"}));
+  EXPECT_FALSE(sm.isStarted());
+}
+
+struct ExitOfScopeThrows : Logger::Tag {
+  static void on(Logger::Exit<Sight, Scope>) {
+    throw std::runtime_error("exit notice");
+  }
+};
+
+// The Exit notice of a compensating close throws: it replaces the original
+// and leaves the machine Idle.
+TEST(SM2NestedLogger, ExitNoticeDuringCompensationGoesIdle) {
+  Object<Sight, ExitOfScopeThrows> sm;
+  sm.start();
+  take();
+  g_zoom_in_throws = true;
+  try {
+    sm.process(Fight{});
+    ADD_FAILURE();
+  } catch (const std::runtime_error& error) {
+    EXPECT_STREQ(error.what(), "exit notice");
+  }
+  g_zoom_in_throws = false;
+  EXPECT_EQ(take(), (Log{"drop Calm", "make Zoom", "zoom in", "drop Zoom"}));
   EXPECT_FALSE(sm.isStarted());
 }
 

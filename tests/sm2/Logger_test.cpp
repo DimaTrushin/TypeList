@@ -178,8 +178,7 @@ struct StepLogger : Logger::Tag {
   }
 };
 
-// The destruction and the assignments exit no state, so the logger is told
-// of no exit for them.
+// Assignments exit no state. other holds S2, so its destructor does.
 TEST(SM2Logger, CallsOnlyTheHooksOfTheLogger) {
   g_log.clear();
   {
@@ -191,7 +190,8 @@ TEST(SM2Logger, CallsOnlyTheHooksOfTheLogger) {
   }
   EXPECT_EQ(take(),
             (Log{"log enter S1=0", "enter S1", "log pass", "log exit S1",
-                 "exit S1", "log enter S2=0", "enter S2"}));
+                 "exit S1", "log enter S2=0", "enter S2", "log exit S2",
+                 "exit S2"}));
 }
 
 // The notices refer to the states in the machine and to the event given.
@@ -539,7 +539,7 @@ private:
 static_assert(Logger::isLogger<Logger::Cout>);
 static_assert(Logger::isLogger<Logger::CoutFull>);
 
-// The destruction and the assignments exit nothing, so they print one line.
+// Assignments print one line. Destruction of a started object is reset.
 TEST(SM2Cout, PrintsTheNotices) {
   CoutCapture capture;
   {
@@ -574,7 +574,13 @@ TEST(SM2Cout, PrintsTheNotices) {
                             "    action\n"
                             "    Entering: S<3>\n"
                             "op=(const Guarded&)\n"
+                            "Guarded::reset()\n"
+                            "  Force: S<3> -> (idle)\n"
+                            "    Exiting: S<3>\n"
                             "~Guarded()\n"
+                            "Guarded::reset()\n"
+                            "  Force: S<3> -> (idle)\n"
+                            "    Exiting: S<3>\n"
                             "~Guarded()\n");
 }
 
@@ -596,7 +602,13 @@ TEST(SM2Cout, PrintsTheMovesAndTheConversions) {
                             "Ping(Ping&&)\n"
                             "op=(Ping&&)\n"
                             "~Ping()\n"
+                            "Ping::reset()\n"
+                            "  Force: S<1> -> (idle)\n"
+                            "    Exiting: S<1>\n"
                             "~Ping()\n"
+                            "Ping::reset()\n"
+                            "  Force: S<1> -> (idle)\n"
+                            "    Exiting: S<1>\n"
                             "~Ping()\n");
 }
 
@@ -638,6 +650,10 @@ TEST(SM2Cout, IndentsANestedLevel) {
                             "  Inner::start()\n"
                             "    Force: (idle) -> S<1>\n"
                             "      Entering: S<1>\n"
+                            "Outer::reset()\n"
+                            "  Force: Inner -> (idle)\n"
+                            "    Exiting: Inner\n"
+                            "      Exiting: S<1>\n"
                             "~Outer()\n");
 }
 
@@ -772,6 +788,9 @@ TEST(SM2Cout, CoutFullPrintsTheFullNames) {
                             "    Exiting: door::Closed\n"
                             "    action\n"
                             "    Entering: door::Locked\n"
+                            "door::Door::reset()\n"
+                            "  Force: door::Locked -> (idle)\n"
+                            "    Exiting: door::Locked\n"
                             "~door::Door()\n");
 }
 } // namespace

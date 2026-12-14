@@ -29,6 +29,7 @@ set(TYPELIST_SM2_TEST_SOURCES
     Logger_test.cpp
     Nested_test.cpp
     Parallel_test.cpp
+    ParallelContract_test.cpp
     Queue_test.cpp
 )
 

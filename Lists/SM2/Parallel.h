@@ -519,11 +519,9 @@ class Node<D, true> {
   using RegionInit = typename TL::fast::At<RegionInitList, i>;
 
 public:
-  Node() = default;
-
-  Node() noexcept(noexcept(Node(FromValues{})))
-    requires(!EXT_IS_SAME(typename Spec::Init, void))
-      : Node(FromValues{}) {
+  // The same construction as Create: region initializers run when a
+  // parent enters the table, including a table with no init().
+  Node() noexcept(noexcept(Node(FromValues{}))) : Node(FromValues{}) {
   }
 
   template<class... Args>
@@ -990,23 +988,34 @@ private:
   }
 
   // A pack that is not last is not deduced, so failure leads Env.
+  // With exceptions off the try is not instantiated.
   template<int i, class... Env>
   void resetRegionKeepingFailure(std::exception_ptr& failure, Env... env) {
-    try {
+    if constexpr (!areExceptionsOn) {
       resetRegion<i>(env...);
-    } catch (...) {
-      if (!failure)
-        failure = std::current_exception();
+      static_cast<void>(failure);
+    } else {
+      try {
+        resetRegion<i>(env...);
+      } catch (...) {
+        if (!failure)
+          failure = std::current_exception();
+      }
     }
   }
 
   template<std::size_t... is, class... Env>
   void resetRegions(std::index_sequence<is...>, Env... env) {
-    std::exception_ptr failure;
-    (resetRegionKeepingFailure<int(sizeof...(is) - 1 - is)>(failure, env...),
-     ...);
-    if (failure)
-      std::rethrow_exception(failure);
+    if constexpr (!areExceptionsOn) {
+      (resetRegion<int(sizeof...(is) - 1 - is)>(env...), ...);
+    } else {
+      std::exception_ptr failure;
+      (resetRegionKeepingFailure<int(sizeof...(is) - 1 - is)>(failure,
+                                                              env...),
+       ...);
+      if (failure)
+        std::rethrow_exception(failure);
+    }
   }
 
   template<class E, std::size_t... is, class... Env>

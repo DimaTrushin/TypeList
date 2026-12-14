@@ -31,6 +31,23 @@ Log take() {
   return out;
 }
 
+// A started object's destructor runs on_exit after take(). That line
+// belongs to the test that owned the object.
+struct ClearLogAtTestStart : testing::EmptyTestEventListener {
+  void OnTestStart(const testing::TestInfo&) override {
+    g_log.clear();
+  }
+};
+
+struct InstallClearLogAtTestStart {
+  InstallClearLogAtTestStart() {
+    testing::UnitTest::GetInstance()->listeners().Append(
+        new ClearLogAtTestStart);
+  }
+};
+
+InstallClearLogAtTestStart installClearLogAtTestStart;
+
 template<int n>
 struct S {
   static constexpr const char* prefix = "S";
@@ -523,7 +540,7 @@ struct CountedEntryExitTable {
 };
 
 // on_entry and on_exit get only their state and the data, so they also run
-// on reset().
+// on reset() and when a started object is destroyed.
 TEST(SM2FlatLifecycle, EntryExitWithDataRunOnEdgesAndReset) {
   {
     Machine<CountedEntryExitTable> sm;
@@ -533,7 +550,8 @@ TEST(SM2FlatLifecycle, EntryExitWithDataRunOnEdgesAndReset) {
     sm.start();
     EXPECT_TRUE(sm.process(E1{}));
   }
-  EXPECT_EQ(take(), (Log{"enter S2 1", "exit S2 2", "enter S2 3"}));
+  EXPECT_EQ(take(),
+            (Log{"enter S2 1", "exit S2 2", "enter S2 3", "exit S2 4"}));
 }
 
 TEST(SM2FlatLifecycle, StatusBeforeStartAndWhileRunning) {
@@ -578,7 +596,7 @@ TEST(SM2FlatLifecycle, DestructorExitsLikeReset) {
     sm.start();
     EXPECT_EQ(take(), (Log{"enter S1"}));
   }
-  EXPECT_EQ(take(), (Log{"leave S1"}));
+  EXPECT_EQ(take(), (Log{"exit S1"}));
 }
 
 TEST(SM2FlatLifecycle, CopyAndMoveCallNoOnExit) {
@@ -701,6 +719,33 @@ TEST(SM2FlatExceptions, ExitThrowGoesIdle) {
     EXPECT_EQ(take(), (Log{"exit", "destroy"}));
   }
   g_exit_throws = false;
+}
+
+// Destroyed after the state, so the log shows whether the exit idled it.
+struct ExitOrder : ext::SM2::Logger::Tag {
+  ~ExitOrder() {
+    note("logger");
+  }
+};
+
+// A throwing on_exit is swallowed. The state is destroyed during that
+// exit, and a later process still runs.
+TEST(SM2FlatExceptions, DestructorSwallowsThrowingOnExit) {
+  {
+    ext::SM2::Object<ext::SM2::StateMachine<ExitThrowTable>, ExitOrder>
+        sm;
+    sm.start();
+    take();
+    g_exit_throws = true;
+  }
+  g_exit_throws = false;
+  EXPECT_EQ(take(), (Log{"exit", "destroy", "logger"}));
+
+  Machine<ExitThrowTable> again;
+  again.start();
+  EXPECT_TRUE(again.process(E1{}));
+  EXPECT_TRUE(again.isAt<S2>());
+  EXPECT_EQ(take(), (Log{"exit", "action", "destroy"}));
 }
 
 struct EntryThrowOnStartTable {
@@ -899,7 +944,8 @@ TEST(SM2FlatOrder, FalseGuardMakesNoCalls) {
     EXPECT_TRUE(sm.isAt<L1>());
     EXPECT_EQ(take(), (Log{"fail L1"}));
   }
-  EXPECT_EQ(take(), (Log{"destroy L1"}));
+  // Still in L1, so destruction runs its on_exit and then destroys it.
+  EXPECT_EQ(take(), (Log{"exit L1", "destroy L1"}));
 }
 
 L2 carry(const L1& from, E1& e) {
@@ -967,7 +1013,7 @@ TEST(SM2FlatOrder, ExternalSelfLoopMakesStateFromOldOne) {
                            "exit L1=1", "make L1", "destroy L1", "move L1",
                            "destroy L1", "enter L1=2"}));
   }
-  EXPECT_EQ(take(), (Log{"destroy L1"}));
+  EXPECT_EQ(take(), (Log{"exit L1=2", "destroy L1"}));
 }
 //------------------------------------------------------------------------------
 // Factories
@@ -1114,5 +1160,106 @@ TEST(SM2FlatFactories, ThrowingStartFactoryStaysIdle) {
     EXPECT_EQ(take(), (Log{"make L1"}));
   }
   EXPECT_EQ(take(), (Log{}));
+}
+
+bool passChain(const S2&) {
+  return true;
+}
+
+struct NoticeEdgeTable {
+  constexpr auto operator()() const noexcept {
+    return transition(*state<S1> + event<E1> == state<S2>,
+                      state<S1> >>= leave<S1>, state<S2> <<= enter<S2>);
+  }
+};
+
+using NoticeEdge = ext::SM2::StateMachine<NoticeEdgeTable>;
+
+struct NoticeChainTable {
+  constexpr auto operator()() const noexcept {
+    return transition(*state<S1> + event<E1> == state<S2>,
+                      state<S2>[passChain] == state<S3>,
+                      state<S1> >>= leave<S1>, state<S2> >>= leave<S2>);
+  }
+};
+
+using NoticeChain = ext::SM2::StateMachine<NoticeChainTable>;
+
+struct TryOnEventThrows : ext::SM2::Logger::Tag {
+  template<class Level, class Source, class Target>
+  static void on(ext::SM2::Logger::Try<Level, Source, E1, Target>) {
+    throw std::runtime_error("try");
+  }
+};
+
+struct TryOnAnonymousThrows : ext::SM2::Logger::Tag {
+  template<class Level, class Source, class Target>
+  static void on(ext::SM2::Logger::Try<Level, Source, void, Target>) {
+    throw std::runtime_error("try");
+  }
+};
+
+struct GuardNoticeThrows : ext::SM2::Logger::Tag {
+  template<class Level>
+  static void on(ext::SM2::Logger::Guard<Level>) {
+    throw std::runtime_error("guard");
+  }
+};
+
+int g_guard_notices = 0;
+
+struct GuardOnLaterEdgeThrows : ext::SM2::Logger::Tag {
+  template<class Level>
+  static void on(ext::SM2::Logger::Guard<Level>) {
+    if (++g_guard_notices >= 2)
+      throw std::runtime_error("guard");
+  }
+};
+
+// Try and Guard are sent before the exit of their own edge. Nothing has
+// been left yet, so the source stays.
+TEST(SM2Logger, TryAndGuardNoticeBeforeExitKeepsSource) {
+  {
+    ext::SM2::Object<NoticeEdge, TryOnEventThrows> sm;
+    sm.start();
+    take();
+    EXPECT_THROW(sm.process(E1{}), std::runtime_error);
+    EXPECT_TRUE(sm.isAt<S1>());
+    EXPECT_EQ(take(), (Log{}));
+  }
+  {
+    ext::SM2::Object<NoticeEdge, GuardNoticeThrows> sm;
+    sm.start();
+    take();
+    EXPECT_THROW(sm.process(E1{}), std::runtime_error);
+    EXPECT_TRUE(sm.isAt<S1>());
+    EXPECT_EQ(take(), (Log{}));
+  }
+}
+
+// The event edge has left S1. Try and Guard of the completion edge run
+// before that edge exits S2, so S2 stays and its on_exit does not run.
+// Decision 90 guards Enter and Action, after the edge has changed the
+// level; it does not idle a Try or Guard of the edge that is starting.
+TEST(SM2Logger, TryAndGuardNoticeAfterLevelChangedKeepsSource) {
+  {
+    ext::SM2::Object<NoticeChain, TryOnAnonymousThrows> sm;
+    sm.start();
+    take();
+    EXPECT_THROW(sm.process(E1{}), std::runtime_error);
+    EXPECT_TRUE(sm.isStarted());
+    EXPECT_TRUE(sm.isAt<S2>());
+    EXPECT_EQ(take(), (Log{"exit S1"}));
+  }
+  g_guard_notices = 0;
+  {
+    ext::SM2::Object<NoticeChain, GuardOnLaterEdgeThrows> sm;
+    sm.start();
+    take();
+    EXPECT_THROW(sm.process(E1{}), std::runtime_error);
+    EXPECT_TRUE(sm.isStarted());
+    EXPECT_TRUE(sm.isAt<S2>());
+    EXPECT_EQ(take(), (Log{"exit S1"}));
+  }
 }
 } // namespace

@@ -125,6 +125,9 @@ bool reject_e1(S1&, const E1&) {
   return false;
 }
 
+void ignore_e1(S1&, const E1&) {
+}
+
 void post_only(S1&, const E2&, Post<Tick>& post) {
   note("post_only");
   EXPECT_EQ(post.post(Tick{7}), Posted::Ok);
@@ -136,7 +139,7 @@ void take_tick(S1&, const Tick& t) {
 
 struct BoolAboutOriginalTable {
   constexpr auto operator()() const noexcept {
-    return transition(*state<S1> + event<E1>[reject_e1],
+    return transition(*state<S1> + event<E1>[reject_e1] / ignore_e1,
                       state<S1> + event<E2> / post_only,
                       state<S1> + event<Tick> / take_tick);
   }
@@ -164,13 +167,19 @@ TEST(SM2Queue, MachineWithoutPostHasNoQueueBytes) {
   static_assert(
       TL::fast::isEmpty<ext::SM2::detail::LevelOf<Plain>::LocalTypes>);
   static_assert(ext::SM2::detail::LevelOf<Plain>::queueCapacity == 0);
+  // The queue is on the call, not in the object. The step flag is
+  // the byte the object adds to the node.
   static_assert(sizeof(ext::SM2::Object<Plain>) ==
-                sizeof(ext::SM2::detail::Node<Plain>));
+                sizeof(ext::SM2::Object<WithPost>));
+  static_assert(sizeof(ext::SM2::Object<Plain>) ==
+                sizeof(ext::SM2::detail::Node<Plain>) +
+                    sizeof(ext::SM2::detail::StepFlag));
   static_assert(
       !TL::fast::isEmpty<ext::SM2::detail::LevelOf<WithPost>::LocalTypes>);
   static_assert(ext::SM2::detail::LevelOf<WithPost>::queueCapacity == 8);
   static_assert(sizeof(ext::SM2::Object<WithPost>) ==
-                sizeof(ext::SM2::detail::Node<WithPost>));
+                sizeof(ext::SM2::detail::Node<WithPost>) +
+                    sizeof(ext::SM2::detail::StepFlag));
 }
 
 TEST(SM2Queue, RingBufferOverflow) {

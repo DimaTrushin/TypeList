@@ -8,10 +8,12 @@
 // start/process/reset передаёт по одной non-const lvalue-ссылке
 // на каждый тип, в любом порядке. Data<Counter> — в объекте.
 //
-// on_exit здесь БЕЗ Context: деструктор started-машины зовёт тот же
-// exit, что reset, но без пользовательского Context — сейчас TU не
-// компилируется, если on_exit требует Context (см. friction в отчёте).
-// Обход: reset(ctx...) до уничтожения, либо Data as context (ниже).
+// on_exit здесь без внешнего Context. Деструктор started-машины
+// зовёт тот же exit, что reset, но внешний Context не передаёт.
+// TU компилируется: debug assert'ит, release пропускает этот exit.
+// reset(ctx...) до уничтожения вызывает on_exit.
+// Data как Context ребёнка — ниже: деструктор этот on_exit
+// выполняет.
 //
 // Шаги:
 //   1) Create с Counter; Device/Stats снаружи

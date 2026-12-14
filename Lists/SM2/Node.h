@@ -283,6 +283,11 @@ template<class Notice, class... Ts, class... Fields>
 void tell(UserContext<Ts...>, const Fields&...) noexcept {
 }
 
+// The queue is not a notice. The fold still names every Env element.
+template<class Notice, class Q, class... Fields>
+void tell(LocalAccess<Q>, const Fields&...) noexcept {
+}
+
 template<class... Ts, class... Rest>
 UserContext<Ts...>& userContext(UserContext<Ts...>& ctx, Rest&...) noexcept {
   return ctx;
@@ -353,21 +358,41 @@ struct InitCall {
   }
 
 private:
+  template<class P>
+  static constexpr int indexOfArg = Logic::detail::indexOfFirst(
+      {EXT_IS_SAME(std::remove_cvref_t<P>, std::remove_cvref_t<Args>)...,
+       false});
+
+  // A defaulted node instantiates init() with no arguments. The call is
+  // not made; indexing the empty pack must stay well-formed.
+  template<class P>
+  static constexpr bool hasArg =
+      indexOfArg<P> >= 0 && indexOfArg<P> < int(sizeof...(Args));
+
+  template<class... Ps>
+  static constexpr bool isNothrowArgs() noexcept {
+    if constexpr (!(hasArg<Ps> && ...))
+      return false;
+    else
+      return noexcept(Fn::value(
+          std::declval<const InitCall&>().template argOf<Ps>()...));
+  }
+
   template<template<class...> class List, class... Ps>
-  Result call(List<Ps...>) const noexcept(noexcept(Fn::value(argOf<Ps>()...))) {
+  Result call(List<Ps...>) const noexcept(isNothrowArgs<Ps...>()) {
     return Fn::value(argOf<Ps>()...);
   }
 
   template<class P>
   decltype(auto) argOf() const noexcept {
-    constexpr int i = Logic::detail::indexOfFirst(
-        {EXT_IS_SAME(std::remove_cvref_t<P>, std::remove_cvref_t<Args>)...,
-         false});
-    using Arg = typename builtin::PackIndexer<Args...>::template at<i>;
-    if constexpr (std::is_lvalue_reference_v<P>)
-      return Values::GetAs<i, Arg&&>(values);
-    else
-      return static_cast<Arg&&>(Values::GetAs<i, Arg&&>(values));
+    if constexpr (hasArg<P>) {
+      constexpr int i = indexOfArg<P>;
+      using Arg = typename builtin::PackIndexer<Args...>::template at<i>;
+      if constexpr (std::is_lvalue_reference_v<P>)
+        return Values::GetAs<i, Arg&&>(values);
+      else
+        return static_cast<Arg&&>(Values::GetAs<i, Arg&&>(values));
+    }
   }
 };
 
@@ -1204,7 +1229,11 @@ private:
 
   template<class E, class... Env>
   bool step(E& event, Env... env) {
-    if constexpr (!hasUserContext<Env...>) {
+    // LocalAccess has to reach the action. Dropping every Env also
+    // dropped Post, and valueOf then looked for it in the data.
+    if constexpr (hasLocalAccess<Env...>)
+      return stepFromCurrent(event, env...);
+    else if constexpr (!hasUserContext<Env...>) {
       if constexpr ((NoticeOf<Env>::hasStep || ...))
         return stepFromCurrent(event, env...);
       else
