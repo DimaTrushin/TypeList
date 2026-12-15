@@ -117,6 +117,19 @@ constexpr bool isList_u = isList_w<WList>::value;
 
 namespace detail {
 
+template<template<class...> class TList,
+         bool = requires { typename Type_t<TList<>>; }>
+struct EmptyLikeOfTemplate {
+  static_assert(false,
+                "The first argument of EmptyLike MUST be a type list!");
+  using type = void;
+};
+
+template<template<class...> class TList>
+struct EmptyLikeOfTemplate<TList, true> {
+  using type = TList<>;
+};
+
 template<class TList>
 struct EmptyLikeImpl {
   static_assert(fast::isList<TList>,
@@ -125,9 +138,7 @@ struct EmptyLikeImpl {
 };
 
 template<template<class...> class TList, class... Ts>
-struct EmptyLikeImpl<TList<Ts...>> {
-  using type = TList<>;
-};
+struct EmptyLikeImpl<TList<Ts...>> : EmptyLikeOfTemplate<TList> {};
 } // namespace detail
 
 namespace fast {

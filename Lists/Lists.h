@@ -3992,6 +3992,10 @@ struct SortFImpl<P, L<T, Es...>> {
   static_assert(Logic::And<!P(Es, Es)...>,
                 "The predicate of Sort MUST be a strict order: P(e, e) MUST "
                 "be false!");
+  static_assert(
+      Logic::detail::AreFiniteValues<std::is_floating_point_v<T>, T,
+                                     Es...>::value,
+      "Sort MUST not be given a NaN: it is not ordered by <!");
   using type = SortedByValues<Logic::detail::LessF<P>, L<T, Es...>>;
 };
 
@@ -4008,6 +4012,10 @@ struct SortTImpl<P, L<T, Es...>> {
   static_assert(Logic::And<!P<Es, Es>::value...>,
                 "The predicate of Sort MUST be a strict order: P<e, e> MUST "
                 "be false!");
+  static_assert(
+      Logic::detail::AreFiniteValues<std::is_floating_point_v<T>, T,
+                                     Es...>::value,
+      "Sort MUST not be given a NaN: it is not ordered by <!");
   using type = Logic::detail::SortedBy<
       ValuesBefore<P, L<T, Es...>>::template type, int(sizeof...(Es)),
       PickerOf<L<T, Es...>>::template type>;
@@ -4025,6 +4033,10 @@ struct SortCImpl<P, L<T, Es...>> {
   static_assert(Logic::And<!P()(Es, Es)...>,
                 "The predicate of Sort MUST be a strict order: P()(e, e) MUST "
                 "be false!");
+  static_assert(
+      Logic::detail::AreFiniteValues<std::is_floating_point_v<T>, T,
+                                     Es...>::value,
+      "Sort MUST not be given a NaN: it is not ordered by <!");
   using type = SortedByValues<Logic::detail::LessC<P>, L<T, Es...>>;
 };
 } // namespace detail
@@ -6237,6 +6249,8 @@ struct SortFImpl<P, L<Es...>>
   static_assert(Logic::And<!P(Es, Es)...>,
                 "The predicate of Sort MUST be a strict order: P(e, e) MUST "
                 "be false!");
+  static_assert(Logic::detail::areFiniteAutoValues<Es...>(),
+                "Sort MUST not be given a NaN: it is not ordered by <!");
 };
 
 template<template<auto, auto> class P, class TList>
@@ -6251,6 +6265,8 @@ struct SortTImpl<P, L<Es...>> {
   static_assert(Logic::And<!P<Es, Es>::value...>,
                 "The predicate of Sort MUST be a strict order: P<e, e> MUST "
                 "be false!");
+  static_assert(Logic::detail::areFiniteAutoValues<Es...>(),
+                "Sort MUST not be given a NaN: it is not ordered by <!");
   using type = Logic::detail::SortedBy<
       ValuesBefore<P, L<Es...>>::template type, int(sizeof...(Es)),
       ElementsOf<L<Es...>>::template Picked>;
@@ -6269,6 +6285,8 @@ struct SortCImpl<P, L<Es...>>
   static_assert(Logic::And<!P()(Es, Es)...>,
                 "The predicate of Sort MUST be a strict order: P()(e, e) MUST "
                 "be false!");
+  static_assert(Logic::detail::areFiniteAutoValues<Es...>(),
+                "Sort MUST not be given a NaN: it is not ordered by <!");
 };
 } // namespace detail
 //--------------------------------------------------------------------------------

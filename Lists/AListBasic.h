@@ -1191,12 +1191,22 @@ template<class WT, class WBegin, class WEnd,
 using MakeList_u = typename MakeList_w<WT, WBegin, WEnd, WStep>::type;
 } // namespace fast
 
-template<class T, T end>
-struct MakeList0_t
-    : Type_t<detail::Transform<detail::MakeIntSeq<T, end>, List>> {
+namespace detail {
+template<class T, T end, bool ok = (end >= T{0})>
+struct MakeList0Impl {
   static_assert(end >= T{0},
                 "The end parameter of MakeList0 MUST be non-negative!");
+  using type = void;
 };
+
+template<class T, T end>
+struct MakeList0Impl<T, end, true> {
+  using type = Transform<MakeIntSeq<T, end>, List>;
+};
+} // namespace detail
+
+template<class T, T end>
+struct MakeList0_t : detail::MakeList0Impl<T, end> {};
 
 template<class T, T end>
 using MakeList0 = typename MakeList0_t<T, end>::type;

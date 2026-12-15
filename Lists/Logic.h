@@ -296,6 +296,30 @@ template<class T>
 constexpr bool isSortable =
     isTotallyOrdered<T> || EXT_IS_SAME(T, float) || EXT_IS_SAME(T, double);
 
+template<bool isFloat, class T, T... Es>
+struct AreFiniteValues : Bool_t<true> {};
+
+template<class T, T... Es>
+struct AreFiniteValues<true, T, Es...> : Bool_t<((Es == Es) && ...)> {};
+
+template<auto E0, auto... Es>
+constexpr bool areFiniteAutoValuesNonEmpty() {
+  if constexpr (!std::is_floating_point_v<decltype(E0)>) {
+    return true;
+  } else {
+    return ((E0 == E0) && ... && (Es == Es));
+  }
+}
+
+template<auto... Es>
+constexpr bool areFiniteAutoValues() {
+  if constexpr (sizeof...(Es) == 0) {
+    return true;
+  } else {
+    return areFiniteAutoValuesNonEmpty<Es...>();
+  }
+}
+
 template<class T>
 struct Entry {
   T value;
