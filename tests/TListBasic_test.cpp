@@ -6,6 +6,7 @@
 using namespace ext::TL;
 using ext::Values::Int_t;
 using ext::Values::Type_t;
+using ext::Values::Value_t;
 
 namespace EL = ext::EL;
 namespace AL = ext::AL;
@@ -320,6 +321,13 @@ TEST(TListBasic_Fold, FoldLFoldRMakeSeq) {
   EXPECT_TRUE((std::is_same_v<MakeSeq<int, 5, 1, -1>,
                               List<Int_t<5>, Int_t<4>, Int_t<3>, Int_t<2>>>));
   EXPECT_TRUE((std::is_same_v<MakeSeq<int, 3, 3>, List<>>));
+  EXPECT_TRUE((std::is_same_v<
+               MakeSeq<signed char, -20, 10, 3>,
+               List<Value_t<signed char, -20>, Value_t<signed char, -17>,
+                    Value_t<signed char, -14>, Value_t<signed char, -11>,
+                    Value_t<signed char, -8>, Value_t<signed char, -5>,
+                    Value_t<signed char, -2>, Value_t<signed char, 1>,
+                    Value_t<signed char, 4>, Value_t<signed char, 7>>>));
 }
 
 namespace {

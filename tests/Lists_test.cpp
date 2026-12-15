@@ -417,6 +417,27 @@ TEST(ListsEL, Conversions) {
                               EVec<int, 1, 2, 3>>));
 }
 
+TEST(ListsTL, RemoveCVRec) {
+  EXPECT_TRUE((std::is_same_v<ext::TL::RemoveCVRec<ext::EL::List<const int>>,
+                              ext::EL::List<int>>));
+  EXPECT_TRUE(
+      (std::is_same_v<ext::TL::RemoveCVRec<ext::EL::List<const int, 1>>,
+                      ext::EL::List<int, 1>>));
+  EXPECT_TRUE((std::is_same_v<
+               ext::TL::RemoveCVRec<const ext::EL::List<const int>>,
+               ext::EL::List<int>>));
+  EXPECT_TRUE((std::is_same_v<
+               ext::TL::RemoveCVRec<volatile ext::EL::List<volatile int>>,
+               ext::EL::List<int>>));
+  EXPECT_TRUE((std::is_same_v<ext::TL::RemoveCVRec<ext::TL::List<const int>>,
+                              ext::TL::List<int>>));
+  EXPECT_TRUE((std::is_same_v<
+               ext::TL::RemoveCVRec<
+                   ext::TL::List<ext::EL::List<const int>,
+                                 ext::EL::List<const int, 1>>>,
+               ext::TL::List<ext::EL::List<int>, ext::EL::List<int, 1>>>));
+}
+
 //--------------------------------------------------------------------------------
 // AL
 //--------------------------------------------------------------------------------

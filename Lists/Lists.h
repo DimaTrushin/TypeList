@@ -2282,24 +2282,28 @@ struct RemoveCVRecImpl<volatile TList<Ts...>> {
   using type = TList<RemoveCVRec<Ts>...>;
 };
 
-template<template<class U, U...> class TList, class T, T... Es>
+template<template<class U, U...> class TList, class T, auto... Es>
 struct RemoveCVRecImpl<const TList<T, Es...>> {
-  using type = TList<RemoveCVRec<T>, Es...>;
+  using Elem = RemoveCVRec<T>;
+  using type = TList<Elem, static_cast<Elem>(Es)...>;
 };
 
-template<template<class U, U...> class TList, class T, T E, T... Es>
-struct RemoveCVRecImpl<TList<T, E, Es...>> {
-  using type = TList<RemoveCVRec<T>, E, Es...>;
+template<template<class U, U...> class TList, class T, auto... Es>
+struct RemoveCVRecImpl<TList<T, Es...>> {
+  using Elem = RemoveCVRec<T>;
+  using type = TList<Elem, static_cast<Elem>(Es)...>;
 };
 
-template<template<class U, U...> class TList, class T, T E, T... Es>
-struct RemoveCVRecImpl<const volatile TList<T, E, Es...>> {
-  using type = TList<RemoveCVRec<T>, E, Es...>;
+template<template<class U, U...> class TList, class T, auto... Es>
+struct RemoveCVRecImpl<const volatile TList<T, Es...>> {
+  using Elem = RemoveCVRec<T>;
+  using type = TList<Elem, static_cast<Elem>(Es)...>;
 };
 
-template<template<class U, U...> class TList, class T, T E, T... Es>
-struct RemoveCVRecImpl<volatile TList<T, E, Es...>> {
-  using type = TList<RemoveCVRec<T>, E, Es...>;
+template<template<class U, U...> class TList, class T, auto... Es>
+struct RemoveCVRecImpl<volatile TList<T, Es...>> {
+  using Elem = RemoveCVRec<T>;
+  using type = TList<Elem, static_cast<Elem>(Es)...>;
 };
 } // namespace detail
 

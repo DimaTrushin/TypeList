@@ -5,6 +5,8 @@
 #include "Values.h"
 
 #include <cstddef>
+#include <limits>
+#include <type_traits>
 #include <utility>
 
 namespace ext {
@@ -1127,47 +1129,10 @@ struct MakeSeqHelper<T, begin, end, step, IList<T, Es...>> {
   using type = List<begin + step * Es...>;
 };
 
-template<class T, T begin, T end, T step, bool = std::is_signed_v<T>>
-struct MakeSeqDirectionOkImpl : Bool_t<(begin == end) || (end > begin)> {};
-
-template<class T, T begin, T end, T step>
-struct MakeSeqDirectionOkImpl<T, begin, end, step, true>
-    : Bool_t<(begin == end) || ((end > begin) == (step > T{0}))> {};
-
-template<class T, T step, bool = std::is_signed_v<T>>
-struct MakeSeqStepOkImpl : Bool_t<true> {};
-
-template<class T, T step>
-struct MakeSeqStepOkImpl<T, step, true>
-    : Bool_t<step != T(~(std::make_unsigned_t<T>(-1) >> 1))> {};
-
-template<class T, T begin, T end, T step>
-constexpr bool CheckMakeSeq =
-    (step != T{0}) && MakeSeqStepOkImpl<T, step>::value &&
-    MakeSeqDirectionOkImpl<T, begin, end, step>::value;
-
-template<class T, T begin, T end, T step>
-constexpr T makeSeqSize() {
-  if (begin == end)
-    return T{0};
-
-  using U = std::make_unsigned_t<T>;
-  U dist;
-  U mag;
-  if constexpr (std::is_signed_v<T>) {
-    if (step > T{0}) {
-      dist = static_cast<U>(end) - static_cast<U>(begin);
-      mag = static_cast<U>(step);
-    } else {
-      dist = static_cast<U>(begin) - static_cast<U>(end);
-      mag = static_cast<U>(0) - static_cast<U>(step);
-    }
-  } else {
-    dist = static_cast<U>(end) - static_cast<U>(begin);
-    mag = static_cast<U>(step);
-  }
-  return static_cast<T>(dist / mag + U(dist % mag != 0));
-}
+using Values::detail::CheckMakeSeq;
+using Values::detail::MakeSeqDirectionOkImpl;
+using Values::detail::MakeSeqStepOkImpl;
+using Values::detail::makeSeqCount;
 
 template<class T, T begin, T end, T step,
          bool isCorrect = CheckMakeSeq<T, begin, end, step>>
@@ -1186,7 +1151,11 @@ struct MakeSeqImpl {
 
 template<class T, T begin, T end, T step>
 struct MakeSeqImpl<T, begin, end, step, true> {
-  static constexpr T size = makeSeqSize<T, begin, end, step>();
+  static constexpr auto count = makeSeqCount<T, begin, end, step>();
+  static_assert(count <= static_cast<decltype(count)>(
+                             std::numeric_limits<T>::max()),
+                "The length of MakeList MUST fit in T!");
+  static constexpr T size = static_cast<T>(count);
   using Inds = MakeIntSeq<T, size>;
   using type = typename MakeSeqHelper<T, begin, end, step, Inds>::type;
 };

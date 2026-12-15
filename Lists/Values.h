@@ -1,6 +1,9 @@
 #pragma once
 #include "Logic.h"
 
+#include <limits>
+#include <type_traits>
+
 namespace ext {
 namespace Values {
 //--------------------------------------------------------------------------------
@@ -459,5 +462,60 @@ template<detail::ClassValue A, detail::ClassValue B>
 constexpr auto operator>=(A, B) {
   return val_v<bool, (A::value >= B::value)>;
 }
+//--------------------------------------------------------------------------------
+// MakeSeq count (shared by EL / AL / TL)
+//--------------------------------------------------------------------------------
+
+namespace detail {
+
+template<class T, T begin, T end, T step, bool = std::is_signed_v<T>>
+struct MakeSeqDirectionOkImpl : Bool_t<(begin == end) || (end > begin)> {};
+
+template<class T, T begin, T end, T step>
+struct MakeSeqDirectionOkImpl<T, begin, end, step, true>
+    : Bool_t<(begin == end) || ((end > begin) == (step > T{0}))> {};
+
+template<class T, T step, bool = std::is_signed_v<T>>
+struct MakeSeqStepOkImpl : Bool_t<true> {};
+
+template<class T, T step>
+struct MakeSeqStepOkImpl<T, step, true>
+    : Bool_t<step != T(~(std::make_unsigned_t<T>(-1) >> 1))> {};
+
+template<class T, T begin, T end, T step>
+constexpr bool CheckMakeSeq =
+    (step != T{0}) && MakeSeqStepOkImpl<T, step>::value &&
+    MakeSeqDirectionOkImpl<T, begin, end, step>::value;
+
+template<class T, T begin, T end, T step>
+constexpr auto makeSeqCount() {
+  using U = std::make_unsigned_t<T>;
+  using W = std::common_type_t<U, unsigned int>;
+  if (begin == end)
+    return W{0};
+
+  W dist;
+  W mag;
+  if constexpr (std::is_signed_v<T>) {
+    if (step > T{0}) {
+      dist = static_cast<W>(static_cast<U>(
+          static_cast<W>(static_cast<U>(end)) -
+          static_cast<W>(static_cast<U>(begin))));
+      mag = static_cast<W>(static_cast<U>(step));
+    } else {
+      dist = static_cast<W>(static_cast<U>(
+          static_cast<W>(static_cast<U>(begin)) -
+          static_cast<W>(static_cast<U>(end))));
+      mag = static_cast<W>(static_cast<U>(
+          static_cast<W>(U{0}) - static_cast<W>(static_cast<U>(step))));
+    }
+  } else {
+    dist = static_cast<W>(end) - static_cast<W>(begin);
+    mag = static_cast<W>(step);
+  }
+  return dist / mag + W(dist % mag != 0);
+}
+
+} // namespace detail
 } // namespace Values
 } // namespace ext

@@ -298,6 +298,9 @@ TEST(AListBasic_Slice, SliceCutZipEnumMakeList) {
   EXPECT_TRUE((std::is_same_v<Convert<MakeList<int, 5, 1, -1>, AVec>,
                               AVec<5, 4, 3, 2>>));
   EXPECT_TRUE((std::is_same_v<Convert<MakeList<int, 3, 3>, AVec>, AVec<>>));
+  EXPECT_TRUE((std::is_same_v<
+               Convert<MakeList<signed char, -20, 10, 3>, AVec>,
+               AVec<-20, -17, -14, -11, -8, -5, -2, 1, 4, 7>>));
 }
 
 namespace {
