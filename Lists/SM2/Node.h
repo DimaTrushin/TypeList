@@ -606,6 +606,14 @@ struct LogOf_t<First, Rest...> : LogOf_t<Rest...> {};
 template<class... Env>
 using LogOf = typename LogOf_t<Env...>::type;
 
+template<class Child, class... Env>
+constexpr bool isChildLogged() noexcept {
+  if constexpr (EXT_IS_SAME(LogOf<Env...>, void))
+    return false;
+  else
+    return isLoggedBy<Child, LogOf<Env...>>;
+}
+
 template<class Log, class Notice>
 constexpr bool isNothrowNotice = Logger::isNothrowNotice<Log, Notice>;
 
@@ -1157,63 +1165,81 @@ private:
     callOrReset<Fn, T>(values..., ctx.template get<Ts>()...);
   }
 
+  template<class Fn, class... Env>
+  static constexpr void requireLocalAccessIfPost() noexcept {
+    static_assert(!takesPost<Fn> || hasLocalAccess<Env...>,
+                  "Post needs a LocalAccess in this pack");
+  }
+
   template<class Fn, class T, class S, class... Env>
   void callOrResetOn(S& state, Env... env) {
-    if constexpr (takesPost<Fn> && hasLocalAccess<Env...>) {
-      auto post = makePostFrom<PostParamOf<Fn>>(env...);
-      if constexpr (hasUserContext<Env...>)
-        callOrResetWith<Fn, T>(userContext(env...), state, post);
-      else
-        callOrReset<Fn, T>(state, post);
-    } else if constexpr (hasUserContext<Env...>) {
-      callOrResetWith<Fn, T>(userContext(env...), state);
-    } else {
-      callOrReset<Fn, T>(state);
+    requireLocalAccessIfPost<Fn, Env...>();
+    if constexpr (!takesPost<Fn> || hasLocalAccess<Env...>) {
+      if constexpr (takesPost<Fn> && hasLocalAccess<Env...>) {
+        auto post = makePostFrom<PostParamOf<Fn>>(env...);
+        if constexpr (hasUserContext<Env...>)
+          callOrResetWith<Fn, T>(userContext(env...), state, post);
+        else
+          callOrReset<Fn, T>(state, post);
+      } else if constexpr (hasUserContext<Env...>) {
+        callOrResetWith<Fn, T>(userContext(env...), state);
+      } else {
+        callOrReset<Fn, T>(state);
+      }
     }
   }
 
   template<class Fn, class S, class... Env>
   void callOn(S& state, Env... env) {
-    if constexpr (takesPost<Fn> && hasLocalAccess<Env...>) {
-      auto post = makePostFrom<PostParamOf<Fn>>(env...);
-      if constexpr (hasUserContext<Env...>)
-        callWith<Fn>(userContext(env...), state, post);
-      else
-        Call<Fn>::call(data_, state, post);
-    } else if constexpr (hasUserContext<Env...>) {
-      callWith<Fn>(userContext(env...), state);
-    } else {
-      Call<Fn>::call(data_, state);
+    requireLocalAccessIfPost<Fn, Env...>();
+    if constexpr (!takesPost<Fn> || hasLocalAccess<Env...>) {
+      if constexpr (takesPost<Fn> && hasLocalAccess<Env...>) {
+        auto post = makePostFrom<PostParamOf<Fn>>(env...);
+        if constexpr (hasUserContext<Env...>)
+          callWith<Fn>(userContext(env...), state, post);
+        else
+          Call<Fn>::call(data_, state, post);
+      } else if constexpr (hasUserContext<Env...>) {
+        callWith<Fn>(userContext(env...), state);
+      } else {
+        Call<Fn>::call(data_, state);
+      }
     }
   }
 
   template<class Fn, class S, class E, class... Env>
   decltype(auto) callOnEvent(S& source, E& event, Env... env) {
-    if constexpr (takesPost<Fn> && hasLocalAccess<Env...>) {
-      auto post = makePostFrom<PostParamOf<Fn>>(env...);
-      if constexpr (hasUserContext<Env...>)
-        return callWith<Fn>(userContext(env...), source, event, post);
-      else
-        return Call<Fn>::call(data_, source, event, post);
-    } else if constexpr (hasUserContext<Env...>) {
-      return callWith<Fn>(userContext(env...), source, event);
-    } else {
-      return Call<Fn>::call(data_, source, event);
+    requireLocalAccessIfPost<Fn, Env...>();
+    if constexpr (!takesPost<Fn> || hasLocalAccess<Env...>) {
+      if constexpr (takesPost<Fn> && hasLocalAccess<Env...>) {
+        auto post = makePostFrom<PostParamOf<Fn>>(env...);
+        if constexpr (hasUserContext<Env...>)
+          return callWith<Fn>(userContext(env...), source, event, post);
+        else
+          return Call<Fn>::call(data_, source, event, post);
+      } else if constexpr (hasUserContext<Env...>) {
+        return callWith<Fn>(userContext(env...), source, event);
+      } else {
+        return Call<Fn>::call(data_, source, event);
+      }
     }
   }
 
   template<class Fn, class T, class S, class E, class... Env>
   void callOrResetOnEvent(S& source, E& event, Env... env) {
-    if constexpr (takesPost<Fn> && hasLocalAccess<Env...>) {
-      auto post = makePostFrom<PostParamOf<Fn>>(env...);
-      if constexpr (hasUserContext<Env...>)
-        callOrResetWith<Fn, T>(userContext(env...), source, event, post);
-      else
-        callOrReset<Fn, T>(source, event, post);
-    } else if constexpr (hasUserContext<Env...>) {
-      callOrResetWith<Fn, T>(userContext(env...), source, event);
-    } else {
-      callOrReset<Fn, T>(source, event);
+    requireLocalAccessIfPost<Fn, Env...>();
+    if constexpr (!takesPost<Fn> || hasLocalAccess<Env...>) {
+      if constexpr (takesPost<Fn> && hasLocalAccess<Env...>) {
+        auto post = makePostFrom<PostParamOf<Fn>>(env...);
+        if constexpr (hasUserContext<Env...>)
+          callOrResetWith<Fn, T>(userContext(env...), source, event, post);
+        else
+          callOrReset<Fn, T>(source, event, post);
+      } else if constexpr (hasUserContext<Env...>) {
+        callOrResetWith<Fn, T>(userContext(env...), source, event);
+      } else {
+        callOrReset<Fn, T>(source, event);
+      }
     }
   }
 
@@ -1308,12 +1334,10 @@ private:
 
   // Drain own Local after the ordinary step / start completion. Queued
   // events call step, not process, so they do not nest another drain.
-  // LocalTypes empty: do not touch Env's LocalAccess (a parent may pass
-  // its pointer until I.2 scopes segments).
+  // An empty LocalTypes does not read the pack: this level has no ring.
   template<class... Env>
   void drainLocal(Env... env) {
-    if constexpr (!TL::fast::isEmpty<typename Spec::LocalTypes> &&
-                  hasLocalAccess<Env...>) {
+    if constexpr (hasLocalQueue<Spec> && hasLocalAccess<Env...>) {
       auto& access = localOf(env...);
       auto& queue = *access.queue;
       while (!queue.empty()) {
@@ -1445,11 +1469,14 @@ private:
 
   template<ChildStep step, class T, class... Env>
   void runChild(T& child, Env... env) {
-    if constexpr (!hasUserContext<Env...> && !childNeedsContext<StateOf<T>>) {
-      if constexpr ((isLoggedBy<StateOf<T>, typename Env::Log> || ...))
-        runOn<step>(child, deeper(env)...);
-      else
-        runOn<step>(child);
+    using Child = StateOf<T>;
+    if constexpr (!hasUserContext<Env...> && !childNeedsContext<Child>) {
+      if constexpr (isChildLogged<Child, Env...>()) {
+        auto log = deeper(loggingOf(env...));
+        runOn<step, Child>(child, log);
+      } else {
+        runOn<step, Child>(child);
+      }
     } else {
       runChildSupplied<step>(child, env...);
     }
@@ -1460,19 +1487,56 @@ private:
     using Child = StateOf<T>;
     if constexpr (childNeedsContext<Child>) {
       auto ctx = contextFor<Child>(data_, env...);
-      if constexpr (hasLogging<Env...>)
-        runOn<step>(child, deeper(loggingOf(env...)), ctx);
-      else
-        runOn<step>(child, ctx);
+      if constexpr (hasLogging<Env...>) {
+        auto log = deeper(loggingOf(env...));
+        runOn<step, Child>(child, log, ctx);
+      } else
+        runOn<step, Child>(child, ctx);
     } else if constexpr (hasLogging<Env...>) {
-      runOn<step>(child, deeper(loggingOf(env...)));
+      auto log = deeper(loggingOf(env...));
+      runOn<step, Child>(child, log);
     } else {
-      runOn<step>(child);
+      runOn<step, Child>(child);
+    }
+  }
+
+  template<class T, class E, class... Env>
+  static bool processInner(T& child, E& event, Env&&... env) {
+    return child.template process<NodeRole::Inner>(event,
+                                                   std::forward<Env>(env)...);
+  }
+
+  template<class Child, class T, class E, class... Env>
+  bool runChildOnWithLevel(T& child, E& event, Env&&... env) {
+    static_assert(!hasLocalAccess<std::remove_cvref_t<Env>...>,
+                  "Descent does not carry a LocalAccess");
+    using ChildLevel = LevelOf<Child>;
+    if constexpr (hasLocalQueue<ChildLevel>) {
+      LocalQueue<ChildLevel> local;
+      auto access = local.access();
+      return processInner(child, event, std::forward<Env>(env)...,
+                          access);
+    } else {
+      return processInner(child, event, std::forward<Env>(env)...);
+    }
+  }
+
+  template<ChildStep step, class Child, class T, class... Env>
+  void runOn(T& child, Env&... env) {
+    static_assert(!hasLocalAccess<std::remove_cvref_t<Env>...>,
+                  "Descent does not carry a LocalAccess");
+    using ChildLevel = LevelOf<Child>;
+    if constexpr (hasLocalQueue<ChildLevel>) {
+      LocalQueue<ChildLevel> local;
+      auto access = local.access();
+      dispatchChild<step>(child, env..., access);
+    } else {
+      dispatchChild<step>(child, env...);
     }
   }
 
   template<ChildStep step, class T, class... Env>
-  static void runOn(T& child, Env... env) {
+  static void dispatchChild(T& child, Env&... env) {
     if constexpr (step == ChildStep::Start)
       child.enterInitial(env...);
     else if constexpr (step == ChildStep::Exit)
@@ -1509,11 +1573,14 @@ private:
 
   template<class T, class E, class... Env>
   bool runChildOn(T& child, E& event, Env... env) {
-    if constexpr (!hasUserContext<Env...> && !childNeedsContext<StateOf<T>>) {
-      if constexpr ((isLoggedBy<StateOf<T>, typename Env::Log> || ...))
-        return child.template process<NodeRole::Inner>(event, deeper(env)...);
+    using Child = StateOf<T>;
+    if constexpr (!hasUserContext<Env...> && !childNeedsContext<Child>) {
+      if constexpr (isChildLogged<Child, Env...>()) {
+        auto log = deeper(loggingOf(env...));
+        return runChildOnWithLevel<Child>(child, event, log);
+      }
       else
-        return child.template process<NodeRole::Inner>(event);
+        return runChildOnWithLevel<Child>(child, event);
     } else {
       return runChildOnSupplied(child, event, env...);
     }
@@ -1524,16 +1591,16 @@ private:
     using Child = StateOf<T>;
     if constexpr (childNeedsContext<Child>) {
       auto ctx = contextFor<Child>(data_, env...);
-      if constexpr (hasLogging<Env...>)
-        return child.template process<NodeRole::Inner>(
-            event, deeper(loggingOf(env...)), ctx);
-      else
-        return child.template process<NodeRole::Inner>(event, ctx);
+      if constexpr (hasLogging<Env...>) {
+        auto log = deeper(loggingOf(env...));
+        return runChildOnWithLevel<Child>(child, event, log, ctx);
+      } else
+        return runChildOnWithLevel<Child>(child, event, ctx);
     } else if constexpr (hasLogging<Env...>) {
-      return child.template process<NodeRole::Inner>(event,
-                                                     deeper(loggingOf(env...)));
+      auto log = deeper(loggingOf(env...));
+      return runChildOnWithLevel<Child>(child, event, log);
     } else {
-      return child.template process<NodeRole::Inner>(event);
+      return runChildOnWithLevel<Child>(child, event);
     }
   }
 

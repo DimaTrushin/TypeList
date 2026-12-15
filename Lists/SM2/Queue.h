@@ -67,7 +67,7 @@ public:
   void consume(F f) {
     assert(count_ != 0);
     std::visit(
-        [this, &f](auto& slot) {
+        [&f](auto& slot) {
           using T = std::remove_cvref_t<decltype(slot)>;
           if constexpr (!EXT_IS_SAME(T, std::monostate))
             f(slot);
@@ -109,6 +109,8 @@ constexpr bool hasLocalAccess =
 
 template<class Q, class... Rest>
 LocalAccess<Q>& localOf(LocalAccess<Q>& local, Rest&...) noexcept {
+  static_assert(!(isLocalAccess<std::remove_cvref_t<Rest>> || ...),
+                "The pack has one LocalAccess");
   return local;
 }
 
@@ -117,6 +119,42 @@ template<class First, class... Rest>
 auto& localOf(First&, Rest&... rest) noexcept {
   return localOf(rest...);
 }
+//------------------------------------------------------------------------------
+// Frame-local LocalQueue (owns the ring on the call frame)
+//------------------------------------------------------------------------------
+
+template<class Level>
+constexpr bool hasLocalQueue =
+    !TL::fast::isEmpty<typename Level::LocalTypes>;
+
+template<class Level>
+  requires(hasLocalQueue<Level>)
+class LocalQueue {
+  using Ring = RingBuffer<typename Level::LocalTypes, Level::queueCapacity>;
+
+  Ring ring_{};
+
+public:
+  [[nodiscard]] LocalAccess<Ring> access() noexcept {
+    return {&ring_};
+  }
+
+  Ring& queue() noexcept {
+    return ring_;
+  }
+};
+
+template<class Level>
+constexpr std::size_t frameRingBytesOf() noexcept {
+  if constexpr (!hasLocalQueue<Level>)
+    return 0;
+  else
+    return sizeof(
+        RingBuffer<typename Level::LocalTypes, Level::queueCapacity>);
+}
+
+template<class Level>
+constexpr std::size_t frameRingBytes = frameRingBytesOf<Level>();
 
 template<class E>
 struct PostWriter {

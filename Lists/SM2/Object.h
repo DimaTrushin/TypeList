@@ -31,11 +31,12 @@ namespace SM2 {
 // Values all the way down: no pointers, no heap; a copy copies the
 // current state of every level. A node is the same box at every level.
 // Only the object has what the root needs: the checks of Create and of
-// the calls, the logger and the queue, which a child gets with each call
-// and never keeps, and the flag of a call in progress, which lies in the
-// tail padding of the root node. Functions of a table see a nested machine
-// only through StateRef, which has no step methods, so every reentry goes
-// through the object and its flag.
+// the calls, the logger, and the flag of a call in progress, which lies
+// in the tail padding of the root node. A local queue is not a member.
+// The level that posts keeps its ring on the frame of that call.
+// Functions of a table see a nested machine only through StateRef, which
+// has no step methods, so every reentry goes through the object and its
+// flag.
 //------------------------------------------------------------------------------
 // The checks of an object: ObjectChecks
 //------------------------------------------------------------------------------
@@ -732,10 +733,9 @@ private:
 
   template<class NodeCall>
   decltype(auto) callNode(NodeCall call) {
-    if constexpr (!TL::fast::isEmpty<typename Spec::LocalTypes>) {
-      detail::RingBuffer<typename Spec::LocalTypes, Spec::queueCapacity>
-          buffer{};
-      detail::LocalAccess access{&buffer};
+    if constexpr (detail::hasLocalQueue<Spec>) {
+      detail::LocalQueue<Spec> local;
+      auto access = local.access();
       if constexpr (detail::isLoggedBy<D, Log>)
         return call(detail::Logging<Log>{log_.logger, 0, -1}, access);
       else

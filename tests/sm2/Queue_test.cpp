@@ -247,4 +247,211 @@ TEST(SM2Queue, DrainRunsAfterTransition) {
   EXPECT_EQ(take(), (Log{"to_s2", "enter2"}));
 }
 
+struct Ca {};
+struct Cb {};
+struct Go {
+  int n = 0;
+};
+struct Ping {
+  int n = 0;
+};
+
+void childAct(Ca&, const Go& go, Post<Ping>& post) {
+  note("act " + std::to_string(go.n));
+  EXPECT_EQ(post.post(Ping{go.n + 1}), Posted::Ok);
+}
+
+void onPing(Ca&, const Ping& ping) {
+  note("ping " + std::to_string(ping.n));
+}
+
+struct ChildTable {
+  constexpr auto operator()() const noexcept {
+    return transition(*state<Ca> + event<Go> / childAct == state<Ca>,
+                      state<Ca> + event<Ping> / onPing == state<Cb>);
+  }
+};
+
+using Child = Description<ChildTable>;
+
+struct ChildHostTable {
+  constexpr auto operator()() const noexcept {
+    return transition(*state<Child>);
+  }
+};
+
+using ChildHost = Description<ChildHostTable>;
+
+TEST(SM2Queue, ChildPostsFromStackLocalRing) {
+  using HostLevel = ext::SM2::detail::LevelOf<ChildHost>;
+  using ChildLevel = ext::SM2::detail::LevelOf<Child>;
+  static_assert(TL::fast::isEmpty<HostLevel::LocalTypes>);
+  static_assert(ext::SM2::detail::hasLocalQueue<ChildLevel>);
+  static_assert(ext::SM2::detail::frameRingBytes<HostLevel> == 0);
+  static_assert(ext::SM2::detail::frameRingBytes<ChildLevel> > 0);
+  auto sm = Create<ChildHost>();
+  sm.start();
+  take();
+  EXPECT_TRUE(sm.process(Go{4}));
+  EXPECT_EQ(take(), (Log{"act 4", "ping 5"}));
+  EXPECT_TRUE(sm.stateIf<Child>().isAt<Cb>());
+}
+
+struct EntryHostTable {
+  constexpr auto operator()() const noexcept {
+    return transition(*state<Description<PostOnEntryTable>>);
+  }
+};
+
+TEST(SM2Queue, RootStartDrainsChildOnEntry) {
+  auto sm = Create<Description<EntryHostTable>>();
+  sm.start();
+  EXPECT_EQ(take(), (Log{"enter1", "tick 1"}));
+}
+
+using SmallChild = Description<PostInActionTable, QueueCapacity<1>>;
+using LargeChild = Description<PostInActionTable, QueueCapacity<64>>;
+
+struct SmallHostTable {
+  constexpr auto operator()() const noexcept {
+    return transition(*state<SmallChild>);
+  }
+};
+
+struct LargeHostTable {
+  constexpr auto operator()() const noexcept {
+    return transition(*state<LargeChild>);
+  }
+};
+
+TEST(SM2Queue, ChildCapacityDoesNotChangeObject) {
+  using ext::SM2::detail::LevelOf;
+  using SmallHost = Description<SmallHostTable>;
+  using LargeHost = Description<LargeHostTable>;
+  static_assert(sizeof(ext::SM2::Object<SmallHost>) ==
+                sizeof(ext::SM2::Object<LargeHost>));
+  static_assert(ext::SM2::detail::frameRingBytes<LevelOf<SmallChild>> <
+                ext::SM2::detail::frameRingBytes<LevelOf<LargeChild>>);
+  static_assert(TL::fast::isEmpty<LevelOf<SmallHost>::LocalTypes>);
+}
+
+struct Ga {};
+struct Gb {};
+struct Ma {};
+struct Pong {};
+struct Tock {};
+
+void grandEnter(Ga&, Post<Pong>& post) {
+  note("enter");
+  EXPECT_EQ(post.post(Pong{}), Posted::Ok);
+}
+
+void onPong(Ga&, const Pong&) {
+  note("pong");
+}
+
+struct GrandTable {
+  constexpr auto operator()() const noexcept {
+    return transition(*state<Ga>, state<Ga> <<= grandEnter,
+                      state<Ga> + event<Pong> / onPong == state<Gb>);
+  }
+};
+
+using Grand = Description<GrandTable>;
+
+void midAct(Ma&, const Go&, Post<Tock>& post) {
+  note("act");
+  EXPECT_EQ(post.post(Tock{}), Posted::Ok);
+}
+
+void onTock(ext::SM2::StateRef<Grand>) {
+  note("tock");
+}
+
+struct MidTable {
+  constexpr auto operator()() const noexcept {
+    return transition(*state<Ma> + event<Go> / midAct == state<Grand>,
+                      state<Grand> + event<Tock> / onTock);
+  }
+};
+
+using Mid = Description<MidTable>;
+
+struct DeepHostTable {
+  constexpr auto operator()() const noexcept {
+    return transition(*state<Mid>);
+  }
+};
+
+using DeepHost = Description<DeepHostTable>;
+
+TEST(SM2Queue, GrandchildStackLocalQueues) {
+  using ext::SM2::detail::LevelOf;
+  static_assert(ext::SM2::detail::frameRingBytes<LevelOf<Mid>> > 0);
+  static_assert(ext::SM2::detail::frameRingBytes<LevelOf<Grand>> > 0);
+  static_assert(ext::SM2::detail::frameRingBytes<LevelOf<DeepHost>> == 0);
+  auto sm = Create<DeepHost>();
+  sm.start();
+  take();
+  EXPECT_TRUE(sm.process(Go{}));
+  EXPECT_EQ(take(), (Log{"act", "enter", "pong", "tock"}));
+  EXPECT_TRUE(sm.stateIf<Mid>().stateIf<Grand>().isAt<Gb>());
+}
+
+struct ParentLeaf {};
+
+void parentAct(ParentLeaf&, const Go&, Post<Tock>& post) {
+  note("parent");
+  EXPECT_EQ(post.post(Tock{}), Posted::Ok);
+}
+
+using EntryChild = Description<PostOnEntryTable>;
+
+void onParentTock(ext::SM2::StateRef<EntryChild>) {
+  note("parent-tock");
+}
+
+struct ParentAndChildTable {
+  constexpr auto operator()() const noexcept {
+    return transition(
+        *state<ParentLeaf> + event<Go> / parentAct == state<EntryChild>,
+        state<EntryChild> + event<Tock> / onParentTock);
+  }
+};
+
+TEST(SM2Queue, ParentRingSurvivesChildDescent) {
+  using Parent = Description<ParentAndChildTable>;
+  using ParentLevel = ext::SM2::detail::LevelOf<Parent>;
+  using ChildLevel = ext::SM2::detail::LevelOf<EntryChild>;
+  static_assert(ext::SM2::detail::hasLocalQueue<ParentLevel>);
+  static_assert(ext::SM2::detail::hasLocalQueue<ChildLevel>);
+  auto sm = Create<Parent>();
+  sm.start();
+  take();
+  EXPECT_TRUE(sm.process(Go{}));
+  EXPECT_EQ(take(),
+            (Log{"parent", "enter1", "tick 1", "parent-tock"}));
+}
+
+template<class Machine>
+constexpr std::size_t ringBytes() {
+  using Level = ext::SM2::detail::LevelOf<Machine>;
+  return ext::SM2::detail::frameRingBytes<Level>;
+}
+
+TEST(SM2Queue, FrameRingBytesPerLevel) {
+  using ext::SM2::detail::LevelOf;
+  using CapOnly = Description<PlainTable, QueueCapacity<4>>;
+  using One = Description<Overflow1Table, QueueCapacity<1>>;
+  using PostLevel = LevelOf<WithPost>;
+  static_assert(ringBytes<Plain>() == 0);
+  static_assert(ringBytes<CapOnly>() == 0);
+  static_assert(PostLevel::queueCapacity == 8);
+  static_assert(ringBytes<WithPost>() > 0);
+  static_assert(LevelOf<One>::queueCapacity == 1);
+  static_assert(ringBytes<One>() > 0);
+  static_assert(ringBytes<ChildHost>() == 0);
+  static_assert(ringBytes<Child>() > 0);
+}
+
 } // namespace
