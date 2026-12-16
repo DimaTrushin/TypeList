@@ -281,6 +281,42 @@ using IndexT =
 template<class Pair>
 using IndexGood = Logic::isLess_t<TL::fast::First<Pair>::value,
                                   EL::fast::Size<TL::fast::Second<Pair>>>;
+
+template<bool enough, class FnArgs, class Vals, class ZList>
+struct FirstUnusedCall {
+  template<class F, class... Args>
+  static constexpr void from_pack(F&&, Args&&...) {
+  }
+  template<auto f, class... Args>
+  static constexpr void from_pack_f(Args&&...) {
+  }
+};
+
+template<class FnArgs, class Vals, class ZList>
+struct FirstUnusedCall<true, FnArgs, Vals, ZList> {
+  using IndList = TL::fast::Map<IndexT, ZList>;
+  using EIndList = EL::fast::FromTList<IndList, EL::List, int>;
+  static_assert(
+      !EL::fast::Contains<EIndList, -1>,
+      "The types of the parameters of the function of auto_call_first_unused "
+      "MUST be among the types of the supplied values!");
+  static_assert(
+      canBindAll<FnArgs, Vals, EIndList>::value,
+      "The selected values of auto_call_first_unused MUST be initializable as "
+      "the function parameters!");
+
+  template<class F, class... Args>
+  static constexpr decltype(auto) from_pack(F&& f, Args&&... args) {
+    return ApplyInds<EIndList>::from_pack(static_cast<F&&>(f),
+                                          static_cast<Args&&>(args)...);
+  }
+
+  template<auto f, class... Args>
+  static constexpr decltype(auto) from_pack_f(Args&&... args) {
+    return ApplyInds<EIndList>::template from_pack<f>(
+        static_cast<Args&&>(args)...);
+  }
+};
 } // namespace detail
 
 template<class F, class... Args>
@@ -295,20 +331,10 @@ constexpr decltype(auto) auto_call_first_unused(F&& f, Args&&... args) {
                     CleanFnArgs>;
   static_assert(TL::fast::Size<Occurs> == TL::fast::Size<CleanFnArgs>);
   using ZList = TL::fast::ZipSame<Occurs, OptionList>;
-  static_assert(TL::fast::ifAll<detail::IndexGood, ZList>,
-                "Not enough values for auto_call_first_unused!");
-  using IndList = TL::fast::Map<detail::IndexT, ZList>;
-  using EIndList = EL::fast::FromTList<IndList, EL::List, int>;
-  static_assert(
-      !EL::fast::Contains<EIndList, -1>,
-      "The types of the parameters of the function of auto_call_first_unused "
-      "MUST be among the types of the supplied values!");
-  static_assert(
-      detail::canBindAll<FnArgs, Vals, EIndList>::value,
-      "The selected values of auto_call_first_unused MUST be initializable as "
-      "the function parameters!");
-  return detail::ApplyInds<EIndList>::from_pack(static_cast<F&&>(f),
-                                                static_cast<Args&&>(args)...);
+  constexpr bool enough = TL::fast::ifAll<detail::IndexGood, ZList>;
+  static_assert(enough, "Not enough values for auto_call_first_unused!");
+  return detail::FirstUnusedCall<enough, FnArgs, Vals, ZList>::from_pack(
+      static_cast<F&&>(f), static_cast<Args&&>(args)...);
 }
 //--------------------------------------------------------------------------------
 // auto_call_first_unused<>
@@ -326,20 +352,10 @@ constexpr decltype(auto) auto_call_first_unused(Args&&... args) {
                     CleanFnArgs>;
   static_assert(TL::fast::Size<Occurs> == TL::fast::Size<CleanFnArgs>);
   using ZList = TL::fast::ZipSame<Occurs, OptionList>;
-  static_assert(TL::fast::ifAll<detail::IndexGood, ZList>,
-                "Not enough values for auto_call_first_unused!");
-  using IndList = TL::fast::Map<detail::IndexT, ZList>;
-  using EIndList = EL::fast::FromTList<IndList, EL::List, int>;
-  static_assert(
-      !EL::fast::Contains<EIndList, -1>,
-      "The types of the parameters of the function of auto_call_first_unused "
-      "MUST be among the types of the supplied values!");
-  static_assert(
-      detail::canBindAll<FnArgs, Vals, EIndList>::value,
-      "The selected values of auto_call_first_unused MUST be initializable as "
-      "the function parameters!");
-  return detail::ApplyInds<EIndList>::template from_pack<f>(
-      static_cast<Args&&>(args)...);
+  constexpr bool enough = TL::fast::ifAll<detail::IndexGood, ZList>;
+  static_assert(enough, "Not enough values for auto_call_first_unused!");
+  return detail::FirstUnusedCall<enough, FnArgs, Vals, ZList>::
+      template from_pack_f<f>(static_cast<Args&&>(args)...);
 }
 //--------------------------------------------------------------------------------
 // auto_call_since
@@ -449,7 +465,10 @@ struct Dispatcher {
   static_assert(TL::fast::hasNoDuplicates<CleanVals>,
                 "The data in Dispatcher MUST be of different type!");
 
-  constexpr Dispatcher(Ts&&... args) : data(static_cast<Ts&&>(args)...) {
+  template<class... Args>
+    requires(sizeof...(Args) == sizeof...(Ts)) &&
+            (std::is_constructible_v<Ts, Args> && ...)
+  constexpr Dispatcher(Args&&... args) : data(static_cast<Args&&>(args)...) {
   }
 
   template<class F>
@@ -499,5 +518,8 @@ private:
                   "the function parameters!");
   };
 };
+
+template<class... Args>
+Dispatcher(Args&&...) -> Dispatcher<std::remove_cvref_t<Args>...>;
 } // namespace Fun
 } // namespace ext

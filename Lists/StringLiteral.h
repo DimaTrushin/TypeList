@@ -642,8 +642,10 @@ struct Context {
 };
 
 template<auto val>
-constexpr bool isIntegralOrFloat = std::is_integral_v<decltype(val)> ||
-                                   std::is_floating_point_v<decltype(val)>;
+constexpr bool isIntegralOrFloat =
+    std::is_integral_v<decltype(val)> ||
+    (std::is_floating_point_v<decltype(val)> &&
+     (sizeof(decltype(val)) == 4 || sizeof(decltype(val)) == 8));
 } // namespace detail
 
 template<auto val>

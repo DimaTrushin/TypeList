@@ -222,6 +222,18 @@ struct ForSeq {
   using type = void;
 };
 
+template<bool Fast, class T, T from, T to, T step, bool ok = (step != T{0})>
+struct ForSeqPick {
+  static_assert(ok, "The step parameter of For MUST be non-zero!");
+  using type = EL::List<T>;
+};
+
+template<bool Fast, class T, T from, T to, T step>
+struct ForSeqPick<Fast, T, from, to, step, true> {
+  using type = typename PickSeq<Fast, (from == T{0} && step == T{1}), T, from,
+                                to, step>::type;
+};
+
 template<bool Fast, auto from, auto to, auto step>
 struct ForSeq<Fast, from, to, step, true> {
   using T = std::underlying_type_t<decltype(from)>;
@@ -234,8 +246,7 @@ struct ForSeq<Fast, from, to, step, true> {
   static constexpr T f = static_cast<T>(from);
   static constexpr T t = static_cast<T>(to);
   static constexpr T s = static_cast<T>(step);
-  using type =
-      typename PickSeq<Fast, (f == T{0} && s == T{1}), T, f, t, s>::type;
+  using type = typename ForSeqPick<Fast, T, f, t, s>::type;
 };
 } // namespace detail
 

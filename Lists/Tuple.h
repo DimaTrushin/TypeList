@@ -48,7 +48,9 @@ struct Node<ind, T> {
 // explicit constructor of the element, nor by narrowing.
 template<class N, class Arg>
 concept isBuiltFrom =
-    requires(Arg&& argument) { N{static_cast<Arg&&>(argument)}; };
+    requires(Arg&& argument) { N{static_cast<Arg&&>(argument)}; } &&
+    (std::is_reference_v<typename N::type> ||
+     requires { typename N::type{std::declval<Arg>()}; });
 
 template<class List, class... Ts>
 struct TupleImpl {

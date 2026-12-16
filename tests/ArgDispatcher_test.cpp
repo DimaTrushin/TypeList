@@ -169,6 +169,21 @@ TEST(ArgDispatcher, DispatcherMutatesStoredValue) {
   EXPECT_EQ(Get<int>(d.data), 3);
 }
 
+TEST(ArgDispatcher, DispatcherCopiesLvalues) {
+  int number = 5;
+  const char letter = 'q';
+  Dispatcher deduced(number, letter);
+  static_assert(std::is_same_v<decltype(deduced), Dispatcher<int, char>>);
+  deduced.call(bump);
+  EXPECT_EQ(Get<int>(deduced.data), 6);
+  EXPECT_EQ(number, 5);
+
+  Dispatcher<int> named(number);
+  named.call(bump);
+  EXPECT_EQ(Get<int>(named.data), 6);
+  EXPECT_EQ(number, 5);
+}
+
 TEST(ArgDispatcher, ReturnsReferencesUnchanged) {
   static_assert(std::is_same_v<decltype(auto_call(sum_ic, 'a', 2)), int>);
 

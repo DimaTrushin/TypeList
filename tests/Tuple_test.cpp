@@ -178,6 +178,17 @@ struct EmptyExplicit {
   }
 };
 
+struct FromInt {
+  FromInt(int v) : value(v) {
+  }
+  int value;
+};
+
+struct EmptyFromInt {
+  EmptyFromInt(int) {
+  }
+};
+
 struct Tag {};
 struct OtherTag {};
 } // namespace
@@ -207,6 +218,15 @@ TEST(Tuple, RejectsWhatTheAggregateCannotBuild) {
   EXPECT_FALSE((std::is_constructible_v<Tuple<int>, double&>));
   EXPECT_FALSE((std::is_constructible_v<Tuple<char, int>, int&, int>));
   EXPECT_TRUE((std::is_constructible_v<Tuple<long, double>, int, float>));
+}
+
+TEST(Tuple, RejectsNarrowingIntoElementConstructor) {
+  EXPECT_FALSE((std::is_constructible_v<Tuple<FromInt>, double>));
+  EXPECT_FALSE((std::is_constructible_v<Tuple<EmptyFromInt>, double>));
+  EXPECT_FALSE((std::is_constructible_v<Tuple<FromInt, int>, int, double>));
+
+  Tuple<FromInt, EmptyFromInt> built(4, 5);
+  EXPECT_EQ(Get<0>(built).value, 4);
 }
 
 TEST(Tuple, EmptyElementsTakeNoSpace) {

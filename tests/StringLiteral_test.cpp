@@ -182,6 +182,17 @@ TEST(StringLiteral, IdentityAndWrapper) {
   EXPECT_EQ((str_v<"xy">()).view(), std::string_view{"xy"});
 }
 
+namespace {
+template<auto val>
+constexpr bool isPrintable = requires { toStringLiteral<val>(); };
+} // namespace
+
+TEST(StringLiteral, ToStringLiteralRefusesUnprintableFloat) {
+  static_assert(isPrintable<1.0>);
+  static_assert(isPrintable<1.0f>);
+  static_assert(isPrintable<1.0L> == (sizeof(long double) == sizeof(double)));
+}
+
 TEST(StringLiteral, ToStringLiteralBuiltins) {
   EXPECT_EQ((toStringLiteral<0>().view()), std::string_view{"0"});
   EXPECT_EQ((toStringLiteral<-1>().view()), std::string_view{"-1"});
