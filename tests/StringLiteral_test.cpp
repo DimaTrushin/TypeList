@@ -193,6 +193,18 @@ TEST(StringLiteral, ToStringLiteralRefusesUnprintableFloat) {
   static_assert(isPrintable<1.0L> == (sizeof(long double) == sizeof(double)));
 }
 
+TEST(StringLiteral, ToStringLiteralPrintsAsciiWideChars) {
+  EXPECT_EQ((toStringLiteral<L'A'>().view()), std::string_view{"A"});
+  EXPECT_EQ((toStringLiteral<u8'A'>().view()), std::string_view{"A"});
+  EXPECT_EQ((toStringLiteral<u'A'>().view()), std::string_view{"A"});
+  EXPECT_EQ((toStringLiteral<U'A'>().view()), std::string_view{"A"});
+  static_assert(!isPrintable<U'é'>);
+  static_assert(!isPrintable<u'é'>);
+  static_assert(!isPrintable<static_cast<char8_t>(0xc3)>);
+  static_assert(!isPrintable<static_cast<wchar_t>(-1)>);
+  static_assert(isPrintable<static_cast<signed char>(-1)>);
+}
+
 TEST(StringLiteral, ToStringLiteralBuiltins) {
   EXPECT_EQ((toStringLiteral<0>().view()), std::string_view{"0"});
   EXPECT_EQ((toStringLiteral<-1>().view()), std::string_view{"-1"});

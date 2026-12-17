@@ -405,9 +405,15 @@ struct FixedString {
 namespace detail {
 
 template<class T>
+concept isWideChar = std::is_same_v<std::remove_cv_t<T>, wchar_t> ||
+                     std::is_same_v<std::remove_cv_t<T>, char8_t> ||
+                     std::is_same_v<std::remove_cv_t<T>, char16_t> ||
+                     std::is_same_v<std::remove_cv_t<T>, char32_t>;
+
+template<class T>
   requires(std::is_integral_v<T> &&
            !std::is_same_v<std::remove_cv_t<T>, bool> &&
-           !std::is_same_v<std::remove_cv_t<T>, char>)
+           !std::is_same_v<std::remove_cv_t<T>, char> && !isWideChar<T>)
 constexpr FixedString<sizeof(T) * 8> to_string(T val) {
   using U = std::make_unsigned_t<std::remove_cv_t<T>>;
   FixedString<sizeof(T) * 8> str{};
@@ -439,6 +445,11 @@ constexpr FixedString<2> to_string(char val) {
   FixedString<2> str;
   str.append(val);
   return str;
+}
+
+template<isWideChar T>
+constexpr FixedString<2> to_string(T val) {
+  return to_string(static_cast<char>(val));
 }
 
 inline constexpr std::array<double, 17> pow10_table = {
@@ -641,15 +652,21 @@ struct Context {
   }
 };
 
+// A wide character is printed only when it is the same char in ASCII.
 template<auto val>
-constexpr bool isIntegralOrFloat =
-    std::is_integral_v<decltype(val)> ||
-    (std::is_floating_point_v<decltype(val)> &&
-     (sizeof(decltype(val)) == 4 || sizeof(decltype(val)) == 8));
+consteval bool isPrintable() {
+  using T = decltype(val);
+  if constexpr (isWideChar<T>)
+    return static_cast<char32_t>(val) < 0x80;
+  else if constexpr (std::is_floating_point_v<T>)
+    return sizeof(T) == 4 || sizeof(T) == 8;
+  else
+    return std::is_integral_v<T>;
+}
 } // namespace detail
 
 template<auto val>
-  requires detail::isIntegralOrFloat<val>
+  requires(detail::isPrintable<val>())
 constexpr auto toStringLiteral() {
   return detail::Context<detail::to_string(val)>::make();
 }

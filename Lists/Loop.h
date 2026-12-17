@@ -231,9 +231,16 @@ struct ForSeq {
   using type = EL::List<int>;
 };
 
-template<bool Fast, class T, T from, T to, T step, bool ok = (step != T{0})>
+template<class T, T from, T to, T step>
+constexpr bool goesFromTo = from == to || (from < to) == (step > T{0});
+
+template<bool Fast, class T, T from, T to, T step,
+         bool ok = (step != T{0} && (Fast || goesFromTo<T, from, to, step>))>
 struct ForSeqPick {
-  static_assert(ok, "The step parameter of For MUST be non-zero!");
+  static_assert(step != T{0}, "The step parameter of For MUST be non-zero!");
+  static_assert(step == T{0} || goesFromTo<T, from, to, step>,
+                "If From < To the step of For MUST be positive, and if "
+                "From > To it MUST be negative!");
   using type = EL::List<T>;
 };
 
@@ -294,7 +301,7 @@ struct ForEachImpl<TList<Ts...>> : TypeDo<Ts...> {};
 
 namespace fast {
 template<class TList>
-struct ForEach : detail::ForEachImpl<TList> {};
+struct ForEach : detail::ForEachImpl<std::remove_cv_t<TList>> {};
 } // namespace fast
 
 template<class TList>

@@ -371,6 +371,10 @@ TEST(LoopForEach, ValueListsShareAutoFunctor) {
   EXPECT_EQ(s, 6);
 
   s = 0;
+  ext::Loop::fast::ForEach<const EVec<int, 1, 2>>::Do([&](int e) { s += e; });
+  EXPECT_EQ(s, 3);
+
+  s = 0;
   ForEach<ext::EL::List<int, 1, 2, 3>>::Do([&](int e) { s += e; });
   EXPECT_EQ(s, 6);
 
@@ -405,6 +409,10 @@ TEST(LoopForEach, TypeList) {
 
   s = 0;
   ext::Loop::fast::ForEach<Vec<int, short>>::Do<AddSizeof>(s);
+  EXPECT_EQ(s, static_cast<int>(sizeof(int) + sizeof(short)));
+
+  s = 0;
+  ext::Loop::fast::ForEach<const volatile Vec<int, short>>::Do<AddSizeof>(s);
   EXPECT_EQ(s, static_cast<int>(sizeof(int) + sizeof(short)));
 }
 
