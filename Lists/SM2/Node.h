@@ -952,7 +952,7 @@ public:
   Node() = default;
 
   Node() noexcept(noexcept(Node(FromValues{})))
-    requires(!EXT_IS_SAME(typename Spec::Init, void))
+    requires(!std::is_same_v<typename Spec::Init, void>)
       : Node(FromValues{}) {
   }
 
