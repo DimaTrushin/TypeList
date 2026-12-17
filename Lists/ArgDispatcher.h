@@ -34,8 +34,7 @@ struct ApplyInds<L<int, Es...>> {
   constexpr static decltype(auto) from_pack(F&& f, Args&&... args) {
     using Refs = typename Values::Tuple<Args&&...>::Base;
     [[maybe_unused]] Refs refs{static_cast<Args&&>(args)...};
-    return static_cast<F&&>(f)(
-        Values::GetAs<Es>(static_cast<Refs&&>(refs))...);
+    return static_cast<F&&>(f)(Values::GetAs<Es>(static_cast<Refs&&>(refs))...);
   }
 
   template<auto f, class... Args>
@@ -223,12 +222,17 @@ struct AutoCallImpl<AutoCallValues<Args...>, TL::List<Ps...>> {
   using Invoke = Logic::IfElse<isCallable, AutoCallInvoke<Indices, Args...>,
                                AutoCallNoInvoke<Args...>>;
 };
+
+template<class F>
+concept isCallableWithoutObject =
+    !std::is_member_pointer_v<std::remove_cvref_t<F>>;
 } // namespace detail
 //--------------------------------------------------------------------------------
 // auto_call
 //--------------------------------------------------------------------------------
 
 template<class F, class... Args>
+  requires detail::isCallableWithoutObject<F>
 constexpr decltype(auto) auto_call(F&& f, Args&&... args) {
   using Impl = detail::AutoCallImpl<detail::AutoCallValues<Args...>, ArgsOf<F>>;
   return Impl::Invoke::apply(static_cast<F&&>(f), static_cast<Args&&>(args)...);
@@ -238,6 +242,7 @@ constexpr decltype(auto) auto_call(F&& f, Args&&... args) {
 //--------------------------------------------------------------------------------
 
 template<auto f, class... Args>
+  requires detail::isCallableWithoutObject<decltype(f)>
 constexpr decltype(auto) auto_call(Args&&... args) {
   using Impl = detail::AutoCallImpl<detail::AutoCallValues<Args...>,
                                     ArgsOf<decltype(f)>>;
@@ -252,9 +257,8 @@ constexpr decltype(auto) auto_call(Args&&... args) {
 
 template<auto f, class... Args>
 constexpr bool isNothrowAutoCall =
-    detail::AutoCallImpl<detail::AutoCallValues<Args...>,
-                         ArgsOf<decltype(f)>>::Invoke::
-        template isNothrowCall<f>;
+    detail::AutoCallImpl<detail::AutoCallValues<Args...>, ArgsOf<decltype(f)>>::
+        Invoke::template isNothrowCall<f>;
 //--------------------------------------------------------------------------------
 // auto_call_first_unused
 //--------------------------------------------------------------------------------
@@ -320,6 +324,7 @@ struct FirstUnusedCall<true, FnArgs, Vals, ZList> {
 } // namespace detail
 
 template<class F, class... Args>
+  requires detail::isCallableWithoutObject<F>
 constexpr decltype(auto) auto_call_first_unused(F&& f, Args&&... args) {
   using FnArgs = ArgsOf<F>;
   using CleanFnArgs = detail::RemoveRefCV<FnArgs>;
@@ -341,6 +346,7 @@ constexpr decltype(auto) auto_call_first_unused(F&& f, Args&&... args) {
 //--------------------------------------------------------------------------------
 
 template<auto f, class... Args>
+  requires detail::isCallableWithoutObject<decltype(f)>
 constexpr decltype(auto) auto_call_first_unused(Args&&... args) {
   using FnArgs = ArgsOf<decltype(f)>;
   using CleanFnArgs = detail::RemoveRefCV<FnArgs>;
@@ -362,6 +368,7 @@ constexpr decltype(auto) auto_call_first_unused(Args&&... args) {
 //--------------------------------------------------------------------------------
 
 template<int ind, class F, class... Args>
+  requires detail::isCallableWithoutObject<F>
 constexpr decltype(auto) auto_call_since(F&& f, Args&&... args) {
   using FnArgs = ArgsOf<F>;
   static_assert(ind >= 0, "The index of auto_call_since MUST be non-negative!");
@@ -409,6 +416,7 @@ constexpr decltype(auto) auto_call_since(F&& f, Args&&... args) {
 //--------------------------------------------------------------------------------
 
 template<int ind, auto f, class... Args>
+  requires detail::isCallableWithoutObject<decltype(f)>
 constexpr decltype(auto) auto_call_since(Args&&... args) {
   using FnArgs = ArgsOf<decltype(f)>;
   static_assert(ind >= 0, "The index of auto_call_since MUST be non-negative!");
@@ -472,24 +480,28 @@ struct Dispatcher {
   }
 
   template<class F>
+    requires detail::isCallableWithoutObject<F>
   constexpr decltype(auto) call(F&& f) {
     using Inds = typename CallCheck<F, StoredRefs>::EIndList;
     return detail::ApplyInds<Inds>::from_tuple(static_cast<F&&>(f), data);
   }
 
   template<class F>
+    requires detail::isCallableWithoutObject<F>
   constexpr decltype(auto) call(F&& f) const {
     using Inds = typename CallCheck<F, StoredConstRefs>::EIndList;
     return detail::ApplyInds<Inds>::from_tuple(static_cast<F&&>(f), data);
   }
 
   template<auto f>
+    requires detail::isCallableWithoutObject<decltype(f)>
   constexpr decltype(auto) call() {
     using Inds = typename CallCheck<decltype(f), StoredRefs>::EIndList;
     return detail::ApplyInds<Inds>::template from_tuple<f>(data);
   }
 
   template<auto f>
+    requires detail::isCallableWithoutObject<decltype(f)>
   constexpr decltype(auto) call() const {
     using Inds = typename CallCheck<decltype(f), StoredConstRefs>::EIndList;
     return detail::ApplyInds<Inds>::template from_tuple<f>(data);

@@ -74,6 +74,20 @@ void take_ref(const ThrowingCopy&, int) noexcept {
 void may_throw(int) {
 }
 
+struct Host {
+  int add(int x) const {
+    return x + 1;
+  }
+};
+
+template<class F, class... Args>
+constexpr bool canAutoCall =
+    requires(F f, Args... args) { auto_call(f, args...); };
+
+template<auto f, class... Args>
+constexpr bool canAutoCallOf =
+    requires(Args... args) { auto_call<f>(args...); };
+
 struct ConstRefQualified {
   void operator()(int&) const& noexcept {
   }
@@ -182,6 +196,13 @@ TEST(ArgDispatcher, DispatcherCopiesLvalues) {
   named.call(bump);
   EXPECT_EQ(Get<int>(named.data), 6);
   EXPECT_EQ(number, 5);
+}
+
+TEST(ArgDispatcher, RefusesPointerToMember) {
+  static_assert(canAutoCall<int (*)(int, char), int, char>);
+  static_assert(!canAutoCall<int (Host::*)(int) const, Host, int>);
+  static_assert(canAutoCallOf<sum_ic, int, char>);
+  static_assert(!canAutoCallOf<&Host::add, Host, int>);
 }
 
 TEST(ArgDispatcher, ReturnsReferencesUnchanged) {

@@ -68,15 +68,26 @@ template<template<auto...> class AList, auto... fs>
 struct CascadeUnpack<CascadeKind::Call, AList<fs...>> {
   static_assert(returnBool<CascadeKind::Call, fs...>,
                 "Internal error of cascade_call!");
+  static constexpr bool hasMemberPointer =
+      Logic::Or<std::is_member_pointer_v<decltype(fs)>...>;
+  static_assert(!hasMemberPointer,
+                "The functions of cascade_call MUST NOT be pointers to "
+                "members!");
 
   template<class... Args>
   constexpr static int exec(Args&&... args) {
-    static_assert(Logic::And<std::is_invocable_v<decltype(fs), Args&...>...>,
+    constexpr bool areCallable =
+        Logic::And<std::is_invocable_v<decltype(fs), Args&...>...>;
+    static_assert(hasMemberPointer || areCallable,
                   "The functions of cascade_call MUST be callable with the "
                   "supplied values as lvalues!");
-    int counter = 0;
-    (void)(... || (fs(args...) || (++counter, false)));
-    return counter == int(sizeof...(fs)) ? -1 : counter;
+    if constexpr (!hasMemberPointer && areCallable) {
+      int counter = 0;
+      (void)(... || (fs(args...) || (++counter, false)));
+      return counter == int(sizeof...(fs)) ? -1 : counter;
+    } else {
+      return -1;
+    }
   }
 };
 
@@ -84,14 +95,24 @@ template<template<auto...> class AList, auto... fs>
 struct CascadeUnpack<CascadeKind::AutoCall, AList<fs...>> {
   static_assert(returnBool<CascadeKind::AutoCall, fs...>,
                 "Internal error of cascade_auto_call!");
+  static constexpr bool hasMemberPointer =
+      Logic::Or<std::is_member_pointer_v<decltype(fs)>...>;
+  static_assert(!hasMemberPointer,
+                "The functions of cascade_auto_call MUST NOT be pointers to "
+                "members!");
 
   template<class... Args>
   constexpr static int exec(Args&&... args) {
-    using ValueSet = AutoCallValues<Args&...>;
-    int counter = 0;
-    (void)(... || (AutoCallInvokeOf<ValueSet, fs>::template call<fs>(args...) ||
-                   (++counter, false)));
-    return counter == int(sizeof...(fs)) ? -1 : counter;
+    if constexpr (hasMemberPointer) {
+      return -1;
+    } else {
+      using ValueSet = AutoCallValues<Args&...>;
+      int counter = 0;
+      (void)(... ||
+             (AutoCallInvokeOf<ValueSet, fs>::template call<fs>(args...) ||
+              (++counter, false)));
+      return counter == int(sizeof...(fs)) ? -1 : counter;
+    }
   }
 };
 

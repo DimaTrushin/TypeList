@@ -226,7 +226,13 @@ constexpr auto stripNS(StringLiteral<M> str) noexcept {
     }
 
     if (c == ':' && i + 1 < n && text[i + 1] == ':') {
-      size = token_start_at_depth[bracket_depth + paren_depth];
+      const bool isMemberPointer = i + 2 < n && text[i + 2] == '*';
+      if (isMemberPointer) {
+        out[size++] = ':';
+        out[size++] = ':';
+      } else {
+        size = token_start_at_depth[bracket_depth + paren_depth];
+      }
       ++i;
       continue;
     }

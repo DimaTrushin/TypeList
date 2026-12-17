@@ -122,6 +122,14 @@ TEST(TypeName, BriefStripsNamespaces) {
   EXPECT_EQ(brief<int>().view().size(), 3u) << "must not drop the last char";
 }
 
+TEST(TypeName, BriefKeepsTheClassOfAMemberPointer) {
+  static_assert(brief<int ns::Bar::*>().view() == "int Bar::*");
+  static_assert(brief<void (ns::Bar::*)(int) const>().view() ==
+                "void (Bar::*)(int) const");
+  static_assert(brief<ns::Outer<int ns::Bar::*>>().view() ==
+                "Outer<int Bar::*>");
+}
+
 TEST(TypeName, BriefStripsDeeplyNestedNamespaces) {
   using Deep = type_name_tests::Nested<100>::type;
   constexpr auto name = brief<Deep>();
