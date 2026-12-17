@@ -25,11 +25,10 @@ struct FromPair : Pair<int, char> {};
 
 } // namespace
 
-#if defined(EXT_NO_BUILTINS) &&                                     \
-    (EXT_HAS_BUILTIN(__is_same) || EXT_HAS_BUILTIN(__is_base_of) || \
-     EXT_HAS_BUILTIN(__is_convertible) ||                           \
-     EXT_HAS_BUILTIN(__type_pack_element) ||                        \
-     defined(EXT_HAS_PACK_INDEXING))
+#if defined(EXT_NO_BUILTINS) &&                                                \
+    (EXT_HAS_BUILTIN(__is_same) || EXT_HAS_BUILTIN(__is_base_of) ||            \
+     EXT_HAS_BUILTIN(__is_convertible) ||                                      \
+     EXT_HAS_BUILTIN(__type_pack_element) || defined(EXT_HAS_PACK_INDEXING))
 #error "EXT_NO_BUILTINS MUST turn every builtin off"
 #endif
 
@@ -42,8 +41,8 @@ TEST(Builtins, IsSame) {
   static_assert(!EXT_IS_SAME(Pair<int, char>, Pair<char, int>));
   static_assert(EXT_IS_SAME(Incomplete, Incomplete));
   static_assert(EXT_IS_SAME(void, void));
-  static_assert((0 + int(EXT_IS_SAME(int, int)) + int(EXT_IS_SAME(int, char))) ==
-                1);
+  static_assert(
+      (0 + int(EXT_IS_SAME(int, int)) + int(EXT_IS_SAME(int, char))) == 1);
 }
 
 TEST(Builtins, IsBaseOf) {
@@ -87,7 +86,8 @@ TEST(Builtins, PackAt) {
 
 TEST(Builtins, PackAtLongPack) {
   using Long = decltype([]<std::size_t... is>(std::index_sequence<is...>) {
-    return std::type_identity<PackAt<2999, std::integral_constant<int, is>...>>{};
+    return std::type_identity<
+        PackAt<2999, std::integral_constant<int, is>...>>{};
   }(std::make_index_sequence<3000>{}));
   static_assert(std::is_same_v<Long::type, std::integral_constant<int, 2999>>);
 }

@@ -732,8 +732,7 @@ struct ExitOrder : ext::SM2::Logger::Tag {
 // exit, and a later process still runs.
 TEST(SM2FlatExceptions, DestructorSwallowsThrowingOnExit) {
   {
-    ext::SM2::Object<ext::SM2::StateMachine<ExitThrowTable>, ExitOrder>
-        sm;
+    ext::SM2::Object<ext::SM2::StateMachine<ExitThrowTable>, ExitOrder> sm;
     sm.start();
     take();
     g_exit_throws = true;

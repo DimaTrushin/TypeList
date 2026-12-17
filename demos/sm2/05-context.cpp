@@ -30,9 +30,9 @@
 using ext::SM2::Context;
 using ext::SM2::Create;
 using ext::SM2::Data;
-using ext::SM2::StateMachine;
 using ext::SM2::event;
 using ext::SM2::state;
+using ext::SM2::StateMachine;
 using ext::SM2::transition;
 
 namespace {
@@ -66,28 +66,23 @@ Idle open(const Device& device) {
 }
 
 void enter_idle(Idle& s, Device& device, const Stats& stats) {
-  std::cout << "  enter Idle seed=" << s.seed
-            << " device=" << device.id
+  std::cout << "  enter Idle seed=" << s.seed << " device=" << device.id
             << " stats=" << stats.n << '\n';
 }
 
-bool allow(const Idle&, const Play& e, const Device& device,
-           Counter& counter) {
-  std::cout << "  guard stake=" << e.stake
-            << " device=" << device.id
+bool allow(const Idle&, const Play& e, const Device& device, Counter& counter) {
+  std::cout << "  guard stake=" << e.stake << " device=" << device.id
             << " counter=" << counter.n << '\n';
   return e.stake > 0;
 }
 
-void act(Idle&, const Play& e, Device& device, Stats& stats,
-         Counter& counter) {
+void act(Idle&, const Play& e, Device& device, Stats& stats, Counter& counter) {
   std::cout << "  act stake=" << e.stake << '\n';
   stats.n += device.id;
   ++counter.n;
 }
 
-Playing make_playing(const Idle& s, const Play& e,
-                     const Device& device) {
+Playing make_playing(const Idle& s, const Play& e, const Device& device) {
   std::cout << "  make Playing device=" << device.id << '\n';
   return Playing{s.seed + e.stake};
 }
@@ -97,8 +92,8 @@ void leave_idle(const Idle&) {
 }
 
 void enter_playing(Playing& s, const Device& device) {
-  std::cout << "  enter Playing score=" << s.score
-            << " device=" << device.id << '\n';
+  std::cout << "  enter Playing score=" << s.score << " device=" << device.id
+            << '\n';
 }
 
 void leave_playing(const Playing&) {
@@ -107,18 +102,15 @@ void leave_playing(const Playing&) {
 
 struct Table {
   constexpr auto operator()() const noexcept {
-    return transition(
-        *state<Idle>(open) + event<Play>[allow] / act ==
-            state<Playing>(make_playing),
-        state<Idle> <<= enter_idle,
-        state<Idle> >>= leave_idle,
-        state<Playing> <<= enter_playing,
-        state<Playing> >>= leave_playing);
+    return transition(*state<Idle>(open) + event<Play>[allow] / act ==
+                          state<Playing>(make_playing),
+                      state<Idle> <<= enter_idle, state<Idle> >>= leave_idle,
+                      state<Playing> <<= enter_playing,
+                      state<Playing> >>= leave_playing);
   }
 };
 
-using Player =
-    StateMachine<Table, Context<Device, Stats>, Data<Counter>>;
+using Player = StateMachine<Table, Context<Device, Stats>, Data<Counter>>;
 //------------------------------------------------------------------------------
 // Data as context: Data родителя = Context ребёнка на destroy
 //------------------------------------------------------------------------------
@@ -162,15 +154,14 @@ int main() {
   device.id = 9;
   std::cout << "3) process Play{0} (guard fail)\n";
   const bool rejected = sm.process(Play{0}, device, stats);
-  std::cout << "   process=" << rejected
-            << " still Idle=" << sm.isAt<Idle>() << '\n';
+  std::cout << "   process=" << rejected << " still Idle=" << sm.isAt<Idle>()
+            << '\n';
 
   std::cout << "4) process Play{2}\n";
   const bool ok = sm.process(Play{2}, stats, device);
-  std::cout << "   process=" << ok
-            << " Playing=" << sm.isAt<Playing>()
-            << " stats.n=" << stats.n
-            << " counter=" << sm.data<Counter>().n << '\n';
+  std::cout << "   process=" << ok << " Playing=" << sm.isAt<Playing>()
+            << " stats.n=" << stats.n << " counter=" << sm.data<Counter>().n
+            << '\n';
   if (const Playing* p = sm.stateIf<Playing>())
     std::cout << "   score=" << p->score << '\n';
 

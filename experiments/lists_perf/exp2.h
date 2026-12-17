@@ -29,17 +29,15 @@ using AtMemoBuiltin = typename Indexer<L>::template atBuiltin<I>;
 template<class L, class Seq>
 struct ReverseIndexImpl;
 template<class L>
-using ReverseIndex =
-    typename ReverseIndexImpl<L, std::make_index_sequence<
-                                     ext::TL::fast::Size<L>>>::type;
+using ReverseIndex = typename ReverseIndexImpl<
+    L, std::make_index_sequence<ext::TL::fast::Size<L>>>::type;
 
 template<class L, class Seq>
 struct HeadIndexImpl;
 template<class L, int n>
 using HeadIndex = typename HeadIndexImpl<
-    L, std::make_index_sequence<(n < ext::TL::fast::Size<L>
-                                     ? n
-                                     : ext::TL::fast::Size<L>)>>::type;
+    L, std::make_index_sequence<(
+           n < ext::TL::fast::Size<L> ? n : ext::TL::fast::Size<L>)>>::type;
 
 #ifdef LX_HAS_PACK_INDEXING
 template<template<class...> class L, class... Ts, size_t... Is>

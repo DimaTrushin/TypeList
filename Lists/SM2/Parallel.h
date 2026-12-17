@@ -194,11 +194,12 @@ struct TransitionFunctionUses_t {
   using TableT = typename TableOf_t<typename R::MachineSpec>::type;
   using Lists = Table<TableT>;
   using Edges = typename Lists::Edges;
-  using type = TL::fast::Merge<
-      TL::fast::Map<OnEntryUse, typename Lists::OnEntries>,
-      TL::fast::Map<OnExitUse, typename Lists::OnExits>,
-      TL::fast::Map<GuardUse, Edges>, TL::fast::Map<ActionUse, Edges>,
-      typename FactoryUses_t<TableT>::type>;
+  using type =
+      TL::fast::Merge<TL::fast::Map<OnEntryUse, typename Lists::OnEntries>,
+                      TL::fast::Map<OnExitUse, typename Lists::OnExits>,
+                      TL::fast::Map<GuardUse, Edges>,
+                      TL::fast::Map<ActionUse, Edges>,
+                      typename FactoryUses_t<TableT>::type>;
 };
 
 template<class R, bool check = isDescription<R> && LevelOf<R>::isValid &&
@@ -782,8 +783,7 @@ private:
   }
 
   template<class Tuple, std::size_t... is>
-  static Regions productFromTuple(Tuple&& tuple,
-                                  std::index_sequence<is...>) {
+  static Regions productFromTuple(Tuple&& tuple, std::index_sequence<is...>) {
     return productFromDecl(std::get<int(is)>(static_cast<Tuple&&>(tuple))...);
   }
 
@@ -792,8 +792,8 @@ private:
     if constexpr (i >= Spec::regionCount)
       return productFromTuple(
           static_cast<Tuple&&>(built),
-          std::make_index_sequence<std::tuple_size_v<
-              std::remove_reference_t<Tuple>>>{});
+          std::make_index_sequence<
+              std::tuple_size_v<std::remove_reference_t<Tuple>>>{});
     else {
       auto node = makeRegion<i>(data);
       return buildRegionsFrom<i + 1>(
@@ -808,8 +808,8 @@ private:
     if constexpr (i >= Spec::regionCount)
       return productFromTuple(
           static_cast<Tuple&&>(built),
-          std::make_index_sequence<std::tuple_size_v<
-              std::remove_reference_t<Tuple>>>{});
+          std::make_index_sequence<
+              std::tuple_size_v<std::remove_reference_t<Tuple>>>{});
     else {
       auto node = makeRegion<i>(data, ctx);
       return buildRegionsFrom<i + 1>(
@@ -1010,8 +1010,7 @@ private:
       (resetRegion<int(sizeof...(is) - 1 - is)>(env...), ...);
     } else {
       std::exception_ptr failure;
-      (resetRegionKeepingFailure<int(sizeof...(is) - 1 - is)>(failure,
-                                                              env...),
+      (resetRegionKeepingFailure<int(sizeof...(is) - 1 - is)>(failure, env...),
        ...);
       if (failure)
         std::rethrow_exception(failure);
@@ -1036,8 +1035,8 @@ private:
         return false;
       if constexpr (!hasUserContext<Env...> && !childNeedsContext<R>) {
         if constexpr ((isLoggedBy<R, typename Env::Log> || ...))
-          return node.template process<NodeRole::Inner>(
-              event, inRegion(env, i)...);
+          return node.template process<NodeRole::Inner>(event,
+                                                        inRegion(env, i)...);
         else
           return node.template process<NodeRole::Inner>(event);
       } else if constexpr (childNeedsContext<R>) {

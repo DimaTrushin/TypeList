@@ -1017,9 +1017,9 @@ template<class Use>
 using PostedInUse = typename PostedInParams_t<ParamsOfUse<Use>>::type;
 
 template<class Uses>
-struct PostedHereOf_t
-    : Type_t<TL::fast::NoDuplicates<
-          TL::fast::Join<TL::fast::Map<PostedInUse, Uses>>>> {};
+struct PostedHereOf_t : Type_t<TL::fast::NoDuplicates<
+                            TL::fast::Join<TL::fast::Map<PostedInUse, Uses>>>> {
+};
 
 template<class Params>
 constexpr int postParamCount = 0;
@@ -1078,18 +1078,16 @@ template<class Use, template<class...> class List, class... Es>
 struct PostEventChecks_t<Use, List<Es...>> {
   template<class E>
   using isThrowing_t = Bool_t<!std::is_nothrow_move_constructible_v<E>>;
-  using type =
-      DeferEach<CheckPostEventNothrow_t, TL::fast::Filter<isThrowing_t,
-                                                          List<Es...>>>;
+  using type = DeferEach<CheckPostEventNothrow_t,
+                         TL::fast::Filter<isThrowing_t, List<Es...>>>;
 };
 
 template<class Use>
 using isPostForbiddenKind_t =
-    Bool_t<hasPostParam<Use> &&
-           (Use::kind == FunctionKind::Guard ||
-            Use::kind == FunctionKind::Factory ||
-            Use::kind == FunctionKind::StartFactory ||
-            Use::kind == FunctionKind::Init)>;
+    Bool_t<hasPostParam<Use> && (Use::kind == FunctionKind::Guard ||
+                                 Use::kind == FunctionKind::Factory ||
+                                 Use::kind == FunctionKind::StartFactory ||
+                                 Use::kind == FunctionKind::Init)>;
 //------------------------------------------------------------------------------
 // init(f) rows of T. A region table's lists in Table are empty; Parallel.h
 // specializes this so the data checks still see that init(f).
@@ -1641,13 +1639,12 @@ struct TableChecks {
           typename IfElse<TL::fast::isEmpty<typename Lists::StateFactories>,
                           Type_t<TL::List<>>, UnusedFactoryStates_t>::type>,
       TL::fast::Join<TL::fast::Map<
-          ParamChecksOf,
-          TL::fast::Filter<hasFaultyParam_t, AllUses>>>,
+          ParamChecksOf, TL::fast::Filter<hasFaultyParam_t, AllUses>>>,
       DeferEach<CheckPostForbidden_t,
                 TL::fast::Filter<isPostForbiddenKind_t, AllUses>>,
       DeferEach<CheckOnePost_t, TL::fast::Filter<hasTwoPosts_t, AllUses>>,
-      TL::fast::Join<TL::fast::Map<
-          PostEventsOf, TL::fast::Filter<hasPostParam_t, AllUses>>>,
+      TL::fast::Join<TL::fast::Map<PostEventsOf,
+                                   TL::fast::Filter<hasPostParam_t, AllUses>>>,
       DeferEach<CheckReturnsVoid_t, TL::fast::Filter<hasResult_t, ActionUses>>,
       DeferEach<CheckFactoryResult_t,
                 TL::fast::Filter<hasWrongResult_t, FactoryUses>>,
@@ -2064,14 +2061,14 @@ struct Level<StateMachine<T, Options...>> {
   using DataTypes = IfElse<isValid, typename Checked::DataTypes, TL::List<>>;
   using ContextTypes =
       IfElse<isValid, typename Checked::DataChecks::ContextTypes, TL::List<>>;
-  using PostedHere = typename IfElse<
-      isValid,
-      PostedHereOf_t<typename TableChecks<T>::FunctionUses>,
-      Type_t<TL::List<>>>::type;
+  using PostedHere =
+      typename IfElse<isValid,
+                      PostedHereOf_t<typename TableChecks<T>::FunctionUses>,
+                      Type_t<TL::List<>>>::type;
   // I.1: flat Local only; children add nothing until I.2.
-  using LocalTypes = typename IfElse<
-      isValid, Type_t<TL::fast::Intersect2<PostedHere, Events>>,
-      Type_t<TL::List<>>>::type;
+  using LocalTypes =
+      typename IfElse<isValid, Type_t<TL::fast::Intersect2<PostedHere, Events>>,
+                      Type_t<TL::List<>>>::type;
   using Initial =
       FrontOr<IfElse<isValid, typename Lists::InitialStates, TL::List<>>, void>;
   using Init =

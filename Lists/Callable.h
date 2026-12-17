@@ -60,8 +60,9 @@ constexpr decltype(auto) invokeMember(F f, T1&& t1, Args&&... args) noexcept(
 }
 
 template<class F, class... Args>
-constexpr decltype(auto) invoke(F&& f, Args&&... args) noexcept(
-    std::is_nothrow_invocable_v<F, Args...>) {
+constexpr decltype(auto)
+invoke(F&& f,
+       Args&&... args) noexcept(std::is_nothrow_invocable_v<F, Args...>) {
   if constexpr (std::is_member_pointer_v<std::remove_cvref_t<F>>) {
     return detail::invokeMember(f, static_cast<Args&&>(args)...);
   } else {
@@ -70,8 +71,9 @@ constexpr decltype(auto) invoke(F&& f, Args&&... args) noexcept(
 }
 
 template<class R, class F, class... Args>
-constexpr R invokeR(F&& f, Args&&... args) noexcept(
-    std::is_nothrow_invocable_r_v<R, F, Args...>) {
+constexpr R
+invokeR(F&& f,
+        Args&&... args) noexcept(std::is_nothrow_invocable_r_v<R, F, Args...>) {
   if constexpr (std::is_void_v<R>) {
     detail::invoke(static_cast<F&&>(f), static_cast<Args&&>(args)...);
   } else {
@@ -116,7 +118,9 @@ struct Invoker<Self, Except::Throw, R, Args...> {
 template<class Self, class R, class... Args>
   requires(!std::is_invocable_r_v<R, Self, Args...>)
 struct Invoker<Self, Except::NoThrow, R, Args...> {
-  static R invoke(Self, Args...) noexcept { std::unreachable(); }
+  static R invoke(Self, Args...) noexcept {
+    std::unreachable();
+  }
 };
 
 template<class Self, class R, class... Args>

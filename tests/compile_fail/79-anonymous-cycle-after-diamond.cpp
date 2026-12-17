@@ -9,11 +9,10 @@ using S5 = S<5>;
 
 struct Table {
   constexpr auto operator()() const noexcept {
-    return transition(*state<S1> + event<E1> == state<S2>,
-                      (state<S2>)[pass<S2>] == state<S3>,
-                      state<S2> == state<S4>, state<S3> == state<S4>,
-                      (state<S4>)[pass<S4>] == state<S5>,
-                      state<S5> == state<S3>);
+    return transition(
+        *state<S1> + event<E1> == state<S2>, (state<S2>)[pass<S2>] == state<S3>,
+        state<S2> == state<S4>, state<S3> == state<S4>,
+        (state<S4>)[pass<S4>] == state<S5>, state<S5> == state<S3>);
   }
 };
 

@@ -120,8 +120,7 @@ namespace detail {
 template<template<class...> class TList,
          bool = requires { typename Type_t<TList<>>; }>
 struct EmptyLikeOfTemplate {
-  static_assert(false,
-                "The first argument of EmptyLike MUST be a type list!");
+  static_assert(false, "The first argument of EmptyLike MUST be a type list!");
   using type = void;
 };
 
@@ -460,9 +459,8 @@ using MakeLike_u = typename MakeLike_w<WList, WTs...>::type;
 } // namespace fast
 
 template<class TList, class... Ts>
-struct MakeLike_t
-    : detail::MakeLikeImpl<isList_t<TList>::value, std::remove_cv_t<TList>,
-                           Ts...> {};
+struct MakeLike_t : detail::MakeLikeImpl<isList_t<TList>::value,
+                                         std::remove_cv_t<TList>, Ts...> {};
 
 template<class TList, class... Ts>
 using MakeLike = typename MakeLike_t<TList, Ts...>::type;
@@ -982,9 +980,9 @@ using MakeSeq0_u = typename MakeSeq0_w<WT, Wsize>::type;
 namespace detail {
 
 using Values::detail::CheckMakeSeq;
+using Values::detail::makeSeqCount;
 using Values::detail::MakeSeqDirectionOkImpl;
 using Values::detail::MakeSeqStepOkImpl;
-using Values::detail::makeSeqCount;
 
 template<class T, T begin, T end, T step,
          bool isCorrect = CheckMakeSeq<T, begin, end, step>>
@@ -1004,8 +1002,8 @@ struct MakeSeqImpl {
 template<class T, T begin, T end, T step>
 struct MakeSeqImpl<T, begin, end, step, true> {
   static constexpr auto count = makeSeqCount<T, begin, end, step>();
-  static_assert(count <= static_cast<decltype(count)>(
-                             std::numeric_limits<T>::max()),
+  static_assert(count <=
+                    static_cast<decltype(count)>(std::numeric_limits<T>::max()),
                 "The length of MakeSeq MUST fit in T!");
   static constexpr T size = static_cast<T>(count);
   using Inds = MakeSeq0<T, size>;
@@ -1070,8 +1068,7 @@ template<class Indices, class... Ts>
 struct BoxSet;
 
 template<std::size_t... inds, class... Ts>
-struct BoxSet<std::index_sequence<inds...>, Ts...> : IndexedBox<inds, Ts>... {
-};
+struct BoxSet<std::index_sequence<inds...>, Ts...> : IndexedBox<inds, Ts>... {};
 
 template<class TList>
 struct BoxSetOf;
@@ -1145,8 +1142,8 @@ struct TypeGroups {
 };
 
 // A linear probing table of the first elements of the types. Built-in arrays,
-// since every call of Logic::detail::Array::operator[] is counted as steps of the
-// constant evaluator too.
+// since every call of Logic::detail::Array::operator[] is counted as steps of
+// the constant evaluator too.
 template<std::size_t n>
 constexpr TypeGroups<n> typeGroups(const TypeKey (&keys)[n]) noexcept {
   constexpr std::size_t mask = std::bit_ceil(2 * n) - 1;
@@ -1184,8 +1181,8 @@ struct TypeGroupsOf<L<Ts...>> {
       typeGroups<sizeof...(Ts)>({TypeKey{typeHash<Ts>, &typeHash<Ts>}...});
 };
 
-template<template<class...> class L, class... Ts,
-         template<class...> class R, class... Rs>
+template<template<class...> class L, class... Ts, template<class...> class R,
+         class... Rs>
 struct TypeGroupsOf<L<Ts...>, R<Rs...>> : TypeGroupsOf<List<Ts..., Rs...>> {};
 
 template<std::size_t n>
@@ -1267,10 +1264,9 @@ enum class Layout { compact, spread };
 // without duplicates is one byte where empty bases share an address (not on
 // MSVC).
 template<class TList>
-struct LayoutOf
-    : Value_t<Layout, sizeof(typename BoxSetOf<TList>::type) == 1
-                          ? Layout::compact
-                          : Layout::spread> {};
+struct LayoutOf : Value_t<Layout, sizeof(typename BoxSetOf<TList>::type) == 1
+                                      ? Layout::compact
+                                      : Layout::spread> {};
 
 template<Layout layout, class Compact, class Spread>
 struct ByLayout : Compact {};
@@ -1311,8 +1307,7 @@ using DiffSearchOf = std::conditional_t<
     (size < layoutSize && restSize < layoutSize &&
      (size < distinctDiffSize || restSize < distinctDiffSize)),
     ByLayoutOf<TList, SearchIs<Search::boxSet>,
-               GroupedSearch<TypeGroupsOf<TList, RList>, size,
-                             diffGroupsSize>>,
+               GroupedSearch<TypeGroupsOf<TList, RList>, size, diffGroupsSize>>,
     GroupedSearch<TypeGroupsOf<TList, RList>, size, diffGroupsSize>>;
 } // namespace detail
 //--------------------------------------------------------------------------------
@@ -1590,8 +1585,7 @@ template<template<class...> class TList, class... Ts>
 struct EnumImpl<TList<Ts...>> {
 private:
   using List = TList<Ts...>;
-  using Indices =
-      fast::Convert<fast::MakeSeq0<int, int(sizeof...(Ts))>, TList>;
+  using Indices = fast::Convert<fast::MakeSeq0<int, int(sizeof...(Ts))>, TList>;
 
 public:
   using type = fast::ZipSame<Indices, List>;
@@ -1753,8 +1747,8 @@ struct ifAllImpl {
 };
 
 template<template<class> class P, template<class...> class TList, class... Ts>
-struct ifAllImpl<P, TList<Ts...>>
-    : Bool_t<Logic::And<bool(P<Ts>::value)...>> {};
+struct ifAllImpl<P, TList<Ts...>> : Bool_t<Logic::And<bool(P<Ts>::value)...>> {
+};
 } // namespace detail
 
 namespace fast {
@@ -1835,8 +1829,8 @@ struct ifNoneImpl {
 };
 
 template<template<class> class P, template<class...> class TList, class... Ts>
-struct ifNoneImpl<P, TList<Ts...>>
-    : Bool_t<!Logic::Or<bool(P<Ts>::value)...>> {};
+struct ifNoneImpl<P, TList<Ts...>> : Bool_t<!Logic::Or<bool(P<Ts>::value)...>> {
+};
 } // namespace detail
 
 namespace fast {
@@ -1913,8 +1907,8 @@ struct PickerOf;
 template<template<class...> class TList, class... Ts>
 struct PickerOf<TList<Ts...>> {
   template<int... inds>
-  using type = typename PackOf<TList<Ts...>>::template pick<
-      TList, std::size_t(inds)...>;
+  using type =
+      typename PackOf<TList<Ts...>>::template pick<TList, std::size_t(inds)...>;
 };
 
 template<int... inds>
@@ -1926,8 +1920,7 @@ using Pick = typename Logic::detail::Kept<mask>::template Apply<
     PickerOf<TList>::template type>;
 
 template<auto& mask>
-using KeptIndices =
-    typename Logic::detail::Kept<mask>::template Apply<IntList>;
+using KeptIndices = typename Logic::detail::Kept<mask>::template Apply<IntList>;
 } // namespace detail
 
 namespace fast {
@@ -2119,10 +2112,9 @@ using Merge_u = typename Merge_w<WLists...>::type;
 } // namespace fast
 
 template<class... TLists>
-struct Merge_t
-    : detail::MergeImpl<
-          detail::MergeCheck_t<std::remove_cv_t<TLists>...>::value,
-          std::remove_cv_t<TLists>...> {};
+struct Merge_t : detail::MergeImpl<
+                     detail::MergeCheck_t<std::remove_cv_t<TLists>...>::value,
+                     std::remove_cv_t<TLists>...> {};
 
 template<class... TLists>
 using Merge = typename Merge_t<TLists...>::type;
@@ -2139,9 +2131,9 @@ template<bool isCorrect, class... TLists>
 struct MergeImpl {
   static_assert(And<fast::isList<TLists>...>,
                 "All arguments of Merge MUST be type lists!");
-  static_assert(Imply_u<And_t<fast::isList<TLists>...>,
-                        fast::areSameLists_t<TLists...>>,
-                "All arguments of Merge MUST use the same list template!");
+  static_assert(
+      Imply_u<And_t<fast::isList<TLists>...>, fast::areSameLists_t<TLists...>>,
+      "All arguments of Merge MUST use the same list template!");
   static_assert(sizeof...(TLists) > 0,
                 "You MUST provide at least one list to Merge!");
   using type = void;
@@ -2259,16 +2251,16 @@ struct CutImpl {
 // Out of bounds indices are ignored.
 template<class TList, template<class U, U...> class EList, int... inds>
 struct CutImpl<TList, EList<int, inds...>, true, true> {
-  using type = Pick<
-      Logic::detail::CutMaskOf<fast::Size_t<TList>::value, inds...>::value,
-      TList>;
+  using type =
+      Pick<Logic::detail::CutMaskOf<fast::Size_t<TList>::value, inds...>::value,
+           TList>;
 };
 
 template<class TList, template<auto...> class AList, auto... inds>
 struct CutImpl<TList, AList<inds...>, false, true> {
-  using type = Pick<Logic::detail::CutMaskOf<fast::Size_t<TList>::value,
-                                             int(inds)...>::value,
-                    TList>;
+  using type = Pick<
+      Logic::detail::CutMaskOf<fast::Size_t<TList>::value, int(inds)...>::value,
+      TList>;
 };
 } // namespace detail
 
@@ -2743,9 +2735,9 @@ struct HeadImpl {
 
 template<class TList, int size>
 struct HeadImpl<TList, size, true> {
-  using IList = EL::fast::MakeList0<
-      int, (size <= fast::Size_t<TList>::value ? size
-                                               : fast::Size_t<TList>::value)>;
+  using IList = EL::fast::MakeList0<int, (size <= fast::Size_t<TList>::value
+                                              ? size
+                                              : fast::Size_t<TList>::value)>;
   using type = fast::Slice<TList, IList>;
 };
 } // namespace detail
@@ -3023,14 +3015,14 @@ struct ZipImpl<TList<T1s...>, TList<T2s...>> {
 private:
   using List1 = TList<T1s...>;
   using List2 = TList<T2s...>;
-  using List1Cut = fast::PopBack<
-      List1, (sizeof...(T1s) > sizeof...(T2s)
-                  ? int(sizeof...(T1s)) - int(sizeof...(T2s))
-                  : 0)>;
-  using List2Cut = fast::PopBack<
-      List2, (sizeof...(T2s) > sizeof...(T1s)
-                  ? int(sizeof...(T2s)) - int(sizeof...(T1s))
-                  : 0)>;
+  using List1Cut =
+      fast::PopBack<List1, (sizeof...(T1s) > sizeof...(T2s)
+                                ? int(sizeof...(T1s)) - int(sizeof...(T2s))
+                                : 0)>;
+  using List2Cut =
+      fast::PopBack<List2, (sizeof...(T2s) > sizeof...(T1s)
+                                ? int(sizeof...(T2s)) - int(sizeof...(T1s))
+                                : 0)>;
 
 public:
   using type = fast::ZipSame<List1Cut, List2Cut>;

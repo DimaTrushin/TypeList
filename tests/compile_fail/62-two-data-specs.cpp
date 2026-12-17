@@ -1,8 +1,8 @@
 // EXPECT: fail
 // EXPECT-ERROR: at most one data specification
 // Two data specifications among the options.
-#include "common.h"
 #include "Lists/SMCout.h"
+#include "common.h"
 
 namespace SM = ext::SM;
 

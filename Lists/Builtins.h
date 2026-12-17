@@ -57,9 +57,9 @@
 
 #if defined(__cpp_pack_indexing) && !defined(EXT_NO_BUILTINS)
 #define EXT_HAS_PACK_INDEXING
-#define EXT_PACK_INDEXING_BEGIN \
-  _Pragma("GCC diagnostic push") \
-  _Pragma("GCC diagnostic ignored \"-Wc++26-extensions\"")
+#define EXT_PACK_INDEXING_BEGIN                                                \
+  _Pragma("GCC diagnostic push")                                               \
+      _Pragma("GCC diagnostic ignored \"-Wc++26-extensions\"")
 #define EXT_PACK_INDEXING_END _Pragma("GCC diagnostic pop")
 #endif
 
@@ -84,9 +84,9 @@
 
 #if defined(__clang__)
 #define EXT_CONSTEXPR_FOLDS(...) true
-#elif EXT_HAS_BUILTIN(__builtin_constant_p) && \
+#elif EXT_HAS_BUILTIN(__builtin_constant_p) &&                                 \
     EXT_HAS_BUILTIN(__builtin_is_constant_evaluated)
-#define EXT_CONSTEXPR_FOLDS(...) \
+#define EXT_CONSTEXPR_FOLDS(...)                                               \
   (!__builtin_is_constant_evaluated() || __builtin_constant_p(__VA_ARGS__))
 #endif
 
@@ -192,22 +192,22 @@ struct ChunksOf<Peel::last, Chunk<Cs...>, Ts...> {
 };
 
 template<class... Cs, class T0, class T1, class T2, class T3, class T4,
-         class T5, class T6, class T7, class T8, class T9, class T10,
-         class T11, class T12, class T13, class T14, class T15, class T16,
-         class T17, class T18, class T19, class T20, class T21, class T22,
-         class T23, class T24, class T25, class T26, class T27, class T28,
-         class T29, class T30, class T31, class T32, class T33, class T34,
-         class T35, class T36, class T37, class T38, class T39, class T40,
-         class T41, class T42, class T43, class T44, class T45, class T46,
-         class T47, class T48, class T49, class T50, class T51, class T52,
-         class T53, class T54, class T55, class T56, class T57, class T58,
-         class T59, class T60, class T61, class T62, class T63, class... Ts>
+         class T5, class T6, class T7, class T8, class T9, class T10, class T11,
+         class T12, class T13, class T14, class T15, class T16, class T17,
+         class T18, class T19, class T20, class T21, class T22, class T23,
+         class T24, class T25, class T26, class T27, class T28, class T29,
+         class T30, class T31, class T32, class T33, class T34, class T35,
+         class T36, class T37, class T38, class T39, class T40, class T41,
+         class T42, class T43, class T44, class T45, class T46, class T47,
+         class T48, class T49, class T50, class T51, class T52, class T53,
+         class T54, class T55, class T56, class T57, class T58, class T59,
+         class T60, class T61, class T62, class T63, class... Ts>
 struct ChunksOf<Peel::chunk, Chunk<Cs...>, T0, T1, T2, T3, T4, T5, T6, T7, T8,
                 T9, T10, T11, T12, T13, T14, T15, T16, T17, T18, T19, T20, T21,
-                T22, T23, T24, T25, T26, T27, T28, T29, T30, T31, T32, T33,
-                T34, T35, T36, T37, T38, T39, T40, T41, T42, T43, T44, T45,
-                T46, T47, T48, T49, T50, T51, T52, T53, T54, T55, T56, T57,
-                T58, T59, T60, T61, T62, T63, Ts...>
+                T22, T23, T24, T25, T26, T27, T28, T29, T30, T31, T32, T33, T34,
+                T35, T36, T37, T38, T39, T40, T41, T42, T43, T44, T45, T46, T47,
+                T48, T49, T50, T51, T52, T53, T54, T55, T56, T57, T58, T59, T60,
+                T61, T62, T63, Ts...>
     : ChunksOf<peelOf<sizeof...(Ts)>,
                Chunk<Cs..., Chunk<T0, T1, T2, T3, T4, T5, T6, T7, T8, T9, T10,
                                   T11, T12, T13, T14, T15, T16, T17, T18, T19,

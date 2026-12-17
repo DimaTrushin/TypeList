@@ -98,9 +98,9 @@ TEST(TypeName, FullSpacingAndStd) {
 
   const auto name = full<std::string>();
   const auto v = name.view();
-  EXPECT_TRUE(v == "std::string" ||
-              (v.find("basic_string") != std::string_view::npos &&
-               v.back() == '>'))
+  EXPECT_TRUE(
+      v == "std::string" ||
+      (v.find("basic_string") != std::string_view::npos && v.back() == '>'))
       << v;
 }
 
@@ -133,8 +133,7 @@ TEST(TypeName, BriefKeepsTheClassOfAMemberPointer) {
 TEST(TypeName, BriefStripsDeeplyNestedNamespaces) {
   using Deep = type_name_tests::Nested<100>::type;
   constexpr auto name = brief<Deep>();
-  static_assert(name.view().find("type_name_tests") ==
-                std::string_view::npos);
+  static_assert(name.view().find("type_name_tests") == std::string_view::npos);
   static_assert(name.view().starts_with("Wrap<Wrap<"));
   static_assert(name.view().find("Wrap<int>") != std::string_view::npos);
   EXPECT_EQ(name.view().find("type_name_tests"), std::string_view::npos)
@@ -145,9 +144,9 @@ TEST(TypeName, BriefStdString) {
   const auto name = brief<std::string>();
   const auto v = name.view();
   EXPECT_EQ(v.find("::"), std::string_view::npos);
-  EXPECT_TRUE(v == "string" ||
-              (v.find("basic_string") != std::string_view::npos &&
-               v.back() == '>'))
+  EXPECT_TRUE(
+      v == "string" ||
+      (v.find("basic_string") != std::string_view::npos && v.back() == '>'))
       << "must not drop the last char: " << v;
 }
 
@@ -196,9 +195,9 @@ TEST(TypeName, ExtractPrettyType) {
   EXPECT_EQ(extract_pretty_type(
                 "auto __cdecl ext::TypeName::full<int>(void) noexcept"),
             "int");
-  EXPECT_EQ(extract_pretty_type(
-                "auto __cdecl ns::full<Vec<int>>(void) noexcept"),
-            "Vec<int>");
+  EXPECT_EQ(
+      extract_pretty_type("auto __cdecl ns::full<Vec<int>>(void) noexcept"),
+      "Vec<int>");
   EXPECT_EQ(extract_pretty_type("auto __cdecl ns::full<int>(void)"), "int");
 #else
   EXPECT_EQ(extract_pretty_type(

@@ -21,11 +21,11 @@
 #include <iostream>
 
 using ext::SM2::Create;
-using ext::SM2::StateMachine;
 using ext::SM2::event;
 using ext::SM2::parallel;
 using ext::SM2::region;
 using ext::SM2::state;
+using ext::SM2::StateMachine;
 using ext::SM2::transition;
 
 namespace {
@@ -76,22 +76,19 @@ int main() {
   sm.start();
   std::cout << "   region<0> Off=" << sm.region<0>().isAt<Off>()
             << " region<1> Off=" << sm.region<1>().isAt<Off>() << '\n';
-  std::cout << "   region<Sound> Off="
-            << sm.region<Sound>().isAt<Off>() << '\n';
+  std::cout << "   region<Sound> Off=" << sm.region<Sound>().isAt<Off>()
+            << '\n';
 
   std::cout << "2) Toggle\n";
   const bool toggled = sm.process(Toggle{});
-  std::cout << "   process=" << toggled
-            << " On=" << sm.isAt<On>()
-            << " Dim=" << sm.isAt<Dim>()
-            << " complete=" << sm.isComplete() << '\n';
+  std::cout << "   process=" << toggled << " On=" << sm.isAt<On>()
+            << " Dim=" << sm.isAt<Dim>() << " complete=" << sm.isComplete()
+            << '\n';
 
   std::cout << "3) Finish (оба в final Done)\n";
   (void)sm.process(Finish{});
-  std::cout << "   complete=" << sm.isComplete()
-            << " Done=" << sm.isAt<Done>()
-            << " region<0> complete="
-            << sm.region<0>().isComplete() << '\n';
+  std::cout << "   complete=" << sm.isComplete() << " Done=" << sm.isAt<Done>()
+            << " region<0> complete=" << sm.region<0>().isComplete() << '\n';
 
   std::cout << "4) Toggle after complete\n";
   std::cout << "   process=" << sm.process(Toggle{}) << '\n';

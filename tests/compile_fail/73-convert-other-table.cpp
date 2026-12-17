@@ -2,8 +2,8 @@
 // EXPECT-ERROR: no matching
 // The table type names the machine: a machine of another table type does not
 // convert, even with the same transitions, states and internal data.
-#include "common.h"
 #include "Lists/SMCout.h"
+#include "common.h"
 
 namespace Logger = ext::SM::Logger;
 

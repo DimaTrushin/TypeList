@@ -1,5 +1,6 @@
 // EXPECT: fail
-// EXPECT-ERROR: region<Region>() MUST be a region of the region table exactly once
+// EXPECT-ERROR: region<Region>() MUST be a region of the region table exactly
+// once
 #include "Lists/SM2/Parallel.h"
 #include "common.h"
 

@@ -132,10 +132,10 @@ TEST(Callable, MatchingTypes) {
   static_assert(hasMatchingVTable<Callable<int(int)>, decltype(mutableLambda)>);
   static_assert(
       !hasMatchingVTable<Callable<int(int) const>, decltype(mutableLambda)>);
-  static_assert(hasMatchingVTable<Callable<int(int) noexcept>,
-                                  decltype(nothrow)>);
-  static_assert(!hasMatchingVTable<Callable<int(int) noexcept>,
-                                   decltype(throwing)>);
+  static_assert(
+      hasMatchingVTable<Callable<int(int) noexcept>, decltype(nothrow)>);
+  static_assert(
+      !hasMatchingVTable<Callable<int(int) noexcept>, decltype(throwing)>);
   static_assert(!hasMatchingVTable<Callable<int(int)>, NotCallable>);
   static_assert(!hasMatchingVTable<Callable<int(std::string)>, Adder>);
   static_assert(hasMatchingVTable<Callable<long(int)>, Adder>);
@@ -216,8 +216,8 @@ TEST(Callable, NoexceptTableHoldsThrowingTable) {
                            int (*)(const void*, int) noexcept>>);
 
   auto mutableNothrow = [n = 0](int x) mutable noexcept { return n += x; };
-  static_assert(hasMatchingVTable<Callable<int(int) noexcept>,
-                                  decltype(mutableNothrow)>);
+  static_assert(
+      hasMatchingVTable<Callable<int(int) noexcept>, decltype(mutableNothrow)>);
   static_assert(!hasMatchingVTable<Callable<int(int) const noexcept>,
                                    decltype(mutableNothrow)>);
   static_assert(!hasMatchingVTable<Callable<int(int) noexcept>, NotCallable>);
@@ -318,9 +318,10 @@ TEST(Overloads, TableHoldsTablesOfSignatures) {
   namespace detail = ext::poly::impl::detail;
   using ext::Values::Tuple;
   using O = Overloads<int(int), int(double)>;
-  static_assert(std::is_same_v<detail::Layout<Callable<O>>::Table,
-                               Tuple<Tuple<int (*)(void*, int)>,
-                                     Tuple<int (*)(void*, double)>>>);
+  static_assert(
+      std::is_same_v<
+          detail::Layout<Callable<O>>::Table,
+          Tuple<Tuple<int (*)(void*, int)>, Tuple<int (*)(void*, double)>>>);
 }
 
 TEST(Overloads, ConvertsToEachSignature) {
@@ -333,8 +334,7 @@ TEST(Overloads, ConvertsToEachSignature) {
       std::is_convertible_v<FunctionPtr<O>, FunctionPtr<int(double) const>>);
   // The conversion is nominal: another order of signatures is another
   // protocol.
-  static_assert(
-      !std::is_convertible_v<FunctionRef<O>, FunctionRef<Reordered>>);
+  static_assert(!std::is_convertible_v<FunctionRef<O>, FunctionRef<Reordered>>);
 
   Overloaded o;
   FunctionRef<O> r = o;
@@ -440,9 +440,8 @@ TEST(BoundFunction, Fn) {
   static_assert(std::is_empty_v<std::remove_reference_t<decltype(fn<twice>)>>);
 
   FunctionRef<int(int)> r = fn<twice>;
-  FunctionRef<int(int) const noexcept> cr = fn<[](int x) noexcept {
-    return x + 1;
-  }>;
+  FunctionRef<int(int) const noexcept> cr =
+      fn<[](int x) noexcept { return x + 1; }>;
   static_assert(noexcept(cr(4)));
   EXPECT_EQ(r(4), 8);
   EXPECT_EQ(cr(4), 5);

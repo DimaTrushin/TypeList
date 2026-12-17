@@ -19,8 +19,7 @@ class Machine;
 template<class Shape, int... indices>
 class Machine<Shape, std::integer_sequence<int, indices...>> {
   static constexpr int idle = Shape::nStates;
-  using Index =
-      std::conditional_t<(idle < 256), std::uint8_t, std::uint16_t>;
+  using Index = std::conditional_t<(idle < 256), std::uint8_t, std::uint16_t>;
 
 public:
   void start() {
@@ -33,8 +32,7 @@ public:
     const int index = int(index_);
     bool isFired = false;
     static_cast<void>(
-        ((index == indices && (isFired = fire<indices>(tick), true)) ||
-         ...));
+        ((index == indices && (isFired = fire<indices>(tick), true)) || ...));
     return isFired;
   }
 

@@ -1,7 +1,7 @@
 #include "Lists/AnyObject.h"
 
-#include <gtest/gtest.h>
 #include <cstdint>
+#include <gtest/gtest.h>
 #include <memory>
 #include <type_traits>
 #include <utility>
@@ -267,11 +267,14 @@ TEST(AnyObject, OwnershipKindsNest) {
   using DestroyTable = detail::OpsTable<Destructible>;
   using MoveTable = detail::OpsTable<Movable>;
   using CopyTable = detail::OpsTable<Copyable>;
-  static_assert(std::is_same_v<ext::Values::TypeAt<MoveTable, 0>, DestroyTable>);
+  static_assert(
+      std::is_same_v<ext::Values::TypeAt<MoveTable, 0>, DestroyTable>);
   static_assert(std::is_same_v<ext::Values::TypeAt<CopyTable, 0>, MoveTable>);
 
-  static_assert(ext::poly::hasMatchingVTable<Copyable, detail::InSitu<Tracked>>);
-  static_assert(ext::poly::hasMatchingVTable<Copyable, detail::OnHeap<Tracked>>);
+  static_assert(
+      ext::poly::hasMatchingVTable<Copyable, detail::InSitu<Tracked>>);
+  static_assert(
+      ext::poly::hasMatchingVTable<Copyable, detail::OnHeap<Tracked>>);
 }
 
 TEST(AnyObject, FitsInline) {
@@ -296,7 +299,8 @@ TEST(AnyObject, NarrowedOpsAreSubtables) {
   const auto* moveOps = KindLayout<Copyable>::base<Movable>(copyOps);
   const auto* destroyOps = KindLayout<Copyable>::base<Destructible>(copyOps);
 
-  EXPECT_EQ(static_cast<const void*>(moveOps), static_cast<const void*>(copyOps));
+  EXPECT_EQ(static_cast<const void*>(moveOps),
+            static_cast<const void*>(copyOps));
   auto narrowedRelocate = KindLayout<Movable>::slot<Movable, 0>(*moveOps);
   auto ownRelocate =
       KindLayout<Movable>::slot<Movable, 0>(tableOf<Model, Movable>());
@@ -617,8 +621,9 @@ TEST(AnyObject, KindNarrowingTraits) {
   static_assert(!std::is_convertible_v<const Counter&, PinnedCounter>);
   static_assert(!std::is_convertible_v<Counter&&, CopyCounter>);
   static_assert(!std::is_convertible_v<PinnedCounter&&, Counter>);
-  static_assert(!std::is_convertible_v<
-                CopyCounter&&, ext::poly::AnyObject<ICounter, Movable, 64>>);
+  static_assert(
+      !std::is_convertible_v<CopyCounter&&,
+                             ext::poly::AnyObject<ICounter, Movable, 64>>);
   static_assert(std::is_nothrow_constructible_v<Counter, CopyCounter&&>);
 }
 
@@ -705,7 +710,8 @@ TEST(AnyObject, PtrTraits) {
   static_assert(!CanTakeAddressOfTemporary<Counter>);
   static_assert(!CanTakeAddressOfTemporary<const Counter>);
   static_assert(!std::is_constructible_v<AnyPtr<ICounter>, const Counter&>);
-  static_assert(!std::is_constructible_v<ext::poly::AnyRef<ICounter>, Counter&>);
+  static_assert(
+      !std::is_constructible_v<ext::poly::AnyRef<ICounter>, Counter&>);
   static_assert(!std::is_constructible_v<ext::poly::AnyRef<ICounter>, Counter>);
 }
 
@@ -795,8 +801,8 @@ TEST(AnyObject, ProtocolUpcastTraits) {
   using CopyAdder = AnyObject<IAdder, Copyable>;
   static_assert(std::is_convertible_v<Adder&&, Object>);
   static_assert(std::is_nothrow_constructible_v<Object, Adder&&>);
-  static_assert(std::is_convertible_v<const CopyAdder&,
-                                      AnyObject<IValue, Copyable>>);
+  static_assert(
+      std::is_convertible_v<const CopyAdder&, AnyObject<IValue, Copyable>>);
   static_assert(std::is_convertible_v<const CopyAdder&, Object>);
   static_assert(std::is_convertible_v<CopyAdder&&, Object>);
   static_assert(std::is_convertible_v<AnyObject<IBoth>&&, Object>);
@@ -806,7 +812,8 @@ TEST(AnyObject, ProtocolUpcastTraits) {
   static_assert(!std::is_convertible_v<Object&&, Adder>);
   static_assert(!std::is_convertible_v<Adder&&, CopyCounter>);
   static_assert(!std::is_convertible_v<Adder&&, Counter>);
-  static_assert(!std::is_convertible_v<Adder&&, AnyObject<IValue, Movable, 64>>);
+  static_assert(
+      !std::is_convertible_v<Adder&&, AnyObject<IValue, Movable, 64>>);
   static_assert(!std::is_convertible_v<AnyObject<IValue, Destructible>&&,
                                        AnyObject<IValue>>);
 }
@@ -975,8 +982,8 @@ TEST(AnyObject, PinnedTraits) {
 
   static_assert(detail::fitsInline<SelfRef, Destructible, 3 * sizeof(void*),
                                    alignof(void*)>);
-  static_assert(!detail::fitsInline<SelfRef, Movable, 3 * sizeof(void*),
-                                    alignof(void*)>);
+  static_assert(
+      !detail::fitsInline<SelfRef, Movable, 3 * sizeof(void*), alignof(void*)>);
 }
 
 TEST(AnyObject, PinnedObjectKeepsItsAddress) {
@@ -1042,8 +1049,9 @@ TEST(AnyStorage, Traits) {
   static_assert(std::is_constructible_v<PinnedStorage, MoveStorage&&>);
   static_assert(!std::is_constructible_v<PinnedStorage, const MoveStorage&>);
   static_assert(!std::is_constructible_v<CopyStorage, MoveStorage&&>);
-  static_assert(!std::is_constructible_v<
-                MoveStorage, detail::AnyStorage<Copyable, 64, alignof(void*)>&&>);
+  static_assert(
+      !std::is_constructible_v<
+          MoveStorage, detail::AnyStorage<Copyable, 64, alignof(void*)>&&>);
 }
 
 TEST(AnyStorage, Placement) {

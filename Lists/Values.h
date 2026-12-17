@@ -498,14 +498,14 @@ constexpr auto makeSeqCount() {
   W mag;
   if constexpr (std::is_signed_v<T>) {
     if (step > T{0}) {
-      dist = static_cast<W>(static_cast<U>(
-          static_cast<W>(static_cast<U>(end)) -
-          static_cast<W>(static_cast<U>(begin))));
+      dist =
+          static_cast<W>(static_cast<U>(static_cast<W>(static_cast<U>(end)) -
+                                        static_cast<W>(static_cast<U>(begin))));
       mag = static_cast<W>(static_cast<U>(step));
     } else {
-      dist = static_cast<W>(static_cast<U>(
-          static_cast<W>(static_cast<U>(begin)) -
-          static_cast<W>(static_cast<U>(end))));
+      dist =
+          static_cast<W>(static_cast<U>(static_cast<W>(static_cast<U>(begin)) -
+                                        static_cast<W>(static_cast<U>(end))));
       mag = static_cast<W>(static_cast<U>(
           static_cast<W>(U{0}) - static_cast<W>(static_cast<U>(step))));
     }

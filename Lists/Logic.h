@@ -16,28 +16,58 @@ template<class T, std::size_t n>
 struct Array {
   T elems[n];
 
-  constexpr T& operator[](std::size_t i) noexcept { return elems[i]; }
+  constexpr T& operator[](std::size_t i) noexcept {
+    return elems[i];
+  }
   constexpr const T& operator[](std::size_t i) const noexcept {
     return elems[i];
   }
-  constexpr const T& front() const noexcept { return elems[0]; }
-  constexpr const T& back() const noexcept { return elems[n - 1]; }
-  static constexpr std::size_t size() noexcept { return n; }
-  constexpr T* begin() noexcept { return elems; }
-  constexpr const T* begin() const noexcept { return elems; }
-  constexpr T* end() noexcept { return elems + n; }
-  constexpr const T* end() const noexcept { return elems + n; }
-  constexpr T* data() noexcept { return elems; }
-  constexpr const T* data() const noexcept { return elems; }
+  constexpr const T& front() const noexcept {
+    return elems[0];
+  }
+  constexpr const T& back() const noexcept {
+    return elems[n - 1];
+  }
+  static constexpr std::size_t size() noexcept {
+    return n;
+  }
+  constexpr T* begin() noexcept {
+    return elems;
+  }
+  constexpr const T* begin() const noexcept {
+    return elems;
+  }
+  constexpr T* end() noexcept {
+    return elems + n;
+  }
+  constexpr const T* end() const noexcept {
+    return elems + n;
+  }
+  constexpr T* data() noexcept {
+    return elems;
+  }
+  constexpr const T* data() const noexcept {
+    return elems;
+  }
 };
 
 template<class T>
 struct Array<T, 0> {
-  constexpr T& operator[](std::size_t i) const noexcept { return begin()[i]; }
-  static constexpr std::size_t size() noexcept { return 0; }
-  constexpr T* begin() const noexcept { return nullptr; }
-  constexpr T* end() const noexcept { return nullptr; }
-  constexpr T* data() const noexcept { return nullptr; }
+  constexpr T& operator[](std::size_t i) const noexcept {
+    return begin()[i];
+  }
+  static constexpr std::size_t size() noexcept {
+    return 0;
+  }
+  constexpr T* begin() const noexcept {
+    return nullptr;
+  }
+  constexpr T* end() const noexcept {
+    return nullptr;
+  }
+  constexpr T* data() const noexcept {
+    return nullptr;
+  }
 };
 } // namespace detail
 //--------------------------------------------------------------------------------
@@ -687,7 +717,7 @@ constexpr Array<int, n + 1> mergedRuns(const Array<T, n>& values,
       std::size_t k = begin;
       while (left < middle && right < end) {
         buffer[k++] = less(xs[order[right]], xs[order[left]]) ? order[right++]
-                                                               : order[left++];
+                                                              : order[left++];
       }
       while (left < middle) {
         buffer[k++] = order[left++];
@@ -745,8 +775,8 @@ struct PlacesIn {
   template<int x, int lo, int hi>
   struct Search<x, lo, hi, false>
       : Halved<x, lo, lo + (hi - lo) / 2, hi,
-               bool(Before<right[std::size_t(lo + (hi - lo) / 2)],
-                           x>::value)> {};
+               bool(Before<right[std::size_t(lo + (hi - lo) / 2)], x>::value)> {
+  };
 
   template<int x, int lo, int middle, int hi>
   struct Halved<x, lo, middle, hi, true> : Search<x, middle + 1, hi> {};
@@ -759,15 +789,14 @@ struct PlacesIn {
   template<int x, int from, int step = 1,
            bool isBefore =
                from + step <= int(right.size()) &&
-               bool(Before<right[std::size_t(
-                               from + step <= int(right.size())
-                                   ? from + step - 1
-                                   : int(right.size()) - 1)],
+               bool(Before<right[std::size_t(from + step <= int(right.size())
+                                                 ? from + step - 1
+                                                 : int(right.size()) - 1)],
                            x>::value)>
-  struct Gallop
-      : Search<x, from,
-               from + step <= int(right.size()) ? from + step - 1
-                                                : int(right.size())> {};
+  struct Gallop : Search<x, from,
+                         from + step <= int(right.size()) ? from + step - 1
+                                                          : int(right.size())> {
+  };
 
   template<int x, int from, int step>
   struct Gallop<x, from, step, true> : Gallop<x, from + step, 2 * step> {};
@@ -815,8 +844,7 @@ consteval Array<int, m + n> joinedOrder(const Array<int, m>& first,
 
 enum class Joint { leftRight, rightLeft, merge };
 
-template<template<int, int> class Before, class Left, class Right,
-         Joint joint>
+template<template<int, int> class Before, class Left, class Right, Joint joint>
 struct Merged;
 
 template<template<int, int> class Before, auto left, auto right>
@@ -853,8 +881,7 @@ struct MergedOrder;
 template<template<int, int> class Before, auto left, auto right>
 struct MergedOrder<Before, Order<left>, Order<right>>
     : Merged<Before, Order<left>, Order<right>,
-             !bool(Before<right.front(), left.back()>::value)
-                 ? Joint::leftRight
+             !bool(Before<right.front(), left.back()>::value) ? Joint::leftRight
              : bool(Before<right.back(), left.front()>::value)
                  ? Joint::rightLeft
                  : Joint::merge> {};
@@ -889,11 +916,10 @@ consteval Array<int, n> pairwiseOrder(int begin,
 
 // The order of the indices in [begin, begin + n) by comparing all the pairs.
 template<template<int, int> class Before, int begin, int n,
-         class Ks = std::make_index_sequence<std::size_t(n * (n - 1) / 2)>>
+         class Ks = std::make_index_sequence<std::size_t(n*(n - 1) / 2)>>
 struct PairwiseOrder;
 
-template<template<int, int> class Before, int begin, int n,
-         std::size_t... ks>
+template<template<int, int> class Before, int begin, int n, std::size_t... ks>
 struct PairwiseOrder<Before, begin, n, std::index_sequence<ks...>> {
   using type = Order<pairwiseOrder<std::size_t(n)>(
       begin, Array<bool, sizeof...(ks)>{
@@ -908,8 +934,8 @@ struct SortedOrder
     : MergedOrder<
           Before,
           typename SortedOrder<Before, begin, begin + (end - begin) / 2>::type,
-          typename SortedOrder<Before, begin + (end - begin) / 2,
-                               end>::type> {};
+          typename SortedOrder<Before, begin + (end - begin) / 2, end>::type> {
+};
 
 template<template<int, int> class Before, int begin, int end>
 struct SortedOrder<Before, begin, end, true>
@@ -930,8 +956,7 @@ struct Ordered<Order<order>, std::index_sequence<ks...>> {
 
 // The elements of a list of n elements in the order of Before, where
 // Pick<inds...> is the list of its elements at the indices inds.
-template<template<int, int> class Before, int n,
-         template<int...> class Pick>
+template<template<int, int> class Before, int n, template<int...> class Pick>
 using SortedBy = typename Ordered<
     typename SortedOrder<Before, 0, n>::type>::template Apply<Pick>;
 
@@ -1061,8 +1086,8 @@ struct AndStep<true> {
 };
 
 template<class... Ws>
-using AndOf = typename AndStep<sizeof...(Ws) != 0>::template type<Bool_t<true>,
-                                                                  Ws...>;
+using AndOf =
+    typename AndStep<sizeof...(Ws) != 0>::template type<Bool_t<true>, Ws...>;
 } // namespace detail
 
 template<class... Ws>
@@ -1113,8 +1138,8 @@ struct OrStep<true> {
 };
 
 template<class... Ws>
-using OrOf = typename OrStep<sizeof...(Ws) != 0>::template type<Bool_t<false>,
-                                                                Ws...>;
+using OrOf =
+    typename OrStep<sizeof...(Ws) != 0>::template type<Bool_t<false>, Ws...>;
 } // namespace detail
 
 template<class... Ws>
@@ -1203,12 +1228,11 @@ template<class T1, class T2>
 struct areSame2_t : Bool_t<EXT_IS_SAME(T1, T2)> {};
 
 template<class W1, class W2>
-struct areSame2_w
-    : Bool_t<EXT_IS_SAME(typename W1::type, typename W2::type)> {};
+struct areSame2_w : Bool_t<EXT_IS_SAME(typename W1::type, typename W2::type)> {
+};
 
 template<class W1, class W2>
-constexpr bool areSame2_u =
-    EXT_IS_SAME(typename W1::type, typename W2::type);
+constexpr bool areSame2_u = EXT_IS_SAME(typename W1::type, typename W2::type);
 //--------------------------------------------------------------------------------
 // areSame
 //--------------------------------------------------------------------------------
@@ -1339,8 +1363,8 @@ template<template<class, class> class Merge2, class... Ds, class L1, class L2,
          class L3, class L4, class L5, class... Ls>
 struct JoinByFours<Merge2, ListPack<Ds...>, L1, L2, L3, L4, L5, Ls...>
     : JoinByFours<Merge2,
-                  ListPack<Ds..., Merge2<Merge2<L1, L2>, Merge2<L3, L4>>>,
-                  L5, Ls...> {};
+                  ListPack<Ds..., Merge2<Merge2<L1, L2>, Merge2<L3, L4>>>, L5,
+                  Ls...> {};
 
 template<template<class, class> class Merge2, class... Ds, class... Ls>
   requires(sizeof...(Ls) <= 4)
@@ -1400,9 +1424,10 @@ template<std::size_t step, std::size_t count,
          std::size_t... is>
 struct JoinLevel<step, count, Merge2, ListPack<Ls...>, ListPack<Ss...>,
                  std::index_sequence<is...>> {
-  using type = ListPack<typename Absorb<
-      is % (2 * step) == 0 && is + step < count,
-      Merge2>::template type<Ls, Ss>...>;
+  using type =
+      ListPack <
+      typename Absorb<is % (2 * step) == 0 &&
+                      is + step<count, Merge2>::template type<Ls, Ss>...>;
 };
 
 template<std::size_t step, template<class, class> class Merge2, class Lists,
@@ -1418,8 +1443,8 @@ struct JoinByLevels<step, Merge2, ListPack<Ls...>,
       static_cast<PackBox<Ls>*>(nullptr)...,
       static_cast<PackBox<Repeat<steps, void>>*>(nullptr)...));
   using Level =
-      typename JoinLevel<step, sizeof...(Ls), Merge2, ListPack<Ls...>,
-                         Shifted, std::index_sequence_for<Ls...>>::type;
+      typename JoinLevel<step, sizeof...(Ls), Merge2, ListPack<Ls...>, Shifted,
+                         std::index_sequence_for<Ls...>>::type;
   using type = typename JoinByLevels<2 * step, Merge2, Level>::type;
 };
 
@@ -1432,9 +1457,10 @@ struct JoinByLevels<step, Merge2, ListPack<L, Ls...>,
 };
 
 template<template<class, class> class Merge2, class... Ls>
-using JoinLists = typename std::conditional_t<
-    (sizeof...(Ls) <= joinByFoursCount), JoinFew<Merge2, Ls...>,
-    JoinByLevels<1, Merge2, ListPack<Ls...>>>::type;
+using JoinLists =
+    typename std::conditional_t<(sizeof...(Ls) <= joinByFoursCount),
+                                JoinFew<Merge2, Ls...>,
+                                JoinByLevels<1, Merge2, ListPack<Ls...>>>::type;
 } // namespace detail
 } // namespace Logic
 } // namespace ext

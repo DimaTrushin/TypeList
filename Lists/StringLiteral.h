@@ -86,13 +86,11 @@ constexpr bool equalChars(const char (&left)[N],
 }
 
 template<std::size_t N>
-constexpr bool hasNullChar(const char (&str)[N],
-                           std::size_t count) noexcept {
+constexpr bool hasNullChar(const char (&str)[N], std::size_t count) noexcept {
 #ifdef EXT_CONSTEXPR_MEMCHR
   if (count == 0)
     return false;
-  if (EXT_CONSTEXPR_FOLDS(EXT_CONSTEXPR_MEMCHR(str, '\0', count) !=
-                          nullptr))
+  if (EXT_CONSTEXPR_FOLDS(EXT_CONSTEXPR_MEMCHR(str, '\0', count) != nullptr))
     return EXT_CONSTEXPR_MEMCHR(str, '\0', count) != nullptr;
 #endif
   if !consteval {
@@ -140,8 +138,7 @@ struct StringLiteral {
   }
 
   template<class F>
-  constexpr StringLiteral(detail::FromMap, const char (&str)[N],
-                          F f) noexcept {
+  constexpr StringLiteral(detail::FromMap, const char (&str)[N], F f) noexcept {
     for (std::size_t i = 0; i + 1 < N; ++i)
       data[i] = static_cast<char>(f(str[i]));
   }
@@ -694,8 +691,8 @@ constexpr auto ToStringLiteral_u = ToStringLiteral_w<W>::value;
 
 // A template on the stream, so that only the callers need <ostream>.
 template<class Traits, std::size_t N>
-std::basic_ostream<char, Traits>& operator<<(
-    std::basic_ostream<char, Traits>& out, const StringLiteral<N>& str) {
+std::basic_ostream<char, Traits>&
+operator<<(std::basic_ostream<char, Traits>& out, const StringLiteral<N>& str) {
   out << str.data;
   return out;
 }

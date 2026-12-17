@@ -440,8 +440,8 @@ TEST(Tuple, FilterKeepsOrderAndDecaysTypes) {
   constexpr auto odds = Filter<IsOdd, mixed>;
   EXPECT_EQ(Get<0>(odds), 1);
   EXPECT_EQ(Get<1>(odds), 3);
-  EXPECT_TRUE((std::is_same_v<Filter_t<Always, mixed>,
-                              Tuple<long, char, short, int>>));
+  EXPECT_TRUE(
+      (std::is_same_v<Filter_t<Always, mixed>, Tuple<long, char, short, int>>));
 
   constexpr auto longOdds = Filter<IsOdd, longTuple>;
   EXPECT_EQ(longOdds.size, 150);

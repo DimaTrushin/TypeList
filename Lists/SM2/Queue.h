@@ -473,8 +473,7 @@ auto& segmentOf(First&, Rest&... rest) noexcept {
 //------------------------------------------------------------------------------
 
 template<class Level>
-constexpr bool hasLocalQueue =
-    !TL::fast::isEmpty<typename Level::LocalTypes>;
+constexpr bool hasLocalQueue = !TL::fast::isEmpty<typename Level::LocalTypes>;
 
 template<class Level>
   requires(hasLocalQueue<Level>)
@@ -498,8 +497,7 @@ constexpr std::size_t frameRingBytesOf() noexcept {
   if constexpr (!hasLocalQueue<Level>)
     return 0;
   else
-    return sizeof(
-        RingBuffer<typename Level::LocalTypes, Level::queueCapacity>);
+    return sizeof(RingBuffer<typename Level::LocalTypes, Level::queueCapacity>);
 }
 
 template<class Level>
@@ -554,8 +552,8 @@ struct PostParamOf_t<List<>> : Type_t<void> {};
 template<template<class...> class List, class First, class... Rest>
 struct PostParamOf_t<List<First, Rest...>>
     : IfElse<isPost<std::remove_cvref_t<First>>,
-             Type_t<std::remove_cvref_t<First>>,
-             PostParamOf_t<List<Rest...>>> {};
+             Type_t<std::remove_cvref_t<First>>, PostParamOf_t<List<Rest...>>> {
+};
 
 template<class Fn>
 using PostParamOf =

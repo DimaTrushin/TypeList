@@ -836,8 +836,7 @@ struct InitMarkTable {
   }
 };
 
-using InitMarkMachine =
-    StateMachine<InitMarkTable, ext::SM2::Data<InitMark>>;
+using InitMarkMachine = StateMachine<InitMarkTable, ext::SM2::Data<InitMark>>;
 
 struct InitOrderFeatures {
   constexpr auto operator()() const noexcept {

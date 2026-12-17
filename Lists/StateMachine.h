@@ -130,8 +130,7 @@ struct Defer {
 
 // The checks of the offending candidates, for Back::ReportFirstCheck.
 template<template<class, class> class Check, class Offending, class Context>
-using DeferEach =
-    TL::fast::Map<Defer<Check, Context>::template Of, Offending>;
+using DeferEach = TL::fast::Map<Defer<Check, Context>::template Of, Offending>;
 
 template<bool isValid, class Check>
 using DeferUnless = IfElse<isValid, TL::List<>, TL::List<Type_t<Check>>>;
@@ -207,8 +206,7 @@ enum class StateQuery { IsAt, Start };
 template<StateQuery query, class State, class Spec>
 struct CheckStateInTable_t {
   static constexpr bool isAt = query == StateQuery::IsAt;
-  using Known =
-      IfElse<isAt, typename Spec::StatesExt, typename Spec::States>;
+  using Known = IfElse<isAt, typename Spec::StatesExt, typename Spec::States>;
   static constexpr bool isKnown =
       TL::fast::Contains<Known, State> || !Spec::isValid;
   static_assert(!isAt || isKnown,
@@ -247,9 +245,8 @@ private:
   template<class Spec2, class TLog2>
   friend class SmData;
 
-  static constexpr bool isCopyable =
-      std::is_copy_constructible_v<AState> &&
-      std::is_copy_constructible_v<Data>;
+  static constexpr bool isCopyable = std::is_copy_constructible_v<AState> &&
+                                     std::is_copy_constructible_v<Data>;
   static constexpr bool isNothrowMovable =
       std::is_nothrow_move_constructible_v<Data>;
 
@@ -332,9 +329,9 @@ public:
     return *this;
   }
 
-  SmData& operator=(SmData&& other) noexcept(
-      std::is_nothrow_move_assignable_v<Data> &&
-      Steps::areNothrowExits_t::value) {
+  SmData&
+  operator=(SmData&& other) noexcept(std::is_nothrow_move_assignable_v<Data> &&
+                                     Steps::areNothrowExits_t::value) {
     if constexpr (Logger::isOn<Log>)
       Logger::notify<Log>(Logger::Lifetime::MoveAssign);
     if (this != EXT_ADDRESSOF(other))
@@ -352,8 +349,8 @@ public:
   template<class State>
   bool isAt() const {
     using PState = std::remove_cvref_t<State>;
-    static_assert(TL::isList<typename CheckStateInTable_t<
-                      StateQuery::IsAt, PState, Spec>::type>);
+    static_assert(TL::isList<typename CheckStateInTable_t<StateQuery::IsAt,
+                                                          PState, Spec>::type>);
     constexpr int index = TL::fast::IndexOfFirst<StatesExt, PState>;
     return int(state_.index()) == index;
   }
@@ -461,8 +458,7 @@ public:
   template<class Event>
   bool process(Event&& event) {
     using PEvent = std::remove_cvref_t<Event>;
-    static_assert(
-        TL::isList<typename CheckEventInTable_t<PEvent, Spec>::type>);
+    static_assert(TL::isList<typename CheckEventInTable_t<PEvent, Spec>::type>);
     if constexpr (Logger::isOn<Log>)
       Logger::notify<Log>(Logger::Process<PEvent>{event});
     if (!Base::isRunning())
@@ -473,8 +469,8 @@ public:
   template<class State>
   bool start(State&& s) {
     using PState = std::remove_cvref_t<State>;
-    static_assert(TL::isList<typename CheckStateInTable_t<
-                      StateQuery::Start, PState, Spec>::type>);
+    static_assert(TL::isList<typename CheckStateInTable_t<StateQuery::Start,
+                                                          PState, Spec>::type>);
     if constexpr (Logger::isOn<Log>)
       Logger::notify<Log>(Logger::Start<PState>{s});
     if constexpr (Base::template isValidState<PState>()) {
@@ -493,8 +489,8 @@ public:
   template<class State>
   bool start() {
     using PState = std::remove_cvref_t<State>;
-    static_assert(TL::isList<typename CheckStateInTable_t<
-                      StateQuery::Start, PState, Spec>::type>);
+    static_assert(TL::isList<typename CheckStateInTable_t<StateQuery::Start,
+                                                          PState, Spec>::type>);
     // A type that is not a state is not constructed, so that a type without
     // a default constructor adds no error.
     if constexpr (Base::template isValidState<PState>())
@@ -613,9 +609,9 @@ struct DataSpecOf_t<Data<Ts...>, StatesEvents> {
 
   using Invalid = TL::fast::Filter<isInvalid_t, TL::List<Ts...>>;
   using Repeated = TL::fast::Filter<isRepeated_t, TL::List<Ts...>>;
-  using Checks = TL::fast::Merge2<
-      DeferEach<CheckListedDataType_t, Invalid, StatesEvents>,
-      DeferEach<CheckListedOnce_t, Repeated, StatesEvents>>;
+  using Checks =
+      TL::fast::Merge2<DeferEach<CheckListedDataType_t, Invalid, StatesEvents>,
+                       DeferEach<CheckListedOnce_t, Repeated, StatesEvents>>;
 
   static constexpr bool isExplicit = true;
   using type = TL::fast::Diff<
@@ -653,11 +649,9 @@ struct DerivedIn {
 // events, for Back::ReportFirstCheck; CheckDeducedNotBase_t names the data
 // type and the first state or event derived from it.
 template<class Deps, class StatesEvents>
-using DeducedDataChecks =
-    TL::fast::Map<DerivedIn<StatesEvents>::template Deferred,
-                  TL::fast::Filter<DerivedIn<StatesEvents>::template
-                                       hasDerived_t,
-                                   Deps>>;
+using DeducedDataChecks = TL::fast::Map<
+    DerivedIn<StatesEvents>::template Deferred,
+    TL::fast::Filter<DerivedIn<StatesEvents>::template hasDerived_t, Deps>>;
 
 struct CallName {
   void operator()();
@@ -701,8 +695,7 @@ struct ReportNotTable_t<SmTable, TableDiagnostic::Compiler> {
 };
 
 template<class SmTable>
-struct CheckIsTable_t
-    : ReportNotTable_t<SmTable, diagnosticOf<SmTable>> {};
+struct CheckIsTable_t : ReportNotTable_t<SmTable, diagnosticOf<SmTable>> {};
 
 // A rejected guard or action has been reported where it entered the table
 // (DSL::FunctionCheck): the check only makes the machine inert.
@@ -752,8 +745,7 @@ struct CheckNothrowMove_t {
 template<class State, class Context>
 struct CheckAnonymousDAG_t {
   static constexpr bool isWithoutLoops = False<State>;
-  static_assert(isWithoutLoops,
-                "Anonymous transitions MUST be without loops!");
+  static_assert(isWithoutLoops, "Anonymous transitions MUST be without loops!");
   using type = TL::List<>;
 };
 
@@ -779,9 +771,9 @@ struct TableLists {
   using Edges = TL::fast::NoDuplicates<Convert::TrimEdges<EdgeList>>;
   using EnExListT = Convert::ExtractEntryExit<EnExList, States>;
 
-  using AEdges = TL::fast::Filter<
-      Back::EdgeOp::changesState_t,
-      TL::fast::Filter<Back::EdgeOp::isAnonymous_t, Edges>>;
+  using AEdges =
+      TL::fast::Filter<Back::EdgeOp::changesState_t,
+                       TL::fast::Filter<Back::EdgeOp::isAnonymous_t, Edges>>;
   template<class State>
   using hasOutEdges_t = Bool_t<!Back::hasNoOutEdges<Edges, State>>;
   template<class State>
@@ -802,8 +794,7 @@ struct TableLists {
       DeferEach<CheckFinalNoOutEdges_t,
                 TL::fast::Filter<hasOutEdges_t, FinalStates>, void>,
       Back::DeadEdgeChecks<Edges>,
-      DeferEach<CheckAnonymousDAG_t, Back::StateOnCycle<AEdges, States>,
-                void>,
+      DeferEach<CheckAnonymousDAG_t, Back::StateOnCycle<AEdges, States>, void>,
       Convert::EntryExitChecks<EnExList, States>,
       Back::EntryExitParamChecks<EnExListT, States, Events>,
       Back::EdgeParamChecks<Edges, States, Events>>;
@@ -835,14 +826,14 @@ struct SmSpec {
   using States = Table::States;
   using Edges = IfElse<isValid, typename Table::Edges, TL::List<>>;
   using StatesExt = TL::fast::PushFront1<Back::IdleState, States>;
-  using EnExListExt = TL::fast::PushFront1<
-      Back::IdleEnEx, IfElse<isValid, typename Table::EnExListT,
-                             TL::fast::Map<InertNode, States>>>;
+  using EnExListExt =
+      TL::fast::PushFront1<Back::IdleEnEx,
+                           IfElse<isValid, typename Table::EnExListT,
+                                  TL::fast::Map<InertNode, States>>>;
   using AState = StateVariant<SmSpec>;
   using Initial = TL::fast::Front<
       IfElse<isValid, typename Table::InitStates, TL::List<Back::IdleState>>>;
-  using FinalStates =
-      IfElse<isValid, typename Table::FinalStates, TL::List<>>;
+  using FinalStates = IfElse<isValid, typename Table::FinalStates, TL::List<>>;
   using Events = Table::Events;
   using Data = TData;
 };

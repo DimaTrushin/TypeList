@@ -125,11 +125,10 @@ TEST(TListBasic_Build, AppendPrependMerge) {
   EXPECT_TRUE((std::is_same_v<Merge<Vec<int>, Vec<char>, Vec<bool, double>>,
                               Vec<int, char, bool, double>>));
   EXPECT_TRUE((std::is_same_v<Merge2<List<int>, List<>>, List<int>>));
-  EXPECT_TRUE(
-      (std::is_same_v<Merge<Vec<int>, Vec<>, Vec<char, bool>, Vec<int&>,
-                            Vec<void>, Vec<>, Vec<double>, Vec<NoCopy>,
-                            Vec<int()>>,
-                      Vec<int, char, bool, int&, void, double, NoCopy, int()>>));
+  EXPECT_TRUE((std::is_same_v<
+               Merge<Vec<int>, Vec<>, Vec<char, bool>, Vec<int&>, Vec<void>,
+                     Vec<>, Vec<double>, Vec<NoCopy>, Vec<int()>>,
+               Vec<int, char, bool, int&, void, double, NoCopy, int()>>));
   EXPECT_TRUE(
       (std::is_same_v<Merge<const Vec<int>, Vec<char>>, Vec<int, char>>));
 }
@@ -158,7 +157,8 @@ TEST(TListBasic_Build, PopReverseHeadTail) {
   EXPECT_TRUE(
       (std::is_same_v<Tail<Vec<int&, void, int(), NoCopy, const int>, 4>,
                       Vec<void, int(), NoCopy, const int>>));
-  EXPECT_TRUE((std::is_same_v<PopFront<Vec<int&, void, int[]>, 2>, Vec<int[]>>));
+  EXPECT_TRUE(
+      (std::is_same_v<PopFront<Vec<int&, void, int[]>, 2>, Vec<int[]>>));
 }
 
 TEST(TListBasic_MapFilter, MapFilterJoinSplit) {
@@ -260,19 +260,19 @@ TEST(TListBasic_MapFilter, FilterAndCutOfAnyTypes) {
                               Vec<Incomplete, Final, Abstract>>));
   EXPECT_TRUE((std::is_same_v<fast::Filter<std::is_void, L>, Vec<void>>));
   EXPECT_TRUE((std::is_same_v<Filter<std::is_void, const L>, Vec<void>>));
-  EXPECT_TRUE((std::is_same_v<Filter<isInt, Fat<int, NoCopy, int>>,
-                              Fat<int, int>>));
+  EXPECT_TRUE(
+      (std::is_same_v<Filter<isInt, Fat<int, NoCopy, int>>, Fat<int, int>>));
 
   EXPECT_TRUE((std::is_same_v<Cut<L, EL::List<int, 8, 0, 2, 3, 4, 5, 6, 7>>,
                               Vec<int&>>));
-  EXPECT_TRUE((std::is_same_v<Cut<L, AL::List<1, 1, 8>>,
-                              Vec<void, int&&, int(), const int, int[],
-                                  Incomplete, Final>>));
-  EXPECT_TRUE((std::is_same_v<Cut<Vec<int, char>, EL::List<int, -1, 2, 1>>,
-                              Vec<int>>));
+  EXPECT_TRUE((std::is_same_v<
+               Cut<L, AL::List<1, 1, 8>>,
+               Vec<void, int&&, int(), const int, int[], Incomplete, Final>>));
+  EXPECT_TRUE(
+      (std::is_same_v<Cut<Vec<int, char>, EL::List<int, -1, 2, 1>>, Vec<int>>));
   EXPECT_TRUE((std::is_same_v<Cut<Vec<>, EL::List<int, 0>>, Vec<>>));
-  EXPECT_TRUE((std::is_same_v<fast::Cut<Fat<int, NoCopy>, AL::List<0>>,
-                              Fat<NoCopy>>));
+  EXPECT_TRUE(
+      (std::is_same_v<fast::Cut<Fat<int, NoCopy>, AL::List<0>>, Fat<NoCopy>>));
 }
 
 TEST(TListBasic_Slice, SliceCutZipEnum) {
@@ -321,13 +321,13 @@ TEST(TListBasic_Fold, FoldLFoldRMakeSeq) {
   EXPECT_TRUE((std::is_same_v<MakeSeq<int, 5, 1, -1>,
                               List<Int_t<5>, Int_t<4>, Int_t<3>, Int_t<2>>>));
   EXPECT_TRUE((std::is_same_v<MakeSeq<int, 3, 3>, List<>>));
-  EXPECT_TRUE((std::is_same_v<
-               MakeSeq<signed char, -20, 10, 3>,
-               List<Value_t<signed char, -20>, Value_t<signed char, -17>,
-                    Value_t<signed char, -14>, Value_t<signed char, -11>,
-                    Value_t<signed char, -8>, Value_t<signed char, -5>,
-                    Value_t<signed char, -2>, Value_t<signed char, 1>,
-                    Value_t<signed char, 4>, Value_t<signed char, 7>>>));
+  EXPECT_TRUE(
+      (std::is_same_v<MakeSeq<signed char, -20, 10, 3>,
+                      List<Value_t<signed char, -20>, Value_t<signed char, -17>,
+                           Value_t<signed char, -14>, Value_t<signed char, -11>,
+                           Value_t<signed char, -8>, Value_t<signed char, -5>,
+                           Value_t<signed char, -2>, Value_t<signed char, 1>,
+                           Value_t<signed char, 4>, Value_t<signed char, 7>>>));
 }
 
 namespace {

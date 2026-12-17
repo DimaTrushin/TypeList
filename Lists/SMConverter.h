@@ -268,11 +268,10 @@ struct ExtractFinalStatesImpl<Data, true> {
   using StList = EnExList<Data>;
   using Edges = EdgeList<Data>;
 
-  using FinStList = TL::fast::NoDuplicates<
-      TL::fast::Map<
-          DSL::StateOp::State,
-          TL::fast::Filter<DSL::StateOp::Bind<Core::Final>::template is_t,
-                           StList>>>;
+  using FinStList = TL::fast::NoDuplicates<TL::fast::Map<
+      DSL::StateOp::State,
+      TL::fast::Filter<DSL::StateOp::Bind<Core::Final>::template is_t,
+                       StList>>>;
   using FinSourceList = TL::fast::NoDuplicates<TL::fast::Map<
       DSL::EdgeOp::Source,
       TL::fast::Filter<DSL::EdgeOp::Bind<Core::Final>::template isSource_t,
@@ -458,8 +457,8 @@ struct EntryExitChecksImpl {
   using isInvalid_t =
       Bool_t<!EntryExitCount<OnEntryList<St>, OnExitList<St>>::isValid>;
   template<class St>
-  using Deferred = Values::Type_t<
-      CheckEntryExitAt_t<St, OnEntryList<St>, OnExitList<St>>>;
+  using Deferred =
+      Values::Type_t<CheckEntryExitAt_t<St, OnEntryList<St>, OnExitList<St>>>;
   using type = TL::fast::Map<Deferred, TL::fast::Filter<isInvalid_t, States>>;
 };
 } // namespace detail

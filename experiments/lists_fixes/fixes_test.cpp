@@ -33,15 +33,15 @@ constexpr bool worksWith() {
   using V = L<X<2>, X<0>, X<1>, X<0>>;
   return same<TL::At<V, 2>, X<1>> && same<TL::Back<V>, X<0>> &&
          same<TL::Reverse<V>, L<X<0>, X<1>, X<0>, X<2>>> &&
-         same<TL::Head<V, 2>, L<X<2>, X<0>>> &&
-         same<TL::Tail<V, 1>, L<X<0>>> &&
+         same<TL::Head<V, 2>, L<X<2>, X<0>>> && same<TL::Tail<V, 1>, L<X<0>>> &&
          same<TL::PopBack1<V>, L<X<2>, X<0>, X<1>>> &&
          same<TL::Sort<Less, V>, L<X<0>, X<0>, X<1>, X<2>>> &&
          TL::IndexOfFirst<V, X<0>> == 1 && TL::IndexOfLast<V, X<0>> == 3 &&
          same<TL::Diff<V, L<X<0>>>, L<X<2>, X<1>, X<0>>> &&
          same<TL::EraseFirst1<V, X<0>>, L<X<2>, X<1>, X<0>>> &&
          same<TL::ReplaceFirst<V, X<0>, int>, L<X<2>, int, X<1>, X<0>>> &&
-         same<TL::Zip<V, L<int, char>>, TL::MakeLike<V, L<X<2>, int>, L<X<0>, char>>>;
+         same<TL::Zip<V, L<int, char>>,
+              TL::MakeLike<V, L<X<2>, int>, L<X<0>, char>>>;
 }
 // Zip makes pairs of the list template by definition, so NoPairs is checked
 // without it.
@@ -91,4 +91,5 @@ static_assert(same<TL::FoldR<First, Long, int>, X<0>>);
 static_assert(same<TL::Back<Long>, X<2499>>);
 } // namespace
 
-int main() {}
+int main() {
+}

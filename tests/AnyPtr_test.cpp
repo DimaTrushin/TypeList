@@ -761,12 +761,12 @@ TEST(AnyPtr, HiddenInterfaces) {
   static_assert(std::is_same_v<detail::Linear<PLoudFoo>, List<PLoudFoo, PFoo>>);
   static_assert(
       std::is_same_v<detail::VisibleProtocols<PLoudFoo>, List<PLoudFoo>>);
-  static_assert(std::is_same_v<detail::VisibleProtocols<PLouderFoo>,
-                               List<PLouderFoo>>);
+  static_assert(
+      std::is_same_v<detail::VisibleProtocols<PLouderFoo>, List<PLouderFoo>>);
   static_assert(std::is_same_v<detail::VisibleProtocols<PQuxHidesFoo>,
                                List<PQuxHidesFoo, PBar, PBaz>>);
-  static_assert(std::is_same_v<detail::VisibleProtocols<PQux>,
-                               detail::Linear<PQux>>);
+  static_assert(
+      std::is_same_v<detail::VisibleProtocols<PQux>, detail::Linear<PQux>>);
   // The slots of the hidden protocols stay in the table.
   static_assert(
       std::is_same_v<detail::Layout<PLoudFoo>::Table,
@@ -882,9 +882,10 @@ TEST(AnyPtr, ProtocolWithoutOwnMembers) {
   using ext::Values::Tuple;
   static_assert(!detail::HasInterface<PQuxAgg> && !detail::HasMembers<PQuxAgg>);
   static_assert(detail::HasInterface<PQux> && detail::HasMembers<PQux>);
-  static_assert(std::is_same_v<detail::Layout<PQuxAgg>::Table,
-                               Tuple<detail::Layout<PBar>::Table,
-                                     detail::Layout<PBaz>::Table>>);
+  static_assert(
+      std::is_same_v<
+          detail::Layout<PQuxAgg>::Table,
+          Tuple<detail::Layout<PBar>::Table, detail::Layout<PBaz>::Table>>);
   static_assert(sizeof(AnyPtr<PQuxAgg>) == 2 * sizeof(void*));
   static_assert(!canConstructFrom<AnyPtr<PQuxAgg>, const QObj>);
 
@@ -926,8 +927,9 @@ TEST(AnyPtr, VTableConcreteWrappers) {
   using DW = Type_t<Derived>;
 
   static_assert(std::is_same_v<impl::VTable_u<LW>, impl::VTable<L>>);
-  static_assert(std::is_same_v<std::remove_cv_t<decltype(impl::vTable<L, Derived>)>,
-                               impl::VTable<L>>);
+  static_assert(
+      std::is_same_v<std::remove_cv_t<decltype(impl::vTable<L, Derived>)>,
+                     impl::VTable<L>>);
   static_assert(hasMatchingVTable<FreeG, Derived>);
 
   Derived d;
@@ -1086,13 +1088,12 @@ TEST(AnyRef, ConvertsToAnyPtr) {
 }
 
 TEST(AnyRef, DereferenceOfAnyPtr) {
-  static_assert(std::is_same_v<decltype(*std::declval<AnyPtr<FG>&>()),
-                               AnyRef<FG>>);
-  static_assert(std::is_same_v<decltype(*std::declval<const AnyPtr<FG>&>()),
-                               AnyRef<FG>>);
   static_assert(
-      std::is_same_v<decltype(*std::declval<AnyPtr<const FG>&>()),
-                     AnyRef<const FG>>);
+      std::is_same_v<decltype(*std::declval<AnyPtr<FG>&>()), AnyRef<FG>>);
+  static_assert(
+      std::is_same_v<decltype(*std::declval<const AnyPtr<FG>&>()), AnyRef<FG>>);
+  static_assert(std::is_same_v<decltype(*std::declval<AnyPtr<const FG>&>()),
+                               AnyRef<const FG>>);
 
   Obj o;
   const AnyPtr<FG> p = &o;

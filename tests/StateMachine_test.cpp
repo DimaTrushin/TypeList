@@ -151,8 +151,8 @@ struct EvTable {
     else if constexpr (form == 5)
       return transition(state<S2> <= *state<S1> + event<E1>[pass<S1>]);
     else if constexpr (form == 6)
-      return transition(state<S2> <= *state<S1> + event<E1>[pass<S1>] /
-                                         act<S1, S2>);
+      return transition(state<S2> <=
+                        *state<S1> + event<E1>[pass<S1>] / act<S1, S2>);
     else
       return transition(state<S2> <= *state<S1> + event<E1> / act<S1, S2>);
   }
@@ -332,7 +332,8 @@ struct Above {
 };
 
 struct Add {
-  constexpr explicit Add(int s) : step(s) {}
+  constexpr explicit Add(int s) : step(s) {
+  }
 
   int step;
 
@@ -346,8 +347,7 @@ struct ParameterizedTable {
   constexpr auto operator()() const noexcept {
     return transition(*state<S1> + event<E1>[Above{5}] / Add{10} == state<S2>,
                       state<S1> + event<E1>[Above{2}] / Add(20) == state<S2>,
-                      state<S2> + event<E2> == state<S1>,
-                      Add{1} >>= state<S2>);
+                      state<S2> + event<E2> == state<S1>, Add{1} >>= state<S2>);
   }
 };
 
@@ -486,9 +486,9 @@ TEST(StateMachineOrder, ExternalSelfLoopRecreatesState) {
   EXPECT_EQ(take(), (Log{"construct L1", "enter L1=0"}));
   EXPECT_TRUE(sm.process(E1{}));
   EXPECT_TRUE(sm.process(E1{}));
-  EXPECT_EQ(take(), (Log{"construct L1", "exit L1=0", "carry 0->1",
-                         "enter L1=1", "construct L1", "exit L1=1",
-                         "carry 1->2", "enter L1=2"}));
+  EXPECT_EQ(take(),
+            (Log{"construct L1", "exit L1=0", "carry 0->1", "enter L1=1",
+                 "construct L1", "exit L1=1", "carry 1->2", "enter L1=2"}));
 }
 
 bool source_is_fresh(const S1& from) {
@@ -501,10 +501,10 @@ void hand_over(S2& to, const S1& from, E1& e) {
 
 struct SourceTargetTable {
   constexpr auto operator()() const noexcept {
-    return transition(
-        *state<S1> + event<E1>[source_is_fresh] / hand_over == state<S2>,
-        state<S2> + event<E1> / act<S2, S1> == state<S1>,
-        state<S2> <<= enter_v<S2>);
+    return transition(*state<S1> + event<E1>[source_is_fresh] / hand_over ==
+                          state<S2>,
+                      state<S2> + event<E1> / act<S2, S1> == state<S1>,
+                      state<S2> <<= enter_v<S2>);
   }
 };
 
@@ -605,11 +605,10 @@ TEST(StateMachineAnonymous, GuardsSelectBranch) {
 
 struct ElseBranchTable {
   constexpr auto operator()() const noexcept {
-    return transition(*state<S1> + event<E1> / choose == state<S2>,
-                      state<S2>[branch_is<1>] == state<S3>,
-                      state<S2> == state<S4>,
-                      state<S3> + event<E2> == state<S1>,
-                      state<S4> + event<E2> == state<S1>);
+    return transition(
+        *state<S1> + event<E1> / choose == state<S2>,
+        state<S2>[branch_is<1>] == state<S3>, state<S2> == state<S4>,
+        state<S3> + event<E2> == state<S1>, state<S4> + event<E2> == state<S1>);
   }
 };
 
@@ -666,12 +665,11 @@ bool ready_noted(const Counter& c) {
 
 struct ReentryTable {
   constexpr auto operator()() const noexcept {
-    return transition(*state<S1> + event<E1> / bump,
-                      state<S1> + event<E2> == state<S1>,
-                      state<S2> + event<E3> == state<S3>,
-                      state<S1>[ready_noted<1>] == state<S2>,
-                      state<S3> == state<S4>,
-                      state<S4>[ready_noted<4>] == state<S1>);
+    return transition(
+        *state<S1> + event<E1> / bump, state<S1> + event<E2> == state<S1>,
+        state<S2> + event<E3> == state<S3>,
+        state<S1>[ready_noted<1>] == state<S2>, state<S3> == state<S4>,
+        state<S4>[ready_noted<4>] == state<S1>);
   }
 };
 
@@ -749,8 +747,8 @@ TEST(StateMachineAnonymous, UnguardedInternalEdgeRunsOncePerEntry) {
 struct GuardedAnonymousLoopTable {
   constexpr auto operator()() const noexcept {
     return transition((*state<S1>)[below_two] / bump_noted == state<S1>,
-                      state<S1> == state<S2>,
-                      state<S1> <<= enter<S1>, state<S1> >>= leave<S1>);
+                      state<S1> == state<S2>, state<S1> <<= enter<S1>,
+                      state<S1> >>= leave<S1>);
   }
 };
 
@@ -1139,9 +1137,9 @@ TEST(StateMachineData, ListedBaseOfEventIsData) {
 
 TEST(StateMachineData, DeducedDataIsTheDefault) {
   using Deduced = StateMachine<DataTable>::DepList;
-  static_assert(std::is_same_v<
-                StateMachine<DataTable, ext::SM::DeducedData>::DepList,
-                Deduced>);
+  static_assert(
+      std::is_same_v<StateMachine<DataTable, ext::SM::DeducedData>::DepList,
+                     Deduced>);
   static_assert(std::is_same_v<Deduced, TL::List<Counter, Sink>> ||
                 std::is_same_v<Deduced, TL::List<Sink, Counter>>);
 }
@@ -1500,10 +1498,10 @@ TEST(StateMachineCopy, OptionsInAnyOrder) {
   static_assert(
       std::is_same_v<StateMachine<DataTable, Listed, QuietLogger>::DepList,
                      LoggerFirst::DepList>);
-  static_assert(std::is_same_v<
-                StateMachine<DataTable, QuietLogger, ext::SM::DeducedData>::
-                    DepList,
-                StateMachine<DataTable>::DepList>);
+  static_assert(
+      std::is_same_v<
+          StateMachine<DataTable, QuietLogger, ext::SM::DeducedData>::DepList,
+          StateMachine<DataTable>::DepList>);
   Log out;
   LoggerFirst sm(Counter{3}, Sink{&out});
   sm.start();
@@ -1541,8 +1539,8 @@ TEST(StateMachineLogger, CallsOnlyTheHooksOfTheLogger) {
     other = std::move(sm);
   }
   EXPECT_EQ(take(), (Log{"log enter S1=0", "enter S1", "log pass",
-                         "log exit S1", "exit S1", "log enter S2=0",
-                         "enter S2", "log exit S2", "exit S2"}));
+                         "log exit S1", "exit S1", "log enter S2=0", "enter S2",
+                         "log exit S2", "exit S2"}));
 }
 
 class CoutCapture {
@@ -1758,12 +1756,9 @@ TEST(StateMachineExceptions, GuardOrTargetConstructionThrowKeepsSource) {
 // After on_exit has run, a throwing action or on_entry sends the machine to
 // Idle; the source is not exited a second time.
 TEST(StateMachineExceptions, ActionOrEntryThrowGoesIdle) {
-  for (auto process : {+[](StateMachine<ThrowTable>& sm) {
-                         sm.process(E2{});
-                       },
-                       +[](StateMachine<ThrowTable>& sm) {
-                         sm.process(E3{});
-                       }}) {
+  for (auto process :
+       {+[](StateMachine<ThrowTable>& sm) { sm.process(E2{}); },
+        +[](StateMachine<ThrowTable>& sm) { sm.process(E3{}); }}) {
     {
       StateMachine<ThrowTable> sm;
       sm.start();

@@ -35,9 +35,10 @@ struct HasSameTypeElemsNonEmpty_t
 
 template<class TList>
 struct HasSameTypeElems_t
-    : IfElse_w<TL::isEmpty_t<TList>::value, Bool_t<true>,
-               HasSameTypeElemsNonEmpty_t<
-                   TL::fast::Map<Values::TypeOf_u, TList>>> {};
+    : IfElse_w<
+          TL::isEmpty_t<TList>::value, Bool_t<true>,
+          HasSameTypeElemsNonEmpty_t<TL::fast::Map<Values::TypeOf_u, TList>>> {
+};
 
 template<class TList>
 struct FromTList0CheckImpl
@@ -632,8 +633,7 @@ struct IndicesOfIfImpl {
 
 template<template<class> class P, template<class...> class L, class... Ts>
 struct IndicesOfIfImpl<P, L<Ts...>, true> {
-  using type =
-      KeptIndices<Logic::detail::MaskOf<bool(P<Ts>::value)...>::value>;
+  using type = KeptIndices<Logic::detail::MaskOf<bool(P<Ts>::value)...>::value>;
 };
 } // namespace detail
 
@@ -982,8 +982,7 @@ struct NoDuplicatesMaskOf<Set, TList, std::index_sequence<inds...>, Ts...> {
 // The first occurrence of every element is kept. The first occurrence is
 // searched only for elements that are not unique.
 template<template<class...> class L, class... Ts, std::size_t... inds>
-struct NoDuplicatesMask<L<Ts...>, std::index_sequence<inds...>,
-                        Search::boxSet>
+struct NoDuplicatesMask<L<Ts...>, std::index_sequence<inds...>, Search::boxSet>
     : NoDuplicatesMaskOf<typename BoxSetOf<L<Ts...>>::type, L<Ts...>,
                          std::index_sequence<inds...>, Ts...> {};
 
@@ -1452,8 +1451,8 @@ constexpr int countBefore(const bool (&cs)[n], std::size_t index) noexcept {
 template<class TList, class RList, std::size_t index, class T>
 struct IsKeptIn;
 
-template<template<class...> class L, class... Ts,
-         template<class...> class R, class... Rs, std::size_t index, class T>
+template<template<class...> class L, class... Ts, template<class...> class R,
+         class... Rs, std::size_t index, class T>
 struct IsKeptIn<L<Ts...>, R<Rs...>, index, T>
     : Bool_t<(countBefore({EXT_IS_SAME(T, Ts)..., false}, index) >=
               Logic::detail::countOf({false, EXT_IS_SAME(T, Rs)...}))> {};
@@ -1462,8 +1461,7 @@ struct IsKeptIn<L<Ts...>, R<Rs...>, index, T>
 template<class Set, class TList, class RList, class Indices, class... Ts>
 struct DiffMaskOf;
 
-template<class Set, class TList, class RList, std::size_t... inds,
-         class... Ts>
+template<class Set, class TList, class RList, std::size_t... inds, class... Ts>
 struct DiffMaskOf<Set, TList, RList, std::index_sequence<inds...>, Ts...> {
   using RSet = typename BoxSetOf<RList>::type;
   // Not fast::Contains: gcc emits a symbol for every instantiation of a
@@ -1483,34 +1481,34 @@ struct DiffMaskOf<Set, TList, RList, std::index_sequence<inds...>, Ts...> {
 template<Search search, class TList, class RList, class Indices>
 struct DiffMaskBy;
 
-template<template<class...> class L, class... Ts,
-         template<class...> class R, class... Rs, std::size_t... inds>
+template<template<class...> class L, class... Ts, template<class...> class R,
+         class... Rs, std::size_t... inds>
 struct DiffMaskBy<Search::boxSet, L<Ts...>, R<Rs...>,
                   std::index_sequence<inds...>>
     : DiffMaskOf<typename BoxSetOf<L<Ts...>>::type, L<Ts...>, R<Rs...>,
                  std::index_sequence<inds...>, Ts...> {};
 
 // Both lists are grouped together.
-template<template<class...> class L, class... Ts,
-         template<class...> class R, class... Rs, class Indices>
+template<template<class...> class L, class... Ts, template<class...> class R,
+         class... Rs, class Indices>
 struct DiffMaskBy<Search::typeGroups, L<Ts...>, R<Rs...>, Indices> {
   static constexpr Logic::detail::Array<bool, sizeof...(Ts) + 1> value =
       typesRemainderMask<sizeof...(Ts)>(
           TypeGroupsOf<L<Ts...>, R<Rs...>>::groups.firsts);
 };
 
-template<template<class...> class L, class... Ts,
-         template<class...> class R, class... Rs, class Indices>
+template<template<class...> class L, class... Ts, template<class...> class R,
+         class... Rs, class Indices>
 struct DiffMask<L<Ts...>, R<Rs...>, Indices>
-    : DiffMaskBy<DiffSearchOf<L<Ts...>, R<Rs...>, sizeof...(Ts),
-                              sizeof...(Rs)>::value,
-                 L<Ts...>, R<Rs...>, Indices> {};
+    : DiffMaskBy<
+          DiffSearchOf<L<Ts...>, R<Rs...>, sizeof...(Ts), sizeof...(Rs)>::value,
+          L<Ts...>, R<Rs...>, Indices> {};
 
 template<template<class...> class L, class... Ts, class RList>
 struct DiffImpl<L<Ts...>, RList, true> {
-  using type = Pick<
-      DiffMask<L<Ts...>, RList, std::index_sequence_for<Ts...>>::value,
-      L<Ts...>>;
+  using type =
+      Pick<DiffMask<L<Ts...>, RList, std::index_sequence_for<Ts...>>::value,
+           L<Ts...>>;
 };
 } // namespace detail
 //--------------------------------------------------------------------------------
@@ -1892,9 +1890,10 @@ struct SortImpl<P, L<Ts...>> {
   static_assert(Logic::And<!P<Ts, Ts>::value...>,
                 "The predicate of Sort MUST be a strict order: P<T, T> MUST "
                 "be false!");
-  using type = Logic::detail::SortedBy<
-      TypesBefore<P, L<Ts...>>::template Before, int(sizeof...(Ts)),
-      TypesBefore<P, L<Ts...>>::template Picked>;
+  using type =
+      Logic::detail::SortedBy<TypesBefore<P, L<Ts...>>::template Before,
+                              int(sizeof...(Ts)),
+                              TypesBefore<P, L<Ts...>>::template Picked>;
 };
 } // namespace detail
 //--------------------------------------------------------------------------------
@@ -2018,6 +2017,7 @@ struct PairSetImpl {
 template<template<class...> class L, class... Ts>
 struct PairSetImpl<L<Ts...>> {
   using TList = L<Ts...>;
+
 private:
   template<class T>
   struct Bind {
@@ -2177,10 +2177,9 @@ using CProd2_u = typename CProd2_w<WList1, WList2>::type;
 namespace detail {
 template<class... TLists>
 struct CProdImplCheck
-    : Logic::And_w<
-          Values::Bool_t<(sizeof...(TLists) > 0)>,
-          Values::Bool_t<Logic::And<fast::isList_t<TLists>::value...>>,
-          fast::areSameLists_t<TLists...>> {};
+    : Logic::And_w<Values::Bool_t<(sizeof...(TLists) > 0)>,
+                   Values::Bool_t<Logic::And<fast::isList_t<TLists>::value...>>,
+                   fast::areSameLists_t<TLists...>> {};
 
 template<bool isCorrect, class... TLists>
 struct CProdImpl {
@@ -2202,8 +2201,8 @@ struct CProdImpl<true, TList, TLists...> {
   template<class List1, class List2>
   using Op =
       fast::Map<fast::Join, fast::CProd2<List1, fast::Map<CList, List2>>>;
-  using type = typename decltype((CombOf<Op, fast::Map<CList, TList>>() +
-                                  ... + CombOf<Op, TLists>()))::type;
+  using type = typename decltype((CombOf<Op, fast::Map<CList, TList>>() + ... +
+                                  CombOf<Op, TLists>()))::type;
 };
 } // namespace detail
 
@@ -2222,10 +2221,9 @@ using CProd_u = typename CProd_w<WLists...>::type;
 } // namespace fast
 
 template<class... TLists>
-struct CProd_t
-    : detail::CProdImpl<
-          detail::CProdImplCheck<std::remove_cv_t<TLists>...>::value,
-          std::remove_cv_t<TLists>...> {};
+struct CProd_t : detail::CProdImpl<
+                     detail::CProdImplCheck<std::remove_cv_t<TLists>...>::value,
+                     std::remove_cv_t<TLists>...> {};
 
 template<class... TLists>
 using CProd = typename CProd_t<TLists...>::type;
@@ -2631,8 +2629,9 @@ namespace detail {
 
 template<auto f, class TList, bool isCorrect = isPredicateFOnList<f, TList>>
 struct IndexOfLastIfFImpl {
-  static_assert(fast::isList<TList>,
-                "The second argument of IndexOfLastIf MUST be an element list!");
+  static_assert(
+      fast::isList<TList>,
+      "The second argument of IndexOfLastIf MUST be an element list!");
   static_assert(
       Imply_u<fast::isList_t<TList>, isPredicateFOnList_t<f, TList>>,
       "The first argument of IndexOfLastIf MUST be a Predicate on elements!");
@@ -3432,7 +3431,8 @@ struct Intersect2Impl {
   static_assert(
       Imply_u<And_w<fast::isList_t<TList1>, fast::isList_t<TList2>>,
               areSame2_w<fast::TypeOf_t<TList1>, fast::TypeOf_t<TList2>>>,
-      "The types of elements in both arguments of Intersect2 MUST be the same!");
+      "The types of elements in both arguments of Intersect2 MUST be the "
+      "same!");
   using type = void;
 };
 
@@ -3462,8 +3462,7 @@ struct Intersect2Of<TList1, TList2, false> {
 };
 
 template<class TList1, class TList2>
-struct Intersect2Impl<TList1, TList2, true>
-    : Intersect2Of<TList1, TList2> {};
+struct Intersect2Impl<TList1, TList2, true> : Intersect2Of<TList1, TList2> {};
 } // namespace detail
 
 namespace fast {
@@ -3570,7 +3569,8 @@ using Intersect_u = typename Intersect_w<WLists...>::type;
 //--------------------------------------------------------------------------------
 
 namespace detail {
-template<class TList, class IList, auto E> struct ReplaceAtImpl;
+template<class TList, class IList, auto E>
+struct ReplaceAtImpl;
 }
 
 namespace fast {
@@ -3630,8 +3630,7 @@ template<class T, template<class U, U...> class L, T... Es,
          template<class U, U...> class IL, int... inds, T E>
 struct ReplaceAtImpl<L<T, Es...>, IL<int, inds...>, E> {
   using type = typename ReplacedAt<
-      L<T, Es...>,
-      Logic::detail::CutMaskOf<sizeof...(Es), inds...>::value, E,
+      L<T, Es...>, Logic::detail::CutMaskOf<sizeof...(Es), inds...>::value, E,
       std::make_index_sequence<sizeof...(Es)>>::type;
 };
 } // namespace detail
@@ -3992,10 +3991,9 @@ struct SortFImpl<P, L<T, Es...>> {
   static_assert(Logic::And<!P(Es, Es)...>,
                 "The predicate of Sort MUST be a strict order: P(e, e) MUST "
                 "be false!");
-  static_assert(
-      Logic::detail::AreFiniteValues<std::is_floating_point_v<T>, T,
-                                     Es...>::value,
-      "Sort MUST not be given a NaN: it is not ordered by <!");
+  static_assert(Logic::detail::AreFiniteValues<std::is_floating_point_v<T>, T,
+                                               Es...>::value,
+                "Sort MUST not be given a NaN: it is not ordered by <!");
   using type = SortedByValues<Logic::detail::LessF<P>, L<T, Es...>>;
 };
 
@@ -4012,13 +4010,13 @@ struct SortTImpl<P, L<T, Es...>> {
   static_assert(Logic::And<!P<Es, Es>::value...>,
                 "The predicate of Sort MUST be a strict order: P<e, e> MUST "
                 "be false!");
-  static_assert(
-      Logic::detail::AreFiniteValues<std::is_floating_point_v<T>, T,
-                                     Es...>::value,
-      "Sort MUST not be given a NaN: it is not ordered by <!");
-  using type = Logic::detail::SortedBy<
-      ValuesBefore<P, L<T, Es...>>::template type, int(sizeof...(Es)),
-      PickerOf<L<T, Es...>>::template type>;
+  static_assert(Logic::detail::AreFiniteValues<std::is_floating_point_v<T>, T,
+                                               Es...>::value,
+                "Sort MUST not be given a NaN: it is not ordered by <!");
+  using type =
+      Logic::detail::SortedBy<ValuesBefore<P, L<T, Es...>>::template type,
+                              int(sizeof...(Es)),
+                              PickerOf<L<T, Es...>>::template type>;
 };
 
 template<class P, class TList>
@@ -4033,10 +4031,9 @@ struct SortCImpl<P, L<T, Es...>> {
   static_assert(Logic::And<!P()(Es, Es)...>,
                 "The predicate of Sort MUST be a strict order: P()(e, e) MUST "
                 "be false!");
-  static_assert(
-      Logic::detail::AreFiniteValues<std::is_floating_point_v<T>, T,
-                                     Es...>::value,
-      "Sort MUST not be given a NaN: it is not ordered by <!");
+  static_assert(Logic::detail::AreFiniteValues<std::is_floating_point_v<T>, T,
+                                               Es...>::value,
+                "Sort MUST not be given a NaN: it is not ordered by <!");
   using type = SortedByValues<Logic::detail::LessC<P>, L<T, Es...>>;
 };
 } // namespace detail
@@ -4062,9 +4059,8 @@ struct JoinKindOf<L<T, Es...>> {
 };
 
 template<class Kind, class... Kinds>
-struct areSameJoinKinds
-    : Bool_t<!EXT_IS_SAME(Kind, NoJoinKind) &&
-             Logic::And<EXT_IS_SAME(Kind, Kinds)...>> {};
+struct areSameJoinKinds : Bool_t<!EXT_IS_SAME(Kind, NoJoinKind) &&
+                                 Logic::And<EXT_IS_SAME(Kind, Kinds)...>> {};
 
 template<class Kind>
 struct areSameJoinKinds<Kind> : Bool_t<true> {};
@@ -4354,10 +4350,10 @@ namespace detail {
 
 template<class List1, class List2>
 struct CProd2CheckImpl
-    : Imply_w<
-          And_w<fast::isList_t<List1>, fast::isList_t<List2>>,
-          And_w<fast::areSame2Lists_t<List1, List2>,
-                areSame2_w<fast::TypeOf_t<List1>, fast::TypeOf_t<List2>>>> {};
+    : Imply_w<And_w<fast::isList_t<List1>, fast::isList_t<List2>>,
+              And_w<fast::areSame2Lists_t<List1, List2>,
+                    areSame2_w<fast::TypeOf_t<List1>, fast::TypeOf_t<List2>>>> {
+};
 
 template<class List1, class List2>
 constexpr bool CProd2Check = CProd2CheckImpl<List1, List2>::value;
@@ -4742,8 +4738,9 @@ namespace detail {
 
 template<auto f, class TList, bool isCorrect>
 struct IndexOfFirstIfFImpl {
-  static_assert(fast::isList<TList>,
-                "The second argument of IndexOfFirstIf MUST be an element list!");
+  static_assert(
+      fast::isList<TList>,
+      "The second argument of IndexOfFirstIf MUST be an element list!");
   static_assert(
       Imply_u<fast::isList_t<TList>, isPredicateFOnList_t<f, TList>>,
       "The first argument of IndexOfFirstIf MUST be a Predicate on elements!");
@@ -4760,8 +4757,9 @@ struct IndexOfFirstIfFImpl<f, L<Es...>, true> {
 
 template<template<auto> class F, class TList, bool isCorrect>
 struct IndexOfFirstIfTImpl {
-  static_assert(fast::isList<TList>,
-                "The second argument of IndexOfFirstIf MUST be an element list!");
+  static_assert(
+      fast::isList<TList>,
+      "The second argument of IndexOfFirstIf MUST be an element list!");
   static_assert(
       Imply_u<fast::isList_t<TList>, isPredicateTOnList_t<F, TList>>,
       "The first argument of IndexOfFirstIf MUST be a Predicate on elements!");
@@ -4778,8 +4776,9 @@ struct IndexOfFirstIfTImpl<F, L<Es...>, true> {
 
 template<class F, class TList, bool isCorrect>
 struct IndexOfFirstIfCImpl {
-  static_assert(fast::isList<TList>,
-                "The second argument of IndexOfFirstIf MUST be an element list!");
+  static_assert(
+      fast::isList<TList>,
+      "The second argument of IndexOfFirstIf MUST be an element list!");
   static_assert(
       Imply_u<fast::isList_t<TList>, isPredicateCOnList_t<F, TList>>,
       "The first argument of IndexOfFirstIf MUST be a Predicate on elements!");
@@ -4802,8 +4801,9 @@ namespace detail {
 
 template<auto f, class TList, bool isCorrect = isPredicateFOnList<f, TList>>
 struct IndexOfLastIfFImpl {
-  static_assert(fast::isList<TList>,
-                "The second argument of IndexOfLastIf MUST be an element list!");
+  static_assert(
+      fast::isList<TList>,
+      "The second argument of IndexOfLastIf MUST be an element list!");
   static_assert(
       Imply_u<fast::isList_t<TList>, isPredicateFOnList_t<f, TList>>,
       "The first argument of IndexOfLastIf MUST be a Predicate on elements!");
@@ -4821,8 +4821,9 @@ struct IndexOfLastIfFImpl<f, L<Es...>, true> {
 template<template<auto> class F, class TList,
          bool isCorrect = isPredicateTOnList<F, TList>>
 struct IndexOfLastIfTImpl {
-  static_assert(fast::isList<TList>,
-                "The second argument of IndexOfLastIf MUST be an element list!");
+  static_assert(
+      fast::isList<TList>,
+      "The second argument of IndexOfLastIf MUST be an element list!");
   static_assert(
       Imply_u<fast::isList_t<TList>, isPredicateTOnList_t<F, TList>>,
       "The first argument of IndexOfLastIf MUST be a Predicate on elements!");
@@ -4839,8 +4840,9 @@ struct IndexOfLastIfTImpl<F, L<Es...>, true> {
 
 template<class F, class TList, bool isCorrect = isPredicateCOnList<F, TList>>
 struct IndexOfLastIfCImpl {
-  static_assert(fast::isList<TList>,
-                "The second argument of IndexOfLastIf MUST be an element list!");
+  static_assert(
+      fast::isList<TList>,
+      "The second argument of IndexOfLastIf MUST be an element list!");
   static_assert(
       Imply_u<fast::isList_t<TList>, isPredicateCOnList_t<F, TList>>,
       "The first argument of IndexOfLastIf MUST be a Predicate on elements!");
@@ -5192,6 +5194,7 @@ struct EraseAllImpl {
 template<auto E, template<auto...> class L, auto... Es>
 struct EraseAllImpl<L<Es...>, E> {
   using TList = L<Es...>;
+
 private:
   struct IsNotE {
     template<class T>
@@ -5526,9 +5529,8 @@ template<class TList, class RList,
 constexpr bool areOrderedAlike = false;
 
 template<class TList, class RList>
-constexpr bool areOrderedAlike<TList, RList, true> =
-    EXT_IS_SAME(typename ValuesOf<TList>::value_type,
-                typename ValuesOf<RList>::value_type);
+constexpr bool areOrderedAlike<TList, RList, true> = EXT_IS_SAME(
+    typename ValuesOf<TList>::value_type, typename ValuesOf<RList>::value_type);
 
 // The elements of both lists are erased together, so that their types are
 // numbered alike.
@@ -5538,11 +5540,9 @@ constexpr Keying keyingOf2 = Keying::ofOneType;
 
 template<class TList, class RList>
 constexpr Keying keyingOf2<TList, RList, false> =
-    isErasedList<fast::Merge2<TList, RList>> ? Keying::erased
-                                              : Keying::none;
+    isErasedList<fast::Merge2<TList, RList>> ? Keying::erased : Keying::none;
 
-template<class TList, class RList,
-         Keying keying = keyingOf2<TList, RList>>
+template<class TList, class RList, Keying keying = keyingOf2<TList, RList>>
 struct DiffOf {
   static constexpr auto mask = Logic::detail::remainderMask(
       SortedOf<TList>::entries, SortedOf<RList>::entries);
@@ -5598,8 +5598,7 @@ struct Intersect2Impl {
 };
 
 // As for an element list.
-template<class TList1, class TList2,
-         Keying keying = keyingOf2<TList1, TList2>>
+template<class TList1, class TList2, Keying keying = keyingOf2<TList1, TList2>>
 struct Intersect2Of {
   static constexpr auto remainder = Logic::detail::remainderMask(
       SortedOf<TList1>::entries, SortedOf<TList2>::entries);
@@ -5636,8 +5635,7 @@ struct Intersect2Of<TList1, TList2, Keying::none> {
 };
 
 template<class TList1, class TList2>
-struct Intersect2Impl<TList1, TList2, true>
-    : Intersect2Of<TList1, TList2> {};
+struct Intersect2Impl<TList1, TList2, true> : Intersect2Of<TList1, TList2> {};
 } // namespace detail
 
 namespace fast {
@@ -5738,7 +5736,8 @@ using Intersect_u = typename Intersect_w<WLists...>::type;
 //--------------------------------------------------------------------------------
 
 namespace detail {
-template<class TList, class IList, auto E> struct ReplaceAtImpl;
+template<class TList, class IList, auto E>
+struct ReplaceAtImpl;
 }
 
 namespace fast {
@@ -6196,8 +6195,9 @@ template<class Less, class TList>
 struct MixedSorted<Less, TList, true> {
   using Calls =
       typename ErasedTypesIn<TList, ErasedCalls<Less>::template type>::type;
-  using Runs = typename Logic::detail::StableOrder<
-      ErasedKeysOf<TList>::value, Logic::detail::LessC<Calls>>::type;
+  using Runs =
+      typename Logic::detail::StableOrder<ErasedKeysOf<TList>::value,
+                                          Logic::detail::LessC<Calls>>::type;
   using type = typename Logic::detail::Ordered<
       Runs, std::make_index_sequence<std::size_t(fast::Size<TList>)>>::
       template Apply<PickerOf<TList>::template type>;
@@ -6267,9 +6267,9 @@ struct SortTImpl<P, L<Es...>> {
                 "be false!");
   static_assert(Logic::detail::areFiniteAutoValues<Es...>(),
                 "Sort MUST not be given a NaN: it is not ordered by <!");
-  using type = Logic::detail::SortedBy<
-      ValuesBefore<P, L<Es...>>::template type, int(sizeof...(Es)),
-      ElementsOf<L<Es...>>::template Picked>;
+  using type = Logic::detail::SortedBy<ValuesBefore<P, L<Es...>>::template type,
+                                       int(sizeof...(Es)),
+                                       ElementsOf<L<Es...>>::template Picked>;
 };
 
 template<class P, class TList>
@@ -6316,11 +6316,10 @@ struct JoinImpl {
   static_assert(Imply_u<TL::fast::isList_t<TList>,
                         TL::fast::ifAll_t<fast::isList_t, TList>>,
                 "The argument of Join MUST be element lists!");
-  static_assert(
-      Imply_u<And_w<TL::fast::isNonEmptyList_t<TList>,
-                    TL::fast::ifAll_t<fast::isList_t, TList>>,
-              typename JoinCheck_t<TList>::AreAllSameKind>,
-      "The elements of Join MUST be element lists of the same kind!");
+  static_assert(Imply_u<And_w<TL::fast::isNonEmptyList_t<TList>,
+                              TL::fast::ifAll_t<fast::isList_t, TList>>,
+                        typename JoinCheck_t<TList>::AreAllSameKind>,
+                "The elements of Join MUST be element lists of the same kind!");
   using type = void;
 };
 
@@ -6475,6 +6474,7 @@ struct PairSetImpl {
 template<template<auto...> class L, auto... Es>
 struct PairSetImpl<L<Es...>> {
   using TList = L<Es...>;
+
 private:
   template<auto x>
   struct Bind {
@@ -6710,9 +6710,8 @@ namespace TL {
 namespace detail {
 
 template<class TList1, class TList2>
-struct Intersect2Check_t
-    : And_w<fast::isList_t<TList1>, fast::isList_t<TList2>,
-            fast::areSame2Lists_t<TList1, TList2>> {};
+struct Intersect2Check_t : And_w<fast::isList_t<TList1>, fast::isList_t<TList2>,
+                                 fast::areSame2Lists_t<TList1, TList2>> {};
 
 template<class TList1, class TList2,
          bool isCorrect = Intersect2Check_t<TList1, TList2>::value>
@@ -6790,9 +6789,8 @@ template<class Set, template<class...> class L, class... Ts,
   requires(SearchOf<L<Ts...>, sizeof...(Ts), firstsGroupsSize>::value !=
            Search::boxSet)
 struct FirstIndicesOf<Set, L<Ts...>, std::index_sequence<inds...>, Ts...>
-    : FirstIndicesBy<
-          SearchOf<L<Ts...>, sizeof...(Ts), firstsGroupsSize>::value,
-          L<Ts...>> {};
+    : FirstIndicesBy<SearchOf<L<Ts...>, sizeof...(Ts), firstsGroupsSize>::value,
+                     L<Ts...>> {};
 } // namespace detail
 
 namespace fast {
@@ -6825,10 +6823,9 @@ namespace detail {
 
 template<class... TLists>
 struct IntersectCheckImpl
-    : Logic::And_w<
-          Values::Bool_t<(sizeof...(TLists) > 0)>,
-          Values::Bool_t<Logic::And<fast::isList_t<TLists>::value...>>,
-          fast::areSameLists_t<TLists...>> {};
+    : Logic::And_w<Values::Bool_t<(sizeof...(TLists) > 0)>,
+                   Values::Bool_t<Logic::And<fast::isList_t<TLists>::value...>>,
+                   fast::areSameLists_t<TLists...>> {};
 
 template<bool isCorrect, class... TLists>
 struct IntersectImpl {

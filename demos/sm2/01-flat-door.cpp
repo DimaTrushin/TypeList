@@ -39,10 +39,9 @@ struct Lock {};
 
 struct DoorTable {
   constexpr auto operator()() const noexcept {
-    return transition(
-        *state<Closed> + event<Push> == state<Opened>,
-        state<Opened> == state<Closed>,
-        state<Closed> + event<Lock> == state<Locked>);
+    return transition(*state<Closed> + event<Push> == state<Opened>,
+                      state<Opened> == state<Closed>,
+                      state<Closed> + event<Lock> == state<Locked>);
   }
 };
 

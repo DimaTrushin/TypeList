@@ -282,11 +282,11 @@ template<template<auto> class F, class... Ts, template<class...> class Tuple,
 struct ApplyImpl<F, Tuple<Ts...>, t> {
   template<std::size_t... es>
   static constexpr auto expand(std::index_sequence<es...>) {
-    return Tuple<std::remove_cv_t<decltype(
-        F<(static_cast<const Node<static_cast<int>(es), Ts>&>(t).data)>::
-            value)>...>(
-        F<(static_cast<const Node<static_cast<int>(es), Ts>&>(t).data)>::
-            value...);
+    return Tuple<std::remove_cv_t<
+        decltype(F<(static_cast<const Node<static_cast<int>(es), Ts>&>(t)
+                        .data)>::value)>...>(
+        F<(static_cast<const Node<static_cast<int>(es), Ts>&>(t)
+               .data)>::value...);
   }
 
   static constexpr auto value =
@@ -349,8 +349,8 @@ struct FilterImpl<F, Tuple<Ts...>, t> {
     return make<std::remove_cvref_t<decltype(nodeOf<ks>(t))>...>();
   }
 
-  static constexpr auto value = expand(
-      typename Logic::detail::Kept<mask>::template Apply<KeptIndices>{});
+  static constexpr auto value =
+      expand(typename Logic::detail::Kept<mask>::template Apply<KeptIndices>{});
   using value_type = TypeOf<value>;
   using type = value_type;
 };

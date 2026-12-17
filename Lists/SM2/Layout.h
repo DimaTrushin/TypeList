@@ -64,8 +64,12 @@ constexpr Logic::detail::Array<unsigned long long, sizeof...(Ts)>
 alignmentKeys() noexcept {
   constexpr std::size_t n = sizeof...(Ts);
   Logic::detail::Array<unsigned long long, n> keys{};
-  constexpr std::size_t aligns[] = {alignof(Ts)...,};
-  constexpr std::size_t sizes[] = {sizeof(Ts)...,};
+  constexpr std::size_t aligns[] = {
+      alignof(Ts)...,
+  };
+  constexpr std::size_t sizes[] = {
+      sizeof(Ts)...,
+  };
   for (std::size_t i = 0; i < n; ++i) {
     keys[i] = (~aligns[i] << 32) ^ (sizes[i] << 8) ^ i;
   }
@@ -98,8 +102,7 @@ struct ProductByOrder<List<int, order...>, Ts...> {
   template<int i>
   using At = TL::fast::At<Types, i>;
 
-  using type =
-      SortedProductImpl<List<int, order...>, TL::List<At<order>...>>;
+  using type = SortedProductImpl<List<int, order...>, TL::List<At<order>...>>;
 };
 
 template<class... Ts>
@@ -111,8 +114,7 @@ struct SortedProductTypes {
     return EL::List<int, int(order[is])...>{};
   }
 
-  using Order =
-      decltype(indices(std::make_index_sequence<sizeof...(Ts)>{}));
+  using Order = decltype(indices(std::make_index_sequence<sizeof...(Ts)>{}));
   using type = typename ProductByOrder<Order, Ts...>::type;
 };
 
@@ -181,8 +183,7 @@ SortedProduct<Ts...> productFromDecl(Ts&&... values) noexcept(
   } else {
     return productFromSorted(
         std::make_index_sequence<sizeof...(Ts)>{},
-        DeclPack<Ts...>{
-            Values::ForwardAsTuple(static_cast<Ts&&>(values)...)});
+        DeclPack<Ts...>{Values::ForwardAsTuple(static_cast<Ts&&>(values)...)});
   }
 }
 } // namespace detail

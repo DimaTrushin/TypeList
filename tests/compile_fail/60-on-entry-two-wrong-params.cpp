@@ -13,8 +13,7 @@ void exit_with_event(S2&, E1&) {
 struct Table {
   constexpr auto operator()() const noexcept {
     return transition(*state<S1> + event<E1> == state<S2>,
-                      state<S2> <<= entry_mixed,
-                      state<S2> >>= exit_with_event);
+                      state<S2> <<= entry_mixed, state<S2> >>= exit_with_event);
   }
 };
 

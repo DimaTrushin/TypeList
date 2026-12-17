@@ -123,15 +123,15 @@ using Reverse =
 template<class L, int n>
 using Head = typename PickRange<
     L,
-    std::make_index_sequence<(n < ext::TL::fast::Size<L> ? n
-                                                         : ext::TL::fast::Size<L>)>,
+    std::make_index_sequence<(
+        n < ext::TL::fast::Size<L> ? n : ext::TL::fast::Size<L>)>,
     0, false>::type;
 
 template<class L, int n>
 using Tail = typename PickRange<
     L,
-    std::make_index_sequence<(n < ext::TL::fast::Size<L> ? n
-                                                         : ext::TL::fast::Size<L>)>,
+    std::make_index_sequence<(
+        n < ext::TL::fast::Size<L> ? n : ext::TL::fast::Size<L>)>,
     (n < ext::TL::fast::Size<L> ? ext::TL::fast::Size<L> - n : 0), false>::type;
 
 template<class L>
@@ -202,8 +202,7 @@ struct Cat<L<As...>, L<Bs...>> {
 template<template<class...> class L, class... As, class... Bs, class... Cs,
          class... Ds, class... Rest>
 struct Cat<L<As...>, L<Bs...>, L<Cs...>, L<Ds...>, Rest...> {
-  using type =
-      typename Cat<L<As..., Bs..., Cs..., Ds...>, Rest...>::type;
+  using type = typename Cat<L<As..., Bs..., Cs..., Ds...>, Rest...>::type;
 };
 template<template<class...> class L, class... As, class... Bs, class... Cs>
 struct Cat<L<As...>, L<Bs...>, L<Cs...>> {
@@ -353,15 +352,15 @@ struct NoDuplicatesImplHelper;
 template<template<class...> class L, class... Ts, size_t... Is>
 struct NoDuplicatesImplHelper<L<Ts...>, std::index_sequence<Is...>> {
   template<size_t I, class T>
-  static constexpr bool isFirst = (true && ... && (Is >= I || !__is_same(T, Ts)));
+  static constexpr bool isFirst =
+      (true && ... && (Is >= I || !__is_same(T, Ts)));
   static constexpr bool keep[] = {isFirst<Is, Ts>..., false};
   static constexpr size_t count = (0 + ... + size_t(isFirst<Is, Ts>));
   using type = typename KeepImpl<L<Ts...>, keep, count>::type;
 };
 template<class L>
-using NoDuplicates =
-    typename NoDuplicatesImplHelper<L, std::make_index_sequence<
-                                           ext::TL::fast::Size<L>>>::type;
+using NoDuplicates = typename NoDuplicatesImplHelper<
+    L, std::make_index_sequence<ext::TL::fast::Size<L>>>::type;
 
 // Same, but the "seen" test is the base-class trick on a growing set.
 template<class... Ts>
@@ -430,17 +429,16 @@ struct DiffHelper;
 template<template<class...> class L, class... Ts, class... Rs, size_t... Is>
 struct DiffHelper<L<Ts...>, L<Rs...>, std::index_sequence<Is...>> {
   template<size_t I, class T>
-  static constexpr bool keep1 =
-      (0 + ... + int(Is < I && __is_same(T, Ts))) >=
-      (0 + ... + int(__is_same(T, Rs)));
+  static constexpr bool keep1 = (0 + ... + int(Is < I && __is_same(T, Ts))) >=
+                                (0 + ... + int(__is_same(T, Rs)));
   static constexpr bool keep[] = {keep1<Is, Ts>..., false};
   static constexpr size_t count = (0 + ... + size_t(keep1<Is, Ts>));
   using type = typename KeepImpl<L<Ts...>, keep, count>::type;
 };
 template<class L, class R>
-using Diff = typename DiffHelper<L, R,
-                                 std::make_index_sequence<
-                                     ext::TL::fast::Size<L>>>::type;
+using Diff =
+    typename DiffHelper<L, R,
+                        std::make_index_sequence<ext::TL::fast::Size<L>>>::type;
 
 //------------------------------------------------------------------------------
 // Sort: stable, by rank, P<A, B>::value means A goes before B.
@@ -465,12 +463,12 @@ struct SortHelper<P, L<Ts...>, std::index_sequence<Is...>> {
 };
 template<template<class, class> class P, class L>
 using Sort =
-    typename SortHelper<P, L, std::make_index_sequence<
-                                  ext::TL::fast::Size<L>>>::type;
+    typename SortHelper<P, L,
+                        std::make_index_sequence<ext::TL::fast::Size<L>>>::type;
 
 // Merge sort: N log^2 N small instantiations instead of N^2 predicates.
 template<template<class, class> class P, class X, class B, int lo, int hi>
-struct CountBefore;  // the number of elements of sorted B that go before X
+struct CountBefore; // the number of elements of sorted B that go before X
 template<template<class, class> class P, class X, template<class...> class L,
          class... Bs, int lo, int hi>
 struct CountBefore<P, X, L<Bs...>, lo, hi> {
@@ -529,13 +527,14 @@ struct MergeSorted<P, L<As...>, L<Bs...>, std::index_sequence<Ia...>,
   using type = PickByArray<L<As..., Bs...>, order>;
 };
 
-template<template<class, class> class P, class L, size_t n = ext::TL::fast::Size<L>>
+template<template<class, class> class P, class L,
+         size_t n = ext::TL::fast::Size<L>>
 struct MergeSortImpl {
   using Left = typename MergeSortImpl<P, Head<L, int(n / 2)>>::type;
   using Right = typename MergeSortImpl<P, Tail<L, int(n - n / 2)>>::type;
-  using type = typename MergeSorted<P, Left, Right,
-                                    std::make_index_sequence<n / 2>,
-                                    std::make_index_sequence<n - n / 2>>::type;
+  using type =
+      typename MergeSorted<P, Left, Right, std::make_index_sequence<n / 2>,
+                           std::make_index_sequence<n - n / 2>>::type;
 };
 template<template<class, class> class P, class L>
 struct MergeSortImpl<P, L, 0> {

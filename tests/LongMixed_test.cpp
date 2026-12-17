@@ -116,8 +116,8 @@ std::vector<Element> elements(int size) {
 
 // Without the first k occurrences of every element, where k is the number of
 // its occurrences in removed, and the removed elements.
-std::pair<std::vector<Element>, std::vector<Element>> split(
-    const std::vector<Element>& xs, std::vector<Element> removed) {
+std::pair<std::vector<Element>, std::vector<Element>>
+split(const std::vector<Element>& xs, std::vector<Element> removed) {
   std::vector<Element> rest;
   std::vector<Element> taken;
   for (const Element& x : xs) {
@@ -168,9 +168,7 @@ struct LessC {
   }
 };
 
-constexpr auto lessF = [](auto x, auto y) {
-  return numberOf(x) < numberOf(y);
-};
+constexpr auto lessF = [](auto x, auto y) { return numberOf(x) < numberOf(y); };
 
 constexpr long long sumOf(int size) {
   long long sum = 0;
@@ -248,10 +246,9 @@ TEST(ListsAL, LongMixedSets) {
 TEST(ListsAL, LongMixedSortsAndFolds) {
   using L = LongMixed<sortSize>;
   std::vector<Element> sorted = elements(sortSize);
-  std::stable_sort(sorted.begin(), sorted.end(),
-                   [](const Element& x, const Element& y) {
-                     return x.value < y.value;
-                   });
+  std::stable_sort(
+      sorted.begin(), sorted.end(),
+      [](const Element& x, const Element& y) { return x.value < y.value; });
 
   EXPECT_EQ(elementsOf(ext::AL::SortC<LessC, L>()), sorted);
   EXPECT_EQ(elementsOf(ext::AL::SortF<lessF, L>()), sorted);

@@ -378,8 +378,8 @@ private:
     if constexpr (!(hasArg<Ps> && ...))
       return false;
     else
-      return noexcept(Fn::value(
-          std::declval<const InitCall&>().template argOf<Ps>()...));
+      return noexcept(
+          Fn::value(std::declval<const InitCall&>().template argOf<Ps>()...));
   }
 
   template<template<class...> class List, class... Ps>
@@ -990,8 +990,7 @@ public:
   template<class... Env>
   void start(Env... env) {
     if constexpr (Spec::isValid) {
-      if constexpr (!areExceptionsOn ||
-                    isNothrowStartNotices<D, LogOf<Env...>>)
+      if constexpr (!areExceptionsOn || isNothrowStartNotices<D, LogOf<Env...>>)
         (notifyForce<Logger::Start<D>, typename Spec::Initial>(env), ...);
       else
         noteStart(env...);
@@ -1003,8 +1002,7 @@ public:
   // Idle even if an on_exit throws.
   template<class... Env>
   void reset(Env... env) {
-    if constexpr (!areExceptionsOn ||
-                  isNothrowResetNotices<D, LogOf<Env...>>)
+    if constexpr (!areExceptionsOn || isNothrowResetNotices<D, LogOf<Env...>>)
       (notifyForce<Logger::Reset<D>, Logger::Idle>(env), ...);
     else
       noteReset(env...);
@@ -1441,8 +1439,7 @@ private:
   void stepChild(T& state, Env... env) {
     using S = StateOf<T>;
     using OnExit = typename Spec::template OnExitOf<S>;
-    if constexpr (!areExceptionsOn ||
-                  isNothrowStep<step, S, LogOf<Env...>> ||
+    if constexpr (!areExceptionsOn || isNothrowStep<step, S, LogOf<Env...>> ||
                   (step == ChildStep::Exit && EXT_IS_SAME(OnExit, void))) {
       runChild<step>(state, env...);
     } else if constexpr (isNothrowCompensate<D, step, S, LogOf<Env...>>) {

@@ -25,11 +25,11 @@
 #include <string>
 
 using ext::SM2::Data;
+using ext::SM2::event;
 using ext::SM2::Object;
+using ext::SM2::state;
 using ext::SM2::StateMachine;
 using ext::SM2::StateRef;
-using ext::SM2::event;
-using ext::SM2::state;
 using ext::SM2::transition;
 
 namespace {
@@ -85,11 +85,9 @@ void retreat(StateRef<Combat> combat) {
 
 struct PlayerTable {
   constexpr auto operator()() const noexcept {
-    return transition(
-        *state<Calm> + event<Fight> == state<Combat>,
-        state<Combat> + event<Flee> / retreat == state<Walk>,
-        state<Combat> <<= arm,
-        state<Combat> >>= disarm);
+    return transition(*state<Calm> + event<Fight> == state<Combat>,
+                      state<Combat> + event<Flee> / retreat == state<Walk>,
+                      state<Combat> <<= arm, state<Combat> >>= disarm);
   }
 };
 
@@ -100,8 +98,7 @@ struct Player : StateMachine<PlayerTable> {};
 // auto combat = sm.stateIf<Combat>().
 void show_combat(const char* tag, const StateRef<Combat>& combat) {
   std::cout << "  [" << tag << "] started=" << combat.isStarted()
-            << " complete=" << combat.isComplete()
-            << " at=" << where(combat);
+            << " complete=" << combat.isComplete() << " at=" << where(combat);
   if (combat.isStarted())
     std::cout << " ammo=" << combat.data<Ammo>().count;
   std::cout << '\n';
@@ -131,8 +128,8 @@ int main() {
   std::cout << "4) Flee -> Walk\n";
   (void)sm.process(Flee{});
   std::cout << "   isAt<Walk>=" << sm.isAt<Walk>()
-            << " stateIf<Combat>="
-            << static_cast<bool>(sm.stateIf<Combat>()) << '\n';
+            << " stateIf<Combat>=" << static_cast<bool>(sm.stateIf<Combat>())
+            << '\n';
 
   std::cout << "5) reset\n";
   sm.reset();

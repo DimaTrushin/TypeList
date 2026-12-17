@@ -51,14 +51,14 @@ struct Sig {
   }
 
   template<class T>
-  constexpr Signature T::*operator()(Signature T::*p) const noexcept {
+  constexpr Signature T::* operator()(Signature T::* p) const noexcept {
     return p;
   }
 
   template<class T>
     requires(!std::is_const_v<Signature>)
   constexpr add_fn_const_t<Signature> T::*
-  operator()(add_fn_const_t<Signature> T::*p) const volatile noexcept {
+  operator()(add_fn_const_t<Signature> T::* p) const volatile noexcept {
     return p;
   }
 };

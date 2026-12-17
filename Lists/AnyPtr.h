@@ -556,13 +556,12 @@ struct HidesCheck : Values::Bool_t<false> {
 
 template<class P, class... Qs>
 struct HidesCheck<P, TL::List<Qs...>>
-    : Values::Bool_t<((TL::fast::Contains<Linear<P>, Qs> &&
-                       !std::is_same_v<Qs, P>) &&
-                      ...)> {
-  static_assert(((TL::fast::Contains<Linear<P>, Qs> &&
-                  !std::is_same_v<Qs, P>) &&
-                 ...),
-                "Hides of a protocol MUST list only its bases!");
+    : Values::Bool_t<(
+          (TL::fast::Contains<Linear<P>, Qs> && !std::is_same_v<Qs, P>) &&
+          ...)> {
+  static_assert(
+      ((TL::fast::Contains<Linear<P>, Qs> && !std::is_same_v<Qs, P>) && ...),
+      "Hides of a protocol MUST list only its bases!");
 };
 
 template<class P, bool = HasHides<P>>
@@ -576,8 +575,7 @@ private:
   using Hidden = typename AsTypeList<typename P::Hides>::type;
 
 public:
-  using type =
-      Logic::IfElse<HidesCheck<P, Hidden>::value, Hidden, TL::List<>>;
+  using type = Logic::IfElse<HidesCheck<P, Hidden>::value, Hidden, TL::List<>>;
 };
 
 template<class P>
@@ -598,9 +596,9 @@ struct HiddenInOf;
 
 template<class... Qs>
 struct HiddenInOf<TL::List<Qs...>> {
-  using type = typename HiddenInImpl<
-      TL::List<HiddenBy<Qs>...>,
-      (EXT_IS_SAME(HiddenBy<Qs>, TL::List<>) && ...)>::type;
+  using type = typename HiddenInImpl<TL::List<HiddenBy<Qs>...>,
+                                     (EXT_IS_SAME(HiddenBy<Qs>, TL::List<>) &&
+                                      ...)>::type;
 };
 
 // The protocols hidden by any protocol of Linear<P>.
@@ -760,8 +758,8 @@ private:
 
 public:
   template<class T>
-  static constexpr Table value = make<T>(
-      static_cast<const std::remove_cv_t<MembersOf<P, T>>*>(nullptr));
+  static constexpr Table value =
+      make<T>(static_cast<const std::remove_cv_t<MembersOf<P, T>>*>(nullptr));
 
   template<class T>
   static constexpr const Table* table = &value<T>;
@@ -1202,8 +1200,8 @@ private:
   using ViewType = impl::View<Data>;
   // The non-const members of a const protocol are callable only on a
   // non-const View.
-  using CallTarget = Logic::IfElse<std::is_const_v<Data>, const ViewType,
-                                   ViewType>;
+  using CallTarget =
+      Logic::IfElse<std::is_const_v<Data>, const ViewType, ViewType>;
 
   template<class D>
     requires Protocol<D>
@@ -1230,7 +1228,7 @@ public:
   // A reference to a temporary would dangle at the end of the expression.
   template<class T>
     requires(!std::is_lvalue_reference_v<T>) &&
-            (!impl::detail::isPolyHandle<std::remove_cvref_t<T>>)
+                (!impl::detail::isPolyHandle<std::remove_cvref_t<T>>)
   AnyRef(T&&) = delete;
 
   // A function is not an object: AnyRef has nowhere to keep its address.

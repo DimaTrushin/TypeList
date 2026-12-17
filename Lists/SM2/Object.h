@@ -466,8 +466,7 @@ public:
   explicit ObjectCore(detail::FromValues tag, Args&&... args)
       : node_(tag, static_cast<Args&&>(args)...) {
     if constexpr (Logger::isOn<Log>)
-      Logger::notify(log_.logger,
-                     Logger::Construct<D, Args...>{0, -1});
+      Logger::notify(log_.logger, Logger::Construct<D, Args...>{0, -1});
   }
 
   // Not explicit: auto b = std::move(a) is copy-initialization.

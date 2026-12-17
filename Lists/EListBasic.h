@@ -1254,9 +1254,9 @@ struct MakeSeqHelper<T, begin, end, step, IList<T, Es...>> {
 };
 
 using Values::detail::CheckMakeSeq;
+using Values::detail::makeSeqCount;
 using Values::detail::MakeSeqDirectionOkImpl;
 using Values::detail::MakeSeqStepOkImpl;
-using Values::detail::makeSeqCount;
 
 template<class T, T begin, T end, T step,
          bool isCorrect = CheckMakeSeq<T, begin, end, step>>
@@ -1276,8 +1276,8 @@ struct MakeSeqImpl {
 template<class T, T begin, T end, T step>
 struct MakeSeqImpl<T, begin, end, step, true> {
   static constexpr auto count = makeSeqCount<T, begin, end, step>();
-  static_assert(count <= static_cast<decltype(count)>(
-                             std::numeric_limits<T>::max()),
+  static_assert(count <=
+                    static_cast<decltype(count)>(std::numeric_limits<T>::max()),
                 "The length of MakeList MUST fit in T!");
   static constexpr T size = static_cast<T>(count);
   using Inds = MakeIntSeq<T, size>;
@@ -1514,8 +1514,7 @@ struct CountIfFImpl {
 template<auto P, class T, template<class U, U...> class TList, T... Es>
 struct CountIfFImpl<P, TList<T, Es...>> {
   using value_type = int;
-  static constexpr int value =
-      Logic::detail::countOf({false, bool(P(Es))...});
+  static constexpr int value = Logic::detail::countOf({false, bool(P(Es))...});
 };
 
 template<template<auto> class P, class TList>
@@ -2476,8 +2475,8 @@ struct ifNoneTImpl {
 
 template<template<auto> class P, class T, template<class U, U...> class TList,
          T... Es>
-struct ifNoneTImpl<P, TList<T, Es...>>
-    : Bool_t<Logic::And<!P<Es>::value...>> {};
+struct ifNoneTImpl<P, TList<T, Es...>> : Bool_t<Logic::And<!P<Es>::value...>> {
+};
 
 template<class P, class TList>
 struct ifNoneCImpl {
@@ -2622,8 +2621,9 @@ struct PickerFrom {
 template<class TList>
 struct PickerOf {
   template<int... inds>
-  using type = typename PickerFrom<TList, ValuesOf<TList>::values>::template
-      type<inds...>;
+  using type =
+      typename PickerFrom<TList,
+                          ValuesOf<TList>::values>::template type<inds...>;
 };
 
 template<class TList>
@@ -2817,10 +2817,9 @@ using Merge_u = typename Merge_w<WLists...>::type;
 } // namespace fast
 
 template<class... TLists>
-struct Merge_t
-    : detail::MergeImpl<
-          detail::MergeCheck_t<std::remove_cv_t<TLists>...>::value,
-          std::remove_cv_t<TLists>...> {};
+struct Merge_t : detail::MergeImpl<
+                     detail::MergeCheck_t<std::remove_cv_t<TLists>...>::value,
+                     std::remove_cv_t<TLists>...> {};
 
 template<class... TLists>
 using Merge = typename Merge_t<TLists...>::type;
@@ -3049,8 +3048,7 @@ struct CutImpl {
 template<class T, template<class U, U...> class TList, T... Es,
          template<class U, U...> class EList, int... inds>
 struct CutImpl<TList<T, Es...>, EList<int, inds...>> {
-  static constexpr auto mask =
-      Logic::detail::cutMask<sizeof...(Es), inds...>();
+  static constexpr auto mask = Logic::detail::cutMask<sizeof...(Es), inds...>();
   using type = Pick<mask, TList<T, Es...>>;
 };
 } // namespace detail
@@ -3603,8 +3601,7 @@ template<class Op, class TList,
                              std::is_enum_v<fast::TypeOf<TList>>>
 struct ExtremeOf : fast::FoldL0C_t<Op, TList> {};
 
-template<class Op, class T, template<class U, U...> class TList, T E1,
-         T... Es>
+template<class Op, class T, template<class U, U...> class TList, T E1, T... Es>
 struct ExtremeOf<Op, TList<T, E1, Es...>, true>
     : Values::MakeValue<Logic::detail::foldLeft(Op(), {E1, Es...})> {};
 
@@ -3831,8 +3828,8 @@ struct Skip;
 template<std::size_t... skipped>
 struct Skip<std::index_sequence<skipped...>> {
   template<template<class U, U...> class TList, class T, T... Rest>
-  static std::type_identity<TList<T, Rest...>> rest(
-      VoidPtr<skipped>..., Values::Value_t<T, Rest>*...);
+  static std::type_identity<TList<T, Rest...>>
+  rest(VoidPtr<skipped>..., Values::Value_t<T, Rest>*...);
 };
 
 template<template<class U, U...> class TList, class T, T... Es, int size>

@@ -298,9 +298,8 @@ TEST(AListBasic_Slice, SliceCutZipEnumMakeList) {
   EXPECT_TRUE((std::is_same_v<Convert<MakeList<int, 5, 1, -1>, AVec>,
                               AVec<5, 4, 3, 2>>));
   EXPECT_TRUE((std::is_same_v<Convert<MakeList<int, 3, 3>, AVec>, AVec<>>));
-  EXPECT_TRUE((std::is_same_v<
-               Convert<MakeList<signed char, -20, 10, 3>, AVec>,
-               AVec<-20, -17, -14, -11, -8, -5, -2, 1, 4, 7>>));
+  EXPECT_TRUE((std::is_same_v<Convert<MakeList<signed char, -20, 10, 3>, AVec>,
+                              AVec<-20, -17, -14, -11, -8, -5, -2, 1, 4, 7>>));
 }
 
 namespace {
@@ -434,8 +433,8 @@ TEST(AListBasic, MixedList) {
   EXPECT_EQ((FoldR0F<subAny, MixedList>), -150);
   EXPECT_EQ((FoldR0T<SubT, MixedList>), -150);
   EXPECT_EQ((FoldR0C<SubAnyC, MixedList>), -150);
-  EXPECT_TRUE((std::is_same_v<decltype(FoldR0F<subAny, MixedList>),
-                              const long>));
+  EXPECT_TRUE(
+      (std::is_same_v<decltype(FoldR0F<subAny, MixedList>), const long>));
   EXPECT_EQ((FoldL0F<subAny, MixedList>), -(299 * 300 / 2));
   EXPECT_TRUE((std::is_same_v<Reverse<MixedList>, MixedReversed>));
 }
@@ -446,8 +445,8 @@ TEST(AListBasic, DeepList) {
   EXPECT_TRUE((std::is_same_v<FilterC<IsNotNegativeC, DeepList>, DeepList>));
   EXPECT_TRUE((std::is_same_v<DeepLists::Merged, DeepList>));
   EXPECT_TRUE(DeepLists::areOfSameList);
-  EXPECT_TRUE((std::is_same_v<DeepLists::MergedAfterLong,
-                              Merge2<LongList, DeepList>>));
+  EXPECT_TRUE(
+      (std::is_same_v<DeepLists::MergedAfterLong, Merge2<LongList, DeepList>>));
   EXPECT_TRUE(DeepLists::areAfterLongOfSameList);
 }
 

@@ -188,10 +188,9 @@ TEST(SM2Logger, CallsOnlyTheHooksOfTheLogger) {
     auto other = Create<Ping, StepLogger>();
     other = std::move(sm);
   }
-  EXPECT_EQ(take(),
-            (Log{"log enter S1=0", "enter S1", "log pass", "log exit S1",
-                 "exit S1", "log enter S2=0", "enter S2", "log exit S2",
-                 "exit S2"}));
+  EXPECT_EQ(take(), (Log{"log enter S1=0", "enter S1", "log pass",
+                         "log exit S1", "exit S1", "log enter S2=0", "enter S2",
+                         "log exit S2", "exit S2"}));
 }
 
 // The notices refer to the states in the machine and to the event given.

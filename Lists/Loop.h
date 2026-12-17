@@ -130,11 +130,9 @@ struct ValueDo {
       static_cast<void>(Sequenced{
           Unit(),
           (static_cast<void>(f.template operator()<Es>(args...)), Unit())...});
-    } else if constexpr (templateCount == 0 &&
-                         requires {
-                           Sequenced{Unit(),
-                                     (static_cast<void>(f(Es, args...)),
-                                      Unit())...};
+    } else if constexpr (templateCount == 0 && requires {
+                           Sequenced{Unit(), (static_cast<void>(f(Es, args...)),
+                                              Unit())...};
                          }) {
       static_cast<void>(
           Sequenced{Unit(), (static_cast<void>(f(Es, args...)), Unit())...});

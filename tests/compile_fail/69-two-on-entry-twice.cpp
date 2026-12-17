@@ -2,7 +2,9 @@
 // EXPECT-ERROR: at most one on_entry action
 // Two states with two on_entry actions each: one error.
 #include "common.h"
-template<class St> void enter2(St&) {}
+template<class St>
+void enter2(St&) {
+}
 struct Table {
   constexpr auto operator()() const noexcept {
     return transition(*state<S1> + event<E1> == state<S2>,

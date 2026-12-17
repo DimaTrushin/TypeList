@@ -1,5 +1,6 @@
 // EXPECT: fail
-// EXPECT-ERROR: The index of region<index>() MUST be less than the number of regions
+// EXPECT-ERROR: The index of region<index>() MUST be less than the number of
+// regions
 #include "Lists/SM2/Parallel.h"
 #include "common.h"
 

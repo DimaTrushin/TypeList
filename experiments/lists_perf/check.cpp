@@ -121,7 +121,8 @@ constexpr bool checkDiff() {
 }
 static_assert(checkDiff<L8, List<>>() && checkDiff<L8, List<X<1>>>() &&
               checkDiff<L8, List<X<1>, X<1>, X<3>, X<9>>>() &&
-              checkDiff<L8, L8>() && checkDiff<L5, List<char, int, int, int>>() &&
+              checkDiff<L8, L8>() &&
+              checkDiff<L5, List<char, int, int, int>>() &&
               checkDiff<L0, L5>());
 
 using S = List<X<31>, X<12>, X<35>, X<10>, X<0>, X<38>, X<11>, X<5>, X<33>>;
@@ -170,4 +171,5 @@ static_assert(checkContains<L5, int>() && checkContains<L5, char>() &&
               checkContains<L0, int>());
 } // namespace
 
-int main() {}
+int main() {
+}

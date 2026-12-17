@@ -4,10 +4,9 @@
 #include "common.h"
 struct Table {
   constexpr auto operator()() const noexcept {
-    return transition(*state<S1> + event<E1> == state<S2>,
-                      state<S1> + event<E1> == state<S3>,
-                      state<S2> + event<E2> == state<S1>,
-                      state<S2> + event<E2> == state<S3>);
+    return transition(
+        *state<S1> + event<E1> == state<S2>, state<S1> + event<E1> == state<S3>,
+        state<S2> + event<E2> == state<S1>, state<S2> + event<E2> == state<S3>);
   }
 };
 int main() {

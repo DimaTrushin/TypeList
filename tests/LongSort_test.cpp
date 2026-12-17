@@ -13,10 +13,14 @@ struct EVec {};
 template<auto... Es>
 struct AVec {};
 
-constexpr bool less(int a, int b) { return a < b; }
+constexpr bool less(int a, int b) {
+  return a < b;
+}
 
 struct LessC {
-  constexpr bool operator()(int a, int b) const { return a < b; }
+  constexpr bool operator()(int a, int b) const {
+    return a < b;
+  }
 };
 
 // More values than clang sorts in one constant evaluation within its limit
@@ -41,13 +45,16 @@ struct LongSortImpl<std::integer_sequence<int, is...>> {
   using AReversed = AVec<(longSortSize - 1 - is)...>;
 };
 
-using LongSort =
-    LongSortImpl<std::make_integer_sequence<int, longSortSize>>;
+using LongSort = LongSortImpl<std::make_integer_sequence<int, longSortSize>>;
 
-constexpr bool lessByEighth(int a, int b) { return a / 8 < b / 8; }
+constexpr bool lessByEighth(int a, int b) {
+  return a / 8 < b / 8;
+}
 
 struct LessByEighthC {
-  constexpr bool operator()(int a, int b) const { return a / 8 < b / 8; }
+  constexpr bool operator()(int a, int b) const {
+    return a / 8 < b / 8;
+  }
 };
 
 // The shuffled values stably sorted by lessByEighth.
@@ -79,9 +86,8 @@ TEST(ListsEL, LongSort) {
                               LongSort::ESorted>));
   EXPECT_TRUE((std::is_same_v<ext::EL::SortC<LessC, LongSort::ESorted>,
                               LongSort::ESorted>));
-  EXPECT_EQ(
-      arrayOf(ext::EL::SortC<LessByEighthC, LongSort::EShuffled>()),
-      sortedByEighth());
+  EXPECT_EQ(arrayOf(ext::EL::SortC<LessByEighthC, LongSort::EShuffled>()),
+            sortedByEighth());
 }
 
 TEST(ListsAL, LongSort) {

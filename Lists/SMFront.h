@@ -899,9 +899,8 @@ template<class Edge>
 constexpr auto Action = ActionW<Edge>::value;
 
 template<class Edge>
-using Target =
-    IfElse<areSame2<TL::fast::At<Edge, 5>, void>, Source<Edge>,
-           TL::fast::At<Edge, 5>>;
+using Target = IfElse<areSame2<TL::fast::At<Edge, 5>, void>, Source<Edge>,
+                      TL::fast::At<Edge, 5>>;
 
 template<class Edge>
 using TargetStatus = TL::fast::At<Edge, 6>;

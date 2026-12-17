@@ -256,9 +256,8 @@ TEST(EListBasic_Query, CountContainsFoldReduce) {
   EXPECT_EQ((FoldR0C<SubC, EVec<int, 1, 2, 3>>), 2);
   EXPECT_EQ((FoldLF<add, char(1), EVec<char, 2, 3>>), char(6));
   EXPECT_EQ((FoldRF<sub, EVec<char, 1, 2>, char(10)>), char(9));
-  EXPECT_TRUE(
-      (std::is_same_v<FoldLF_t<add, char(1), EVec<char, 2>>::value_type,
-                      char>));
+  EXPECT_TRUE((
+      std::is_same_v<FoldLF_t<add, char(1), EVec<char, 2>>::value_type, char>));
 
   EXPECT_EQ((Max<EVec<int, 3, 1, 4, 2>>), 4);
   EXPECT_EQ((Min<EVec<int, 3, 1, 4, 2>>), 1);
@@ -298,10 +297,9 @@ TEST(EListBasic_Slice, SliceCutZipEnumMakeList) {
   EXPECT_TRUE((std::is_same_v<Convert<MakeList<int, 5, 1, -1>, EVec>,
                               EVec<int, 5, 4, 3, 2>>));
   EXPECT_TRUE((std::is_same_v<Convert<MakeList<int, 3, 3>, EVec>, EVec<int>>));
-  EXPECT_TRUE(
-      (std::is_same_v<
-          Convert<MakeList<signed char, -20, 10, 3>, EVec>,
-          EVec<signed char, -20, -17, -14, -11, -8, -5, -2, 1, 4, 7>>));
+  EXPECT_TRUE((std::is_same_v<
+               Convert<MakeList<signed char, -20, 10, 3>, EVec>,
+               EVec<signed char, -20, -17, -14, -11, -8, -5, -2, 1, 4, 7>>));
 }
 
 namespace {
@@ -407,8 +405,8 @@ TEST(EListBasic, DeepList) {
   EXPECT_TRUE(DeepLists::areOfSameList);
   EXPECT_TRUE(DeepLists::areOfOneType);
   EXPECT_TRUE((std::is_same_v<DeepLists::Appended, DeepList>));
-  EXPECT_TRUE((std::is_same_v<DeepLists::MergedAfterLong,
-                              Merge2<LongList, DeepList>>));
+  EXPECT_TRUE(
+      (std::is_same_v<DeepLists::MergedAfterLong, Merge2<LongList, DeepList>>));
   EXPECT_TRUE(DeepLists::areAfterLongOfSameList);
 }
 

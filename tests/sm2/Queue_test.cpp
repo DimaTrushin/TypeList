@@ -11,11 +11,11 @@
 #include <vector>
 
 using ext::SM2::Create;
+using ext::SM2::event;
+using ext::SM2::parallel;
 using ext::SM2::Post;
 using ext::SM2::Posted;
 using ext::SM2::QueueCapacity;
-using ext::SM2::event;
-using ext::SM2::parallel;
 using ext::SM2::region;
 using ext::SM2::state;
 using ext::SM2::transition;
@@ -419,9 +419,9 @@ void onParentTock(ext::SM2::StateRef<EntryChild>) {
 
 struct ParentAndChildTable {
   constexpr auto operator()() const noexcept {
-    return transition(
-        *state<ParentLeaf> + event<Go> / parentAct == state<EntryChild>,
-        state<EntryChild> + event<Tock> / onParentTock);
+    return transition(*state<ParentLeaf> + event<Go> / parentAct ==
+                          state<EntryChild>,
+                      state<EntryChild> + event<Tock> / onParentTock);
   }
 };
 
@@ -435,8 +435,7 @@ TEST(SM2Queue, ParentRingSurvivesChildDescent) {
   sm.start();
   take();
   EXPECT_TRUE(sm.process(Go{}));
-  EXPECT_EQ(take(),
-            (Log{"parent", "enter1", "tick 1", "parent-tock"}));
+  EXPECT_EQ(take(), (Log{"parent", "enter1", "tick 1", "parent-tock"}));
 }
 
 template<class Machine>

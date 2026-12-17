@@ -17,8 +17,7 @@ struct OldTable {
     using ext::SM::state;
     using Target = Shape::template TargetOf<index>;
     if constexpr (Shape::isGuarded)
-      return state<At<index>> + event<Tick>[isEven] / addTick ==
-             state<Target>;
+      return state<At<index>> + event<Tick>[isEven] / addTick == state<Target>;
     else
       return state<At<index>> + event<Tick> / addTick == state<Target>;
   }
@@ -26,10 +25,9 @@ struct OldTable {
   template<int... indices>
   static constexpr auto make(std::integer_sequence<int, indices...>) {
     using ext::SM::state;
-    return ext::SM::transition(
-        *state<At<0>>, edge<indices>()...,
-        (state<At<indices>> <<= enter<At<indices>>)...,
-        (state<At<indices>> >>= leave<At<indices>>)...);
+    return ext::SM::transition(*state<At<0>>, edge<indices>()...,
+                               (state<At<indices>> <<= enter<At<indices>>)...,
+                               (state<At<indices>> >>= leave<At<indices>>)...);
   }
 
   constexpr auto operator()() const noexcept {

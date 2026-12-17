@@ -1130,9 +1130,9 @@ struct MakeSeqHelper<T, begin, end, step, IList<T, Es...>> {
 };
 
 using Values::detail::CheckMakeSeq;
+using Values::detail::makeSeqCount;
 using Values::detail::MakeSeqDirectionOkImpl;
 using Values::detail::MakeSeqStepOkImpl;
-using Values::detail::makeSeqCount;
 
 template<class T, T begin, T end, T step,
          bool isCorrect = CheckMakeSeq<T, begin, end, step>>
@@ -1152,8 +1152,8 @@ struct MakeSeqImpl {
 template<class T, T begin, T end, T step>
 struct MakeSeqImpl<T, begin, end, step, true> {
   static constexpr auto count = makeSeqCount<T, begin, end, step>();
-  static_assert(count <= static_cast<decltype(count)>(
-                             std::numeric_limits<T>::max()),
+  static_assert(count <=
+                    static_cast<decltype(count)>(std::numeric_limits<T>::max()),
                 "The length of MakeList MUST fit in T!");
   static constexpr T size = static_cast<T>(count);
   using Inds = MakeIntSeq<T, size>;
@@ -1345,9 +1345,9 @@ struct ErasedKey {
 };
 
 template<class T>
-using IntegerOf = typename std::conditional_t<std::is_enum_v<T>,
-                                              std::underlying_type<T>,
-                                              std::type_identity<T>>::type;
+using IntegerOf =
+    typename std::conditional_t<std::is_enum_v<T>, std::underlying_type<T>,
+                                std::type_identity<T>>::type;
 
 // The inverse of Logic::detail::orderKey, in one statement: a sort restores
 // two elements in every comparison, and clang limits the statements of an
@@ -1519,20 +1519,17 @@ template<template<auto...> class TList, auto... Es,
          template<class...> class Make, std::size_t... types>
 struct ErasedTypesIn<TList<Es...>, Make, std::index_sequence<types...>> {
   using type = typename builtin::PackIndexer<decltype(Es)...>::template pick<
-      Make,
-      std::size_t(ErasedTypesOf<TList<Es...>>::value.firsts[types])...>;
+      Make, std::size_t(ErasedTypesOf<TList<Es...>>::value.firsts[types])...>;
 };
 
 // The sorted entries of the first size elements of TList and of the rest.
-template<class TList,
-         std::size_t size = ErasedKeysOf<TList>::value.size()>
+template<class TList, std::size_t size = ErasedKeysOf<TList>::value.size()>
 struct ErasedSortedOf {
   using Keys = ErasedKeysOf<TList>;
   static constexpr std::size_t typeCount = ErasedTypesOf<TList>::value.count;
-  static constexpr auto first =
-      erasedEntries<size>(Keys::value, 0, typeCount);
-  static constexpr auto second = erasedEntries<Keys::value.size() - size>(
-      Keys::value, size, typeCount);
+  static constexpr auto first = erasedEntries<size>(Keys::value, 0, typeCount);
+  static constexpr auto second =
+      erasedEntries<Keys::value.size() - size>(Keys::value, size, typeCount);
 };
 
 // How the elements of a list are compared: as values of its one totally
@@ -1568,8 +1565,8 @@ struct Occurrences {
 template<class TList, auto E>
 struct Occurrences<TList, E, Search::typedSorted> {
   static constexpr Logic::detail::Occurrence occurrence =
-      Logic::detail::occurrenceOf(TypedSortedOf<TList, decltype(E)>::entries,
-                                  E, TypedValuesOf<TList, decltype(E)>::size);
+      Logic::detail::occurrenceOf(TypedSortedOf<TList, decltype(E)>::entries, E,
+                                  TypedValuesOf<TList, decltype(E)>::size);
   static constexpr int count = occurrence.count;
   static constexpr int first = occurrence.first;
   static constexpr int last = occurrence.last;
@@ -1578,12 +1575,12 @@ struct Occurrences<TList, E, Search::typedSorted> {
 template<class TList, auto E>
 struct Occurrences<TList, E, Search::typedLoop> {
   using Values = TypedValuesOf<TList, decltype(E)>;
-  static constexpr int first = Logic::detail::indexOfFirstEqual(
-      Values::values, E, &Values::selected);
+  static constexpr int first =
+      Logic::detail::indexOfFirstEqual(Values::values, E, &Values::selected);
   static constexpr int count =
-      first < 0 ? 0
-                : Logic::detail::countEqual(Values::values, E,
-                                            &Values::selected);
+      first < 0
+          ? 0
+          : Logic::detail::countEqual(Values::values, E, &Values::selected);
   static constexpr int last =
       first < 0 ? -1
                 : Logic::detail::indexOfLastEqual(Values::values, E,
@@ -1705,8 +1702,7 @@ struct CountIfFImpl {
 template<auto P, template<auto...> class TList, auto... Es>
 struct CountIfFImpl<P, TList<Es...>> {
   using value_type = int;
-  static constexpr int value =
-      Logic::detail::countOf({false, bool(P(Es))...});
+  static constexpr int value = Logic::detail::countOf({false, bool(P(Es))...});
 };
 
 template<template<auto> class P, class TList>
@@ -2364,8 +2360,8 @@ struct ifAllTImpl {
 };
 
 template<template<auto> class P, template<auto...> class TList, auto... Es>
-struct ifAllTImpl<P, TList<Es...>>
-    : Bool_t<Logic::And<bool(P<Es>::value)...>> {};
+struct ifAllTImpl<P, TList<Es...>> : Bool_t<Logic::And<bool(P<Es>::value)...>> {
+};
 
 template<class P, class TList>
 struct ifAllCImpl {
@@ -2703,8 +2699,7 @@ template<class TList>
 struct PackOf;
 
 template<template<auto...> class TList, auto... Es>
-struct PackOf<TList<Es...>> : builtin::PackIndexer<Values::MakeValue<Es>...> {
-};
+struct PackOf<TList<Es...>> : builtin::PackIndexer<Values::MakeValue<Es>...> {};
 
 template<class TList, int index>
 struct AtImpl<TList, index, true> {
@@ -2745,8 +2740,9 @@ struct PickerFrom {
 template<class TList, Keying keying = pickKeyingOf<TList>>
 struct PickerOf {
   template<int... inds>
-  using type = typename PickerFrom<TList, ValuesOf<TList>::values>::template
-      type<inds...>;
+  using type =
+      typename PickerFrom<TList,
+                          ValuesOf<TList>::values>::template type<inds...>;
 };
 
 // The elements of an erased list restored from its keys.
@@ -2756,16 +2752,17 @@ struct ErasedPicker {
   struct Of {
     template<int... inds>
     using type = typename MakeLikeImpl<
-        TList,
-        valueOfKey<builtin::PackAt<std::size_t(keys[inds].type), Ts...>>(
-            keys[inds].value)...>::type;
+        TList, valueOfKey<builtin::PackAt<std::size_t(keys[inds].type), Ts...>>(
+                   keys[inds].value)...>::type;
   };
 };
 
 template<class TList>
 struct PickerOf<TList, Keying::erased>
-    : ErasedTypesIn<TList, ErasedPicker<TList, ErasedKeysOf<TList>::value>::
-                               template Of>::type {};
+    : ErasedTypesIn<
+          TList,
+          ErasedPicker<TList, ErasedKeysOf<TList>::value>::template Of>::type {
+};
 
 template<class TList>
 struct PickerOf<TList, Keying::none> {
@@ -2773,8 +2770,8 @@ struct PickerOf<TList, Keying::none> {
   using Make = fast::MakeLike<TList, Values::value...>;
 
   template<int... inds>
-  using type = typename PackOf<TList>::template pick<Make,
-                                                    std::size_t(inds)...>;
+  using type =
+      typename PackOf<TList>::template pick<Make, std::size_t(inds)...>;
 };
 
 template<class TList>
@@ -3017,10 +3014,9 @@ using Merge_u = typename Merge_w<WLists...>::type;
 } // namespace fast
 
 template<class... TLists>
-struct Merge_t
-    : detail::MergeImpl<
-          detail::MergeCheck_t<std::remove_cv_t<TLists>...>::value,
-          std::remove_cv_t<TLists>...> {};
+struct Merge_t : detail::MergeImpl<
+                     detail::MergeCheck_t<std::remove_cv_t<TLists>...>::value,
+                     std::remove_cv_t<TLists>...> {};
 
 template<class... TLists>
 using Merge = typename Merge_t<TLists...>::type;
@@ -3037,9 +3033,9 @@ template<bool isCorrect, class... TLists>
 struct MergeImpl {
   static_assert(And<fast::isList<TLists>...>,
                 "All arguments of Merge MUST be element lists!");
-  static_assert(Imply_u<And_t<fast::isList<TLists>...>,
-                        fast::areSameLists_t<TLists...>>,
-                "All arguments of Merge MUST be the same element lists!");
+  static_assert(
+      Imply_u<And_t<fast::isList<TLists>...>, fast::areSameLists_t<TLists...>>,
+      "All arguments of Merge MUST be the same element lists!");
   static_assert(sizeof...(TLists) > 0,
                 "You MUST provide at least one list to Merge!");
   using type = void;
@@ -3248,8 +3244,7 @@ struct CutImpl {
 template<template<auto...> class TList, auto... Es,
          template<auto...> class EList, int... inds>
 struct CutImpl<TList<Es...>, EList<inds...>> {
-  static constexpr auto mask =
-      Logic::detail::cutMask<sizeof...(Es), inds...>();
+  static constexpr auto mask = Logic::detail::cutMask<sizeof...(Es), inds...>();
   using type = Pick<mask, TList<Es...>>;
 };
 } // namespace detail
@@ -3980,8 +3975,8 @@ struct Skip;
 template<std::size_t... skipped>
 struct Skip<std::index_sequence<skipped...>> {
   template<template<auto...> class TList, auto... Rest>
-  static std::type_identity<TList<Rest...>> rest(
-      VoidPtr<skipped>..., Values::MakeValue<Rest>*...);
+  static std::type_identity<TList<Rest...>> rest(VoidPtr<skipped>...,
+                                                 Values::MakeValue<Rest>*...);
 };
 
 template<template<auto...> class TList, auto... Es, int size>
@@ -4041,8 +4036,8 @@ struct Halves;
 template<class TList, int... inds>
 struct Halves<TList, std::integer_sequence<int, inds...>> {
   static constexpr int size = fast::Size<TList>;
-  using First = typename PickerOf<TList, halfKeyingOf<TList>>::template type<
-      inds...>;
+  using First =
+      typename PickerOf<TList, halfKeyingOf<TList>>::template type<inds...>;
   using Second = fast::Tail<TList, size - size / 2>;
 };
 
@@ -4051,8 +4046,7 @@ template<auto Op, auto E0, template<auto...> class TList, auto... Es>
 struct FoldLFImpl<Op, E0, TList<Es...>> {
   using Parts = Halves<TList<Es...>>;
   static constexpr auto first = fast::FoldLF<Op, E0, typename Parts::First>;
-  static constexpr auto value =
-      fast::FoldLF<Op, first, typename Parts::Second>;
+  static constexpr auto value = fast::FoldLF<Op, first, typename Parts::Second>;
   using value_type = std::remove_cv_t<decltype(value)>;
 };
 
@@ -4062,8 +4056,7 @@ template<template<auto, auto> class Op, auto E0, template<auto...> class TList,
 struct FoldLTImpl<Op, E0, TList<Es...>> {
   using Parts = Halves<TList<Es...>>;
   static constexpr auto first = fast::FoldLT<Op, E0, typename Parts::First>;
-  static constexpr auto value =
-      fast::FoldLT<Op, first, typename Parts::Second>;
+  static constexpr auto value = fast::FoldLT<Op, first, typename Parts::Second>;
   using value_type = std::remove_cv_t<decltype(value)>;
 };
 
@@ -4072,8 +4065,7 @@ template<class Op, auto E0, template<auto...> class TList, auto... Es>
 struct FoldLCImpl<Op, E0, TList<Es...>> {
   using Parts = Halves<TList<Es...>>;
   static constexpr auto first = fast::FoldLC<Op, E0, typename Parts::First>;
-  static constexpr auto value =
-      fast::FoldLC<Op, first, typename Parts::Second>;
+  static constexpr auto value = fast::FoldLC<Op, first, typename Parts::Second>;
   using value_type = std::remove_cv_t<decltype(value)>;
 };
 

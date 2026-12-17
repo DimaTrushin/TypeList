@@ -63,12 +63,10 @@ void enter_armed(Armed&, const Counter& c) {
 
 struct PanelTable {
   constexpr auto operator()() const noexcept {
-    return transition(
-        *state<Idle> + event<Tick> / bump,
-        state<Idle> + event<Arm> / arm == state<Armed>,
-        state<Armed> + event<Tick> / bump,
-        state<Idle> <<= enter_idle,
-        state<Armed> <<= enter_armed);
+    return transition(*state<Idle> + event<Tick> / bump,
+                      state<Idle> + event<Arm> / arm == state<Armed>,
+                      state<Armed> + event<Tick> / bump,
+                      state<Idle> <<= enter_idle, state<Armed> <<= enter_armed);
   }
 };
 

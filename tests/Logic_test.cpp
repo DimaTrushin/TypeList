@@ -48,8 +48,7 @@ using Index_t = std::integral_constant<std::size_t, i>;
 
 template<std::size_t... is>
 constexpr bool allSameTypes(std::index_sequence<is...>) {
-  return areSame<Index_t<is - is>...> &&
-         areSame_u<Type_t<Index_t<is - is>>...>;
+  return areSame<Index_t<is - is>...> && areSame_u<Type_t<Index_t<is - is>>...>;
 }
 
 template<std::size_t... is>
