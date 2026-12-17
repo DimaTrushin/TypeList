@@ -52,7 +52,9 @@ catch that is not there.
   a variable, used twice) is a function or a function object.
 - No unreachable code and no duplicated logic: one helper or one named
   constant instead of repeated branches or conditions.
-- At most 80 columns; clang-format clean (the repo `.clang-format`).
+- At most 80 columns; clang-format clean (the repo `.clang-format`) with
+  clang-format 22: other versions format differently, and version 21
+  breaks `Loop.h`. Check every changed file before a commit.
 - Ideally there are no comments: names and code tell what happens. A
   comment is a very short note of a decision the code cannot show. If a
   better name removes a comment, rename instead. Never history, never
