@@ -2,6 +2,7 @@
 
 #include "Lists.h"
 
+#include <concepts>
 #include <type_traits>
 #include <utility>
 
@@ -251,6 +252,19 @@ constexpr decltype(auto) get(Tup&& t) noexcept {
   static_assert(ind < std::remove_cvref_t<Tup>::size,
                 "The index of get MUST be in range of the Tuple!");
   return GetAs<static_cast<int>(ind)>(static_cast<Tup&&>(t));
+}
+//--------------------------------------------------------------------------------
+// operator==
+//--------------------------------------------------------------------------------
+
+template<class... Ts>
+  requires(std::equality_comparable<Ts> && ...)
+constexpr bool operator==(const Tuple<Ts...>& left, const Tuple<Ts...>& right) {
+  return [&left, &right]<std::size_t... inds>(std::index_sequence<inds...>) {
+    return ((GetAs<static_cast<int>(inds), Ts>(left) ==
+             GetAs<static_cast<int>(inds), Ts>(right)) &&
+            ...);
+  }(std::index_sequence_for<Ts...>{});
 }
 //--------------------------------------------------------------------------------
 // Apply

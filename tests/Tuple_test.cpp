@@ -1,5 +1,6 @@
 #include "Lists/Tuple.h"
 
+#include <concepts>
 #include <functional>
 #include <gtest/gtest.h>
 #include <string>
@@ -227,6 +228,19 @@ TEST(Tuple, RejectsNarrowingIntoElementConstructor) {
 
   Tuple<FromInt, EmptyFromInt> built(4, 5);
   EXPECT_EQ(Get<0>(built).value, 4);
+}
+
+TEST(Tuple, ComparesElementwise) {
+  static_assert(Tuple<int, char>(1, 'a') == Tuple<int, char>(1, 'a'));
+  static_assert(Tuple<int, char>(1, 'a') != Tuple<int, char>(1, 'b'));
+  static_assert(Tuple<>() == Tuple<>());
+  static_assert(!std::equality_comparable<Tuple<int, Explicit>>);
+
+  int left = 2;
+  int right = 2;
+  EXPECT_TRUE(ForwardAsTuple(left) == ForwardAsTuple(right));
+  right = 3;
+  EXPECT_TRUE(ForwardAsTuple(left) != ForwardAsTuple(right));
 }
 
 TEST(Tuple, EmptyElementsTakeNoSpace) {

@@ -189,8 +189,17 @@ struct ForImpl {
 template<template<class U, U...> class TList, class T, T... Es>
 struct ForImpl<TList<T, Es...>> : ValueDo<Es...> {};
 
+template<class T>
+consteval auto stepOne() {
+  if constexpr (std::is_enum_v<T>) {
+    return Step<std::underlying_type_t<T>>{1};
+  } else {
+    return 1;
+  }
+}
+
 template<auto from>
-constexpr auto step_one = Step<std::underlying_type_t<decltype(from)>>{1};
+constexpr auto step_one = stepOne<decltype(from)>();
 
 template<bool Fast, bool Use0, class T, T from, T to, T step>
 struct PickSeq;
@@ -219,7 +228,7 @@ template<bool Fast, auto from, auto to, auto step,
          bool IsEnum = std::is_enum_v<decltype(from)>>
 struct ForSeq {
   static_assert(false, "The first argument of For MUST be From<T>!");
-  using type = void;
+  using type = EL::List<int>;
 };
 
 template<bool Fast, class T, T from, T to, T step, bool ok = (step != T{0})>

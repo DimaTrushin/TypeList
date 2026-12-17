@@ -73,7 +73,7 @@ struct CascadeUnpack<CascadeKind::Call, AList<fs...>> {
   constexpr static int exec(Args&&... args) {
     static_assert(Logic::And<std::is_invocable_v<decltype(fs), Args&...>...>,
                   "The functions of cascade_call MUST be callable with the "
-                  "supplied values!");
+                  "supplied values as lvalues!");
     int counter = 0;
     (void)(... || (fs(args...) || (++counter, false)));
     return counter == int(sizeof...(fs)) ? -1 : counter;
@@ -98,13 +98,12 @@ struct CascadeUnpack<CascadeKind::AutoCall, AList<fs...>> {
 template<CascadeKind kind, class FList,
          bool isCorrect = AL::fast::isList<FList>>
 struct CascadeImpl {
-  static_assert(
-      kind != CascadeKind::Call || AL::fast::isList<FList>,
-      "The template argument of cascade_call MUST be an element list of "
-      "functions returning bool!");
+  static_assert(kind != CascadeKind::Call || AL::fast::isList<FList>,
+                "The template argument of cascade_call MUST be an auto list of "
+                "functions returning bool!");
   static_assert(
       kind != CascadeKind::AutoCall || AL::fast::isList<FList>,
-      "The template argument of cascade_auto_call MUST be an element list of "
+      "The template argument of cascade_auto_call MUST be an auto list of "
       "functions returning bool!");
 };
 
