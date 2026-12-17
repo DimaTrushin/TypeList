@@ -1,8 +1,12 @@
 #include "Lists/SM2/Object.h"
+#include "Lists/SM2/Parallel.h"
 
 #include <gtest/gtest.h>
 
+#include <cstddef>
+#include <stdexcept>
 #include <string>
+#include <type_traits>
 #include <utility>
 #include <vector>
 
@@ -11,6 +15,8 @@ using ext::SM2::Post;
 using ext::SM2::Posted;
 using ext::SM2::QueueCapacity;
 using ext::SM2::event;
+using ext::SM2::parallel;
+using ext::SM2::region;
 using ext::SM2::state;
 using ext::SM2::transition;
 
@@ -453,5 +459,469 @@ TEST(SM2Queue, FrameRingBytesPerLevel) {
   static_assert(ringBytes<ChildHost>() == 0);
   static_assert(ringBytes<Child>() > 0);
 }
+
+struct SilentLog : ext::SM2::Logger::Tag {};
+
+TEST(SM2Queue, StorageTagIsOneParameter) {
+  using ext::SM2::QueueStorage;
+  using ext::SM2::detail::LoggerOf;
+  using ext::SM2::detail::QueueMemberStorage;
+  using ext::SM2::detail::StorageOf;
+  static_assert(std::is_same_v<StorageOf<>, QueueStorage::Stack>);
+  static_assert(
+      std::is_same_v<StorageOf<QueueStorage::Stack>, QueueStorage::Stack>);
+  static_assert(
+      std::is_same_v<StorageOf<QueueStorage::Member>, QueueStorage::Member>);
+  static_assert(std::is_same_v<StorageOf<SilentLog, QueueStorage::Member>,
+                               QueueStorage::Member>);
+  static_assert(
+      std::is_same_v<LoggerOf<WithPost, QueueStorage::Member, SilentLog>,
+                     SilentLog>);
+  static_assert(
+      std::is_empty_v<QueueMemberStorage<WithPost, QueueStorage::Member>>);
+  static_assert(
+      std::is_empty_v<QueueMemberStorage<WithPost, QueueStorage::Stack>>);
+  auto sm = Create<WithPost, QueueStorage::Member>();
+  sm.start();
+  EXPECT_TRUE(sm.process(E1{1}));
+  EXPECT_EQ(take(), (Log{"act 1", "tick 11"}));
+}
+
+struct Host {};
+
+void layHost(Host&, const E2&, Post<E2>& post) {
+  EXPECT_EQ(post.post(E2{}), Posted::Ok);
+}
+
+struct LoudTable {
+  constexpr auto operator()() const noexcept {
+    return transition(*state<Host> + event<E2> / layHost,
+                      state<Host> + event<E1> == state<WithPost>);
+  }
+};
+
+struct QuietTable {
+  constexpr auto operator()() const noexcept {
+    return transition(*state<WithPost>);
+  }
+};
+
+using Loud = Description<LoudTable>;
+using Quiet = Description<QuietTable>;
+
+struct Narrow {};
+struct Broad {};
+
+struct TinyEv {
+  char c = 0;
+};
+
+struct WideEv {
+  alignas(64) int n = 0;
+};
+
+void postTiny(Narrow&, const E1&, Post<TinyEv>& post) {
+  EXPECT_EQ(post.post(TinyEv{}), Posted::Ok);
+}
+
+void takeTiny(Narrow&, const TinyEv&) {
+}
+
+void postWide(Broad&, const E1&, Post<WideEv>& post) {
+  EXPECT_EQ(post.post(WideEv{}), Posted::Ok);
+}
+
+void takeWide(Broad&, const WideEv&) {
+}
+
+struct BroadTable {
+  constexpr auto operator()() const noexcept {
+    return transition(*state<Broad> + event<E1> / postWide,
+                      state<Broad> + event<WideEv> / takeWide);
+  }
+};
+
+using BroadMachine = Description<BroadTable, QueueCapacity<1>>;
+
+struct NarrowTable {
+  constexpr auto operator()() const noexcept {
+    return transition(*state<Narrow> + event<E1> / postTiny,
+                      state<Narrow> + event<TinyEv> / takeTiny,
+                      state<Narrow> + event<E2> == state<BroadMachine>);
+  }
+};
+
+using NarrowHost = Description<NarrowTable, QueueCapacity<1>>;
+
+struct Zone {};
+
+void postZone(Zone&, const E1&, Post<Tick>& post) {
+  EXPECT_EQ(post.post(Tick{}), Posted::Ok);
+}
+
+void takeZone(Zone&, const Tick&) {
+}
+
+struct ZoneTable {
+  constexpr auto operator()() const noexcept {
+    return transition(*state<Zone> + event<E1> / postZone,
+                      state<Zone> + event<Tick> / takeZone);
+  }
+};
+
+using Zone1 = Description<ZoneTable, QueueCapacity<1>>;
+using Zone2 = Description<ZoneTable, QueueCapacity<2>>;
+
+struct Zones {
+  constexpr auto operator()() const noexcept {
+    return parallel(region<Zone1>, region<Zone2>);
+  }
+};
+
+using ZoneMachine = Description<Zones>;
+
+template<class T>
+constexpr bool namesOffset = requires { sizeof(T::Offset); };
+
+template<class Machine>
+constexpr std::size_t memberRingBytes() {
+  using Level = ext::SM2::detail::LevelOf<Machine>;
+  return Level::queueCapacity *
+         sizeof(ext::SM2::detail::RingSlot<typename Level::LocalTypes>);
+}
+
+TEST(SM2Queue, BufferBytesAndOffsets) {
+  using ext::SM2::detail::LevelOf;
+  using ext::SM2::detail::localBytes;
+  using ext::SM2::detail::Offset;
+  using ext::SM2::detail::Size;
+  using CapOnly = Description<PlainTable, QueueCapacity<4>>;
+  using One = Description<Overflow1Table, QueueCapacity<1>>;
+  using PostLevel = LevelOf<WithPost>;
+  using HostLevel = LevelOf<NarrowHost>;
+  using BroadLevel = LevelOf<BroadMachine>;
+  using BroadSlot = ext::SM2::detail::RingSlot<typename BroadLevel::LocalTypes>;
+  constexpr std::size_t hole = Offset<NarrowHost, BroadMachine>;
+
+  static_assert(Size<LevelOf<Plain>> == 0);
+  static_assert(Size<LevelOf<CapOnly>> == 0);
+  static_assert(PostLevel::queueCapacity == 8);
+  static_assert(Size<PostLevel> == memberRingBytes<WithPost>());
+  static_assert(
+      ext::SM2::detail::segmentAlign<PostLevel> ==
+      alignof(ext::SM2::detail::RingSlot<typename PostLevel::LocalTypes>));
+  static_assert(LevelOf<One>::queueCapacity == 1);
+  static_assert(Size<LevelOf<One>> == memberRingBytes<One>());
+
+  static_assert(Offset<Loud, WithPost> != Offset<Quiet, WithPost>);
+  static_assert(Offset<Quiet, WithPost> == 0);
+  static_assert(Size<LevelOf<Quiet>> == Size<PostLevel>);
+  static_assert(!namesOffset<WithPost>);
+
+  static_assert(localBytes<HostLevel> % alignof(BroadSlot) != 0);
+  static_assert(hole % alignof(BroadSlot) == 0);
+  static_assert(hole > localBytes<HostLevel>);
+  static_assert(Size<HostLevel> == hole + Size<BroadLevel>);
+
+  static_assert(Size<LevelOf<ZoneMachine>> ==
+                Size<LevelOf<Zone1>> + Size<LevelOf<Zone2>>);
+  static_assert(Offset<ZoneMachine, Zone1> == 0);
+  static_assert(Offset<ZoneMachine, Zone2> == Size<LevelOf<Zone1>>);
+}
+
+TEST(SM2Queue, MemberSlabBytes) {
+  using ext::SM2::QueueStorage;
+  using ext::SM2::detail::LevelOf;
+  using ext::SM2::detail::Size;
+  static_assert(sizeof(ext::SM2::Object<Plain>) ==
+                sizeof(ext::SM2::Object<WithPost>));
+  static_assert(sizeof(ext::SM2::Object<WithPost, QueueStorage::Stack>) ==
+                sizeof(ext::SM2::Object<WithPost>));
+  static_assert(sizeof(ext::SM2::Object<Plain, QueueStorage::Member>) ==
+                sizeof(ext::SM2::Object<Plain>));
+  static_assert(Size<LevelOf<Quiet>> > 0);
+  static_assert(TL::fast::isEmpty<LevelOf<Quiet>::LocalTypes>);
+  static_assert(sizeof(ext::SM2::Object<Quiet, QueueStorage::Member>) >
+                sizeof(ext::SM2::Object<Quiet>));
+  static_assert(sizeof(ext::SM2::Object<WithPost, QueueStorage::Member>) >=
+                Size<LevelOf<WithPost>>);
+  static_assert(sizeof(ext::SM2::Object<Quiet, QueueStorage::Member>) >=
+                Size<LevelOf<Quiet>>);
+}
+
+TEST(SM2Queue, MemberHandleOpensChildRing) {
+  using ext::SM2::QueueStorage;
+  using ext::SM2::detail::LevelOf;
+  using ext::SM2::detail::MemberSlabKind;
+  using ext::SM2::detail::QueueMemberStorage;
+  QueueMemberStorage<LevelOf<Quiet>, QueueStorage::Member,
+                     MemberSlabKind::Bytes>
+      slab;
+  auto root = slab.root();
+  auto child = root.template child<Quiet, WithPost>();
+  EXPECT_TRUE(child.queue().empty());
+  EXPECT_EQ(child.queue().push(Tick{3}), Posted::Ok);
+  EXPECT_FALSE(child.queue().empty());
+}
+
+TEST(SM2Queue, MemberChildPostUsesObjectSlab) {
+  auto sm = Create<Quiet, ext::SM2::QueueStorage::Member>();
+  sm.start();
+  take();
+  EXPECT_TRUE(sm.process(E1{4}));
+  EXPECT_EQ(take(), (Log{"act 4", "tick 14"}));
+}
+
+TEST(SM2Queue, MemberStartDrainsChildOnEntry) {
+  auto sm =
+      Create<Description<EntryHostTable>, ext::SM2::QueueStorage::Member>();
+  sm.start();
+  EXPECT_EQ(take(), (Log{"enter1", "tick 1"}));
+}
+
+TEST(SM2Queue, MemberCopyHasItsOwnSlab) {
+  using ext::SM2::QueueStorage;
+  auto first = Create<WithPost, QueueStorage::Member>();
+  first.start();
+  auto second = first;
+  EXPECT_TRUE(first.process(E1{1}));
+  EXPECT_EQ(take(), (Log{"act 1", "tick 11"}));
+  second.start();
+  EXPECT_TRUE(second.process(E1{2}));
+  EXPECT_EQ(take(), (Log{"act 2", "tick 12"}));
+}
+
+TEST(SM2Queue, MemberMoveLeavesSourceUsable) {
+  using ext::SM2::QueueStorage;
+  auto source = Create<WithPost, QueueStorage::Member>();
+  source.start();
+  auto dest = std::move(source);
+  EXPECT_TRUE(dest.process(E1{1}));
+  EXPECT_EQ(take(), (Log{"act 1", "tick 11"}));
+  source.start();
+  EXPECT_TRUE(source.process(E1{2}));
+  EXPECT_EQ(take(), (Log{"act 2", "tick 12"}));
+}
+
+TEST(SM2Queue, MemberChildCapacityChangesObject) {
+  using ext::SM2::QueueStorage;
+  using ext::SM2::detail::LevelOf;
+  using ext::SM2::detail::Size;
+  using SmallHost = Description<SmallHostTable>;
+  using LargeHost = Description<LargeHostTable>;
+  static_assert(sizeof(ext::SM2::Object<SmallHost>) ==
+                sizeof(ext::SM2::Object<LargeHost>));
+  static_assert(sizeof(ext::SM2::Object<SmallHost, QueueStorage::Member>) <
+                sizeof(ext::SM2::Object<LargeHost, QueueStorage::Member>));
+  static_assert(sizeof(ext::SM2::Object<LargeHost, QueueStorage::Member>) >=
+                Size<LevelOf<LargeHost>>);
+  static_assert(Size<LevelOf<SmallHost>> < Size<LevelOf<LargeHost>>);
+}
+
+TEST(SM2Queue, GrandchildSegmentIsOffsetFromChild) {
+  using ext::SM2::detail::LevelOf;
+  using ext::SM2::detail::localBytes;
+  using ext::SM2::detail::Offset;
+  using ext::SM2::detail::Size;
+  static_assert(localBytes<LevelOf<Mid>> > 0);
+  static_assert(Offset<Mid, Grand> ==
+                ext::SM2::detail::alignUp(
+                    localBytes<LevelOf<Mid>>,
+                    ext::SM2::detail::segmentAlign<LevelOf<Grand>>));
+  static_assert(Offset<DeepHost, Mid> == 0);
+  static_assert(Size<LevelOf<DeepHost>> ==
+                Offset<Mid, Grand> + Size<LevelOf<Grand>>);
+  auto member = Create<DeepHost, ext::SM2::QueueStorage::Member>();
+  member.start();
+  take();
+  EXPECT_TRUE(member.process(Go{}));
+  EXPECT_EQ(take(), (Log{"act", "enter", "pong", "tock"}));
+  EXPECT_TRUE(member.stateIf<Mid>().stateIf<Grand>().isAt<Gb>());
+}
+
+TEST(SM2Queue, MemberParentRingSurvivesChild) {
+  using Parent = Description<ParentAndChildTable>;
+  auto sm = Create<Parent, ext::SM2::QueueStorage::Member>();
+  sm.start();
+  take();
+  EXPECT_TRUE(sm.process(Go{}));
+  EXPECT_EQ(take(), (Log{"parent", "enter1", "tick 1", "parent-tock"}));
+}
+
+struct Leaf {};
+
+void leafEnter(Leaf&, Post<Pong>& post) {
+  note("leaf");
+  EXPECT_EQ(post.post(Pong{}), Posted::Ok);
+}
+
+void onLeafPong(Leaf&, const Pong&) {
+  note("pong");
+}
+
+struct LeafTable {
+  constexpr auto operator()() const noexcept {
+    return transition(*state<Leaf>, state<Leaf> <<= leafEnter,
+                      state<Leaf> + event<Pong> / onLeafPong);
+  }
+};
+
+using LeafMachine = Description<LeafTable>;
+
+struct GapTable {
+  constexpr auto operator()() const noexcept {
+    return transition(*state<LeafMachine>);
+  }
+};
+
+using Gap = Description<GapTable>;
+
+struct Top {};
+
+void topAct(Top&, const Go&, Post<Tock>& post) {
+  note("top");
+  EXPECT_EQ(post.post(Tock{}), Posted::Ok);
+}
+
+void onTopTock(ext::SM2::StateRef<Gap>) {
+  note("tock");
+}
+
+struct TopTable {
+  constexpr auto operator()() const noexcept {
+    return transition(*state<Top> + event<Go> / topAct == state<Gap>,
+                      state<Gap> + event<Tock> / onTopTock);
+  }
+};
+
+using TopMachine = Description<TopTable>;
+
+TEST(SM2Queue, SilentMiddleForwardsMemberSegment) {
+  using ext::SM2::detail::LevelOf;
+  using ext::SM2::detail::Size;
+  static_assert(TL::fast::isEmpty<LevelOf<Gap>::LocalTypes>);
+  static_assert(Size<LevelOf<Gap>> > 0);
+  static_assert(Size<LevelOf<TopMachine>> > Size<LevelOf<Gap>>);
+  auto stacked = Create<TopMachine>();
+  stacked.start();
+  take();
+  EXPECT_TRUE(stacked.process(Go{}));
+  EXPECT_EQ(take(), (Log{"top", "leaf", "pong", "tock"}));
+  auto member = Create<TopMachine, ext::SM2::QueueStorage::Member>();
+  member.start();
+  take();
+  EXPECT_TRUE(member.process(Go{}));
+  EXPECT_EQ(take(), (Log{"top", "leaf", "pong", "tock"}));
+}
+
+TEST(SM2Queue, MemberQueueCapacityOption) {
+#ifdef NDEBUG
+  auto sm = Create<Description<Overflow1Table, QueueCapacity<1>>,
+                   ext::SM2::QueueStorage::Member>();
+  sm.start();
+  EXPECT_TRUE(sm.process(E1{}));
+#endif
+}
+
+struct LoudTick {
+  int n = 0;
+
+  LoudTick() = default;
+  explicit LoudTick(int value) noexcept : n(value) {
+  }
+  LoudTick(const LoudTick&) = delete;
+  LoudTick(LoudTick&& other) noexcept : n(other.n) {
+    other.n = 0;
+  }
+  ~LoudTick() {
+    if (n != 0)
+      note("drop " + std::to_string(n));
+  }
+};
+
+int g_throws = 0;
+
+void boom(S1&, const E1& event, Post<LoudTick>& post) {
+  note("boom " + std::to_string(event.n));
+  EXPECT_EQ(post.post(LoudTick{event.n}), Posted::Ok);
+  if (g_throws != 0)
+    throw std::runtime_error("boom");
+}
+
+void onLoud(S1&, const LoudTick& tick) {
+  note("tick " + std::to_string(tick.n));
+}
+
+struct BoomTable {
+  constexpr auto operator()() const noexcept {
+    return transition(*state<S1> + event<E1> / boom,
+                      state<S1> + event<LoudTick> / onLoud);
+  }
+};
+
+TEST(SM2Queue, MemberThrowDropsPostedEvent) {
+  auto sm = Create<Description<BoomTable>, ext::SM2::QueueStorage::Member>();
+  sm.start();
+  g_throws = 1;
+  ASSERT_THROW(sm.process(E1{1}), std::runtime_error);
+  ASSERT_EQ(take(), (Log{"boom 1", "drop 1"}));
+  g_throws = 0;
+  EXPECT_TRUE(sm.process(E1{2}));
+  EXPECT_EQ(take(), (Log{"boom 2", "tick 2", "drop 2"}));
+}
+
+void enterBoom(S1&, Post<LoudTick>& post) {
+  note("enter");
+  EXPECT_EQ(post.post(LoudTick{4}), Posted::Ok);
+  if (g_throws != 0)
+    throw std::runtime_error("enter");
+}
+
+struct EnterBoomTable {
+  constexpr auto operator()() const noexcept {
+    return transition(*state<S1> <<= enterBoom,
+                      state<S1> + event<LoudTick> / onLoud);
+  }
+};
+
+TEST(SM2Queue, MemberStartThrowDropsPostedEvent) {
+  using ext::SM2::QueueStorage;
+  auto sm = Create<Description<EnterBoomTable>, QueueStorage::Member>();
+  g_throws = 1;
+  ASSERT_THROW(sm.start(), std::runtime_error);
+  ASSERT_EQ(take(), (Log{"enter", "drop 4"}));
+  g_throws = 0;
+  sm.start();
+  EXPECT_EQ(take(), (Log{"enter", "tick 4", "drop 4"}));
+}
+
+#ifndef NDEBUG
+void copyRunning(S1&, const E1&);
+
+struct CopyDuringTable {
+  constexpr auto operator()() const noexcept {
+    return transition(*state<S1> + event<E1> / copyRunning);
+  }
+};
+
+using CopyDuring = Description<CopyDuringTable>;
+
+ext::SM2::Object<CopyDuring, ext::SM2::QueueStorage::Member>* g_running =
+    nullptr;
+
+void copyRunning(S1&, const E1&) {
+  auto copy = *g_running;
+  static_cast<void>(copy);
+}
+
+TEST(SM2Queue, MemberCopyDuringStepAborts) {
+  using ext::SM2::QueueStorage;
+  auto sm = Create<CopyDuring, QueueStorage::Member>();
+  g_running = &sm;
+  sm.start();
+  EXPECT_DEATH((void)sm.process(E1{}), "copy or move while a step runs");
+  g_running = nullptr;
+}
+#endif
 
 } // namespace

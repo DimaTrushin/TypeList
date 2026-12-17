@@ -26,17 +26,23 @@ namespace SM2 {
 //   | | index                          tail padding: [flag]     | |
 //   | +---------------------------------------------------------+ |
 //   | logger: Log of Create<Player, Log>; none takes no byte      |
+//   | queue: Member and Size > 0, one byte[Size] for the tree     |
+//   |        Stack keeps its rings on the call, not here          |
+//   |        Heap, later: a pointer, not this array               |
 //   +-------------------------------------------------------------+
 //
 // Values all the way down: no pointers, no heap; a copy copies the
 // current state of every level. A node is the same box at every level.
 // Only the object has what the root needs: the checks of Create and of
-// the calls, the logger, and the flag of a call in progress, which lies
-// in the tail padding of the root node. A local queue is not a member.
-// The level that posts keeps its ring on the frame of that call.
-// Functions of a table see a nested machine only through StateRef, which
-// has no step methods, so every reentry goes through the object and its
-// flag.
+// the calls, the logger and the queue. Stack keeps the ring of each
+// posting level on the frame of that call. Member with Size > 0 keeps
+// the slots of every ring in one slab of the object, each level at its
+// offset; the indices of a ring stay on the frame of the call. Between
+// calls the slab holds no event, so copy and move skip it. The flag of
+// a call in progress lies in the tail padding of the root node.
+// Functions of a table see a nested machine only through StateRef,
+// which has no step methods, so every reentry goes through the object
+// and its flag.
 //------------------------------------------------------------------------------
 // The checks of an object: ObjectChecks
 //------------------------------------------------------------------------------
@@ -82,11 +88,24 @@ struct CheckLoggerDefault_t {
   using type = TL::List<>;
 };
 
+template<class Storage>
+struct CheckOneStorage_t {
+  static constexpr bool isOneStorage = False<Storage>;
+  static_assert(isOneStorage,
+                "SM2::Create<D, Params...> and SM2::Object<D, Params...> "
+                "MUST get at most one queue storage!");
+  using type = TL::List<>;
+};
+
 template<class Param>
-using isNotObjectParam_t = Bool_t<!Logger::isLogger<Param>>;
+using isNotObjectParam_t =
+    Bool_t<!Logger::isLogger<Param> && !isQueueStorage<Param>>;
 
 template<class Param>
 using isLogger_t = Bool_t<Logger::isLogger<Param>>;
+
+template<class Param>
+using isQueueStorage_t = Bool_t<isQueueStorage<Param>>;
 
 template<class Log>
 using isNotDefaultLogger_t = Bool_t<!std::is_default_constructible_v<Log>>;
@@ -94,13 +113,16 @@ using isNotDefaultLogger_t = Bool_t<!std::is_default_constructible_v<Log>>;
 template<class... Params>
 struct ParamChecks {
   using Loggers = TL::fast::Filter<isLogger_t, TL::List<Params...>>;
+  using Storages = TL::fast::Filter<isQueueStorage_t, TL::List<Params...>>;
   using type = TL::fast::Merge<
       DeferEach<CheckObjectParam_t,
                 TL::fast::Filter<isNotObjectParam_t, TL::List<Params...>>>,
       DeferEach<CheckOneLogger_t,
                 TL::fast::PopFront<Loggers, !TL::fast::isEmpty<Loggers>>>,
       DeferEach<CheckLoggerDefault_t,
-                TL::fast::Filter<isNotDefaultLogger_t, Loggers>>>;
+                TL::fast::Filter<isNotDefaultLogger_t, Loggers>>,
+      DeferEach<CheckOneStorage_t,
+                TL::fast::PopFront<Storages, !TL::fast::isEmpty<Storages>>>>;
 };
 
 template<class D, class... Params>
@@ -123,6 +145,20 @@ template<class D, class... Params>
 using LoggerOf = typename LoggerOf_t<
     sizeof...(Params) != 0 &&
         TL::fast::isEmpty<typename ObjectChecks<D, Params...>::type>,
+    Params...>::type;
+
+template<bool isValid, class... Params>
+struct StorageOf_t : Type_t<QueueStorage::Stack> {};
+
+template<class... Params>
+struct StorageOf_t<true, Params...>
+    : Type_t<FrontOr<typename ParamChecks<Params...>::Storages,
+                     QueueStorage::Stack>> {};
+
+template<class... Params>
+using StorageOf = typename StorageOf_t<
+    sizeof...(Params) == 0 ||
+        TL::fast::isEmpty<typename ParamChecks<Params...>::type>,
     Params...>::type;
 //------------------------------------------------------------------------------
 // The checks of Create: CreateChecks
@@ -396,6 +432,12 @@ class ObjectCore {
 
   using Spec = detail::LevelOf<D>;
   using Node = detail::Node<D>;
+  using Storage = detail::StorageOf<Params...>;
+  static constexpr std::size_t queueBytes =
+      detail::MemberBytes<Spec, Storage>::value;
+  static constexpr detail::MemberSlabKind slabKind =
+      queueBytes > 0 ? detail::MemberSlabKind::Bytes
+                     : detail::MemberSlabKind::Empty;
 
 public:
   using Description = D;
@@ -433,6 +475,7 @@ public:
   ObjectCore(const ObjectCore& other)
     requires(std::is_copy_constructible_v<Node>)
       : node_(other.node_), log_(other.log_) {
+    guardIdle(other.step_);
   }
 
   // Same logger: it moves, and that move tells Special::Move.
@@ -443,12 +486,14 @@ public:
     requires(std::is_move_constructible_v<Node>)
       : node_(static_cast<Node&&>(other.node_)),
         log_(static_cast<detail::ObjectLogger<D, Log>&&>(other.log_)) {
+    guardIdle(other.step_);
   }
 
   template<class... Others>
   explicit ObjectCore(const ObjectCore<D, Others...>& other)
     requires(std::is_copy_constructible_v<Node>)
       : node_(other.node_) {
+    guardIdle(other.step_);
     tellConverted(Logger::Special::CopyFromOtherLogger);
   }
 
@@ -457,6 +502,7 @@ public:
       std::is_nothrow_move_constructible_v<Node>)
     requires(std::is_move_constructible_v<Node>)
       : node_(static_cast<Node&&>(other.node_)) {
+    guardIdle(other.step_);
     tellConverted(Logger::Special::MoveFromOtherLogger);
   }
 
@@ -466,6 +512,7 @@ public:
       std::is_nothrow_copy_assignable_v<detail::ObjectLogger<D, Log>>)
     requires(std::is_copy_assignable_v<Node>)
   {
+    guardIdle(other.step_);
     if (this != &other) {
       node_ = other.node_;
       log_ = other.log_;
@@ -478,6 +525,7 @@ public:
       std::is_nothrow_move_assignable_v<detail::ObjectLogger<D, Log>>)
     requires(std::is_move_assignable_v<Node>)
   {
+    guardIdle(other.step_);
     if (this != &other) {
       node_ = static_cast<Node&&>(other.node_);
       log_ = static_cast<detail::ObjectLogger<D, Log>&&>(other.log_);
@@ -491,8 +539,8 @@ public:
       std::is_nothrow_move_assignable_v<detail::ObjectLogger<D, Log>>)
     requires(std::is_move_assignable_v<Node>)
   {
-    if (static_cast<const void*>(this) !=
-        static_cast<const void*>(&other)) {
+    guardIdle(other.step_);
+    if (static_cast<const void*>(this) != static_cast<const void*>(&other)) {
       node_ = static_cast<Node&&>(other.node_);
       if constexpr (EXT_IS_SAME(Log, typename ObjectCore<D, Others...>::Log))
         log_ = static_cast<detail::ObjectLogger<D, Log>&&>(other.log_);
@@ -731,9 +779,23 @@ private:
     }
   }
 
+  static void guardIdle(const detail::StepFlag& step) noexcept {
+    if constexpr (EXT_IS_SAME(Storage, QueueStorage::Member))
+      assert(step.step == detail::Step::Idle &&
+             "copy or move while a step runs");
+    static_cast<void>(step);
+  }
+
   template<class NodeCall>
   decltype(auto) callNode(NodeCall call) {
-    if constexpr (detail::hasLocalQueue<Spec>) {
+    if constexpr (slabKind == detail::MemberSlabKind::Bytes) {
+      auto root = store_.root();
+      auto access = root.access();
+      if constexpr (detail::isLoggedBy<D, Log>)
+        return call(detail::Logging<Log>{log_.logger, 0, -1}, access);
+      else
+        return call(access);
+    } else if constexpr (detail::hasLocalQueue<Spec>) {
       detail::LocalQueue<Spec> local;
       auto access = local.access();
       if constexpr (detail::isLoggedBy<D, Log>)
@@ -762,6 +824,8 @@ private:
   [[no_unique_address]] Node node_;
   detail::StepFlag step_;
   [[no_unique_address]] detail::ObjectLogger<D, Log> log_;
+  [[no_unique_address]] detail::QueueMemberStorage<Spec, Storage, slabKind>
+      store_;
 };
 
 template<class D, class... Params>
