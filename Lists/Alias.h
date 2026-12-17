@@ -29,8 +29,14 @@ struct Alias {
       : value(std::move(value)) {
   }
 
-  constexpr operator const T&() const noexcept {
-    return value;
+  template<class Self>
+    requires std::is_lvalue_reference_v<Self>
+  constexpr operator const T&(this Self&& self) noexcept {
+    return self.value;
+  }
+
+  constexpr operator T() && noexcept(std::is_nothrow_move_constructible_v<T>) {
+    return std::move(value);
   }
 
   T value;

@@ -26,6 +26,7 @@ set(TYPELIST_TEST_SOURCES
     Lists_test.cpp
     LongSort_test.cpp
     Loop_test.cpp
+    Alias_test.cpp
     Tuple_test.cpp
     StringLiteral_test.cpp
     TypeName_test.cpp
