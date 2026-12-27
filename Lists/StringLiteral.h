@@ -115,6 +115,8 @@ template<std::size_t N>
 struct StringLiteral {
   static_assert(N > 0, "StringLiteral capacity MUST be at least 1!");
 
+  constexpr StringLiteral() noexcept = default;
+
   constexpr StringLiteral(const char (&str)[N]) {
     detail::copyChars(data, 0, str, 0, N);
   }
