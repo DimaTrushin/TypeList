@@ -153,11 +153,11 @@ struct StringLiteral {
     return N - 1;
   }
 
-  constexpr bool isCorrect() const {
+  constexpr bool isCorrect() const noexcept {
     return !detail::hasNullChar(data, N - 1) && data[N - 1] == '\0';
   }
 
-  constexpr std::string_view view() const {
+  constexpr std::string_view view() const noexcept {
     return {data, N - 1};
   }
 
